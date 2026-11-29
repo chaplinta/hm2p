@@ -167,6 +167,9 @@ def test_collect_rois_recomputes_with_model(monkeypatch, fake_s3):
     assert s["recomputed_label_changes"] is not None and "ca_label_mismatch" not in s
     assert sum(s["imaging_fps_counts"].values()) == n
     assert s["image"]["width"] == 64 and s["rois"][0]["outline"]
+    chk = s["suite2p"]  # session-level Suite2p checks
+    assert chk["frames"]["f_nframes"] == T and chk["frames"]["fps_match"] is False
+    assert chk["n_cells"] == n and chk["registration"] is None and chk["n_overlap_pairs"] is None
     # roi_class.npy takes precedence and enables the ca.h5 consistency check
     store[base + "roi_class.npy"] = _npy(np.ones(n, dtype=np.int8))
     store[base + "roi_class_prob.npy"] = _npy(probs)

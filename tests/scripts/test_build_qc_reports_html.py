@@ -126,6 +126,16 @@ def test_load_signoff_selects_stage_and_defaults(tmp_path):
     assert set(SIGNOFF_STAGE) == set(REPORTS)
 
 
+def test_rois_page_has_suite2p_checks_and_signoff():
+    data = DOCS["rois"]()
+    data["signoff"] = {
+        data["sessions"][0]["exp_id"]: {"status": "fail", "date_checked": "", "notes": ""}
+    }
+    html = build_page("rois", data, "test-build", "/* plotly */")
+    for needle in ("QC.signoffChip", "tbl-s2p", "S2P_COLS", "Sign-off criteria", "somaFailFrac"):
+        assert needle in html
+
+
 def test_tracking_page_reads_signoff_and_consistency():
     data = DOCS["tracking"]()
     data["signoff"] = {

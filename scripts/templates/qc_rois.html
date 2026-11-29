@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cell classification quality</title>
+<title>Suite2p and cell classification quality</title>
 <meta name="description" content="Quality of the soma / dendrite / artefact ROI classifier: cross-validated accuracy on manual labels, per-session class counts, confidence, ROI outlines and feature distributions.">
 <!--__CSS__-->
 <!--__QCCSS__-->
@@ -21,14 +21,15 @@
       <li><a href="#registration">Registration</a></li>
       <li><a href="#features">Features</a></li>
       <li><a href="#reading">How to read this</a></li>
+      <li><a href="#signoff">Sign-off criteria</a></li>
       <li><a href="#methods">Methods</a></li>
     </ol>
   </nav>
   <main>
     <header class="top">
       <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
-      <div class="eyebrow">hm2p · data quality · stage 1 ROI classification</div>
-      <h1>Cell classification quality</h1>
+      <div class="eyebrow">hm2p · data quality · stage 1 Suite2p and ROI classification</div>
+      <h1>Suite2p and cell classification quality</h1>
       <p class="meta">XGBoost classifier (26 shape and signal features) that labels each Suite2p ROI as soma, dendrite or artefact; runs at the end of stage 1 and writes roi_class.npy, roi_class_prob.npy and iscell.npy. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built __BUILD__. <span hidden id="champion"></span></p>
       <div class="key"><span><span class="sw" style="background:var(--soma)"></span>soma</span><span><span class="sw" style="background:var(--dend)"></span>dendrite</span><span><span class="sw" style="background:var(--art)"></span>artefact</span></div>
     </header>
@@ -54,6 +55,10 @@
 
     <section id="sessions">
       <h2>All sessions</h2>
+      <p class="caption">Suite2p run, one row per session, worst first: by the number of checks at problem level, then at warning level. Click a row to open that session below. Shaded cells pass a proposed warning (▲) or problem (●) level; the levels are listed under "Sign-off criteria" and have not been agreed yet. The sign-off column is the row for this stage in <span class="path">metadata/qc_signoff.csv</span>.</p>
+      <div class="table-wrap scroll" id="tbl-s2p"></div>
+      <p class="caption">"Soma failing signal checks": soma ROIs outside at least one display threshold of the calcium stage (event SNR, decay τ, neuropil correlation, active fraction); the bleaching-slope threshold is left out because bleaching is scored separately as "Raw F change". "F = ops", "ca.h5 = F": the fluorescence array has the number of frames Suite2p registered, and <span class="path">ca.h5</span> has the same number. "Frame rate": the rate in <span class="path">ops.npy</span>; "Rate = imaging": it is within 1 % of the imaging rate in <span class="path">ca.h5</span>. "Bad frames": frames Suite2p excluded from ROI detection as registration outliers. "Low-correlation frames": frames whose peak phase correlation with the reference image is below half the session median. "Shift, 99th pct" and "Large shifts": rigid shift relative to the session median, and the fraction of frames above 10 px. "Drift": largest distance between the median offsets of any two 60 s blocks; "Largest step": the same between consecutive blocks. Shifts are corrected by the registration, so they are shown without a level. "Raw F change": median over soma and dendrite ROIs of raw fluorescence in the last 10 % of the session relative to the first 10 %. "Overlapping pairs": pairs of soma or dendrite ROIs sharing more than half of the smaller ROI's pixels. Suite2p wrote no z-position estimate (<span class="path">zcorr.npy</span> is empty), so drift in depth is not scored here.</p>
+      <div class="chart-head"><span class="chart-title">Classifier output per session</span></div>
       <p class="caption">Stored labels come from roi_class.npy when it exists on S3, otherwise from ca.h5 (roi_types and roi_qc/p_*). "Ambiguous": highest class probability below 0.6. "ca.h5 mismatch": only when roi_class.npy exists; ROIs whose ca.h5 roi_types disagree with it after recoding (should be 0). "Pipeline fps": the frame rate Suite2p recorded in ops.npy, which classify_session used when no rate was passed. "Reproduced": labels that differ when the current model is re-applied at that rate to features recomputed from the Suite2p outputs (0 = the stored labels are reproduced). "Changes at imaging fps": labels that differ when the features are computed at the true imaging rate from ca.h5, the rate of the training data.</p>
       <div class="table-wrap scroll" id="tbl"></div>
       <div class="chart-block">
@@ -164,6 +169,30 @@
       </ul>
     </section>
 
+    <section id="signoff">
+      <h2>Sign-off criteria</h2>
+      <p>Proposed 2026-11-29, not yet agreed. The status of a session is set by the person who looked at it; the levels on this page say where to look and are not a verdict.</p>
+      <div class="table-wrap"><table class="compact"><thead><tr><th>Check</th><th>Warning</th><th>Problem</th></tr></thead><tbody>
+        <tr><td>Soma ROIs</td><td>fewer than 10</td><td>fewer than 5</td></tr>
+        <tr><td>Soma failing signal checks (other than bleaching)</td><td>more than 25 %</td><td>more than 50 %</td></tr>
+        <tr><td>Frame counts (F = ops, ca.h5 = F)</td><td></td><td>not equal</td></tr>
+        <tr><td>Frame rate in ops.npy</td><td></td><td>differs from the imaging rate by more than 1 %</td></tr>
+        <tr><td>Bad frames</td><td>more than 1 %</td><td>more than 5 %</td></tr>
+        <tr><td>Low-correlation frames</td><td>more than 5 %</td><td>more than 10 %</td></tr>
+        <tr><td>Raw F change</td><td>below −30 %</td><td>below −40 %</td></tr>
+        <tr><td>Overlapping ROI pairs</td><td>1 or more</td><td></td></tr>
+        <tr><td>Classifier labels in ca.h5 differ from roi_class.npy</td><td></td><td>any</td></tr>
+        <tr><td>Stored labels not reproduced</td><td></td><td>any</td></tr>
+        <tr><td>Labels change at the imaging rate</td><td>any</td><td></td></tr>
+      </tbody></table></div>
+      <div class="table-wrap"><table class="compact"><thead><tr><th>Status</th><th>Condition</th></tr></thead><tbody>
+        <tr><td><span class="chip so-pass">pass</span></td><td>No check at problem level; in the ROI map the soma and dendrite outlines sit on cells and processes in the mean and correlation images; the registration trace has no uncorrected stretch.</td></tr>
+        <tr><td><span class="chip so-pass_with_caveat">pass with caveat</span></td><td>A check at warning level, or a problem-level check that is confined to a stretch of the session or handled downstream (for example bleaching removed by the dF/F baseline). The check goes in the notes.</td></tr>
+        <tr><td><span class="chip so-fail">fail</span></td><td>Frame counts or frame rate do not match, registration failed over much of the session, or too few usable cells.</td></tr>
+        <tr><td><span class="chip so-exclude">exclude</span></td><td>The recording is not usable.</td></tr>
+      </tbody></table></div>
+    </section>
+
     <section id="methods">
       <h2>Methods</h2>
       <details>
@@ -206,6 +235,65 @@ const COLS = [
   { key: "recomputed_label_changes", label: "Changes at imaging fps", fmt: v => QC.isNum(v) ? String(v) : "—", flag: v => v > 0 ? "warn" : null },
 ];
 const seq = () => [[0, QC.css("--seq-lo")], [0.5, QC.css("--seq-mid")], [1, QC.css("--seq-hi")]];
+// session-level Suite2p checks (hm2p.qc.suite2p); the levels are proposals, see "Sign-off criteria"
+const lvl = (w, b) => v => (v > b ? "bad" : v > w ? "warn" : null);
+const s2p = s => (s.summary && s.summary.suite2p) || null;
+const s2pReg = (s, k) => { const c = s2p(s); return c && c.registration ? c.registration[k] : null; };
+const s2pFrm = (s, k) => { const c = s2p(s); return c && c.frames ? c.frames[k] : null; };
+function qcFailsAny(v, t) { return !!t && QC.isNum(v) && ((QC.isNum(t[0]) && v < t[0]) || (QC.isNum(t[1]) && v > t[1])); }
+function somaFailFrac(s) {
+  const d = s.summary;
+  if (!d || !d.roi_qc || !d.qc_thresholds || !d.rois) return null;
+  // bleaching is scored on its own ("Raw F change"), so it is left out here
+  const tk = Object.keys(d.qc_thresholds).filter(k => d.roi_qc[k] && k !== "bleach_slope");
+  const R = d.rois.filter(r => r.c === 1);
+  if (!tk.length || !R.length) return null;
+  return R.filter(r => tk.some(k => qcFailsAny(d.roi_qc[k][r.i], d.qc_thresholds[k]))).length / R.length;
+}
+const okS2p = (label, key, title) => ({ label, title, get: s => { const v = s2pFrm(s, key); return v === true ? 1 : v === false ? 0 : null; },
+  fmt: v => (v === 1 ? "✓" : v === 0 ? "✕" : "—"), flag: v => (v === 0 ? "bad" : null) });
+const S2P_COLS = [
+  { key: "n_soma", label: "Soma", fmt: v => (QC.isNum(v) ? String(v) : "—"), flag: v => (v < 5 ? "bad" : v < 10 ? "warn" : null) },
+  { key: "n_dend", label: "Dendrite", fmt: v => (QC.isNum(v) ? String(v) : "—") },
+  { label: "Soma failing signal checks", get: somaFailFrac, fmt: v => QC.pct(v, 0), flag: lvl(0.25, 0.5) },
+  okS2p("F = ops", "f_matches_ops", "F.npy has the number of frames in ops.npy"),
+  okS2p("ca.h5 = F", "ca_matches_f", "ca.h5 has the number of frames in F.npy"),
+  { label: "Frame rate (Hz)", get: s => s2pFrm(s, "pipeline_fps"), fmt: v => QC.fmt(v, 2), noStrip: true, title: "ops.npy fs" },
+  okS2p("Rate = imaging", "fps_match", "The frame rate in ops.npy is within 1 % of the imaging rate in ca.h5"),
+  { label: "Duration (min)", get: s => s2pFrm(s, "duration_min"), fmt: v => QC.fmt(v, 1), noStrip: true },
+  { label: "Bad frames", get: s => s2pReg(s, "bad_frame_frac"), fmt: v => QC.pct(v, 2), flag: lvl(0.01, 0.05) },
+  { label: "Low-correlation frames", get: s => s2pReg(s, "low_corr_frac"), fmt: v => QC.pct(v, 2), flag: lvl(0.05, 0.10) },
+  { label: "Shift, 99th pct (px)", get: s => s2pReg(s, "shift_p99"), fmt: v => QC.fmt(v, 1) },
+  { label: "Large shifts", get: s => s2pReg(s, "large_shift_frac"), fmt: v => QC.pct(v, 1), title: "Frames shifted more than 10 px from the session median offset" },
+  { label: "Drift (px)", get: s => s2pReg(s, "drift_px"), fmt: v => QC.fmt(v, 1) },
+  { label: "Largest step (px)", get: s => s2pReg(s, "step_px"), fmt: v => QC.fmt(v, 1) },
+  { label: "Raw F change", get: s => { const c = s2p(s); return c ? c.raw_f_change : null; }, fmt: v => QC.pct(v, 0), flag: v => (v < -0.4 ? "bad" : v < -0.3 ? "warn" : null) },
+  { label: "Overlapping pairs", get: s => { const c = s2p(s); return c ? c.n_overlap_pairs : null; }, fmt: v => (QC.isNum(v) ? String(v) : "—"), flag: v => (v > 0 ? "warn" : null) },
+];
+const colVal = (c, s) => (c.get ? c.get(s) : (s.overview ? s.overview[c.key] : null));
+// every check of one session that is at warning or problem level
+function flagsOf(s) {
+  const out = [];
+  if (!s.summary) return out;
+  S2P_COLS.concat(COLS.filter(c => c.flag && c.key !== "n_soma" && c.label !== "Pipeline fps")).forEach(c => {
+    if (!c.flag) return;
+    const v = colVal(c, s);
+    if (!QC.isNum(v)) return;
+    const f = c.flag(Number(v));
+    if (f) out.push({ level: f, text: `${c.label.toLowerCase()} (${String(c.fmt(v, s)).replace(/<[^>]+>/g, "")})` });
+  });
+  return out;
+}
+const nLevel = (s, level) => flagsOf(s).filter(f => f.level === level).length;
+const HEAD_COLS = [
+  { label: "Sign-off", noStrip: true, get: s => QC.signoffRank(QC.signoff(DATA, s.exp_id)), fmt: (v, s) => QC.signoffChip(QC.signoff(DATA, s.exp_id)),
+    title: "Status of this session for this stage in metadata/qc_signoff.csv; hover for the date and note" },
+  { label: "Checks at problem level", get: s => nLevel(s, "bad"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "bad" : null) },
+  { label: "Checks at warning level", get: s => nLevel(s, "warn"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "warn" : null) },
+];
+// worst first: problem-level checks, then warning-level checks, then fewest soma ROIs
+const ORDER = S.slice().sort((a, b) => (nLevel(b, "bad") - nLevel(a, "bad")) || (nLevel(b, "warn") - nLevel(a, "warn"))
+  || (((a.overview || {}).n_soma ?? 1e9) - ((b.overview || {}).n_soma ?? 1e9)));
 
 function drawClassifier() {
   const m = CLF.model || {}, msgs = [];
@@ -586,7 +674,16 @@ function drawSession(id) {
     const ic = d.imaging_fps_counts || {};
     notes.push([d.recomputed_label_changes ? "bad" : "ok", `At the imaging rate the model changes ${d.recomputed_label_changes} of ${d.n_rois} labels (largest probability change ${QC.fmt(d.recomputed_max_abs_diff, 3)}): ${ic.soma ?? "?"} soma, ${ic.dend ?? "?"} dendrite, ${ic.artefact ?? "?"} artefact instead of ${d.counts.soma}, ${d.counts.dend}, ${d.counts.artefact}. The ROI map, features and tables below show the stored labels; the features are those at the imaging rate.`]);
   }
-  document.getElementById("sess-callout").innerHTML = notes.map(([c, t]) => `<p class="callout ${c}">${QC.esc(t)}</p>`).join("");
+  const so = QC.signoff(DATA, id), fl = flagsOf(s);
+  const bad = fl.filter(f => f.level === "bad").map(f => QC.esc(f.text)), wrn = fl.filter(f => f.level === "warn").map(f => QC.esc(f.text));
+  const k = s2p(s), prs = k && k.overlap_pairs ? k.overlap_pairs : [];
+  const verdict = `<p class="callout ${bad.length ? "bad" : wrn.length ? "" : "ok"}"><strong>Sign-off:</strong> ${QC.signoffChip(so)}${so && so.date_checked ? " " + QC.esc(so.date_checked) : ""}${so && so.notes ? " · " + QC.esc(so.notes) : ""}`
+    + `<br><strong>At problem level (${bad.length}):</strong> ${bad.length ? bad.join("; ") : "none"}`
+    + `<br><strong>At warning level (${wrn.length}):</strong> ${wrn.length ? wrn.join("; ") : "none"}`
+    + (prs.length ? `<br><strong>Overlapping ROI pairs:</strong> ${prs.map(p => `ROI ${p.a} and ROI ${p.b} (${QC.pct(p.frac, 0)})`).join("; ")}` : "")
+    + (k && k.frames ? `<br><strong>Frames:</strong> ops.npy ${QC.esc(String(k.frames.ops_nframes))}, F.npy ${QC.esc(String(k.frames.f_nframes))}, ca.h5 ${QC.esc(String(k.frames.ca_nframes))}; ${QC.fmt(k.frames.duration_min, 1)} min at ${QC.fmt(k.frames.imaging_fps, 2)} Hz` : "")
+    + "</p>";
+  document.getElementById("sess-callout").innerHTML = verdict + notes.map(([c, t]) => `<p class="callout ${c}">${QC.esc(t)}</p>`).join("");
   document.getElementById("sel-roi").innerHTML = d.rois.map(r => `<option value="${r.i}">ROI ${r.i} · ${CNAME[CLS[r.c]]} · P(soma) ${QC.fmt(r.p[1], 2)}</option>`).join("");
   const lc = QC.layout({ showlegend: true }); lc.xaxis.title = QC.axTitle("highest class probability"); lc.yaxis.title = QC.axTitle("ROIs");
   QC.plot("plot-cf", ["soma", "dend", "artefact"].map(c => QC.histLine(d.conf_hist[c], CNAME[c], QC.css(CCOL[c]))).map((t, i) => { const h = d.conf_hist[["soma", "dend", "artefact"][i]]; t.y = QC.histXY(h, false).y; t.hovertemplate = "%{x:.2f}: %{y} ROIs<extra></extra>"; return t; }), lc);
@@ -615,7 +712,8 @@ QC.nav("qc-rois.html");
 QC.header(DATA);
 drawClassifier();
 QC.state.session = QC.initialSession(S);
-QC.sessionTable(document.getElementById("tbl"), S, COLS);
+QC.sessionTable(document.getElementById("tbl-s2p"), ORDER, HEAD_COLS.concat(S2P_COLS));
+QC.sessionTable(document.getElementById("tbl"), ORDER, COLS);
 drawCounts();
 QC.sessionSelect(document.getElementById("sel-session"), S);
 QC.onSession(drawSession);

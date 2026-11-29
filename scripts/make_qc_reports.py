@@ -56,6 +56,7 @@ from hm2p.qc import movement as qmov  # noqa: E402
 from hm2p.qc import roi_assets as qra  # noqa: E402
 from hm2p.qc import rois as qroi  # noqa: E402
 from hm2p.qc import spikes as qspk  # noqa: E402
+from hm2p.qc import suite2p as qs2p  # noqa: E402
 from hm2p.qc import syllable_media as qsm  # noqa: E402
 from hm2p.qc import syllables as qsyl  # noqa: E402
 from hm2p.qc import tracking as qtrk  # noqa: E402
@@ -1224,6 +1225,14 @@ def collect_rois(c: Ctx) -> dict:
         roi_qc=roi_qc,
     )
     s["repro"] = repro
+    s["suite2p"] = qs2p.suite2p_checks(
+        ops,
+        stat,
+        labels,
+        F,
+        ca_nframes=len(ca_d["frame_times"]) if "frame_times" in ca_d else None,
+        imaging_fps=imaging_fps or None,
+    )
     s["asset"] = asset_key
     fields = qra.stat_fields(stat, npy("iscell.npy"))
     s["stat_fields"] = {
