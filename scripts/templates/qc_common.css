@@ -61,5 +61,9 @@ table.compact th, table.compact td { padding: 5px 9px; }
 .chip { font-size: 12px; border: 1px solid var(--rule); border-radius: 999px; padding: 1px 8px; color: var(--muted); white-space: nowrap; }
 .chip.excl { color: var(--bad); border-color: currentColor; }
 .chip.prim { color: var(--good); border-color: currentColor; }
+.chip.so-pass { color: var(--good); border-color: currentColor; }
+.chip.so-pass_with_caveat { color: var(--warn); border-color: currentColor; }
+.chip.so-fail, .chip.so-exclude { color: var(--bad); border-color: currentColor; }
+td .sub { color: var(--muted); font-weight: 400; }
 .roi-map { position: relative; width: 100%; max-width: 640px; }
 </style>

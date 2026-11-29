@@ -30,6 +30,15 @@ python scripts/build_qc_reports_html.py                    # write docs/qc/*.htm
 `--refresh` ignores the cache, `--sessions` restricts to given `exp_id`s. The
 report data go to `results/qc/data/{report}.json`.
 
+`--local-root DIR` (or `HM2P_DERIVATIVES_MIRROR`) points at a local mirror of
+the derivatives bucket with the same keys; an object found there is read from
+disk and not fetched from S3. With `--offline`, S3 is not contacted at all and
+an object missing from the mirror counts as absent.
+
+`build_qc_reports_html.py` reads `metadata/qc_signoff.csv` each time it runs
+and embeds the rows of the page's stage, so recording a sign-off needs a
+rebuild of the page but not a new collection.
+
 Code: per-session summaries in `src/hm2p/qc/` (pure functions, unit-tested);
 templates in `scripts/templates/qc_*.html` with shared helpers in
 `qc_common.css` / `qc_common.js`.
@@ -57,6 +66,17 @@ stretches to check in the video, and checks from `hm2p.pose.quality`:
 
 Also on the page:
 
+- **Session order, sign-off and verdict columns.** The cross-session table is
+  sorted worst first (checks at problem level, then at warning level) and shows
+  each session's row of the sign-off sheet. Selecting a session lists its checks
+  at problem and warning level in words.
+- **Jumps per keypoint.** A second cross-session table with the jump fraction
+  of each of the eight keypoints, each scored against the same levels.
+- **Files that go with the pose file.** Frame counts of the pose file,
+  `kinematics.h5` and the DLC meta file; whether the champion id stored in
+  `kinematics.h5` and in the provenance file of `labelled_30fps.mp4` equals the
+  current champion; the pixel size of the video DLC ran on. A mismatch counts
+  as a check at problem level.
 - **Frame viewer.** Per session about 15 still frames: the lowest-ranked frame
   in each of the eight low-confidence 10 s bins, the middle of the two longest
   ear-swap runs, the two largest jumps (for an out-and-back error, the frame
@@ -396,7 +416,7 @@ and `tail_base`.
 | --- | --- |
 | `pass` | No check at problem level, and in the frames flagged by the report the keypoints are on the animal |
 | `pass_with_caveat` | A check at warning level, or a problem-level check confined to stretches that are masked downstream (for example `bad_behav`); the check and the stretch are written in `notes` |
-| `fail` | A problem-level check across the session (jumps on any single keypoint, ear swaps, ear distance, body length, nose-to-tail order, left-ear side, dark − light likelihood), or a wrong crop or scale |
+| `fail` | A problem-level check across the session (jumps on any single keypoint, ear swaps, ear distance, body length, nose-to-tail order, left-ear side, dark − light likelihood, brightness step, or a file that does not match), or a wrong crop or scale |
 | `exclude` | The video is not usable |
 
 The status is set by the person who looked at the session; the levels are a
@@ -408,21 +428,16 @@ before it computes head direction and position, so fewer jumps reach
 `kinematics.h5` than are counted here. What remains is checked at the
 `movement` stage.
 
-Checked for all 26 sessions on 2026-11-29, from the local mirror of
-`s3://hm2p-derivatives` (no session differed):
+The report page is the record of these checks: `docs/qc/qc-tracking.html`
+applies the levels above, lists the sessions worst first and shows the sign-off
+status. On the page built on 2026-11-29, 7 sessions have at least one check at
+problem level, 15 have warnings only and 4 have none; the files that go with
+the pose file match in all 26 sessions.
 
-- the pose file is the champion model's (`snapshot_best-100`);
-- the champion id stored in `kinematics.h5` and in the provenance file of
-  `labelled_30fps.mp4` equals the current champion;
-- the pose file and `kinematics.h5` have the same number of frames;
-- none of the eight keypoints has a missing coordinate.
-
-Per-session values of every check, worst first:
-`docs/qc/tracking-summary-2026-11-29.tsv`. It was computed with
-`hm2p.qc.tracking.summarise_tracking` and `overview_row`, the functions the
-report page uses, with the frame rate, video scale and light flag taken from
-`kinematics.h5`. The brightness-step check is not in the table; it is on the
-report page.
+The per-session summaries on that page were collected on 2026-11-05 (the pose
+files have not changed since 2026-05-29). The file checks were added on
+2026-11-29 from the local mirror of `s3://hm2p-derivatives`, without a new
+collection from S3.
 
 Two properties of `labelled_30fps.mp4` to allow for when it is viewed with the
 pose file:

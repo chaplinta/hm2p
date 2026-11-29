@@ -427,6 +427,60 @@ def _anatomy(kp: KeypointData, scale: float, light: np.ndarray | None) -> dict:
     return res
 
 
+def consistency_summary(
+    n_pose: int,
+    champion_id: str | None,
+    n_kin: int | None = None,
+    kin_champion_id: str | None = None,
+    video_champion_id: str | None = None,
+    dlc_frame_size: tuple[int, int] | None = None,
+    dlc_nframes: int | None = None,
+) -> dict:
+    """Agreement between the pose file and the files derived from it.
+
+    Parameters
+    ----------
+    n_pose
+        Frames in the pose file.
+    champion_id
+        Current champion model id (``dlc-champion.json``).
+    n_kin
+        Frames in ``kinematics.h5`` (length of ``frame_times``).
+    kin_champion_id
+        ``dlc_champion_id`` attribute of ``kinematics.h5``.
+    video_champion_id
+        ``dlc_champion_id`` in the provenance file of ``labelled_30fps.mp4``.
+    dlc_frame_size
+        ``(width, height)`` in pixels of the video DLC ran on, from the DLC
+        meta file. Pose coordinates are in these pixels.
+    dlc_nframes
+        Frame count recorded in the DLC meta file.
+
+    Returns
+    -------
+    dict
+        The inputs, and for each comparison True, False, or None when one side
+        is missing: ``frames_match``, ``dlc_nframes_match``, ``kin_champion_ok``,
+        ``video_champion_ok``.
+    """
+
+    def same(a: object, b: object) -> bool | None:
+        return None if a is None or b is None else bool(a == b)
+
+    return {
+        "n_pose": int(n_pose),
+        "n_kin": None if n_kin is None else int(n_kin),
+        "dlc_nframes": None if dlc_nframes is None else int(dlc_nframes),
+        "frames_match": same(None if n_kin is None else int(n_kin), int(n_pose)),
+        "dlc_nframes_match": same(None if dlc_nframes is None else int(dlc_nframes), int(n_pose)),
+        "kin_champion_id": kin_champion_id,
+        "kin_champion_ok": same(kin_champion_id, champion_id),
+        "video_champion_id": video_champion_id,
+        "video_champion_ok": same(video_champion_id, champion_id),
+        "dlc_frame_size": None if dlc_frame_size is None else [int(v) for v in dlc_frame_size],
+    }
+
+
 def overview_row(s: dict) -> dict:
     """The few numbers shown per session in the cross-session table."""
     meds = [v["lik_q"]["q50"] for v in s["per_bp"].values() if v["lik_q"]["q50"] is not None]

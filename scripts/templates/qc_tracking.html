@@ -50,8 +50,18 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
 
     <section id="sessions">
       <h2>All sessions</h2>
-      <p class="caption">Click a row to open that session below; click a column header to sort. Shaded cells pass a warning (▲) or problem (●) level; the levels are listed under "How to read this". ✕ markers in the strip plot are sessions flagged <em>exclude</em> in experiments.csv (still processed).</p>
+      <p class="caption">Sessions are listed worst first: by the number of checks at problem level, then at warning level. Click a row to open that session below; click a column header to sort, and "Session" to return to this order. Shaded cells pass a warning (▲) or problem (●) level; the levels and the sign-off criteria are under "How to read this". The sign-off column is the row for this stage in <span class="path">metadata/qc_signoff.csv</span> when the page was built. ✕ markers in the strip plot are sessions flagged <em>exclude</em> in experiments.csv (still processed).</p>
       <div class="table-wrap scroll" id="tbl"></div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title">Jumps per keypoint</span></div>
+        <div class="table-wrap scroll" id="tbl-jumps"></div>
+        <p class="caption">Fraction of frames in which the keypoint moves faster than 150 cm/s. Each keypoint is scored on its own (warning above 0.5 %, problem above 2 %), because all eight enter stage 3: head direction is a confidence-weighted circular mean of five estimates built from the nose tip, both ears, the head midpoint and the neck; position is the mean of mid back, mouse centre and tail base. "Any keypoint" is the fraction of frames in which at least one of the eight jumps; it is shown for reference and not scored.</p>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title">Files that go with the pose file</span></div>
+        <div class="table-wrap scroll" id="tbl-cons"></div>
+        <p class="caption">Frame counts of the pose file, of <span class="path">kinematics.h5</span> and of the DLC meta file should be equal. "Champion" columns: the model id stored in <span class="path">kinematics.h5</span> and in the provenance file of <span class="path">labelled_30fps.mp4</span> equals the current champion. DLC input video: size in pixels of the video DLC ran on; pose coordinates are in these pixels. The labelled videos are all rendered at 416 × 304, so they are scaled differently in x and y wherever this size is not 832 × 608. — means the value was not collected.</p>
+      </div>
       <div class="chart-block">
         <div class="chart-head"><span class="chart-title">Compare sessions on one measure</span><label class="controls"><select id="strip-metric" aria-label="Measure"></select></label></div>
         <div id="plot-strip" class="plot short" role="img" aria-label="Chosen measure for each session, by cell type"></div>
@@ -177,7 +187,7 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
       <h2>How to read this</h2>
       <ul class="plain">
         <li><strong>Likelihood values are not probabilities.</strong> DeepLabCut 3 (PyTorch) likelihoods typically sit around 0.1–0.5 for a correct detection, so a fixed 0.9 threshold (used on the older Streamlit tracking page) rejects most good frames. Compare keypoints and sessions with each other instead, and use the jump and anatomy checks as the evidence of errors.</li>
-        <li><strong>Jumps</strong>: frame-to-frame displacement faster than 150 cm/s (converted to pixels with the session's video scale). Warning above 0.5 % of frames, problem above 2 % (any keypoint).</li>
+        <li><strong>Jumps</strong>: frame-to-frame displacement faster than 150 cm/s (converted to pixels with the session's video scale). Scored per keypoint: warning above 0.5 % of frames, problem above 2 %, for each of the eight keypoints. The fraction of frames in which any keypoint jumps is the union over the eight and is not scored.</li>
         <li><strong>Ear swaps</strong>: frames where the left ear is on the opposite side of the nose-to-neck axis from where it is in most of the session. Warning above 1 %, problem above 5 %. Swaps flip the ear-based head direction by up to 180°. Because this is relative to the session's own majority, a session labelled left/right the wrong way throughout shows 0 % here; the <strong>left ear side</strong> column catches that case (fraction of frames with the left ear on the positive side of the axis; flagged when a session falls on the other side of 50 % from most sessions).</li>
         <li><strong>Ear distance and body length outliers</strong>: more than 3 robust SD (3 × 1.4826 median absolute deviations) from the session median; NaN frames count as outliers. About 0.3 % of frames exceed this by chance. Warning above 2 %, problem above 10 %.</li>
         <li><strong>Nose-to-tail order</strong>: projected onto the nose→tail-base axis, keypoints should fall in anatomical order. Warning above 5 %, problem above 15 %.</li>
@@ -186,6 +196,18 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
         <li><strong>Brightness step</strong>: median, over light switches, of the change in mean frame brightness between the 20 s after and the 20 s before the switch, signed so that positive = brighter with the lights on, relative to the session's median brightness. Comparing just either side of each switch removes the slow decline over the session. Warning above 2 %, problem above 5 % in either direction.</li>
         <li><strong>Frame viewer</strong>: the question for each frame is whether the filled points sit on the right body parts. Open points are expected where a part is hidden (for example under the headstage cable); a filled point off the mouse is a confident error, which the likelihood cut-off does not remove.</li>
       </ul>
+    </section>
+
+    <section id="signoff">
+      <h2>Sign-off criteria</h2>
+      <p>Agreed 2026-11-29. The status of a session is set by the person who looked at it; the levels on this page say where to look and are not a verdict.</p>
+      <div class="table-wrap"><table class="compact"><thead><tr><th>Status</th><th>Condition</th></tr></thead><tbody>
+        <tr><td><span class="chip so-pass">pass</span></td><td>No check at problem level, and in the frames shown in the frame viewer the filled keypoints are on the right body parts.</td></tr>
+        <tr><td><span class="chip so-pass_with_caveat">pass with caveat</span></td><td>A check at warning level, or a problem-level check confined to stretches that are masked downstream (for example <span class="path">bad_behav</span>). The check and the stretch go in the notes.</td></tr>
+        <tr><td><span class="chip so-fail">fail</span></td><td>A problem-level check across the session (jumps on any single keypoint, ear swaps, ear distance, body length, nose-to-tail order, left-ear side, dark − light likelihood, brightness step, or a file that does not match), or a wrong crop or scale.</td></tr>
+        <tr><td><span class="chip so-exclude">exclude</span></td><td>The video is not usable.</td></tr>
+      </tbody></table></div>
+      <p class="caption">All checks are computed on the raw tracker output. Stage 3 removes low-likelihood points, interpolates gaps of up to 5 frames and applies a median filter before it computes head direction and position, so fewer errors reach <span class="path">kinematics.h5</span> than are counted here; what remains is checked on the movement page.</p>
     </section>
 
     <section id="methods">
@@ -214,9 +236,22 @@ const EAR_MAJ = (() => {
   const v = S.filter(s => s.overview && QC.isNum(s.overview.ear_left_pos_frac)).map(s => s.overview.ear_left_pos_frac > 0.5);
   return v.length ? v.filter(Boolean).length * 2 >= v.length : null;
 })();
+const BP = ["nose_tip", "left_ear", "right_ear", "head_midpoint", "neck", "mid_back", "mouse_center", "tail_base"];
+const JUMP = lvl(0.005, 0.02);
+const jumpOf = (s, b) => (s.summary && s.summary.per_bp && s.summary.per_bp[b] ? s.summary.per_bp[b].jump_frac : null);
+const worstJump = s => BP.reduce((best, b) => { const v = jumpOf(s, b); return QC.isNum(v) && (!best || v > best.v) ? { v, b } : best; }, null);
+const cons = s => (s.summary && s.summary.consistency) || null;
+const CONS_CHECKS = [
+  ["frames_match", "pose file and kinematics.h5 have different frame counts"],
+  ["dlc_nframes_match", "pose file and DLC meta file have different frame counts"],
+  ["kin_champion_ok", "kinematics.h5 was not made from the champion model"],
+  ["video_champion_ok", "labelled video was not rendered from the champion model"],
+];
 const COLS = [
   { key: "median_lik", label: "Median likelihood", fmt: v => QC.fmt(v, 3), title: "Median over keypoints of each keypoint's median likelihood" },
-  { key: "any_jump_frac", label: "Jumps", fmt: v => QC.pct(v, 2), flag: lvl(0.005, 0.02) },
+  { label: "Jumps, worst keypoint", jump: true, get: s => { const w = worstJump(s); return w ? w.v : null; }, flag: JUMP,
+    fmt: (v, s) => { const w = worstJump(s); return w ? `${QC.pct(v, 2)} <span class="sub">${QC.esc(BPN[w.b] || w.b)}</span>` : "—"; },
+    title: "Largest per-keypoint jump fraction among the eight keypoints; all eight are in the table below" },
   { key: "head_low2_frac", label: "Head keypoints low", fmt: v => QC.pct(v, 1) },
   { key: "ear_swap_frac", label: "Ear swaps", fmt: v => QC.pct(v, 2), flag: lvl(0.01, 0.05) },
   { key: "ear_left_pos_frac", label: "Left ear side", fmt: v => QC.pct(v, 0), flag: v => (EAR_MAJ === null ? null : (v > 0.5) !== EAR_MAJ ? "bad" : null),
@@ -230,6 +265,42 @@ const COLS = [
   { label: "Frames", get: s => s.summary ? s.summary.n_frames : null, fmt: v => QC.isNum(v) ? v.toLocaleString() : "—", noStrip: true },
   { label: "fps", get: s => s.summary ? s.summary.fps : null, fmt: v => QC.fmt(v, 0), noStrip: true },
 ];
+// every check of one session that is at warning or problem level
+function flagsOf(s) {
+  const out = [];
+  if (!s.summary) return out;
+  BP.forEach(b => { const v = jumpOf(s, b), f = QC.isNum(v) ? JUMP(Number(v)) : null; if (f) out.push({ level: f, text: `jumps on ${BPN[b] || b} (${QC.pct(v, 2)})` }); });
+  COLS.forEach(c => {
+    if (!c.flag || c.jump) return;
+    const v = c.get ? c.get(s) : (s.overview ? s.overview[c.key] : null), f = QC.isNum(v) ? c.flag(Number(v)) : null;
+    if (f) out.push({ level: f, text: `${c.label.toLowerCase()} (${String(c.fmt(v, s)).replace(/<[^>]+>/g, "")})` });
+  });
+  const k = cons(s);
+  if (k) CONS_CHECKS.forEach(([key, text]) => { if (k[key] === false) out.push({ level: "bad", text }); });
+  return out;
+}
+const nLevel = (s, level) => flagsOf(s).filter(f => f.level === level).length;
+const HEAD_COLS = [
+  { label: "Sign-off", noStrip: true, get: s => QC.signoffRank(QC.signoff(DATA, s.exp_id)), fmt: (v, s) => QC.signoffChip(QC.signoff(DATA, s.exp_id)),
+    title: "Status of this session for this stage in metadata/qc_signoff.csv; hover for the date and note" },
+  { label: "Checks at problem level", get: s => nLevel(s, "bad"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "bad" : null) },
+  { label: "Checks at warning level", get: s => nLevel(s, "warn"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "warn" : null) },
+];
+const JUMP_COLS = BP.map(b => ({ label: BPN[b], get: s => jumpOf(s, b), fmt: v => QC.pct(v, 2), flag: JUMP }))
+  .concat([{ key: "any_jump_frac", label: "Any keypoint (not scored)", fmt: v => QC.pct(v, 2) }]);
+const okCol = (label, key) => ({ label, get: s => { const k = cons(s); return k && k[key] !== null && k[key] !== undefined ? (k[key] ? 1 : 0) : null; },
+  fmt: v => (v === 1 ? "✓" : v === 0 ? "✕" : "—"), flag: v => (v === 0 ? "bad" : null) });
+const numCol = (label, key) => ({ label, get: s => { const k = cons(s); return k ? k[key] : null; }, fmt: v => (QC.isNum(v) ? Number(v).toLocaleString() : "—") });
+const CONS_COLS = [
+  numCol("Pose file frames", "n_pose"), numCol("kinematics.h5 frames", "n_kin"), numCol("DLC meta frames", "dlc_nframes"),
+  okCol("Pose = kinematics.h5", "frames_match"), okCol("Pose = DLC meta", "dlc_nframes_match"),
+  okCol("Champion in kinematics.h5", "kin_champion_ok"), okCol("Champion in labelled video", "video_champion_ok"),
+  { label: "DLC input video (px)", get: s => { const k = cons(s); return k && k.dlc_frame_size ? k.dlc_frame_size[0] : null; },
+    fmt: (v, s) => { const k = cons(s); return k && k.dlc_frame_size ? `${k.dlc_frame_size[0]} × ${k.dlc_frame_size[1]}` : "—"; } },
+];
+// worst first: problem-level checks, then warning-level checks, then the largest per-keypoint jump fraction
+const ORDER = S.slice().sort((a, b) => (nLevel(b, "bad") - nLevel(a, "bad")) || (nLevel(b, "warn") - nLevel(a, "warn"))
+  || (((worstJump(b) || { v: 0 }).v) - ((worstJump(a) || { v: 0 }).v)));
 const mmss = m => { const s = Math.round(m * 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const get = id => S.find(s => s.exp_id === id);
 
@@ -242,7 +313,12 @@ function drawSession(id) {
   if (!d.light_from_kinematics) warn.push("Light epochs could not be matched from kinematics.h5 (missing or different frame count), so light vs dark comparisons are not shown.");
   if (d.unit === "px") warn.push("No video scale (mm per pixel) found for this session; distances are in pixels.");
   if (d.extra_keypoints && d.extra_keypoints.length) warn.push(`The pose file also has ${d.extra_keypoints.length} keypoints that the pipeline does not use (${d.extra_keypoints.join(", ")}); they are not scored here.`);
-  document.getElementById("sess-callout").innerHTML = warn.map(w => `<p class="callout">${QC.esc(w)}</p>`).join("");
+  const so = QC.signoff(DATA, id), fl = flagsOf(s);
+  const bad = fl.filter(f => f.level === "bad").map(f => QC.esc(f.text)), wrn = fl.filter(f => f.level === "warn").map(f => QC.esc(f.text));
+  const verdict = `<p class="callout ${bad.length ? "bad" : wrn.length ? "" : "ok"}"><strong>Sign-off:</strong> ${QC.signoffChip(so)}${so && so.date_checked ? " " + QC.esc(so.date_checked) : ""}${so && so.notes ? " · " + QC.esc(so.notes) : ""}`
+    + `<br><strong>At problem level (${bad.length}):</strong> ${bad.length ? bad.join("; ") : "none"}`
+    + `<br><strong>At warning level (${wrn.length}):</strong> ${wrn.length ? wrn.join("; ") : "none"}</p>`;
+  document.getElementById("sess-callout").innerHTML = verdict + warn.map(w => `<p class="callout">${QC.esc(w)}</p>`).join("");
 
   // likelihood heatmap: rows = keypoints
   const h0 = d.per_bp[parts[0]].lik_hist, nb = h0.counts.length, w = (h0.hi - h0.lo) / nb;
@@ -274,7 +350,7 @@ function drawSession(id) {
   // per-keypoint table
   document.querySelector("#bp-table tbody").innerHTML = parts.map(b => {
     const p = d.per_bp[b], h = p.lik_hist, below = h.counts.slice(0, Math.round(0.1 / ((h.hi - h.lo) / h.counts.length))).reduce((a, x) => a + x, 0) / Math.max(1, h.n);
-    return `<tr><td>${QC.esc(BPN[b] || b)}</td><td class="num">${QC.fmt(p.lik_q.q50, 3)}</td><td class="num">${QC.fmt(p.cut_q25, 3)}</td><td class="num">${QC.pct(below)}</td><td class="num">${QC.pct(p.frac_nan, 2)}</td><td class="num">${QC.pct(p.jump_frac, 2)}</td><td class="num">${QC.pct(p.frozen_moving_frac, 2)}</td><td class="num">${QC.fmt(p.lik_median_light, 3)}</td><td class="num">${QC.fmt(p.lik_median_dark, 3)}</td></tr>`;
+    return `<tr><td>${QC.esc(BPN[b] || b)}</td><td class="num">${QC.fmt(p.lik_q.q50, 3)}</td><td class="num">${QC.fmt(p.cut_q25, 3)}</td><td class="num">${QC.pct(below)}</td><td class="num">${QC.pct(p.frac_nan, 2)}</td><td class="num${QC.isNum(p.jump_frac) && JUMP(Number(p.jump_frac)) ? " flag-" + JUMP(Number(p.jump_frac)) : ""}">${QC.pct(p.jump_frac, 2)}</td><td class="num">${QC.pct(p.frozen_moving_frac, 2)}</td><td class="num">${QC.fmt(p.lik_median_light, 3)}</td><td class="num">${QC.fmt(p.lik_median_dark, 3)}</td></tr>`;
   }).join("");
 
   // timeline heatmap
@@ -465,7 +541,9 @@ function drawIllum(d) {
 QC.nav("qc-tracking.html");
 QC.header(DATA);
 QC.state.session = QC.initialSession(S);
-const redrawTable = QC.sessionTable(document.getElementById("tbl"), S, COLS);
+const redrawTable = QC.sessionTable(document.getElementById("tbl"), ORDER, HEAD_COLS.concat(COLS));
+QC.sessionTable(document.getElementById("tbl-jumps"), ORDER, JUMP_COLS);
+QC.sessionTable(document.getElementById("tbl-cons"), ORDER, CONS_COLS);
 const redrawStrip = QC.metricStrip(document.getElementById("strip-metric"), document.getElementById("plot-strip"), S, COLS);
 QC.sessionSelect(document.getElementById("sel-session"), S);
 QC.onSession(drawSession);

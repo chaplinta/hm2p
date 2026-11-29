@@ -11,6 +11,7 @@ from hm2p.qc.common import decode_i16
 from hm2p.qc.tracking import (
     DEFAULT_JUMP_PX,
     _bin_max,
+    consistency_summary,
     displacement_trace,
     frozen_mask,
     jump_threshold_px,
@@ -229,3 +230,30 @@ def test_summarise_illumination_and_overview():
 def test_summarise_illumination_without_switches():
     s = summarise_illumination({"frame_times": np.arange(5.0), "intensities": np.ones(5)})
     assert s["on_step_median"] is None and s["step_rel"] is None and "light" not in s
+
+
+def test_consistency_summary_all_match():
+    c = consistency_summary(
+        100,
+        "dlc-x-snap1",
+        n_kin=100,
+        kin_champion_id="dlc-x-snap1",
+        video_champion_id="dlc-x-snap1",
+        dlc_frame_size=(832, 608),
+        dlc_nframes=100,
+    )
+    assert c["frames_match"] is True and c["dlc_nframes_match"] is True
+    assert c["kin_champion_ok"] is True and c["video_champion_ok"] is True
+    assert c["dlc_frame_size"] == [832, 608] and c["n_pose"] == 100
+
+
+def test_consistency_summary_mismatch_and_missing():
+    c = consistency_summary(
+        100, "dlc-x-snap1", n_kin=99, kin_champion_id="dlc-x-snap2", dlc_nframes=101
+    )
+    assert c["frames_match"] is False and c["dlc_nframes_match"] is False
+    assert c["kin_champion_ok"] is False
+    # nothing to compare: None, not False
+    assert c["video_champion_ok"] is None and c["dlc_frame_size"] is None
+    none = consistency_summary(10, None)
+    assert none["frames_match"] is None and none["kin_champion_ok"] is None
