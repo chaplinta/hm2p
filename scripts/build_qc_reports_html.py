@@ -42,7 +42,7 @@ REPO = Path(__file__).resolve().parent.parent
 TEMPLATES = REPO / "scripts" / "templates"
 DATA_DIR = REPO / "results" / "qc" / "data"
 OUT_DIR = REPO / "docs" / "qc"
-REPORTS = ("tracking", "movement", "syllables", "rois", "spikes")
+REPORTS = ("tracking", "movement", "syllables", "rois", "spikes", "sync")
 SIGNOFF = REPO / "metadata" / "qc_signoff.csv"
 # report page -> stage name in the sign-off sheet
 SIGNOFF_STAGE = {
@@ -51,6 +51,7 @@ SIGNOFF_STAGE = {
     "syllables": "syllables",
     "rois": "suite2p",
     "spikes": "spikes",
+    "sync": "sync",
 }
 QCCSS_MARK = "<!--__QCCSS__-->"
 QCJS_MARK = "<!--__QCJS__-->"

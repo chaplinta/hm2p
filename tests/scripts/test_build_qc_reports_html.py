@@ -126,6 +126,22 @@ def test_load_signoff_selects_stage_and_defaults(tmp_path):
     assert set(SIGNOFF_STAGE) == set(REPORTS)
 
 
+def test_sync_page_has_checks_signoff_and_exclude_column():
+    data = DOCS["sync"]()
+    data["signoff"] = {}
+    html = build_page("sync", data, "test-build", "/* plotly */")
+    for needle in (
+        "QC.signoffChip",
+        "QC.excludeCol",
+        "plot-tl",
+        "Sign-off criteria",
+        "light_step",
+    ):
+        assert needle in html
+    for name in ("tracking", "rois"):
+        assert 'QC.excludeCol(s => nLevel(s, "bad"))' in page_template(name)
+
+
 def test_rois_page_has_suite2p_checks_and_signoff():
     data = DOCS["rois"]()
     data["signoff"] = {

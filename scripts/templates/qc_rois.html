@@ -290,6 +290,7 @@ const HEAD_COLS = [
     title: "Status of this session for this stage in metadata/qc_signoff.csv; hover for the date and note" },
   { label: "Checks at problem level", get: s => nLevel(s, "bad"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "bad" : null) },
   { label: "Checks at warning level", get: s => nLevel(s, "warn"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "warn" : null) },
+  QC.excludeCol(s => nLevel(s, "bad")),
 ];
 // worst first: problem-level checks, then warning-level checks, then fewest soma ROIs
 const ORDER = S.slice().sort((a, b) => (nLevel(b, "bad") - nLevel(a, "bad")) || (nLevel(b, "warn") - nLevel(a, "warn"))

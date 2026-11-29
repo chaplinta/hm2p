@@ -57,6 +57,7 @@ from hm2p.qc import roi_assets as qra  # noqa: E402
 from hm2p.qc import rois as qroi  # noqa: E402
 from hm2p.qc import spikes as qspk  # noqa: E402
 from hm2p.qc import suite2p as qs2p  # noqa: E402
+from hm2p.qc import sync as qsync  # noqa: E402
 from hm2p.qc import syllable_media as qsm  # noqa: E402
 from hm2p.qc import syllables as qsyl  # noqa: E402
 from hm2p.qc import tracking as qtrk  # noqa: E402
@@ -66,7 +67,7 @@ log = logging.getLogger("make_qc_reports")
 
 BUCKET = "hm2p-derivatives"
 OUT_DIR = REPO / "results" / "qc"
-REPORTS = ("tracking", "movement", "syllables", "rois", "spikes")
+REPORTS = ("tracking", "movement", "syllables", "rois", "spikes", "sync")
 CA_KEYS_SPIKES = (
     "dff",
     "F_corr",
@@ -214,7 +215,21 @@ def session_meta(row: pd.Series) -> dict:
         "exclude": bool(row.get("exclude", 0) == 1),
         "primary": bool(row.get("primary_exp", 0) == 1),
         "notes": None if pd.isna(row.get("Notes")) else str(row["Notes"]),
+        "bad_behav_times": _sheet_text(row.get("bad_behav_times")),
+        "bad_2p_frames": _sheet_text(row.get("bad_2p_frames")),
     }
+
+
+def _sheet_text(v: Any) -> str:
+    """A cell of experiments.csv as text; empty for a missing value."""
+    return "" if v is None or (isinstance(v, float) and np.isnan(v)) else str(v).strip()
+
+
+def session_row(sub: str, ses: str) -> dict:
+    """The experiments.csv row of one session (empty dict when not listed)."""
+    t = sessions_table()
+    hit = t[(t["sub"] == sub) & (t["ses"] == ses)]
+    return {} if hit.empty else hit.iloc[0].to_dict()
 
 
 # ---------------------------------------------------------------------------
@@ -617,6 +632,61 @@ def collect_movement(c: Ctx) -> dict:
     key = f"traj-{c.sub}_{c.ses}"
     size = _write_asset("movement", key, qmov.trajectory_asset(kin[0]))
     s["traj_asset"] = {"key": key, "bytes": size, "step": qmov.TRAJ_STEP}
+    return s
+
+
+SYNC_WANTED = (
+    "frame_times",
+    "light_on",
+    "bad_behav",
+    "bad_frames",
+    "bad_imaging_frames",
+    "Fneu_raw",
+)
+
+
+def collect_sync(c: Ctx) -> dict:
+    """Synchronisation QC for one session, from timestamps.h5, kinematics.h5 and sync.h5."""
+    from hm2p.session import parse_bad_behav_times
+
+    ts = read_h5(f"movement/{c.sub}/{c.ses}/timestamps.h5")
+    if ts is None:
+        raise FileNotFoundError("timestamps.h5")
+    key = f"sync/{c.sub}/{c.ses}/sync.h5"
+    local = local_path(key)
+    # sync.h5 is ~0.13 GB: read the mirror copy when there is one, else in chunks
+    b = get_bytes(key) if LOCAL["offline"] or (local and local.is_file()) else get_large_bytes(key)
+    if b is None:
+        raise FileNotFoundError("sync.h5 (missing or download failed)")
+    sy, sy_attrs = h5_from_bytes(b, lambda n: n in SYNC_WANTED)
+    del b
+    kin = c.kinematics()
+    kt = kin[0].get("frame_times") if kin is not None else None
+    row = session_row(c.sub, c.ses)
+    raw_behav = _sheet_text(row.get("bad_behav_times"))
+    raw_2p = _sheet_text(row.get("bad_2p_frames"))
+    cam = np.asarray(ts[0].get("frame_times_camera", []), dtype=np.float64)
+    img = np.asarray(ts[0].get("frame_times_imaging", []), dtype=np.float64)
+    sheet_s = None
+    if raw_behav != "?" and cam.size and img.size:
+        # stage 3 applies the annotated times on the camera time base
+        iv = parse_bad_behav_times(raw_behav, float(cam[-1]))
+        sheet_s = qsync.interval_seconds(iv, float(img[0]), float(img[-1]))
+    s = qsync.summarise_sync(
+        ts[0],
+        ts[1],
+        sy,
+        sy_attrs,
+        n_pose=None if kt is None else len(kt),
+        kin_times=kt,
+        bad_behav_sheet_s=sheet_s,
+        bad_2p_sheet=qsync.parse_frame_ranges(raw_2p),
+    )
+    s["sheet"] = {"bad_behav_times": raw_behav, "bad_2p_frames": raw_2p}
+    cid = sy_attrs.get("dlc_champion_id")
+    cid = cid.decode() if isinstance(cid, bytes) else cid
+    want = (c.champion or {}).get("champion_id")
+    s["champion_current"] = None if want is None or cid is None else bool(cid == want)
     return s
 
 
@@ -1340,6 +1410,7 @@ COLLECTORS: dict[str, tuple[Callable[[Ctx], dict], Callable[[dict], dict]]] = {
     "syllables": (collect_syllables, qsyl.overview_row),
     "rois": (collect_rois, qroi.overview_row),
     "spikes": (collect_spikes, qspk.overview_row),
+    "sync": (collect_sync, qsync.overview_row),
 }
 
 

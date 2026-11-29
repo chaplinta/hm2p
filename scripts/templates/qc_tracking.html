@@ -307,6 +307,7 @@ const HEAD_COLS = [
     title: "Status of this session for this stage in metadata/qc_signoff.csv; hover for the date and note" },
   { label: "Checks at problem level", get: s => nLevel(s, "bad"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "bad" : null) },
   { label: "Checks at warning level", get: s => nLevel(s, "warn"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "warn" : null) },
+  QC.excludeCol(s => nLevel(s, "bad")),
 ];
 const JUMP_COLS = BP.map(b => ({ label: BPN[b], get: s => jumpOf(s, b), fmt: v => QC.pct(v, 2), flag: JUMP }))
   .concat([{ key: "any_jump_frac", label: "Any keypoint (not scored)", fmt: v => QC.pct(v, 2) }]);

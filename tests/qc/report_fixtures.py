@@ -9,11 +9,12 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from hm2p.qc import movement, rois, spikes, syllables, tracking
+from hm2p.qc import movement, rois, spikes, syllables, sync, tracking
 from tests.qc.test_movement import _kin
 from tests.qc.test_rois import _disk
 from tests.qc.test_spikes import _ca
 from tests.qc.test_syllables import _sequence
+from tests.qc.test_sync import _session
 from tests.qc.test_tracking import _mouse
 
 META = [
@@ -179,7 +180,45 @@ def spikes_doc() -> dict:
     return _doc("spikes", _entries(make, spikes.overview_row))
 
 
+def sync_doc() -> dict:
+    def make(i: int) -> dict:
+        rng = np.random.default_rng(i)
+        ts, ts_attrs = _session(n_img=3000)
+        ft = ts["frame_times_imaging"]
+        light = sync.light_state_at(ft, ts["light_on_times"], ts["light_off_times"])
+        arrays = {
+            "frame_times": ft,
+            "light_on": light,
+            "bad_behav": (ft > 50) & (ft < 80),
+            "bad_frames": (ft > 50) & (ft < 80),
+            "bad_imaging_frames": np.zeros(ft.size, bool),
+            "Fneu_raw": 100 + rng.normal(0, 1, (3, ft.size)) + 3.0 * light,
+        }
+        attrs = {
+            "sync_status": "OK_WITH_WARNINGS",
+            "sync_warnings": '["cross_start_offset_high", "frame_count_off_by_one"]',
+            "sync_failures": "[]",
+            "n_tiff_frames": 3000,
+            "sync_diag/cam_n_pulses": ts["frame_times_camera"].size,
+        }
+        s = sync.summarise_sync(
+            ts,
+            ts_attrs,
+            arrays,
+            attrs,
+            n_pose=int(ts["frame_times_camera"].size * 0.3),
+            bad_behav_sheet_s=30.0,
+            bad_2p_sheet=[(2000, 2500)],
+        )
+        s["sheet"] = {"bad_behav_times": "0:50-1:20", "bad_2p_frames": "2000-2500"}
+        s["champion_current"] = True
+        return s
+
+    return _doc("sync", _entries(make, sync.overview_row))
+
+
 DOCS = {
+    "sync": sync_doc,
     "tracking": tracking_doc,
     "movement": movement_doc,
     "syllables": syllables_doc,
