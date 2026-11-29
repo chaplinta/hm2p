@@ -287,6 +287,23 @@ correlations, and the fraction of soma ROIs failing each threshold in
 `hm2p.calcium.qc`. A 90 s trace viewer per ROI shows dF/F with both event masks
 and the CASCADE rate, and the whole-session F with its F0 baseline.
 
+Added 2026-11-29: the sign-off column, the exclude-flag column and a
+worst-first order, and these session checks:
+
+| Check | Definition | Proposed warning / problem |
+| --- | --- | --- |
+| Soma ROIs | soma ROIs in `ca.h5` | < 10 / < 5 |
+| Neuropil method, F0 method, CASCADE model | `neuropil_method`, `f0_method`, `spikes_model` in `ca.h5` | — / differs from most sessions |
+| Recorded and present | dF/F denominator recorded; CASCADE spikes and both event masks present | — / not |
+| CASCADE rate | session median over soma ROIs | > 3 Hz / > 10 Hz |
+| Soma failing signal checks | soma ROIs outside at least one `hm2p.calcium.qc` threshold other than the bleaching slope | > 25 % / > 50 % |
+
+These levels and the statuses on the page are proposals and have not been
+agreed; the other levels (SNR, Jaccard, events with spikes, spike–dF/F ρ, raw F
+end / start) are those already listed above. In the 2026-11-29 build all 26
+sessions carry the same neuropil method (FISSA), F0 method (rolling) and
+CASCADE model.
+
 ### Synchronisation
 
 Added 2026-11-29 (`hm2p.qc.sync.summarise_sync`). The page recomputes the

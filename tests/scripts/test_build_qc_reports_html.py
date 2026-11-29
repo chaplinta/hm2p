@@ -142,6 +142,15 @@ def test_sync_page_has_checks_signoff_and_exclude_column():
         assert 'QC.excludeCol(s => nLevel(s, "bad"))' in page_template(name)
 
 
+@pytest.mark.parametrize("name", ["movement", "spikes"])
+def test_movement_and_spikes_pages_have_signoff_and_exclude_column(name):
+    data = DOCS[name]()
+    data["signoff"] = {}
+    html = build_page(name, data, "test-build", "/* plotly */")
+    for needle in ("QC.signoffChip", "QC.excludeCol", "Sign-off criteria", "flagsOf"):
+        assert needle in html
+
+
 def test_rois_page_has_suite2p_checks_and_signoff():
     data = DOCS["rois"]()
     data["signoff"] = {
