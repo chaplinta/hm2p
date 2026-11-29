@@ -271,6 +271,14 @@ def test_collect_tracking_reads_dlc_file(monkeypatch, tmp_path):
     assert set(s["bodyparts"]) >= {"nose_tip", "left_ear", "tail_base"}
     assert s["light_from_kinematics"] is False
     assert s["consistency"]["n_pose"] == 300 and s["consistency"]["frames_match"] is None
+    assert s["off_animal"]["cutoff"] == mqr.DEFAULT_POSE_CUTOFF
+    assert "below_cut_frac" in s["per_bp"]["nose_tip"]
+
+
+def test_pose_cutoff_reads_attr_or_default():
+    assert mqr.pose_cutoff({"confidence_threshold": 0.3}) == 0.3
+    assert mqr.pose_cutoff({}) == mqr.DEFAULT_POSE_CUTOFF
+    assert mqr.pose_cutoff({"confidence_threshold": "quantile:0.25"}) == mqr.DEFAULT_POSE_CUTOFF
 
 
 def test_get_bytes_retries_connection_errors(monkeypatch):

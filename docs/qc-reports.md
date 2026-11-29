@@ -51,12 +51,14 @@ Raw tracker output before filtering. DLC 3 (PyTorch) likelihoods are not
 calibrated probabilities (typically 0.1–0.5 for correct detections), so no
 fixed likelihood cut-off is used to score a session. The page shows per-keypoint
 likelihood distributions with the 25th percentile (the kinematics stage's
-default `quantile:0.25` cut-off), a 10 s timeline, the lowest-confidence
+cut-off until 2026-10; it now applies a fixed cut-off, 0.5 by default, read
+from `kinematics.h5`), a 10 s timeline, the lowest-confidence
 stretches to check in the video, and checks from `hm2p.pose.quality`:
 
 | Check | Definition | Warning / problem |
 | --- | --- | --- |
 | Jumps | frame-to-frame displacement > 150 cm/s; the page reports the fraction of frames in which any keypoint jumps, the sign-off judges each keypoint separately (see "Pass criteria: tracking") | > 0.5 % / > 2 % of frames |
+| Kept but off the mouse | keypoint with likelihood at or above the stage 3 cut-off and more than 100 mm from the `mouse_center` keypoint (`hm2p.qc.tracking.confident_off_animal`); reported per keypoint, for the head-direction keypoints together and for the body-position keypoints together, as a fraction of all frames | none agreed (added 2026-11-29) |
 | Ear swaps | left ear on the minority side of the nose→neck axis within the session | > 1 % / > 5 % |
 | Left ear side | fraction of frames with the left ear on the positive side; must fall on the same side of 50 % as most sessions (catches whole-session left/right mislabelling) | — / other side |
 | Ear-distance, body-length outliers | > 3 robust SD (3 × 1.4826 MAD) from session median, or NaN | > 2 % / > 10 % |
@@ -427,6 +429,15 @@ low-likelihood points, interpolates short gaps and applies a median filter
 before it computes head direction and position, so fewer jumps reach
 `kinematics.h5` than are counted here. What remains is checked at the
 `movement` stage.
+
+One check counts errors that the stage 3 likelihood cut-off does not remove:
+"kept but off the mouse" (table under "Tracking"). It was added on 2026-11-29,
+after the frame viewer showed single keypoints placed on a few fixed spots at
+the edge of the arena with likelihood above the cut-off. The 100 mm distance
+is a fixed constant: in the sessions without flags a confident nose is within
+about 90 mm of the body centre in 99.9 % of frames. No warning or problem level
+has been agreed for it, so it does not count towards a session's number of
+checks at problem or warning level.
 
 The report page is the record of these checks: `docs/qc/qc-tracking.html`
 applies the levels above, lists the sessions worst first and shows the sign-off

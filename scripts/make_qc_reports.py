@@ -260,6 +260,16 @@ class Ctx:
 TRACKING_MEDIA: dict[str, Any] = {"frames": True, "tmp_dir": None}
 RAW_BUCKET = "hm2p-rawdata"
 DEFAULT_POSE_CUTOFF = 0.5  # config/pipeline.yaml pose_confidence_threshold
+
+
+def pose_cutoff(attrs: dict) -> float:
+    """Likelihood cut-off recorded in kinematics.h5, or the pipeline default."""
+    try:
+        return float(attrs.get("confidence_threshold", DEFAULT_POSE_CUTOFF))
+    except (TypeError, ValueError):
+        return DEFAULT_POSE_CUTOFF
+
+
 DLC_SUBSAMPLE_FPS = 30  # DLC ran on `ffmpeg -i <overhead.mp4> -r 30` (scripts/run_dlc_retrain.py)
 LABELLED_SIZE = (416, 304)  # labelled_30fps.mp4 is the 30 fps video resized to this
 
@@ -384,10 +394,7 @@ def tracking_frames_asset(
     kin_ok = "frame_times" in k and len(k["frame_times"]) == n
     orient = float(attrs.get("orientation_deg", 0.0) or 0.0)
     kscale = float(attrs.get("scale_mm_per_px", 0.0) or 0.0)
-    try:
-        cutoff = float(attrs.get("confidence_threshold", DEFAULT_POSE_CUTOFF))
-    except (TypeError, ValueError):
-        cutoff = DEFAULT_POSE_CUTOFF
+    cutoff = pose_cutoff(attrs)
     out_frames = []
     for p in picks:
         f = p["frame"]
@@ -568,8 +575,10 @@ def collect_tracking(c: Ctx) -> dict:
     del ds
     n_pose = len(next(iter(kp.values()))["x"])
     light = None
+    cutoff = DEFAULT_POSE_CUTOFF
     if kin is not None:
         k, attrs = kin
+        cutoff = pose_cutoff(attrs)
         # kinematics.h5 is computed from this pose file, frame for frame: use its
         # frame rate and video scale so tracking QC matches stage 3
         if "frame_times" in k and len(k["frame_times"]) == n_pose:
@@ -577,7 +586,7 @@ def collect_tracking(c: Ctx) -> dict:
         if attrs.get("scale_mm_per_px"):
             scale, scale_source = float(attrs["scale_mm_per_px"]), "kinematics.h5"
         light = k.get("light_on")
-    s = qtrk.summarise_tracking(kp, fps=fps, mm_per_px=scale, light_on=light)
+    s = qtrk.summarise_tracking(kp, fps=fps, mm_per_px=scale, light_on=light, cutoff=cutoff)
     s["fps_source"], s["scale_source"] = fps_source, scale_source
     s["pose_file"] = key.split("/")[-1]
     s["champion_id"] = champ_id

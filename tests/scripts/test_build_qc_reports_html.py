@@ -132,5 +132,5 @@ def test_tracking_page_reads_signoff_and_consistency():
         data["sessions"][0]["exp_id"]: {"status": "pass", "date_checked": "", "notes": ""}
     }
     html = build_page("tracking", data, "test-build", "/* plotly */")
-    for needle in ("QC.signoffChip", "tbl-jumps", "tbl-cons", "Sign-off criteria"):
+    for needle in ("QC.signoffChip", "tbl-jumps", "tbl-off", "tbl-cons", "Sign-off criteria"):
         assert needle in html

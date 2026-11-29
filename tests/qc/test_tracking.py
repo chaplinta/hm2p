@@ -6,11 +6,16 @@ import json
 
 import numpy as np
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from hm2p.qc.common import decode_i16
 from hm2p.qc.tracking import (
     DEFAULT_JUMP_PX,
+    DEFAULT_OFF_ANIMAL_PX,
+    OFF_ANIMAL_MM,
     _bin_max,
+    confident_off_animal,
     consistency_summary,
     displacement_trace,
     frozen_mask,
@@ -18,6 +23,8 @@ from hm2p.qc.tracking import (
     keypoints_from_dataset,
     light_steps,
     normalise_names,
+    off_animal_summary,
+    off_animal_threshold_px,
     overview_row,
     summarise_illumination,
     summarise_tracking,
@@ -257,3 +264,103 @@ def test_consistency_summary_mismatch_and_missing():
     assert c["video_champion_ok"] is None and c["dlc_frame_size"] is None
     none = consistency_summary(10, None)
     assert none["frames_match"] is None and none["kin_champion_ok"] is None
+
+
+def _confident_mouse(n: int = 900) -> dict:
+    kp = _mouse(n)
+    for d in kp.values():
+        d["likelihood"] = np.full(n, 0.9)
+    return kp
+
+
+def test_off_animal_threshold_scales():
+    assert off_animal_threshold_px(None) == DEFAULT_OFF_ANIMAL_PX
+    assert off_animal_threshold_px(0.0) == DEFAULT_OFF_ANIMAL_PX
+    assert off_animal_threshold_px(0.5) == pytest.approx(OFF_ANIMAL_MM / 0.5)
+
+
+def test_confident_off_animal_needs_likelihood_distance_and_reference():
+    kp = _confident_mouse()
+    parts = list(kp)
+    # confident and far: counted
+    kp["nose_tip"]["x"][100:130] += 500
+    # far but below the cut-off: the kinematics stage discards it, not counted
+    kp["tail_base"]["x"][200:220] += 500
+    kp["tail_base"]["likelihood"][200:220] = 0.2
+    # confident and far while the reference is below the cut-off: frame not scored
+    kp["left_ear"]["x"][300:310] += 500
+    kp["mouse_center"]["likelihood"][300:310] = 0.1
+    # NaN coordinates never count
+    kp["neck"]["x"][400:405] = np.nan
+    masks, scored = confident_off_animal(kp, parts, cutoff=0.5, max_dist_px=120.0)
+    assert "mouse_center" not in masks and set(masks) == set(parts) - {"mouse_center"}
+    assert np.flatnonzero(masks["nose_tip"]).tolist() == list(range(100, 130))
+    assert not masks["tail_base"].any() and not masks["left_ear"].any()
+    assert not masks["neck"].any()
+    assert scored.sum() == 890 and not scored[300:310].any()
+
+
+def test_confident_off_animal_marks_others_when_reference_is_misplaced():
+    kp = _confident_mouse()
+    kp["mouse_center"]["x"][50:60] += 500
+    masks, scored = confident_off_animal(kp, list(kp), cutoff=0.5, max_dist_px=120.0)
+    assert scored.all()
+    assert all(m[50:60].all() and m.sum() == 10 for m in masks.values())
+
+
+def test_off_animal_summary_fractions_and_groups():
+    kp = _confident_mouse()
+    parts = list(kp)
+    kp["nose_tip"]["x"][0:90] += 500  # head-direction keypoint, 10 % of frames
+    kp["tail_base"]["y"][450:495] += 500  # body-position keypoint, 5 % of frames
+    s = off_animal_summary(kp, parts, fps=30.0, mm_per_px=0.5, cutoff=0.5)
+    json.dumps(s)
+    assert s["unit"] == "mm" and s["max_dist"] == OFF_ANIMAL_MM and s["cutoff"] == 0.5
+    assert s["per_bp"]["nose_tip"] == pytest.approx(0.10)
+    assert s["per_bp"]["tail_base"] == pytest.approx(0.05)
+    assert s["per_bp"]["left_ear"] == 0.0
+    assert s["hd_frac"] == pytest.approx(0.10) and s["pos_frac"] == pytest.approx(0.05)
+    assert s["any_frac"] == pytest.approx(0.15) and s["scored_frac"] == 1.0
+    assert s["timeline"] == pytest.approx([0.3, 0.15, 0.0])  # 10 s bins of 300 frames
+    px = off_animal_summary(kp, parts, fps=30.0)
+    assert px["unit"] == "px" and px["max_dist"] == DEFAULT_OFF_ANIMAL_PX
+    assert off_animal_summary(kp, [b for b in parts if b != "mouse_center"], fps=30.0) is None
+
+
+def test_summary_reports_off_animal_and_below_cutoff():
+    kp = _confident_mouse()
+    kp["nose_tip"]["x"][0:90] += 500
+    kp["left_ear"]["likelihood"][0:180] = 0.3
+    s = summarise_tracking(kp, fps=30.0, mm_per_px=0.5, cutoff=0.5)
+    assert s["off_animal"]["hd_frac"] == pytest.approx(0.10)
+    assert s["per_bp"]["left_ear"]["below_cut_frac"] == pytest.approx(0.2)
+    assert s["per_bp"]["nose_tip"]["below_cut_frac"] == 0.0
+    row = overview_row(s)
+    assert row["off_any_frac"] == pytest.approx(0.10) and row["off_pos_frac"] == 0.0
+    # a cut-off above every likelihood leaves nothing to count
+    high = summarise_tracking(kp, fps=30.0, mm_per_px=0.5, cutoff=0.95)
+    assert high["off_animal"]["any_frac"] == 0.0 and high["off_animal"]["scored_frac"] == 0.0
+    # without the body-centre keypoint the check is absent, and the row says so
+    no_ref = summarise_tracking({b: d for b, d in kp.items() if b != "mouse_center"}, fps=30.0)
+    assert no_ref["off_animal"] is None and overview_row(no_ref)["off_any_frac"] is None
+
+
+@given(
+    cutoff=st.floats(0.0, 1.0),
+    dist=st.floats(1.0, 2000.0),
+    seed=st.integers(0, 50),
+)
+@settings(max_examples=40, deadline=None)
+def test_confident_off_animal_properties(cutoff, dist, seed):
+    rng = np.random.default_rng(seed)
+    kp = _mouse(n=120, seed=seed)
+    kp["nose_tip"]["x"] += rng.choice([0.0, 800.0], size=120)
+    kp["nose_tip"]["likelihood"] = rng.uniform(0, 1, 120)
+    masks, scored = confident_off_animal(kp, list(kp), cutoff, dist)
+    for b, m in masks.items():
+        assert m.dtype == bool and m.shape == (120,)
+        assert not (m & ~scored).any()  # only scored frames are marked
+        assert not (m & (kp[b]["likelihood"] < cutoff)).any()  # only kept keypoints
+    # a larger distance can only remove marks
+    wider, _ = confident_off_animal(kp, list(kp), cutoff, dist * 2)
+    assert all(not (wider[b] & ~masks[b]).any() for b in masks)

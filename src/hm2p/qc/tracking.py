@@ -7,8 +7,14 @@ kinematics stage. Anatomical checks reuse :mod:`hm2p.pose.quality`.
 DLC 3.x (PyTorch) likelihoods are not calibrated probabilities and typically
 sit around 0.1-0.5, so no fixed likelihood cut-off is used to score a
 session; the report shows distributions and the per-keypoint 25th
-percentile, which is the cut the kinematics stage applies by default
-(``confidence_threshold = "quantile:0.25"`` until 2026-10; now a fixed 0.5).
+percentile (the cut the kinematics stage applied until 2026-10,
+``confidence_threshold = "quantile:0.25"``).
+
+The kinematics stage now applies a fixed cut-off (0.5 by default) and keeps
+every keypoint at or above it. A keypoint that is placed on something other
+than the mouse with a likelihood above the cut-off therefore reaches stage 3.
+:func:`confident_off_animal` counts those frames: likelihood at or above the
+cut-off and more than ``OFF_ANIMAL_MM`` from the body-centre keypoint.
 """
 
 from __future__ import annotations
@@ -57,6 +63,19 @@ CUT_QUANTILE = 0.25
 # normal distribution, so z = 3 * 1.4826 corresponds to 3 SD (~0.3 % by chance)
 OUTLIER_Z_MAD = 3.0 * 1.4826
 BODY_MOVING_MM = 5.0  # body-centre span within 1 s above which the mouse counts as moving
+# Stage 3 default (hm2p.kinematics.compute.DEFAULT_CONFIDENCE_THRESHOLD); the
+# collector passes the value stored in kinematics.h5 when there is one.
+POSE_CUTOFF = 0.5
+# A keypoint farther than this from the body-centre keypoint is not on the
+# mouse: nose to body centre is about 50 mm and tail base to body centre about
+# 35 mm in these videos, so 100 mm leaves room for a stretched posture.
+OFF_ANIMAL_MM = 100.0
+DEFAULT_OFF_ANIMAL_PX = 120.0  # used when the video scale is unknown
+OFF_ANIMAL_REF = "mouse_center"
+# keypoints that enter the stage 3 head-direction estimates, and those averaged
+# into the stage 3 body position (hm2p.kinematics.compute)
+HD_KEYPOINTS = ("nose_tip", "left_ear", "right_ear", "head_midpoint", "neck")
+POSITION_KEYPOINTS = ("mid_back", "mouse_center", "tail_base")
 
 KeypointData = dict[str, dict[str, npt.NDArray[np.floating]]]
 
@@ -103,6 +122,98 @@ def jump_threshold_px(fps: float, mm_per_px: float | None) -> float:
     if mm_per_px is None or mm_per_px <= 0 or fps <= 0:
         return DEFAULT_JUMP_PX
     return MAX_SPEED_MM_S / fps / mm_per_px
+
+
+def off_animal_threshold_px(mm_per_px: float | None) -> float:
+    """Distance (px) from the body centre beyond which a keypoint is off the mouse."""
+    if mm_per_px is None or mm_per_px <= 0:
+        return DEFAULT_OFF_ANIMAL_PX
+    return OFF_ANIMAL_MM / mm_per_px
+
+
+def confident_off_animal(
+    kp: KeypointData,
+    parts: list[str],
+    cutoff: float,
+    max_dist_px: float,
+    ref: str = OFF_ANIMAL_REF,
+) -> tuple[dict[str, np.ndarray], np.ndarray]:
+    """Frames where a keypoint passes the likelihood cut-off but is far from the body centre.
+
+    The likelihood cut-off of the kinematics stage keeps every keypoint at or
+    above *cutoff*, wherever it is. This marks, per keypoint, the frames in
+    which the keypoint is kept although it lies more than *max_dist_px* from
+    the reference keypoint *ref* (the body centre, the keypoint with the
+    fewest jumps). A frame is scored only when *ref* itself is finite and at
+    or above the cut-off; when *ref* is the misplaced keypoint, the other
+    keypoints are the ones marked.
+
+    Returns
+    -------
+    masks
+        ``{bodypart: bool (n_frames,)}`` for every keypoint in *parts* except *ref*.
+    scored
+        ``bool (n_frames,)``: frames in which *ref* was usable.
+    """
+    rx = np.asarray(kp[ref]["x"], dtype=np.float64)
+    ry = np.asarray(kp[ref]["y"], dtype=np.float64)
+    rl = np.nan_to_num(np.asarray(kp[ref]["likelihood"], dtype=np.float64), nan=-1.0)
+    scored = np.isfinite(rx) & np.isfinite(ry) & (rl >= cutoff)
+    masks: dict[str, np.ndarray] = {}
+    for b in parts:
+        if b == ref:
+            continue
+        x = np.asarray(kp[b]["x"], dtype=np.float64)
+        y = np.asarray(kp[b]["y"], dtype=np.float64)
+        lik = np.nan_to_num(np.asarray(kp[b]["likelihood"], dtype=np.float64), nan=-1.0)
+        with np.errstate(invalid="ignore"):
+            far = np.hypot(x - rx, y - ry) > max_dist_px  # NaN compares False
+        masks[b] = scored & far & (lik >= cutoff)
+    return masks, scored
+
+
+def off_animal_summary(
+    kp: KeypointData,
+    parts: list[str],
+    fps: float,
+    mm_per_px: float | None = None,
+    cutoff: float = POSE_CUTOFF,
+    bin_s: float = TIMELINE_BIN_S,
+) -> dict | None:
+    """JSON-ready summary of :func:`confident_off_animal`; None without the reference keypoint.
+
+    All fractions are of all frames of the session. ``hd_frac`` counts frames
+    with at least one head-direction keypoint marked, ``pos_frac`` frames with
+    at least one body-position keypoint (other than the reference) marked.
+    """
+    if OFF_ANIMAL_REF not in parts:
+        return None
+    has_scale = bool(mm_per_px and mm_per_px > 0)
+    max_px = off_animal_threshold_px(mm_per_px)
+    masks, scored = confident_off_animal(kp, parts, cutoff, max_px)
+    n = scored.size
+
+    def union(names: tuple[str, ...] | list[str]) -> np.ndarray:
+        out = np.zeros(n, dtype=bool)
+        for b in names:
+            if b in masks:
+                out |= masks[b]
+        return out
+
+    any_off = union(list(masks))
+    per_bin = max(1, round(bin_s * fps))
+    return {
+        "cutoff": fnum(cutoff, 3),
+        "ref": OFF_ANIMAL_REF,
+        "max_dist": fnum(OFF_ANIMAL_MM if has_scale else max_px, 1),
+        "unit": "mm" if has_scale else "px",
+        "scored_frac": fnum(scored.mean()) if n else None,
+        "per_bp": {b: fnum(m.mean()) if n else None for b, m in masks.items()},
+        "any_frac": fnum(any_off.mean()) if n else None,
+        "hd_frac": fnum(union(HD_KEYPOINTS).mean()) if n else None,
+        "pos_frac": fnum(union(POSITION_KEYPOINTS).mean()) if n else None,
+        "timeline": rounded(bin_reduce(any_off.astype(float), per_bin), 4),
+    }
 
 
 def frozen_mask(
@@ -173,6 +284,7 @@ def summarise_tracking(
     mm_per_px: float | None = None,
     light_on: npt.ArrayLike | None = None,
     bin_s: float = TIMELINE_BIN_S,
+    cutoff: float = POSE_CUTOFF,
 ) -> dict:
     """JSON-ready tracking-quality summary of one session.
 
@@ -188,6 +300,8 @@ def summarise_tracking(
         Per-frame room-light flag; resampled by index if its length differs.
     bin_s
         Timeline bin width (s).
+    cutoff
+        Likelihood cut-off the kinematics stage applies to this session.
     """
     kp = normalise_names(kp)
     # Score only the keypoints the pipeline uses; the DLC model also outputs
@@ -216,6 +330,10 @@ def summarise_tracking(
     lik_series: dict[str, np.ndarray] = {}
     for b in parts:
         s, jumps, lik = _bp_summary(kp[b], light, jump_px, frozen_win, body_moving)
+        # frames the kinematics stage discards for this keypoint (NaN counts as below)
+        s["below_cut_frac"] = (
+            fnum(np.mean(np.nan_to_num(lik, nan=-1.0) < cutoff)) if lik.size else None
+        )
         per_bp[b] = s
         any_jump |= jumps
         lik_series[b] = lik
@@ -259,6 +377,7 @@ def summarise_tracking(
         "any_jump_frac": fnum(any_jump.mean()),
         "head_low2_frac": fnum((n_head_low >= 2).mean()),
         "disp": displacement_trace(kp, parts, max(1, round(DISP_BIN_S * fps)), scale),
+        "off_animal": off_animal_summary(kp, parts, fps, mm_per_px, cutoff, bin_s),
     }
     out["disp"]["bin_s"] = DISP_BIN_S
     out.update(_anatomy(kp, scale, light))
@@ -492,6 +611,9 @@ def overview_row(s: dict) -> dict:
     return {
         "median_lik": fnum(np.median(meds)) if meds else None,
         "any_jump_frac": s["any_jump_frac"],
+        "off_any_frac": (s.get("off_animal") or {}).get("any_frac"),
+        "off_hd_frac": (s.get("off_animal") or {}).get("hd_frac"),
+        "off_pos_frac": (s.get("off_animal") or {}).get("pos_frac"),
         "head_low2_frac": s["head_low2_frac"],
         "ear_outlier_frac": s.get("ear", {}).get("outlier_frac"),
         "ear_swap_frac": s.get("ear", {}).get("swap_frac"),
