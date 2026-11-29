@@ -280,7 +280,7 @@ td .sub { color: var(--muted); font-weight: 400; }
       <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
       <div class="eyebrow">hm2p · data quality · stage 1 Suite2p and ROI classification</div>
       <h1>Suite2p and cell classification quality</h1>
-      <p class="meta">XGBoost classifier (26 shape and signal features) that labels each Suite2p ROI as soma, dendrite or artefact; runs at the end of stage 1 and writes roi_class.npy, roi_class_prob.npy and iscell.npy. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-11-29 · 07cd538. <span hidden id="champion"></span></p>
+      <p class="meta">XGBoost classifier (26 shape and signal features) that labels each Suite2p ROI as soma, dendrite or artefact; runs at the end of stage 1 and writes roi_class.npy, roi_class_prob.npy and iscell.npy. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-11-29 · b04b260. <span hidden id="champion"></span></p>
       <div class="key"><span><span class="sw" style="background:var(--soma)"></span>soma</span><span><span class="sw" style="background:var(--dend)"></span>dendrite</span><span><span class="sw" style="background:var(--art)"></span>artefact</span></div>
     </header>
 
@@ -4349,6 +4349,7 @@ const QC = (() => {
     ["qc-movement.html", "Movement metrics"],
     ["qc-syllables.html", "Syllables"],
     ["qc-rois.html", "Suite2p and cells"],
+    ["qc-sync.html", "Synchronisation"],
     ["qc-spikes.html", "Spike extraction"],
   ];
   const CONFIG = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
@@ -4614,10 +4615,19 @@ const QC = (() => {
     return assetPending[k];
   }
 
+  /* The exclude flag of experiments.csv against this page's checks; nBad(s) = checks at problem level. */
+  function excludeCol(nBad) {
+    return { label: "Exclude flag vs checks", noStrip: true,
+      get: s => (!s.summary ? null : s.exclude ? (nBad(s) > 0 ? 0 : 1) : (nBad(s) > 0 ? 2 : 0)),
+      fmt: (v, s) => (v === null || v === undefined ? "—" : s.exclude ? (v === 1 ? "excluded, no problem here" : "excluded, problem here") : (v === 2 ? "kept, problem here" : "kept")),
+      flag: v => (v === 2 ? "bad" : v === 1 ? "warn" : null),
+      title: "exclude in metadata/experiments.csv against the checks at problem level on this page: a kept session with a problem, or an excluded session without one, is marked" };
+  }
+
   return { CONFIG, css, isNum, fmt, pct, esc, median, decode, decodeTyped, layout, axTitle, histXY, histLine, histBar,
     darkShapes, nav, sessionLabel, chips, state, onSession, setSession, initialSession, sessionSelect, sessionTable,
     stripPlot, metricStrip, kv, empty, ensurePlot, plot, header, onTheme, assetKey, loadAsset,
-    signoff, signoffRank, signoffChip };
+    signoff, signoffRank, signoffChip, excludeCol };
 })();
 </script>
 
@@ -4700,6 +4710,7 @@ const HEAD_COLS = [
     title: "Status of this session for this stage in metadata/qc_signoff.csv; hover for the date and note" },
   { label: "Checks at problem level", get: s => nLevel(s, "bad"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "bad" : null) },
   { label: "Checks at warning level", get: s => nLevel(s, "warn"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "warn" : null) },
+  QC.excludeCol(s => nLevel(s, "bad")),
 ];
 // worst first: problem-level checks, then warning-level checks, then fewest soma ROIs
 const ORDER = S.slice().sort((a, b) => (nLevel(b, "bad") - nLevel(a, "bad")) || (nLevel(b, "warn") - nLevel(a, "warn"))
