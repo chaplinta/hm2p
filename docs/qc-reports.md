@@ -9,7 +9,7 @@ pages link to each other and must stay in the same folder (`docs/qc/`).
 | `qc-tracking.html` | 2b pose tracking | champion DLC `.h5` in `pose/{sub}/{ses}/` |
 | `qc-movement.html` | 3 kinematics | `kinematics/{sub}/{ses}/kinematics.h5` |
 | `qc-syllables.html` | 3b keypoint-MoSeq | `kinematics/{sub}/{ses}/syllables.npz` (+ provenance, `kinematics/kpms_model/`) |
-| `qc-rois.html` | 1 ROI classification | `ca_extraction/{sub}/{ses}/suite2p/plane0/*.npy`, `calcium/{sub}/{ses}/ca.h5` |
+| `qc-rois.html` | 1 Suite2p run and ROI classification | `ca_extraction/{sub}/{ses}/suite2p/plane0/*.npy`, `calcium/{sub}/{ses}/ca.h5` |
 | `qc-spikes.html` | 4 calcium processing | `calcium/{sub}/{ses}/ca.h5` |
 
 All 26 sessions are included regardless of `exclude` / `primary_exp`; those
@@ -228,6 +228,30 @@ Cached summaries from before the asset existed have no `asset` key; re-collect
 with `python scripts/make_qc_reports.py --reports rois --refresh` (the page
 then shows the downscaled inline mean image only).
 
+#### Suite2p run (session checks)
+
+Added 2026-11-29 (`hm2p.qc.suite2p.suite2p_checks`, from `ops.npy`, `stat.npy`,
+`F.npy`, the ROI classes and the frame count and imaging rate in `ca.h5`). The
+first table on the page lists the sessions worst first with the sign-off
+status.
+
+| Check | Definition | Warning / problem |
+| --- | --- | --- |
+| Soma ROIs | number of ROIs classified soma | < 10 / < 5 |
+| Soma failing signal checks | soma ROIs outside a calcium-stage display threshold (event SNR, decay τ, neuropil correlation, active fraction; not bleaching) | > 25 % / > 50 % |
+| Frame counts | `F.npy` frames = `ops["nframes"]`; `ca.h5` frames = `F.npy` frames | — / not equal |
+| Frame rate | `ops["fs"]` within 1 % of the imaging rate in `ca.h5` | — / differs |
+| Bad frames | `ops["badframes"]`, frames Suite2p excluded from detection | > 1 % / > 5 % |
+| Low-correlation frames | `ops["corrXY"]` below half the session median | > 5 % / > 10 % |
+| Shift, large shifts, drift, largest step | rigid offset relative to the session median; fraction above 10 px; distance between median offsets of 60 s blocks (any two, and consecutive) | shown, no level |
+| Raw F change | median over soma and dendrite ROIs of raw F in the last 10 % of frames relative to the first 10 % | < −30 % / < −40 % |
+| Overlapping pairs | soma or dendrite ROI pairs sharing more than half of the smaller ROI's pixels | ≥ 1 / — |
+
+The levels were agreed on 2026-11-29. Suite2p wrote no z-position
+estimate for these runs (`zcorr.npy` is empty), so drift in depth is not
+scored; `zdrift_meanimg.h5` exists for 12 of the 26 sessions and is not read by
+the page.
+
 ### Spike extraction
 
 Per ROI: robust noise SD (MAD of frame differences), SNR (99th percentile /
@@ -399,7 +423,7 @@ Rules:
 - The `exclude` and `primary_exp` columns of `metadata/experiments.csv` are
   changed only on the outcome recorded here.
 - The pass criteria of each stage are agreed before that stage is checked and
-  are added below at that point. Set so far: tracking.
+  are added below at that point. Set so far: tracking, suite2p.
 
 ### Pass criteria: tracking
 
