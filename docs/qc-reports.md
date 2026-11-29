@@ -276,7 +276,7 @@ checks from the pulse times and the stored arrays, independently of the status
 stage 5 writes into `sync.h5` (`hm2p.sync.diagnostics`), and shows that status
 beside them.
 
-| Check | Definition | Proposed warning / problem |
+| Check | Definition | Warning / problem |
 | --- | --- | --- |
 | Stored status | `sync_status` in `sync.h5` | — / a FAILED status |
 | Other stored warnings | `sync_warnings` without `cross_start_offset_high` (carried by every session: imaging starts one frame period after the camera) | any / — |
@@ -293,7 +293,7 @@ beside them.
 | `bad_behav`, sync − sheet | seconds flagged in `sync.h5` minus seconds annotated in `bad_behav_times` inside the imaging window | > 5 s, or not annotated (`?`) / — |
 | Light step lag | lag of the step in the mean neuropil trace at the light switches | shown where measurable, no level |
 
-The levels are proposals and have not been agreed.
+The levels were agreed on 2026-11-29.
 
 Every page with a sign-off column (tracking, Suite2p, synchronisation) also has
 an "Exclude flag vs checks" column: a session with `exclude = 0` and a check at
@@ -460,7 +460,7 @@ Rules:
 - The `exclude` and `primary_exp` columns of `metadata/experiments.csv` are
   changed only on the outcome recorded here.
 - The pass criteria of each stage are agreed before that stage is checked and
-  are added below at that point. Set so far: tracking, suite2p. Proposed: sync.
+  are added below at that point. Set so far: tracking, suite2p, sync.
 
 ### Pass criteria: tracking
 
