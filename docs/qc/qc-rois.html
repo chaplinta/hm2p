@@ -280,7 +280,7 @@ td .sub { color: var(--muted); font-weight: 400; }
       <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
       <div class="eyebrow">hm2p · data quality · stage 1 Suite2p and ROI classification</div>
       <h1>Suite2p and cell classification quality</h1>
-      <p class="meta">XGBoost classifier (26 shape and signal features) that labels each Suite2p ROI as soma, dendrite or artefact; runs at the end of stage 1 and writes roi_class.npy, roi_class_prob.npy and iscell.npy. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-11-29 · e745093. <span hidden id="champion"></span></p>
+      <p class="meta">XGBoost classifier (26 shape and signal features) that labels each Suite2p ROI as soma, dendrite or artefact; runs at the end of stage 1 and writes roi_class.npy, roi_class_prob.npy and iscell.npy. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-11-29 · 07cd538. <span hidden id="champion"></span></p>
       <div class="key"><span><span class="sw" style="background:var(--soma)"></span>soma</span><span><span class="sw" style="background:var(--dend)"></span>dendrite</span><span><span class="sw" style="background:var(--art)"></span>artefact</span></div>
     </header>
 
@@ -305,7 +305,7 @@ td .sub { color: var(--muted); font-weight: 400; }
 
     <section id="sessions">
       <h2>All sessions</h2>
-      <p class="caption">Suite2p run, one row per session, worst first: by the number of checks at problem level, then at warning level. Click a row to open that session below. Shaded cells pass a proposed warning (▲) or problem (●) level; the levels are listed under "Sign-off criteria" and have not been agreed yet. The sign-off column is the row for this stage in <span class="path">metadata/qc_signoff.csv</span>.</p>
+      <p class="caption">Suite2p run, one row per session, worst first: by the number of checks at problem level, then at warning level. Click a row to open that session below. Shaded cells pass a warning (▲) or problem (●) level; the levels are listed under "Sign-off criteria". The sign-off column is the row for this stage in <span class="path">metadata/qc_signoff.csv</span>.</p>
       <div class="table-wrap scroll" id="tbl-s2p"></div>
       <p class="caption">"Soma failing signal checks": soma ROIs outside at least one display threshold of the calcium stage (event SNR, decay τ, neuropil correlation, active fraction); the bleaching-slope threshold is left out because bleaching is scored separately as "Raw F change". "F = ops", "ca.h5 = F": the fluorescence array has the number of frames Suite2p registered, and <span class="path">ca.h5</span> has the same number. "Frame rate": the rate in <span class="path">ops.npy</span>; "Rate = imaging": it is within 1 % of the imaging rate in <span class="path">ca.h5</span>. "Bad frames": frames Suite2p excluded from ROI detection as registration outliers. "Low-correlation frames": frames whose peak phase correlation with the reference image is below half the session median. "Shift, 99th pct" and "Large shifts": rigid shift relative to the session median, and the fraction of frames above 10 px. "Drift": largest distance between the median offsets of any two 60 s blocks; "Largest step": the same between consecutive blocks. Shifts are corrected by the registration, so they are shown without a level. "Raw F change": median over soma and dendrite ROIs of raw fluorescence in the last 10 % of the session relative to the first 10 %. "Overlapping pairs": pairs of soma or dendrite ROIs sharing more than half of the smaller ROI's pixels. Suite2p wrote no z-position estimate (<span class="path">zcorr.npy</span> is empty), so drift in depth is not scored here.</p>
       <div class="chart-head"><span class="chart-title">Classifier output per session</span></div>
@@ -421,7 +421,7 @@ td .sub { color: var(--muted); font-weight: 400; }
 
     <section id="signoff">
       <h2>Sign-off criteria</h2>
-      <p>Proposed 2026-11-29, not yet agreed. The status of a session is set by the person who looked at it; the levels on this page say where to look and are not a verdict.</p>
+      <p>Agreed 2026-11-29. The status of a session is set by the person who looked at it; the levels on this page say where to look and are not a verdict.</p>
       <div class="table-wrap"><table class="compact"><thead><tr><th>Check</th><th>Warning</th><th>Problem</th></tr></thead><tbody>
         <tr><td>Soma ROIs</td><td>fewer than 10</td><td>fewer than 5</td></tr>
         <tr><td>Soma failing signal checks (other than bleaching)</td><td>more than 25 %</td><td>more than 50 %</td></tr>
@@ -4645,7 +4645,7 @@ const COLS = [
   { key: "recomputed_label_changes", label: "Changes at imaging fps", fmt: v => QC.isNum(v) ? String(v) : "—", flag: v => v > 0 ? "warn" : null },
 ];
 const seq = () => [[0, QC.css("--seq-lo")], [0.5, QC.css("--seq-mid")], [1, QC.css("--seq-hi")]];
-// session-level Suite2p checks (hm2p.qc.suite2p); the levels are proposals, see "Sign-off criteria"
+// session-level Suite2p checks (hm2p.qc.suite2p); levels agreed 2026-11-29, see "Sign-off criteria"
 const lvl = (w, b) => v => (v > b ? "bad" : v > w ? "warn" : null);
 const s2p = s => (s.summary && s.summary.suite2p) || null;
 const s2pReg = (s, k) => { const c = s2p(s); return c && c.registration ? c.registration[k] : null; };
