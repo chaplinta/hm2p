@@ -6,6 +6,7 @@ const QC = (() => {
     ["qc-movement.html", "Movement metrics"],
     ["qc-syllables.html", "Syllables"],
     ["qc-rois.html", "Suite2p and cells"],
+    ["qc-sync.html", "Synchronisation"],
     ["qc-spikes.html", "Spike extraction"],
   ];
   const CONFIG = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
@@ -271,9 +272,18 @@ const QC = (() => {
     return assetPending[k];
   }
 
+  /* The exclude flag of experiments.csv against this page's checks; nBad(s) = checks at problem level. */
+  function excludeCol(nBad) {
+    return { label: "Exclude flag vs checks", noStrip: true,
+      get: s => (!s.summary ? null : s.exclude ? (nBad(s) > 0 ? 0 : 1) : (nBad(s) > 0 ? 2 : 0)),
+      fmt: (v, s) => (v === null || v === undefined ? "—" : s.exclude ? (v === 1 ? "excluded, no problem here" : "excluded, problem here") : (v === 2 ? "kept, problem here" : "kept")),
+      flag: v => (v === 2 ? "bad" : v === 1 ? "warn" : null),
+      title: "exclude in metadata/experiments.csv against the checks at problem level on this page: a kept session with a problem, or an excluded session without one, is marked" };
+  }
+
   return { CONFIG, css, isNum, fmt, pct, esc, median, decode, decodeTyped, layout, axTitle, histXY, histLine, histBar,
     darkShapes, nav, sessionLabel, chips, state, onSession, setSession, initialSession, sessionSelect, sessionTable,
     stripPlot, metricStrip, kv, empty, ensurePlot, plot, header, onTheme, assetKey, loadAsset,
-    signoff, signoffRank, signoffChip };
+    signoff, signoffRank, signoffChip, excludeCol };
 })();
 </script>

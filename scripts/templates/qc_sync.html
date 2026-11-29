@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synchronisation quality</title>
+<meta name="description" content="Quality of the synchronisation between the overhead camera, the two-photon imaging and the room lights per session: pulse trains, frame counts, windows, light flags and masks.">
+<!--__CSS__-->
+<!--__QCCSS__-->
+</head>
+<body>
+<div class="page">
+  <nav class="toc" aria-label="Contents">
+    <div class="toc-label">Contents</div>
+    <ol>
+      <li><a href="#sessions">All sessions</a></li>
+      <li><a href="#session">One session</a></li>
+      <li><a href="#pulses">Pulse trains</a></li>
+      <li><a href="#lights">Room lights</a></li>
+      <li><a href="#stored">Stored diagnostics</a></li>
+      <li><a href="#reading">How to read this</a></li>
+      <li><a href="#signoff">Sign-off criteria</a></li>
+      <li><a href="#methods">Methods</a></li>
+    </ol>
+  </nav>
+  <main>
+    <header class="top">
+      <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
+      <div class="eyebrow">hm2p · data quality · stages 0 and 5 synchronisation</div>
+      <h1>Synchronisation quality</h1>
+      <p class="meta">Camera, imaging and room-light pulse times from <span class="path">timestamps.h5</span> (stage 0) against <span class="path">kinematics.h5</span> and <span class="path">sync.h5</span> (stage 5), recomputed here independently of the status stage 5 stored. Current DLC champion: <span class="path" id="champion"></span>. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built __BUILD__.</p>
+    </header>
+
+    <section id="sessions">
+      <h2>All sessions</h2>
+      <p class="caption">Sessions are listed worst first: by the number of checks at problem level, then at warning level. Click a row to open that session below. Shaded cells pass a warning (▲) or problem (●) level; the levels are listed under "Sign-off criteria". The sign-off column is the row for this stage in <span class="path">metadata/qc_signoff.csv</span>.</p>
+      <div class="table-wrap scroll" id="tbl"></div>
+      <p class="caption">"Stored status": what stage 5 wrote into <span class="path">sync.h5</span>; "Other stored warnings" leaves out <span class="path">cross_start_offset_high</span>, which every session carries (see "How to read this"). "Pulses − frames": imaging pulses in <span class="path">timestamps.h5</span> minus frames in <span class="path">sync.h5</span>. "Imaging frames with camera": fraction of imaging frames whose time lies inside the camera pulse train. "Imaging start (frames)": first imaging frame time minus first camera pulse, in imaging frame periods. "Camera after imaging": how long the camera ran after the last imaging frame. "Pose vs camera": duration of the pose file at 30 fps minus duration of the camera pulse train. "Largest interval deviation": largest difference between a pulse interval and the median interval. "Unmasked annotated 2P frames": frames listed in <span class="path">bad_2p_frames</span> of <span class="path">experiments.csv</span> that are not flagged in <span class="path">sync.h5</span>. "bad_behav, sync − sheet": seconds flagged <span class="path">bad_behav</span> in <span class="path">sync.h5</span> minus seconds annotated in <span class="path">bad_behav_times</span> inside the imaging window; "not annotated" where the sheet has "?". "Light step lag": see "Room lights"; shown only where the step is large enough to time.</p>
+    </section>
+
+    <section id="session">
+      <div class="picker"><label>Session <select id="sel-session"></select></label><span class="stat" id="sess-stat"></span></div>
+      <h2>One session</h2>
+      <div id="sess-callout"></div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="tl-title">What was recorded when</span></div>
+        <div id="plot-tl" class="plot" role="img" aria-labelledby="tl-title"></div>
+        <p class="caption">Time is the DAQ clock (s). Camera and imaging: first to last pulse. Lights on: from the switch times. bad_behav and bad 2P frames: the flags stored per imaging frame in <span class="path">sync.h5</span> (bad 2P frames are the frames Suite2p rejected). Annotated bad 2P frames: the ranges in <span class="path">bad_2p_frames</span> of <span class="path">experiments.csv</span>, placed on the imaging frame times. Behaviour exists in <span class="path">sync.h5</span> only where the imaging bar lies inside the camera bar.</p>
+      </div>
+    </section>
+
+    <section id="pulses">
+      <h2>Pulse trains</h2>
+      <div class="table-wrap"><table class="compact" id="pulse-table"><thead><tr><th>Train</th><th>Pulses</th><th>First (s)</th><th>Last (s)</th><th>Median interval (ms)</th><th>Rate (Hz)</th><th>Largest deviation (ms)</th><th>Missing</th><th>Duplicate</th></tr></thead><tbody></tbody></table></div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="dv-title">Largest deviation from the median pulse interval, in 10 s bins</span></div>
+        <div id="plot-dv" class="plot" role="img" aria-labelledby="dv-title"></div>
+        <p class="caption">A missing pulse shows as a deviation of one whole interval (10 ms for the camera, about 102 ms for imaging); a deviation of a fraction of a millisecond is the time resolution of the DAQ.</p>
+      </div>
+    </section>
+
+    <section id="lights">
+      <h2>Room lights</h2>
+      <div id="light-callout"></div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="np-title">Mean neuropil fluorescence, 1 s bins</span></div>
+        <div id="plot-np" class="plot" role="img" aria-labelledby="np-title"></div>
+        <p class="caption">Mean over ROIs of the raw neuropil trace in <span class="path">sync.h5</span>. Shaded: lights off, from the switch times. If room light reaches the detector the trace steps at each switch.</p>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="ls-title">Step in the neuropil trace against lag from the light switch</span></div>
+        <div id="plot-ls" class="plot" role="img" aria-labelledby="ls-title"></div>
+        <p class="caption">For each lag: mean of the 2 s after the shifted switch minus mean of the 2 s before it, signed (on minus off) and averaged over the switches. The peak is at 0 frames when the imaging frame times and the light switch times agree and the step is due to light reaching the detector. A peak a few frames late can also be a response of the tissue to the light, so this is a coarse check (it would show an error of seconds), not a frame-accurate one. The step is too small to time in most sessions; the note above says whether it is in this one.</p>
+      </div>
+    </section>
+
+    <section id="stored">
+      <h2>Stored diagnostics</h2>
+      <p class="caption">The scalars stage 5 wrote into the attributes of <span class="path">sync.h5</span> (<span class="path">sync_diag/*</span>), for comparison with the values recomputed above.</p>
+      <div class="table-wrap"><table class="compact" id="diag-table"><thead><tr><th>Scalar</th><th>Value</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <section id="reading">
+      <h2>How to read this</h2>
+      <ul class="plain">
+        <li><strong>What "synchronised" means here.</strong> Camera frames, imaging frames and light switches are all timed on one DAQ clock. Stage 3 spreads the pose frames (30 fps) evenly over the camera pulses; stage 5 interpolates the behaviour at each imaging frame time. The checks ask whether the pulse trains are complete and regular, whether the frame counts agree with the files, and whether the flags stored per imaging frame match the pulse times.</li>
+        <li><strong>cross_start_offset_high</strong> is stored for every session: imaging starts 0.99 frame periods (about 102 ms) after the camera in all 26, which is one imaging frame, so the 50 ms warning level of stage 5 is always exceeded. It is treated as a constant of the rig here, not as a per-session warning.</li>
+        <li><strong>Stage 5 "interval outliers"</strong> (in the stored diagnostics) count intervals that differ from the median by more than 5 median absolute deviations. The median absolute deviation is 0, so any interval that differs by one DAQ sample is counted; the largest deviation, shown here in milliseconds, is the quantity to read.</li>
+        <li><strong>Pose vs camera.</strong> The pose file has a few frames more or fewer than the camera pulse train implies at 30 fps. Stage 3 hides this by spreading the frames evenly, so the error grows to at most this value at one end of the session.</li>
+        <li><strong>What is not checked.</strong> No signal in these data ties the camera image to the DAQ clock independently of the pulses: the camera is infrared and does not see the room lights. Whether each camera pulse belongs to the video frame assumed is therefore not testable here.</li>
+      </ul>
+    </section>
+
+    <section id="signoff">
+      <h2>Sign-off criteria</h2>
+      <p>Agreed 2026-11-29. The status of a session is set by the person who looked at it; the levels on this page say where to look and are not a verdict.</p>
+      <div class="table-wrap"><table class="compact"><thead><tr><th>Check</th><th>Warning</th><th>Problem</th></tr></thead><tbody>
+        <tr><td>Stored status</td><td></td><td>a FAILED status</td></tr>
+        <tr><td>Other stored warnings</td><td>any</td><td></td></tr>
+        <tr><td>Imaging pulses − frames in sync.h5</td><td>1</td><td>more than 1</td></tr>
+        <tr><td>Imaging frames with camera</td><td></td><td>below 100 %</td></tr>
+        <tr><td>Imaging start after camera</td><td>more than half a frame from one frame</td><td></td></tr>
+        <tr><td>Camera after imaging</td><td>more than 60 s</td><td>negative (camera stopped first)</td></tr>
+        <tr><td>Pose vs camera length</td><td>more than one imaging frame (102 ms)</td><td>more than 300 ms</td></tr>
+        <tr><td>Largest interval deviation</td><td>camera above 2 ms; imaging above 10 ms</td><td>camera above 5 ms; imaging above 50 ms</td></tr>
+        <tr><td>Missing or duplicate pulses</td><td></td><td>any</td></tr>
+        <tr><td>Light half-period</td><td>more than 1 s from 60 s</td><td></td></tr>
+        <tr><td>light_on differs from the switch times away from a switch</td><td></td><td>any frame</td></tr>
+        <tr><td>Unmasked annotated 2P frames</td><td></td><td>any</td></tr>
+        <tr><td>bad_behav, sync − sheet</td><td>more than 5 s apart, or not annotated</td><td></td></tr>
+      </tbody></table></div>
+      <div class="table-wrap"><table class="compact"><thead><tr><th>Status</th><th>Condition</th></tr></thead><tbody>
+        <tr><td><span class="chip so-pass">pass</span></td><td>No check at problem level.</td></tr>
+        <tr><td><span class="chip so-pass_with_caveat">pass with caveat</span></td><td>A check at warning level, or a problem that is confined to a stretch which is masked. The check goes in the notes.</td></tr>
+        <tr><td><span class="chip so-fail">fail</span></td><td>The session cannot be put on one time base: pulses missing, frame counts that do not match, or imaging frames without camera frames.</td></tr>
+        <tr><td><span class="chip so-exclude">exclude</span></td><td>Not syncable and not repairable.</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section id="methods">
+      <h2>Methods</h2>
+      <details>
+        <summary>Code</summary>
+        <div class="prose">
+          <p>Per-session summaries: <span class="path">hm2p.qc.sync.summarise_sync</span>. Pulse times: <span class="path">hm2p.ingest.daq</span> (stage 0). Pose frame times: <span class="path">hm2p.kinematics.compute</span> (stage 3). Resampling to imaging frames and the stored status: <span class="path">hm2p.sync.align</span>, <span class="path">hm2p.sync.diagnostics</span> (stage 5). Data collection: <span class="path">scripts/make_qc_reports.py</span>; page: <span class="path">scripts/build_qc_reports_html.py</span>.</p>
+        </div>
+      </details>
+    </section>
+    <footer>Generated from the hm2p repository. All data are loaded from the pipeline outputs on S3; nothing on this page is simulated.</footer>
+  </main>
+</div>
+<!--__PLOTLY__-->
+<!--__QCJS__-->
+<script>
+const DATA = /*__DATA__*/null;
+const S = DATA.sessions;
+const get = id => S.find(s => s.exp_id === id);
+const ov = (s, k) => (s.overview ? s.overview[k] : null);
+const STATUS_RANK = v => (v === null || v === undefined ? null : /^FAIL/.test(v) ? 2 : v === "OK" ? 0 : 1);
+const absLvl = (w, b) => v => (Math.abs(v) > b ? "bad" : Math.abs(v) > w ? "warn" : null);
+const NOT_ANNOTATED = 1e9; // sorts last; shown as text
+const COLS = [
+  { label: "Stored status", get: s => STATUS_RANK(ov(s, "status")), fmt: (v, s) => QC.esc(String(ov(s, "status") ?? "—").replace(/_/g, " ").toLowerCase()), flag: v => (v === 2 ? "bad" : null), noStrip: true },
+  { key: "n_other_warnings", label: "Other stored warnings", fmt: v => (QC.isNum(v) ? String(v) : "—"), flag: v => (v > 0 ? "warn" : null) },
+  { key: "pulses_minus_sync", label: "Pulses − frames", fmt: v => (QC.isNum(v) ? String(v) : "—"), flag: absLvl(0, 1) },
+  { key: "covered_frac", label: "Imaging frames with camera", fmt: v => QC.pct(v, 2), flag: v => (v < 1 ? "bad" : null) },
+  { key: "start_offset_frames", label: "Imaging start (frames)", fmt: v => QC.fmt(v, 2), flag: v => (Math.abs(v - 1) > 0.5 ? "warn" : null) },
+  { key: "cam_after_img_s", label: "Camera after imaging (s)", fmt: v => QC.fmt(v, 1), flag: v => (v < 0 ? "bad" : v > 60 ? "warn" : null) },
+  { key: "pose_end_mismatch_ms", label: "Pose vs camera (ms)", fmt: v => QC.fmt(v, 0), flag: absLvl(102, 300) },
+  { key: "cam_max_dev_ms", label: "Largest interval deviation, camera (ms)", fmt: v => QC.fmt(v, 2), flag: absLvl(2, 5) },
+  { key: "img_max_dev_ms", label: "Largest interval deviation, imaging (ms)", fmt: v => QC.fmt(v, 2), flag: absLvl(10, 50) },
+  { label: "Missing or duplicate pulses", get: s => (s.overview ? (s.overview.n_gaps || 0) + (s.overview.n_duplicates || 0) : null), fmt: v => (QC.isNum(v) ? String(v) : "—"), flag: v => (v > 0 ? "bad" : null) },
+  { key: "light_n_in_window", label: "Light switches during imaging", fmt: v => (QC.isNum(v) ? String(v) : "—") },
+  { key: "light_half_period_s", label: "Light half-period (s)", fmt: v => QC.fmt(v, 2), flag: v => (Math.abs(v - 60) > 1 ? "warn" : null) },
+  { key: "light_flag_far", label: "light_on differs away from a switch (frames)", fmt: v => (QC.isNum(v) ? String(v) : "—"), flag: v => (v > 0 ? "bad" : null) },
+  { key: "bad_2p_sheet_unmasked", label: "Unmasked annotated 2P frames", fmt: v => (QC.isNum(v) ? Number(v).toLocaleString() : "—"), flag: v => (v > 0 ? "bad" : null) },
+  { label: "bad_behav, sync − sheet (s)", noStrip: true,
+    get: s => (!s.overview || !QC.isNum(s.overview.bad_behav_s) ? null : QC.isNum(s.overview.bad_behav_sheet_s) ? s.overview.bad_behav_s - s.overview.bad_behav_sheet_s : NOT_ANNOTATED),
+    fmt: v => (v === NOT_ANNOTATED ? "not annotated" : QC.fmt(v, 1)), flag: v => (v === NOT_ANNOTATED || Math.abs(v) > 5 ? "warn" : null) },
+  { key: "light_lag_frames", label: "Light step lag (frames)", fmt: v => (QC.isNum(v) ? String(v) : "—"), title: "Shown only where the step is large enough to time; not scored" },
+];
+function flagsOf(s) {
+  const out = [];
+  if (!s.summary) return out;
+  COLS.forEach(c => {
+    if (!c.flag) return;
+    const v = c.get ? c.get(s) : ov(s, c.key);
+    if (!QC.isNum(v)) return;
+    const f = c.flag(Number(v));
+    if (f) out.push({ level: f, text: `${c.label.toLowerCase()} (${String(c.fmt(v, s)).replace(/<[^>]+>/g, "")})` });
+  });
+  return out;
+}
+const nLevel = (s, level) => flagsOf(s).filter(f => f.level === level).length;
+const HEAD_COLS = [
+  { label: "Sign-off", noStrip: true, get: s => QC.signoffRank(QC.signoff(DATA, s.exp_id)), fmt: (v, s) => QC.signoffChip(QC.signoff(DATA, s.exp_id)),
+    title: "Status of this session for this stage in metadata/qc_signoff.csv; hover for the date and note" },
+  { label: "Checks at problem level", get: s => nLevel(s, "bad"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "bad" : null) },
+  { label: "Checks at warning level", get: s => nLevel(s, "warn"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "warn" : null) },
+  QC.excludeCol(s => nLevel(s, "bad")),
+];
+const ORDER = S.slice().sort((a, b) => (nLevel(b, "bad") - nLevel(a, "bad")) || (nLevel(b, "warn") - nLevel(a, "warn")));
+const WARN_TEXT = {
+  cross_start_offset_high: "imaging-vs-camera start offset above the stage 5 warning level (every session)",
+  frame_count_off_by_one: "imaging pulses and TIFF frames differ by one",
+  s2p_off_by_one_fix_applied: "one frame trimmed during sync to match Suite2p",
+  frame_count_minor_mismatch: "imaging pulses and TIFF frames differ by a few",
+  temporal_overlap_low: "camera/imaging overlap in the stage 5 warning band",
+  light_period_drift: "light period differs from 120 s",
+  light_count_mismatch: "light-on and light-off counts differ by more than one",
+};
+
+function bars(label, runs, color) {
+  return { type: "bar", orientation: "h", name: label, y: runs.map(() => label), base: runs.map(r => r[0]), x: runs.map(r => Math.max(r[1] - r[0], 0.2)),
+    marker: { color }, hovertemplate: `${label}: %{base:.1f} s, %{x:.1f} s long<extra></extra>`, showlegend: false };
+}
+
+function drawSession(id) {
+  const s = get(id);
+  if (!s || !s.summary) return;
+  const d = s.summary, cam = d.camera, img = d.imaging, w = d.window, m = d.masks, fr = d.frames, li = d.light || {};
+  document.getElementById("sess-stat").textContent = `imaging ${QC.fmt(img.duration_s / 60, 1)} min · camera ${QC.fmt(cam.duration_s / 60, 1)} min · ${fr.sync.toLocaleString()} imaging frames`;
+  const so = QC.signoff(DATA, id), fl = flagsOf(s);
+  const bad = fl.filter(f => f.level === "bad").map(f => QC.esc(f.text)), wrn = fl.filter(f => f.level === "warn").map(f => QC.esc(f.text));
+  const st = d.stored;
+  const codes = st.warnings.map(c => `${QC.esc(c)}${WARN_TEXT[c] ? " (" + QC.esc(WARN_TEXT[c]) + ")" : ""}`);
+  const sheet = d.sheet || {};
+  document.getElementById("sess-callout").innerHTML =
+    `<p class="callout ${bad.length ? "bad" : wrn.length ? "" : "ok"}"><strong>Sign-off:</strong> ${QC.signoffChip(so)}${so && so.date_checked ? " " + QC.esc(so.date_checked) : ""}${so && so.notes ? " · " + QC.esc(so.notes) : ""}`
+    + `<br><strong>At problem level (${bad.length}):</strong> ${bad.length ? bad.join("; ") : "none"}`
+    + `<br><strong>At warning level (${wrn.length}):</strong> ${wrn.length ? wrn.join("; ") : "none"}`
+    + `<br><strong>Stored by stage 5:</strong> ${QC.esc(String(st.status ?? "—"))}; warnings: ${codes.length ? codes.join("; ") : "none"}; failures: ${st.failures.length ? st.failures.map(QC.esc).join("; ") : "none"}`
+    + `<br><strong>Frames:</strong> ${fr.img_pulses.toLocaleString()} imaging pulses, ${fr.tiff === null ? "—" : fr.tiff.toLocaleString()} TIFF frames, ${fr.sync.toLocaleString()} frames in sync.h5; frame times in sync.h5 ${fr.times_equal ? "equal" : "do not equal"} the imaging pulse times. Pose file ${d.pose.n_pose === null ? "—" : Number(d.pose.n_pose).toLocaleString()} frames for ${Number(d.pose.n_cam).toLocaleString()} camera pulses (${QC.fmt(d.pose.pose_rate_hz, 3)} per second).`
+    + `<br><strong>Windows:</strong> imaging starts ${QC.fmt(w.start_offset_ms, 1)} ms after the camera (${QC.fmt(w.start_offset_frames, 2)} imaging frames); the camera runs ${QC.fmt(w.cam_after_img_s, 1)} s past the last imaging frame; ${QC.pct(w.covered_frac, 2)} of imaging frames have camera frames around them.`
+    + `<br><strong>Masks:</strong> bad_behav ${QC.fmt(m.bad_behav_s, 1)} s in sync.h5, sheet "${QC.esc(sheet.bad_behav_times || "")}" = ${m.bad_behav_sheet_s === null ? "not annotated" : QC.fmt(m.bad_behav_sheet_s, 1) + " s inside the imaging window"}. Bad 2P frames ${m.bad_2p_frames === null ? "—" : Number(m.bad_2p_frames).toLocaleString()} in sync.h5 (Suite2p), sheet "${QC.esc(sheet.bad_2p_frames || "")}" = ${m.bad_2p_sheet_frames === null ? "not annotated" : Number(m.bad_2p_sheet_frames).toLocaleString() + " frames, " + Number(m.bad_2p_sheet_unmasked).toLocaleString() + " of them not flagged in sync.h5"}.`
+    + "</p>";
+
+  // timeline
+  const on = li.on_times || [], off = li.off_times || [];
+  const ev = on.map(t => [t, 1]).concat(off.map(t => [t, 0])).sort((a, b) => a[0] - b[0]);
+  const lightRuns = [];
+  for (let i = 0; i < ev.length; i++) if (ev[i][1] === 1) lightRuns.push([ev[i][0], i + 1 < ev.length ? ev[i + 1][0] : cam.t1]);
+  if (ev.length && ev[0][1] === 0) lightRuns.unshift([cam.t0, ev[0][0]]);
+  const tr = [
+    bars("annotated bad 2P", m.bad_2p_sheet_runs || [], QC.css("--bad")),
+    bars("bad 2P (Suite2p)", m.bad_2p_runs || [], QC.css("--s4")),
+    bars("bad_behav", m.bad_behav_runs || [], QC.css("--s2")),
+    bars("lights on", lightRuns, QC.css("--s4")),
+    bars("imaging", [[img.t0, img.t1]], QC.css("--s1")),
+    bars("camera", [[cam.t0, cam.t1]], QC.css("--s3")),
+  ];
+  const lay = QC.layout({ barmode: "overlay", margin: { l: 130, r: 14, t: 10, b: 44 } });
+  lay.xaxis.title = QC.axTitle("time (s)");
+  lay.yaxis.categoryorder = "array";
+  lay.yaxis.categoryarray = ["annotated bad 2P", "bad 2P (Suite2p)", "bad_behav", "lights on", "imaging", "camera"];
+  lay.yaxis.type = "category"; lay.yaxis.range = [-0.6, 5.6];
+  // one invisible point per row so that empty rows keep their label
+  tr.push({ type: "scatter", mode: "markers", x: lay.yaxis.categoryarray.map(() => cam.t0), y: lay.yaxis.categoryarray, marker: { opacity: 0 }, hoverinfo: "skip", showlegend: false });
+  QC.plot("plot-tl", tr, lay);
+
+  // pulse trains
+  const row = (name, p) => `<tr><td>${name}</td><td class="num">${Number(p.n).toLocaleString()}</td><td class="num">${QC.fmt(p.t0, 3)}</td><td class="num">${QC.fmt(p.t1, 3)}</td><td class="num">${QC.fmt(p.isi_median_ms, 3)}</td><td class="num">${QC.fmt(p.rate_hz, 3)}</td><td class="num">${QC.fmt(p.max_dev_ms, 3)}</td><td class="num">${p.n_gaps ?? "—"}</td><td class="num">${p.n_duplicates ?? "—"}</td></tr>`;
+  document.querySelector("#pulse-table tbody").innerHTML = row("camera", cam) + row("imaging", img);
+  const xs = p => p.dev_ms.map((_, i) => p.t0 + (i + 0.5) * p.dev_bin_s);
+  const l2 = QC.layout({ showlegend: true });
+  l2.xaxis.title = QC.axTitle("time (s)"); l2.yaxis.title = QC.axTitle("largest deviation (ms)"); l2.yaxis.rangemode = "tozero";
+  QC.plot("plot-dv", [
+    { type: "scatter", mode: "lines", name: "camera", x: xs(cam), y: cam.dev_ms, line: { width: 2, color: QC.css("--s3") }, hovertemplate: "%{x:.0f} s: %{y:.3f} ms<extra>camera</extra>" },
+    { type: "scatter", mode: "lines", name: "imaging", x: xs(img), y: img.dev_ms, line: { width: 2, color: QC.css("--s1") }, hovertemplate: "%{x:.0f} s: %{y:.3f} ms<extra>imaging</extra>" },
+  ], l2);
+
+  // room lights
+  const lf = d.light_flag, ls = d.light_step;
+  const notes = [];
+  notes.push(["", `${li.n_on ?? "—"} switches on and ${li.n_off ?? "—"} off in the session, ${li.n_in_window ?? "—"} of them during imaging; half-period ${QC.fmt(li.half_period_median_s, 3)} s (largest deviation ${QC.fmt(li.half_period_max_dev_s, 3)} s); first switch at ${QC.fmt(li.first_switch_s, 1)} s.`]);
+  if (lf) notes.push([lf.n_far ? "bad" : "ok", `light_on in sync.h5 differs from the state given by the switch times in ${lf.n_mismatch} of ${Number(lf.n_frames).toLocaleString()} imaging frames; ${lf.n_far} of them are more than one frame from a switch.`]);
+  if (ls && ls.lag_frames !== null) notes.push(["", ls.measurable
+    ? `The neuropil step at the light switches is large enough to time (z ${QC.fmt(ls.z, 1)}, ${QC.pct(ls.step_rel, 2)} of the signal): largest at a lag of ${ls.lag_frames} frames (${QC.fmt(ls.lag_ms, 0)} ms).`
+    : `The neuropil step at the light switches is too small to time in this session (z ${QC.fmt(ls.z, 1)}; 5 is needed).`]);
+  document.getElementById("light-callout").innerHTML = notes.map(([c, t]) => `<p class="callout ${c}">${QC.esc(t)}</p>`).join("");
+  const np = d.neuropil_1s || [];
+  if (np.length) {
+    const tx = np.map((_, i) => img.t0 + (i + 0.5) * d.neuropil_bin_s);
+    const state = tx.map(t => { let st2 = ev.length ? (ev[0][1] === 1 ? 0 : 1) : 1; for (const e of ev) { if (e[0] <= t) st2 = e[1]; else break; } return st2; });
+    const l3 = QC.layout({ shapes: QC.darkShapes(tx, state) });
+    l3.xaxis.title = QC.axTitle("time (s)"); l3.yaxis.title = QC.axTitle("mean raw neuropil F");
+    QC.plot("plot-np", [{ type: "scatter", mode: "lines", x: tx, y: np, line: { width: 1.5, color: QC.css("--s1") }, hovertemplate: "%{x:.0f} s: %{y:.1f}<extra></extra>" }], l3);
+  } else QC.empty(document.getElementById("plot-np"), "No neuropil trace in sync.h5 for this session.");
+  if (ls && ls.profile && ls.profile.length) {
+    const l4 = QC.layout({ shapes: [{ type: "line", x0: 0, x1: 0, yref: "paper", y0: 0, y1: 1, line: { dash: "dash", width: 1, color: QC.css("--muted") } }] });
+    l4.xaxis.title = QC.axTitle("lag (imaging frames)"); l4.yaxis.title = QC.axTitle("step (on minus off)");
+    QC.plot("plot-ls", [{ type: "scatter", mode: "lines+markers", x: ls.lags, y: ls.profile, line: { width: 2, color: QC.css("--s1") }, marker: { size: 5 }, hovertemplate: "lag %{x}: %{y:.3f}<extra></extra>" }], l4);
+  } else QC.empty(document.getElementById("plot-ls"), "No light step computed for this session.");
+
+  // stored diagnostics
+  const dg = st.diag || {};
+  document.querySelector("#diag-table tbody").innerHTML = Object.keys(dg).sort().map(k => `<tr><td><span class="path">${QC.esc(k)}</span></td><td class="num">${dg[k] === null ? "—" : QC.esc(String(dg[k]))}</td></tr>`).join("");
+}
+
+QC.nav("qc-sync.html");
+QC.header(DATA);
+QC.state.session = QC.initialSession(S);
+QC.sessionTable(document.getElementById("tbl"), ORDER, HEAD_COLS.concat(COLS));
+QC.sessionSelect(document.getElementById("sel-session"), S);
+QC.onSession(drawSession);
+if (QC.state.session) QC.setSession(QC.state.session);
+QC.onTheme(() => { if (QC.state.session) drawSession(QC.state.session); });
+</script>
+</body>
+</html>

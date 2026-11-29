@@ -11,6 +11,7 @@ pages link to each other and must stay in the same folder (`docs/qc/`).
 | `qc-syllables.html` | 3b keypoint-MoSeq | `kinematics/{sub}/{ses}/syllables.npz` (+ provenance, `kinematics/kpms_model/`) |
 | `qc-rois.html` | 1 Suite2p run and ROI classification | `ca_extraction/{sub}/{ses}/suite2p/plane0/*.npy`, `calcium/{sub}/{ses}/ca.h5` |
 | `qc-spikes.html` | 4 calcium processing | `calcium/{sub}/{ses}/ca.h5` |
+| `qc-sync.html` | 0 and 5 synchronisation | `movement/{sub}/{ses}/timestamps.h5`, `kinematics/{sub}/{ses}/kinematics.h5`, `sync/{sub}/{ses}/sync.h5`, `metadata/experiments.csv` |
 
 All 26 sessions are included regardless of `exclude` / `primary_exp`; those
 flags are shown as labels. A session whose input is missing is listed with the
@@ -268,6 +269,42 @@ correlations, and the fraction of soma ROIs failing each threshold in
 `hm2p.calcium.qc`. A 90 s trace viewer per ROI shows dF/F with both event masks
 and the CASCADE rate, and the whole-session F with its F0 baseline.
 
+### Synchronisation
+
+Added 2026-11-29 (`hm2p.qc.sync.summarise_sync`). The page recomputes the
+checks from the pulse times and the stored arrays, independently of the status
+stage 5 writes into `sync.h5` (`hm2p.sync.diagnostics`), and shows that status
+beside them.
+
+| Check | Definition | Warning / problem |
+| --- | --- | --- |
+| Stored status | `sync_status` in `sync.h5` | — / a FAILED status |
+| Other stored warnings | `sync_warnings` without `cross_start_offset_high` (carried by every session: imaging starts one frame period after the camera) | any / — |
+| Pulses − frames | imaging pulses in `timestamps.h5` minus frames in `sync.h5` | 1 / more than 1 |
+| Imaging frames with camera | imaging frame times inside the camera pulse train | — / below 100 % |
+| Imaging start | first imaging frame time minus first camera pulse, in imaging frame periods | more than 0.5 from 1 / — |
+| Camera after imaging | last camera pulse minus last imaging frame | > 60 s / negative |
+| Pose vs camera | pose frames / 30 fps minus camera pulses / camera rate | > 102 ms / > 300 ms |
+| Largest interval deviation | largest absolute difference between a pulse interval and the median | camera > 2 ms, imaging > 10 ms / camera > 5 ms, imaging > 50 ms |
+| Missing or duplicate pulses | intervals above 1.5 or below 0.5 of the median | — / any |
+| Light half-period | median time between switches | more than 1 s from 60 s / — |
+| `light_on` away from a switch | stored flag differs from the state given by the switch times more than one frame from a switch | — / any frame |
+| Unmasked annotated 2P frames | frames in `bad_2p_frames` of `experiments.csv` not flagged in `sync.h5` | — / any |
+| `bad_behav`, sync − sheet | seconds flagged in `sync.h5` minus seconds annotated in `bad_behav_times` inside the imaging window | > 5 s, or not annotated (`?`) / — |
+| Light step lag | lag of the step in the mean neuropil trace at the light switches | shown where measurable, no level |
+
+The levels were agreed on 2026-11-29.
+
+Every page with a sign-off column (tracking, Suite2p, synchronisation) also has
+an "Exclude flag vs checks" column: a session with `exclude = 0` and a check at
+problem level on that page, or with `exclude = 1` and none, is marked.
+
+Limits: the camera is infrared and does not record the room lights, so nothing
+in these data ties a video frame to the DAQ clock other than the camera pulses.
+The step in the neuropil trace at the light switches is large enough to time in
+5 of 26 sessions and can be delayed by a response of the tissue, so it is shown
+as a coarse check only.
+
 ## Findings, first full run (2026-10-06, all 26 sessions)
 
 Code fixes for 1–3 are on branch `feat/qc-reports`; the stored data still
@@ -423,7 +460,7 @@ Rules:
 - The `exclude` and `primary_exp` columns of `metadata/experiments.csv` are
   changed only on the outcome recorded here.
 - The pass criteria of each stage are agreed before that stage is checked and
-  are added below at that point. Set so far: tracking, suite2p.
+  are added below at that point. Set so far: tracking, suite2p, sync.
 
 ### Pass criteria: tracking
 

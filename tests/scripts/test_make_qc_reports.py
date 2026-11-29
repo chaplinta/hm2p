@@ -81,6 +81,81 @@ def test_session_meta_flags():
     )
     m = mqr.session_meta(row)
     assert m["exclude"] is True and m["primary"] is False and m["notes"] is None
+    assert m["bad_behav_times"] == "" and m["bad_2p_frames"] == ""
+    row["bad_behav_times"], row["bad_2p_frames"] = "6:00-7:20", " 100-200 "
+    m2 = mqr.session_meta(row)
+    assert m2["bad_behav_times"] == "6:00-7:20" and m2["bad_2p_frames"] == "100-200"
+
+
+def test_sheet_text_and_session_row():
+    assert mqr._sheet_text(None) == "" and mqr._sheet_text(float("nan")) == ""
+    assert mqr._sheet_text(" ? ") == "?"
+    assert mqr.session_row("sub-none", "ses-none") == {}
+    first = mqr.sessions_table().iloc[0]
+    assert mqr.session_row(first["sub"], first["ses"])["exp_id"] == first["exp_id"]
+
+
+def test_collect_sync_reads_timestamps_sync_and_sheet(monkeypatch):
+    from hm2p.qc.sync import light_state_at
+    from tests.qc.test_sync import _session
+
+    ts, ts_attrs = _session(n_img=3000)
+    ft = ts["frame_times_imaging"]
+    light = light_state_at(ft, ts["light_on_times"], ts["light_off_times"])
+    n_cam = ts["frame_times_camera"].size
+    kin_t = ts["frame_times_camera"][
+        np.round(np.linspace(0, n_cam - 1, int(n_cam * 0.3))).astype(int)
+    ]
+    store = {
+        "movement/sub-s/ses-s/timestamps.h5": _h5_bytes(ts, ts_attrs),
+        "kinematics/sub-s/ses-s/kinematics.h5": _h5_bytes({"frame_times": kin_t}, {}),
+        "sync/sub-s/ses-s/sync.h5": _h5_bytes(
+            {
+                "frame_times": ft,
+                "light_on": light,
+                "bad_behav": (ft >= 60) & (ft < 90),
+                "bad_frames": (ft >= 60) & (ft < 90),
+                "bad_imaging_frames": np.zeros(ft.size, bool),
+                "Fneu_raw": np.full((2, ft.size), 100.0, dtype=np.float32),
+                "dff": np.zeros((2, ft.size), dtype=np.float32),
+            },
+            {
+                "sync_status": "OK_WITH_WARNINGS",
+                "sync_warnings": '["cross_start_offset_high"]',
+                "sync_failures": "[]",
+                "n_tiff_frames": 3000,
+                "dlc_champion_id": "dlc-x",
+            },
+        ),
+    }
+    monkeypatch.setattr(mqr, "get_bytes", lambda key, retries=4: store.get(key))
+    monkeypatch.setattr(mqr, "get_large_bytes", lambda key, **kw: store.get(key))
+    monkeypatch.setattr(
+        mqr,
+        "session_row",
+        lambda sub, ses: {"bad_behav_times": "1:00-1:30", "bad_2p_frames": "2000-2500"},
+    )
+    s = mqr.collect_sync(mqr.Ctx("sub-s", "ses-s", {"champion_id": "dlc-x"}))
+    assert s["frames"]["sync"] == 3000 and s["frames"]["times_equal"] is True
+    assert s["pose"]["n_pose"] == len(kin_t) and s["pose"]["kin_end_ms"] == 0.0
+    assert s["masks"]["bad_behav_sheet_s"] == 30.0
+    assert s["masks"]["bad_behav_s"] == pytest.approx(30.0, abs=0.2)
+    assert s["masks"]["bad_2p_sheet_frames"] == 500 and s["masks"]["bad_2p_sheet_unmasked"] == 500
+    assert s["sheet"] == {"bad_behav_times": "1:00-1:30", "bad_2p_frames": "2000-2500"}
+    assert s["champion_current"] is True and s["stored"]["status"] == "OK_WITH_WARNINGS"
+    # not annotated: no sheet seconds, no frame ranges
+    monkeypatch.setattr(
+        mqr, "session_row", lambda sub, ses: {"bad_behav_times": "?", "bad_2p_frames": "?"}
+    )
+    q = mqr.collect_sync(mqr.Ctx("sub-s", "ses-s", None))
+    assert q["masks"]["bad_behav_sheet_s"] is None and q["masks"]["bad_2p_sheet_unmasked"] is None
+    assert q["champion_current"] is None
+    del store["sync/sub-s/ses-s/sync.h5"]
+    with pytest.raises(FileNotFoundError, match="sync.h5"):
+        mqr.collect_sync(mqr.Ctx("sub-s", "ses-s", None))
+    del store["movement/sub-s/ses-s/timestamps.h5"]
+    with pytest.raises(FileNotFoundError, match="timestamps.h5"):
+        mqr.collect_sync(mqr.Ctx("sub-s", "ses-s", None))
 
 
 def test_read_h5_filters_and_missing(fake_s3):
