@@ -9,6 +9,9 @@ import pytest
 
 from hm2p.qc.common import decode_i16
 from hm2p.qc.movement import (
+    _displacement,
+    _head_body,
+    axis_agreement,
     bout_lengths,
     clean_attrs,
     overview_row,
@@ -184,3 +187,99 @@ def test_trajectory_asset_nan_and_errors():
         trajectory_asset({"x_maze": np.zeros(3)})
     with pytest.raises(ValueError):
         trajectory_asset(d, step=0)
+
+
+def test_displacement_central_difference():
+    x = np.arange(10.0) ** 2
+    d = _displacement(x, 2)
+    assert np.isnan(d[:2]).all() and np.isnan(d[-2:]).all()
+    assert d[4] == x[6] - x[2]
+    assert np.isnan(_displacement(np.arange(3.0), 2)).all()
+
+
+def test_axis_agreement_direct_mirrored_and_too_few():
+    rng = np.random.default_rng(0)
+    theta = rng.uniform(-180, 180, 2000)
+    vx, vy = np.cos(np.radians(theta)), np.sin(np.radians(theta))
+    mask = np.ones(theta.size, bool)
+    # head direction = vector direction + 30 degrees
+    d = axis_agreement(theta + 30 + rng.normal(0, 5, theta.size), vx, vy, mask)
+    assert d["frame"] == "direct" and d["offset_deg"] == pytest.approx(30, abs=1)
+    assert d["r"] > 0.95 and d["r_other"] < 0.2 and d["frac_within45"] > 0.99
+    assert d["frac_opposite"] == 0.0 and d["n"] == 2000
+    # head direction = 180 - vector direction: the two frames have opposite handedness
+    m = axis_agreement(180 - theta, vx, vy, mask)
+    assert m["frame"] == "mirrored" and abs(abs(m["offset_deg"]) - 180) < 1 and m["r"] > 0.99
+    # a tenth of the frames point the other way
+    hd = theta.copy()
+    hd[:200] += 180
+    back = axis_agreement(hd, vx, vy, mask)
+    assert back["frac_opposite"] == pytest.approx(0.1, abs=0.005)
+    # masked and non-finite frames are left out; fewer than 10 gives no result
+    few = axis_agreement(theta, vx, vy, np.arange(theta.size) < 5)
+    assert few["n"] == 5 and few["frame"] is None and few["offset_deg"] is None
+    hd_nan = theta.copy()
+    hd_nan[:1000] = np.nan
+    assert axis_agreement(hd_nan, vx, vy, mask)["n"] == 1000
+    json.dumps(d)
+
+
+def _walking(n: int = 3000, fps: float = 30.0) -> dict:
+    """A mouse walking round a circle at 20 cm/s, head 30 mm ahead of the body."""
+    t = np.arange(n) / fps
+    ang = t * 0.4  # rad/s on a 500 mm circle: 200 mm/s
+    xb, yb = 500 * np.cos(ang), 500 * np.sin(ang)
+    heading = np.degrees(ang) + 90  # tangent, in the atan2(dy, dx) convention
+    xh = xb + 30 * np.cos(np.radians(heading))
+    yh = yb + 30 * np.sin(np.radians(heading))
+    return {
+        "frame_times": t,
+        "hd_deg": heading,
+        "x_body_mm": xb,
+        "y_body_mm": yb,
+        "x_head_mm": xh,
+        "y_head_mm": yh,
+        "x_maze": yb / 100,  # maze frame = position frame with the axes exchanged
+        "y_maze": xb / 100,
+    }
+
+
+def test_head_body_checks():
+    d = _walking()
+    good = np.ones(d["frame_times"].size, bool)
+    hb = _head_body(d, d["frame_times"], good)
+    assert hb["head_far_frac"] == 0.0 and hb["head_body_q"]["q50"] == pytest.approx(30, abs=0.1)
+    for k in ("body_axis", "travel"):
+        assert hb[k]["frame"] == "direct" and abs(hb[k]["offset_deg"]) < 2 and hb[k]["r"] > 0.99
+    # exchanging the axes mirrors the frame: hd + theta_maze = 90 degrees
+    assert hb["travel_maze"]["frame"] == "mirrored"
+    assert hb["travel_maze"]["offset_deg"] == pytest.approx(90, abs=2)
+    # head placed 300 mm away for a tenth of the frames
+    far = {k: v.copy() for k, v in d.items()}
+    far["x_head_mm"][:300] += 300
+    hb2 = _head_body(far, far["frame_times"], good)
+    assert hb2["head_far_frac"] == pytest.approx(0.1, abs=0.002)
+    assert hb2["body_axis"]["n"] == 2700  # the far frames give no body axis
+    # a standing mouse has no direction of travel
+    still = {k: v.copy() for k, v in d.items()}
+    still["x_body_mm"][:] = 0.0
+    still["y_body_mm"][:] = 0.0
+    assert _head_body(still, still["frame_times"], good)["travel"]["frame"] is None
+    assert _head_body({"hd_deg": d["hd_deg"]}, d["frame_times"], good) == {}
+    no_maze = {k: v for k, v in d.items() if "maze" not in k}
+    assert "travel_maze" not in _head_body(no_maze, d["frame_times"], good)
+
+
+def test_summary_and_overview_carry_head_body():
+    d = {**_kin(n=3000), **{k: v for k, v in _walking().items() if k != "frame_times"}}
+    s = summarise_movement(d, {})
+    json.dumps(s)
+    row = overview_row(s)
+    assert row["head_far_frac"] == 0.0 and row["axis_frame"] == "direct"
+    assert abs(row["axis_offset_deg"]) < 2 and row["axis_r"] > 0.99
+    assert row["travel_frame"] == "direct" and row["travel_opposite"] == 0.0
+    assert row["maze_frame"] == "mirrored" and row["maze_offset_deg"] == pytest.approx(90, abs=2)
+    bare = overview_row(summarise_movement(_kin(n=600), {}))
+    assert (
+        bare["head_far_frac"] is None and bare["axis_frame"] is None and bare["maze_frame"] is None
+    )
