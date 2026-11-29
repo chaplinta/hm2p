@@ -104,3 +104,33 @@ def test_build_assets_writes_and_prunes(tmp_path):
     assert (out / "assets" / "rois" / "a.js").exists()
     assert not stale.exists()
     assert build_assets("tracking", data_dir, out) == 0
+
+
+def test_load_signoff_selects_stage_and_defaults(tmp_path):
+    from build_qc_reports_html import SIGNOFF_STAGE, load_signoff
+
+    sheet = tmp_path / "qc_signoff.csv"
+    sheet.write_text(
+        "exp_index,exp_id,stage,status,date_checked,output_key,output_last_modified_utc,notes\n"
+        "1,s1,tracking,pass,2099-01-02,k,t,looks fine\n"
+        "1,s1,suite2p,fail,2099-01-03,k,t,\n"
+        "2,s2,tracking,,,k,t,\n"
+    )
+    got = load_signoff(sheet, "tracking")
+    assert got == {
+        "s1": {"status": "pass", "date_checked": "2099-01-02", "notes": "looks fine"},
+        "s2": {"status": "not_checked", "date_checked": "", "notes": ""},
+    }
+    assert load_signoff(sheet, "suite2p")["s1"]["status"] == "fail"
+    assert load_signoff(tmp_path / "missing.csv", "tracking") == {}
+    assert set(SIGNOFF_STAGE) == set(REPORTS)
+
+
+def test_tracking_page_reads_signoff_and_consistency():
+    data = DOCS["tracking"]()
+    data["signoff"] = {
+        data["sessions"][0]["exp_id"]: {"status": "pass", "date_checked": "", "notes": ""}
+    }
+    html = build_page("tracking", data, "test-build", "/* plotly */")
+    for needle in ("QC.signoffChip", "tbl-jumps", "tbl-off", "tbl-cons", "Sign-off criteria"):
+        assert needle in html

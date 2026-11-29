@@ -270,6 +270,15 @@ def test_collect_tracking_reads_dlc_file(monkeypatch, tmp_path):
     assert s["n_frames"] == 300 and s["pose_file"].endswith("snapshot-best-7.h5")
     assert set(s["bodyparts"]) >= {"nose_tip", "left_ear", "tail_base"}
     assert s["light_from_kinematics"] is False
+    assert s["consistency"]["n_pose"] == 300 and s["consistency"]["frames_match"] is None
+    assert s["off_animal"]["cutoff"] == mqr.DEFAULT_POSE_CUTOFF
+    assert "below_cut_frac" in s["per_bp"]["nose_tip"]
+
+
+def test_pose_cutoff_reads_attr_or_default():
+    assert mqr.pose_cutoff({"confidence_threshold": 0.3}) == 0.3
+    assert mqr.pose_cutoff({}) == mqr.DEFAULT_POSE_CUTOFF
+    assert mqr.pose_cutoff({"confidence_threshold": "quantile:0.25"}) == mqr.DEFAULT_POSE_CUTOFF
 
 
 def test_get_bytes_retries_connection_errors(monkeypatch):
@@ -397,3 +406,66 @@ def test_get_large_bytes_retries_each_chunk(monkeypatch):
     assert mqr.get_large_bytes("missing") is None
     fake.fail = True
     assert mqr.get_large_bytes("k", chunk=300, retries=2) is None
+
+
+def test_local_mirror_is_read_before_s3(monkeypatch, tmp_path):
+    (tmp_path / "pose" / "sub-a").mkdir(parents=True)
+    (tmp_path / "pose" / "sub-a" / "x.h5").write_bytes(b"abc")
+    (tmp_path / "top.json").write_text('{"a": 1}')
+
+    def no_s3():
+        raise AssertionError("S3 must not be contacted")
+
+    monkeypatch.setattr(mqr, "s3", no_s3)
+    monkeypatch.setitem(mqr.LOCAL, "root", str(tmp_path))
+    monkeypatch.setitem(mqr.LOCAL, "offline", True)
+    assert mqr.local_path("top.json") == tmp_path / "top.json"
+    assert mqr.get_bytes("pose/sub-a/x.h5") == b"abc"
+    assert mqr.get_json("top.json") == {"a": 1}
+    assert mqr.get_bytes("pose/sub-a/missing.h5") is None  # offline: absent, no S3 call
+    assert mqr.list_keys("pose/") == ["pose/sub-a/x.h5"]
+    assert mqr.list_keys("nothing/") == []
+
+
+def test_local_mirror_falls_back_to_s3_when_not_offline(monkeypatch, tmp_path):
+    class Client:
+        def get_object(self, Bucket, Key):  # noqa: N803 - boto3 argument names
+            return {"Body": io.BytesIO(b"from-s3")}
+
+        def list_objects_v2(self, **kw):
+            return {"Contents": [{"Key": kw["Prefix"] + "a"}], "IsTruncated": False}
+
+    monkeypatch.setattr(mqr, "s3", lambda: Client())
+    monkeypatch.setitem(mqr.LOCAL, "root", str(tmp_path))
+    monkeypatch.setitem(mqr.LOCAL, "offline", False)
+    assert mqr.get_bytes("not/in/mirror") == b"from-s3"
+    assert mqr.list_keys("not/in/mirror/") == ["not/in/mirror/a"]
+    monkeypatch.setitem(mqr.LOCAL, "root", None)
+    assert mqr.local_path("anything") is None
+
+
+def test_tracking_consistency_reads_kinematics_provenance_and_dlc_meta(fake_s3, monkeypatch):
+    import pickle
+
+    sub, ses = fake_s3
+    pose_key = f"pose/{sub}/{ses}/video_snapshot_best-1.h5"
+    extra = {
+        f"pose/{sub}/{ses}/labelled_30fps.provenance.json": json.dumps(
+            {"dlc_champion_id": "dlc-x-snap1"}
+        ).encode(),
+        f"pose/{sub}/{ses}/video_snapshot_best-1_meta.pickle": pickle.dumps(
+            {"data": {"frame_dimensions": (896, 640), "nframes": 3000}}
+        ),
+    }
+    base = mqr.get_bytes
+    monkeypatch.setattr(mqr, "get_bytes", lambda key, retries=4: extra.get(key, base(key)))
+    ctx = mqr.Ctx(sub, ses, {"champion_id": "dlc-x-snap1"})
+    c = mqr.tracking_consistency(ctx, pose_key, 3000)
+    assert c["n_kin"] == 3000 and c["frames_match"] is True and c["dlc_nframes_match"] is True
+    assert c["kin_champion_ok"] is True and c["video_champion_ok"] is True
+    assert c["dlc_frame_size"] == [896, 640]
+    # a different pose length is reported as a mismatch
+    assert mqr.tracking_consistency(ctx, pose_key, 2999)["frames_match"] is False
+    # no kinematics, provenance or meta file: nothing to compare
+    empty = mqr.tracking_consistency(mqr.Ctx("sub-none", "ses-none", None), "pose/x.h5", 5)
+    assert empty["frames_match"] is None and empty["dlc_frame_size"] is None

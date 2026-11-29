@@ -81,6 +81,10 @@ CA_KEYS_SPIKES = (
 KIN_SKIP_PREFIX = "bp_"
 
 _S3: Any = None
+# Local mirror of the derivatives bucket (same keys as on S3). When set, an
+# object found there is read from disk instead of S3; with OFFLINE, S3 is not
+# contacted at all and an object missing from the mirror counts as absent.
+LOCAL: dict[str, Any] = {"root": None, "offline": False}
 
 
 # ---------------------------------------------------------------------------
@@ -100,6 +104,11 @@ def s3() -> Any:
 
 def get_bytes(key: str, retries: int = 4) -> bytes | None:
     """Object body, or None if it does not exist / every attempt failed."""
+    local = local_path(key)
+    if local is not None and local.is_file():
+        return local.read_bytes()
+    if LOCAL["offline"]:
+        return None
     for attempt in range(retries):
         try:
             return s3().get_object(Bucket=BUCKET, Key=key)["Body"].read()
@@ -114,7 +123,19 @@ def get_bytes(key: str, retries: int = 4) -> bytes | None:
     return None
 
 
+def local_path(key: str) -> Path | None:
+    """Path of *key* in the local mirror, or None when no mirror is configured."""
+    root = LOCAL["root"]
+    return None if root is None else Path(root) / key
+
+
 def list_keys(prefix: str) -> list[str]:
+    local = local_path(prefix)
+    if local is not None and local.is_dir():
+        root = Path(LOCAL["root"])
+        return sorted(p.relative_to(root).as_posix() for p in local.rglob("*") if p.is_file())
+    if LOCAL["offline"]:
+        return []
     keys: list[str] = []
     token = None
     while True:
@@ -239,6 +260,16 @@ class Ctx:
 TRACKING_MEDIA: dict[str, Any] = {"frames": True, "tmp_dir": None}
 RAW_BUCKET = "hm2p-rawdata"
 DEFAULT_POSE_CUTOFF = 0.5  # config/pipeline.yaml pose_confidence_threshold
+
+
+def pose_cutoff(attrs: dict) -> float:
+    """Likelihood cut-off recorded in kinematics.h5, or the pipeline default."""
+    try:
+        return float(attrs.get("confidence_threshold", DEFAULT_POSE_CUTOFF))
+    except (TypeError, ValueError):
+        return DEFAULT_POSE_CUTOFF
+
+
 DLC_SUBSAMPLE_FPS = 30  # DLC ran on `ffmpeg -i <overhead.mp4> -r 30` (scripts/run_dlc_retrain.py)
 LABELLED_SIZE = (416, 304)  # labelled_30fps.mp4 is the 30 fps video resized to this
 
@@ -363,10 +394,7 @@ def tracking_frames_asset(
     kin_ok = "frame_times" in k and len(k["frame_times"]) == n
     orient = float(attrs.get("orientation_deg", 0.0) or 0.0)
     kscale = float(attrs.get("scale_mm_per_px", 0.0) or 0.0)
-    try:
-        cutoff = float(attrs.get("confidence_threshold", DEFAULT_POSE_CUTOFF))
-    except (TypeError, ValueError):
-        cutoff = DEFAULT_POSE_CUTOFF
+    cutoff = pose_cutoff(attrs)
     out_frames = []
     for p in picks:
         f = p["frame"]
@@ -473,6 +501,40 @@ def tracking_model_info() -> dict:
     }
 
 
+def tracking_consistency(c: Ctx, pose_key: str, n_pose: int) -> dict:
+    """Frame counts and champion ids of the files that go with one pose file."""
+    import pickle
+
+    prefix = f"pose/{c.sub}/{c.ses}/"
+    kin = c.kinematics()
+    n_kin, kin_champ = None, None
+    if kin is not None:
+        k, attrs = kin
+        if "frame_times" in k:
+            n_kin = len(k["frame_times"])
+        kin_champ = attrs.get("dlc_champion_id")
+        if isinstance(kin_champ, bytes):
+            kin_champ = kin_champ.decode(errors="replace")
+    prov = get_json(prefix + "labelled_30fps.provenance.json") or {}
+    size, nframes = None, None
+    meta_b = get_bytes(pose_key.removesuffix(".h5") + "_meta.pickle")
+    if meta_b is not None:
+        # written by DeepLabCut's analyze_videos in this pipeline's own bucket
+        meta = pickle.loads(meta_b).get("data", {})
+        dims = meta.get("frame_dimensions")
+        size = tuple(dims) if dims is not None and len(dims) == 2 else None
+        nframes = meta.get("nframes")
+    return qtrk.consistency_summary(
+        n_pose,
+        (c.champion or {}).get("champion_id"),
+        n_kin=n_kin,
+        kin_champion_id=None if kin_champ is None else str(kin_champ),
+        video_champion_id=prov.get("dlc_champion_id"),
+        dlc_frame_size=size,
+        dlc_nframes=nframes,
+    )
+
+
 def collect_tracking(c: Ctx) -> dict:
     from hm2p.kinematics.compute import load_pose_dataset
     from hm2p.pose.select import select_champion_h5
@@ -513,8 +575,10 @@ def collect_tracking(c: Ctx) -> dict:
     del ds
     n_pose = len(next(iter(kp.values()))["x"])
     light = None
+    cutoff = DEFAULT_POSE_CUTOFF
     if kin is not None:
         k, attrs = kin
+        cutoff = pose_cutoff(attrs)
         # kinematics.h5 is computed from this pose file, frame for frame: use its
         # frame rate and video scale so tracking QC matches stage 3
         if "frame_times" in k and len(k["frame_times"]) == n_pose:
@@ -522,12 +586,13 @@ def collect_tracking(c: Ctx) -> dict:
         if attrs.get("scale_mm_per_px"):
             scale, scale_source = float(attrs["scale_mm_per_px"]), "kinematics.h5"
         light = k.get("light_on")
-    s = qtrk.summarise_tracking(kp, fps=fps, mm_per_px=scale, light_on=light)
+    s = qtrk.summarise_tracking(kp, fps=fps, mm_per_px=scale, light_on=light, cutoff=cutoff)
     s["fps_source"], s["scale_source"] = fps_source, scale_source
     s["pose_file"] = key.split("/")[-1]
     s["champion_id"] = champ_id
     s["light_from_kinematics"] = light is not None and len(light) == s["n_frames"]
     s["illumination"] = illumination_summary(c)
+    s["consistency"] = tracking_consistency(c, key, n_pose)
     s["frames_asset"] = None
     if TRACKING_MEDIA["frames"]:
         try:
@@ -1411,8 +1476,21 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - S3 entry p
         action="store_true",
         help="skip the tracking frame viewer (downloads each raw overhead video)",
     )
+    ap.add_argument(
+        "--local-root",
+        default=os.environ.get("HM2P_DERIVATIVES_MIRROR"),
+        help="local mirror of the derivatives bucket; objects in it are not fetched from S3",
+    )
+    ap.add_argument(
+        "--offline",
+        action="store_true",
+        help="never contact S3; objects missing from --local-root count as absent",
+    )
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args(argv)
+    if a.offline and not a.local_root:
+        ap.error("--offline needs --local-root")
+    LOCAL.update(root=a.local_root, offline=a.offline)
     if a.tmp_dir:
         # tempfile needs the parent to exist; a missing --tmp-dir made every
         # frame-viewer and grid-movie session fail.

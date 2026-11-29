@@ -109,6 +109,17 @@ const QC = (() => {
     return h;
   }
 
+  /* Sign-off sheet (metadata/qc_signoff.csv), embedded by the build script as data.signoff */
+  const SIGNOFF_LABEL = { not_checked: "not checked", pass: "pass", pass_with_caveat: "pass with caveat", fail: "fail", exclude: "exclude" };
+  const SIGNOFF_ORDER = ["fail", "exclude", "pass_with_caveat", "pass", "not_checked"];
+  function signoff(data, id) { return (data && data.signoff && data.signoff[id]) || null; }
+  function signoffRank(so) { const i = SIGNOFF_ORDER.indexOf(so ? so.status : "not_checked"); return i < 0 ? SIGNOFF_ORDER.length : i; }
+  function signoffChip(so) {
+    const st = (so && so.status) || "not_checked";
+    const tip = so ? [so.date_checked, so.notes].filter(Boolean).join(" · ") : "";
+    return `<span class="chip so-${esc(st)}"${tip ? ` title="${esc(tip)}"` : ""}>${esc(SIGNOFF_LABEL[st] || st)}</span>`;
+  }
+
   /* Shared selection state across tables, scatter plots and selects */
   const listeners = [];
   const state = { session: null };
@@ -262,6 +273,7 @@ const QC = (() => {
 
   return { CONFIG, css, isNum, fmt, pct, esc, median, decode, decodeTyped, layout, axTitle, histXY, histLine, histBar,
     darkShapes, nav, sessionLabel, chips, state, onSession, setSession, initialSession, sessionSelect, sessionTable,
-    stripPlot, metricStrip, kv, empty, ensurePlot, plot, header, onTheme, assetKey, loadAsset };
+    stripPlot, metricStrip, kv, empty, ensurePlot, plot, header, onTheme, assetKey, loadAsset,
+    signoff, signoffRank, signoffChip };
 })();
 </script>

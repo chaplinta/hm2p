@@ -19,6 +19,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import re
@@ -42,8 +43,37 @@ TEMPLATES = REPO / "scripts" / "templates"
 DATA_DIR = REPO / "results" / "qc" / "data"
 OUT_DIR = REPO / "docs" / "qc"
 REPORTS = ("tracking", "movement", "syllables", "rois", "spikes")
+SIGNOFF = REPO / "metadata" / "qc_signoff.csv"
+# report page -> stage name in the sign-off sheet
+SIGNOFF_STAGE = {
+    "tracking": "tracking",
+    "movement": "movement",
+    "syllables": "syllables",
+    "rois": "suite2p",
+    "spikes": "spikes",
+}
 QCCSS_MARK = "<!--__QCCSS__-->"
 QCJS_MARK = "<!--__QCJS__-->"
+
+
+def load_signoff(path: Path, stage: str) -> dict[str, dict[str, str]]:
+    """Rows of the sign-off sheet for one stage, keyed by ``exp_id``.
+
+    Each value has ``status``, ``date_checked`` and ``notes``. Returns an empty
+    dict when the sheet does not exist.
+    """
+    if not path.exists():
+        return {}
+    out: dict[str, dict[str, str]] = {}
+    with open(path, newline="") as fh:
+        for row in csv.DictReader(fh):
+            if row.get("stage") == stage:
+                out[row["exp_id"]] = {
+                    "status": row.get("status") or "not_checked",
+                    "date_checked": row.get("date_checked") or "",
+                    "notes": row.get("notes") or "",
+                }
+    return out
 
 
 def page_template(name: str, templates: Path = TEMPLATES) -> str:
@@ -124,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - file I/O e
     ap.add_argument("--reports", nargs="+", choices=REPORTS, default=list(REPORTS))
     ap.add_argument("--data-dir", type=Path, default=DATA_DIR)
     ap.add_argument("--out-dir", type=Path, default=OUT_DIR)
+    ap.add_argument("--signoff", type=Path, default=SIGNOFF, help="sign-off sheet (CSV)")
     args = ap.parse_args(argv)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     plotly = plotly_js()
@@ -133,7 +164,10 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - file I/O e
         if not src.exists():
             print(f"skip {name}: {src} not found (run scripts/make_qc_reports.py)")
             continue
-        html = build_page(name, json.loads(src.read_text()), build, plotly)
+        data = json.loads(src.read_text())
+        # read at build time, so a sign-off does not need the data re-collected
+        data["signoff"] = load_signoff(args.signoff, SIGNOFF_STAGE[name])
+        html = build_page(name, data, build, plotly)
         out = args.out_dir / f"qc-{name}.html"
         out.write_text(html)
         print(f"wrote {out} ({len(html) / 1e6:.1f} MB)")

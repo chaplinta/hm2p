@@ -30,6 +30,15 @@ python scripts/build_qc_reports_html.py                    # write docs/qc/*.htm
 `--refresh` ignores the cache, `--sessions` restricts to given `exp_id`s. The
 report data go to `results/qc/data/{report}.json`.
 
+`--local-root DIR` (or `HM2P_DERIVATIVES_MIRROR`) points at a local mirror of
+the derivatives bucket with the same keys; an object found there is read from
+disk and not fetched from S3. With `--offline`, S3 is not contacted at all and
+an object missing from the mirror counts as absent.
+
+`build_qc_reports_html.py` reads `metadata/qc_signoff.csv` each time it runs
+and embeds the rows of the page's stage, so recording a sign-off needs a
+rebuild of the page but not a new collection.
+
 Code: per-session summaries in `src/hm2p/qc/` (pure functions, unit-tested);
 templates in `scripts/templates/qc_*.html` with shared helpers in
 `qc_common.css` / `qc_common.js`.
@@ -42,12 +51,14 @@ Raw tracker output before filtering. DLC 3 (PyTorch) likelihoods are not
 calibrated probabilities (typically 0.1–0.5 for correct detections), so no
 fixed likelihood cut-off is used to score a session. The page shows per-keypoint
 likelihood distributions with the 25th percentile (the kinematics stage's
-default `quantile:0.25` cut-off), a 10 s timeline, the lowest-confidence
+cut-off until 2026-10; it now applies a fixed cut-off, 0.5 by default, read
+from `kinematics.h5`), a 10 s timeline, the lowest-confidence
 stretches to check in the video, and checks from `hm2p.pose.quality`:
 
 | Check | Definition | Warning / problem |
 | --- | --- | --- |
-| Jumps | frame-to-frame displacement > 150 cm/s | > 0.5 % / > 2 % of frames |
+| Jumps | frame-to-frame displacement > 150 cm/s; the page reports the fraction of frames in which any keypoint jumps, the sign-off judges each keypoint separately (see "Pass criteria: tracking") | > 0.5 % / > 2 % of frames |
+| Kept but off the mouse | keypoint with likelihood at or above the stage 3 cut-off and more than 100 mm from the `mouse_center` keypoint (`hm2p.qc.tracking.confident_off_animal`); reported per keypoint, for the head-direction keypoints together and for the body-position keypoints together, as a fraction of all frames | none agreed (added 2026-11-29) |
 | Ear swaps | left ear on the minority side of the nose→neck axis within the session | > 1 % / > 5 % |
 | Left ear side | fraction of frames with the left ear on the positive side; must fall on the same side of 50 % as most sessions (catches whole-session left/right mislabelling) | — / other side |
 | Ear-distance, body-length outliers | > 3 robust SD (3 × 1.4826 MAD) from session median, or NaN | > 2 % / > 10 % |
@@ -57,6 +68,17 @@ stretches to check in the video, and checks from `hm2p.pose.quality`:
 
 Also on the page:
 
+- **Session order, sign-off and verdict columns.** The cross-session table is
+  sorted worst first (checks at problem level, then at warning level) and shows
+  each session's row of the sign-off sheet. Selecting a session lists its checks
+  at problem and warning level in words.
+- **Jumps per keypoint.** A second cross-session table with the jump fraction
+  of each of the eight keypoints, each scored against the same levels.
+- **Files that go with the pose file.** Frame counts of the pose file,
+  `kinematics.h5` and the DLC meta file; whether the champion id stored in
+  `kinematics.h5` and in the provenance file of `labelled_30fps.mp4` equals the
+  current champion; the pixel size of the video DLC ran on. A mismatch counts
+  as a check at problem level.
 - **Frame viewer.** Per session about 15 still frames: the lowest-ranked frame
   in each of the eight low-confidence 10 s bins, the middle of the two longest
   ear-swap runs, the two largest jumps (for an out-and-back error, the frame
@@ -377,7 +399,68 @@ Rules:
 - The `exclude` and `primary_exp` columns of `metadata/experiments.csv` are
   changed only on the outcome recorded here.
 - The pass criteria of each stage are agreed before that stage is checked and
-  are added to this section at that point. None are set yet.
+  are added below at that point. Set so far: tracking.
+
+### Pass criteria: tracking
+
+Agreed 2026-11-29. The checks and their warning and problem levels are those in
+the table under "Tracking" above, with one change: **jumps are judged per
+keypoint, for each of the eight keypoints**, not on the fraction of frames in
+which any keypoint jumps. The any-keypoint fraction is the union over eight
+keypoints; it exceeds 2 % in 13 of the 26 sessions, while 7 sessions exceed
+2 % on at least one single keypoint. All eight keypoints enter stage 3
+(`hm2p.kinematics.compute`): head direction is a confidence-weighted circular
+mean of five estimates built from `nose_tip`, `left_ear`, `right_ear`,
+`head_midpoint` and `neck`; position is the mean of `mid_back`, `mouse_center`
+and `tail_base`.
+
+| Status | Condition |
+| --- | --- |
+| `pass` | No check at problem level, and in the frames flagged by the report the keypoints are on the animal |
+| `pass_with_caveat` | A check at warning level, or a problem-level check confined to stretches that are masked downstream (for example `bad_behav`); the check and the stretch are written in `notes` |
+| `fail` | A problem-level check across the session (jumps on any single keypoint, ear swaps, ear distance, body length, nose-to-tail order, left-ear side, dark − light likelihood, brightness step, or a file that does not match), or a wrong crop or scale |
+| `exclude` | The video is not usable |
+
+The status is set by the person who looked at the session; the levels are a
+guide to where to look, not an automatic verdict.
+
+The checks are computed on the raw tracker output. Stage 3 removes
+low-likelihood points, interpolates short gaps and applies a median filter
+before it computes head direction and position, so fewer jumps reach
+`kinematics.h5` than are counted here. What remains is checked at the
+`movement` stage.
+
+One check counts errors that the stage 3 likelihood cut-off does not remove:
+"kept but off the mouse" (table under "Tracking"). It was added on 2026-11-29,
+after the frame viewer showed single keypoints placed on a few fixed spots at
+the edge of the arena with likelihood above the cut-off. The 100 mm distance
+is a fixed constant: in the sessions without flags a confident nose is within
+about 90 mm of the body centre in 99.9 % of frames. No warning or problem level
+has been agreed for it, so it does not count towards a session's number of
+checks at problem or warning level.
+
+The report page is the record of these checks: `docs/qc/qc-tracking.html`
+applies the levels above, lists the sessions worst first and shows the sign-off
+status. On the page built on 2026-11-29, 7 sessions have at least one check at
+problem level, 15 have warnings only and 4 have none; the files that go with
+the pose file match in all 26 sessions.
+
+The per-session summaries on that page were collected on 2026-11-05 (the pose
+files have not changed since 2026-05-29). The file checks were added on
+2026-11-29 from the local mirror of `s3://hm2p-derivatives`, without a new
+collection from S3.
+
+Two properties of `labelled_30fps.mp4` to allow for when it is viewed with the
+pose file:
+
+- Every labelled video is 416 x 304 pixels. The videos DLC ran on have eight
+  different sizes (768 to 896 pixels wide, 608 to 672 high; `frame_dimensions`
+  in the `_meta.pickle` beside each pose file), and 6 of the 26 are 832 x 608.
+  Pose coordinates are in the pixels of the DLC input video, so the labelled
+  video has to be scaled by `width / 416` in x and `height / 304` in y, which
+  differ in 20 sessions.
+- It has one frame (17 sessions) or two frames (9 sessions) fewer than the pose
+  file.
 
 ## References
 
