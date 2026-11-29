@@ -40,6 +40,10 @@ HD_CONFIDENCE_MAX = 4.0  # sum of up to four per-estimator mean keypoint likelih
 TRAJ_STEP = 3  # trajectory asset keeps every 3rd frame (10 Hz at 30 fps)
 BOUT_LOG_RANGE = (-2.0, 2.5)  # log10 seconds: 10 ms to ~5 min
 BOUT_BINS = 45
+HEAD_FAR_MM = 100.0  # head position farther than this from body position is off the mouse
+AXIS_MIN_MM = 5.0  # body-to-head vector shorter than this has no usable direction
+TRAVEL_MIN_CM_S = 10.0  # body speed above which the direction of travel is used
+TRAVEL_WIN_S = 0.5  # displacement over this window gives the direction of travel
 
 
 def clean_attrs(attrs: dict) -> dict:
@@ -177,6 +181,7 @@ def summarise_movement(d: dict[str, npt.ArrayLike], attrs: dict | None = None) -
     if "active" in d:
         out["bouts"] = bout_lengths(_b(d, "active", n), light, bad, fps)
     out["raw_vs_filtered"] = _raw_vs_filtered(d, good)
+    out["head_body"] = _head_body(d, t, good)
     out["occupancy"] = _occupancy(d, good)
     out["timeline"] = _timeline(d, t, fps, light)
     out["excerpt"] = _excerpt(d, t, fps, light)
@@ -218,6 +223,109 @@ def _hd_agreement(d: dict, light: np.ndarray, good: np.ndarray) -> dict:
             "frac_gt45": fnum(np.mean(np.abs(diff[ok]) > 45.0)) if ok.any() else None,
         }
     return res
+
+
+def axis_agreement(
+    hd_deg: npt.ArrayLike, vx: npt.ArrayLike, vy: npt.ArrayLike, mask: npt.ArrayLike
+) -> dict:
+    """How head direction relates to the direction of a vector in the position frame.
+
+    The vector direction is ``theta = degrees(atan2(vy, vx))``. Head direction
+    and position are stored in one session frame, so ``hd - theta`` should
+    cluster around a fixed offset. If the two were built with opposite
+    handedness (one mirrored), ``hd + theta`` clusters instead. Both are
+    tested: ``frame`` is ``"direct"`` or ``"mirrored"``, whichever has the
+    larger mean resultant length ``r`` (0 to 1); ``offset_deg`` is the circular
+    mean of that difference. ``frac_within45`` and ``frac_opposite`` are the
+    fractions of frames within 45 degrees of the offset and more than 135
+    degrees from it. The same frame and offset are expected in every session.
+    """
+    hd = np.asarray(hd_deg, dtype=np.float64).ravel()
+    x = np.asarray(vx, dtype=np.float64).ravel()
+    y = np.asarray(vy, dtype=np.float64).ravel()
+    ok = np.asarray(mask).ravel().astype(bool) & np.isfinite(hd) & np.isfinite(x) & np.isfinite(y)
+    n = int(ok.sum())
+    out: dict = {
+        "n": n,
+        "frame": None,
+        "offset_deg": None,
+        "r": None,
+        "r_other": None,
+        "frac_within45": None,
+        "frac_opposite": None,
+    }
+    if n < 10:
+        return out
+    theta = np.degrees(np.arctan2(y[ok], x[ok]))
+    best: tuple[float, str, np.ndarray, complex] | None = None
+    rs = {}
+    for name, diff in (("direct", hd[ok] - theta), ("mirrored", hd[ok] + theta)):
+        zc = complex(np.exp(1j * np.radians(diff)).mean())
+        rs[name] = abs(zc)
+        if best is None or rs[name] > best[0]:
+            best = (rs[name], name, diff, zc)
+    assert best is not None
+    r, name, diff, zbest = best
+    offset = float(np.degrees(np.angle(zbest)))
+    dev = np.abs(circ_diff_deg(diff, np.full(diff.size, offset)))
+    out.update(
+        frame=name,
+        offset_deg=fnum(offset, 1),
+        r=fnum(r, 3),
+        r_other=fnum(rs["mirrored" if name == "direct" else "direct"], 3),
+        frac_within45=fnum(np.mean(dev < 45.0)),
+        frac_opposite=fnum(np.mean(dev > 135.0)),
+    )
+    return out
+
+
+def _head_body(d: dict, t: np.ndarray, good: np.ndarray) -> dict:
+    """Stage 3 head position against body position, and head direction against both.
+
+    ``head_far_frac``: frames in which the head position lies more than
+    ``HEAD_FAR_MM`` from the body position, which a mouse cannot do; these are
+    keypoints placed off the animal that passed the stage 3 likelihood cut-off.
+    ``body_axis``: head direction against the body-to-head vector.
+    ``travel``: head direction against the direction of travel of the body
+    while it moves faster than ``TRAVEL_MIN_CM_S`` (see :func:`axis_agreement`).
+    ``travel_maze``: the same with the direction of travel taken in maze
+    coordinates (``x_maze``, ``y_maze``), which shows how head direction is
+    oriented relative to the maze frame.
+    """
+    keys = ("x_head_mm", "y_head_mm", "x_body_mm", "y_body_mm")
+    hd = _f(d, "hd_deg")
+    if any(k not in d for k in keys) or hd is None:
+        return {}
+    xh, yh, xb, yb = (np.asarray(d[k], dtype=np.float64).ravel() for k in keys)
+    dist = np.hypot(xh - xb, yh - yb)
+    fin = np.isfinite(dist)
+    out: dict = {
+        "head_far_frac": fnum(np.mean(fin & (dist > HEAD_FAR_MM))),
+        "head_body_q": quantiles(dist[fin & good]),
+        "body_axis": axis_agreement(
+            hd, xh - xb, yh - yb, good & fin & (dist > AXIS_MIN_MM) & (dist <= HEAD_FAR_MM)
+        ),
+    }
+    fps = span_fps(t)
+    k = max(1, round(TRAVEL_WIN_S * fps / 2))
+    dx, dy = _displacement(xb, k), _displacement(yb, k)
+    speed = np.hypot(dx, dy) / 10.0 / (2 * k / fps)  # cm/s over the window
+    moving = good & np.isfinite(speed) & (speed > TRAVEL_MIN_CM_S)
+    out["travel"] = axis_agreement(hd, dx, dy, moving)
+    if "x_maze" in d and "y_maze" in d:
+        # same frames, direction of travel in maze coordinates
+        xm = np.asarray(d["x_maze"], dtype=np.float64).ravel()
+        ym = np.asarray(d["y_maze"], dtype=np.float64).ravel()
+        out["travel_maze"] = axis_agreement(hd, _displacement(xm, k), _displacement(ym, k), moving)
+    return out
+
+
+def _displacement(x: np.ndarray, k: int) -> np.ndarray:
+    """``x[i + k] - x[i - k]`` for each frame (NaN within *k* frames of either end)."""
+    out = np.full(x.size, np.nan)
+    if x.size > 2 * k:
+        out[k:-k] = x[2 * k :] - x[: -2 * k]
+    return out
 
 
 def _raw_vs_filtered(d: dict, good: np.ndarray) -> dict:
@@ -325,6 +433,15 @@ def overview_row(s: dict) -> dict:
         "hd_nose_neck_gt45": (agr.get("hd_nose_neck") or {}).get("frac_gt45"),
         "active_light": (s.get("active") or {}).get("light"),
         "active_dark": (s.get("active") or {}).get("dark"),
+        "head_far_frac": (s.get("head_body") or {}).get("head_far_frac"),
+        "axis_frame": ((s.get("head_body") or {}).get("body_axis") or {}).get("frame"),
+        "axis_offset_deg": ((s.get("head_body") or {}).get("body_axis") or {}).get("offset_deg"),
+        "axis_r": ((s.get("head_body") or {}).get("body_axis") or {}).get("r"),
+        "travel_frame": ((s.get("head_body") or {}).get("travel") or {}).get("frame"),
+        "travel_offset_deg": ((s.get("head_body") or {}).get("travel") or {}).get("offset_deg"),
+        "travel_opposite": ((s.get("head_body") or {}).get("travel") or {}).get("frac_opposite"),
+        "maze_frame": ((s.get("head_body") or {}).get("travel_maze") or {}).get("frame"),
+        "maze_offset_deg": ((s.get("head_body") or {}).get("travel_maze") or {}).get("offset_deg"),
     }
 
 

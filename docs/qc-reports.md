@@ -122,6 +122,24 @@ champion. A two-minute excerpt around a light switch shows the traces.
 `bad_behav` intervals are drawn as red bars on the session timeline and the
 excerpt.
 
+Added 2026-11-29 (`hm2p.qc.movement._head_body`, `axis_agreement`), with the
+sign-off column, the exclude-flag column and a worst-first order:
+
+| Check | Definition | Warning / problem |
+| --- | --- | --- |
+| Head > 100 mm from body | stage 3 head position more than 100 mm from stage 3 body position (keypoints off the animal that passed the likelihood cut-off) | > 0.5 % / > 2 % |
+| HD vs body axis | head direction against the body-to-head vector in mm coordinates: whether HD − θ ("direct") or HD + θ ("mirrored") is concentrated, θ = atan2(Δy, Δx), and its circular mean | — / frame differs from the majority of sessions, or offset > 30° from theirs |
+| HD opposite to travel | body faster than 10 cm/s: head direction more than 135° from the direction of travel | > 10 % / > 20 % |
+| HD vs maze frame | as HD vs body axis, with the direction of travel in maze coordinates (`x_maze`, `y_maze`) | — / differs from the majority |
+
+The levels of these four checks and the statuses on the page were agreed on
+2026-11-29. In the 2026-11-29 build, head direction relates to the mm
+coordinates in the same way in all 26 sessions (mirrored, offset near 180°),
+and to the maze coordinates in that way only in the 16 sessions with
+`orientation = 0`; the 10 sessions with `orientation` 90 or 180 show four other
+relations (direct near 180°, direct near −90°, direct near 90°, mirrored near
+−90° or 10°).
+
 Also on the page:
 
 - **Trajectory map.** Every third frame (10 Hz) of the filtered body position
@@ -460,7 +478,7 @@ Rules:
 - The `exclude` and `primary_exp` columns of `metadata/experiments.csv` are
   changed only on the outcome recorded here.
 - The pass criteria of each stage are agreed before that stage is checked and
-  are added below at that point. Set so far: tracking, suite2p, sync.
+  are added below at that point. Set so far: tracking, suite2p, sync, movement.
 
 ### Pass criteria: tracking
 

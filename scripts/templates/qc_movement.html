@@ -25,6 +25,7 @@
       <li><a href="#space">Position</a></li>
       <li><a href="#traj">Trajectory</a></li>
       <li><a href="#reading">How to read this</a></li>
+      <li><a href="#signoff">Sign-off criteria</a></li>
       <li><a href="#methods">Methods</a></li>
     </ol>
   </nav>
@@ -38,7 +39,7 @@
 
     <section id="sessions">
       <h2>All sessions</h2>
-      <p class="caption">Click a row to open that session; click a header to sort. ▲ warning, ● problem (levels under "How to read this"). Statistics exclude frames flagged <em>bad_behav</em> (mouse caught on the fibre or wires) unless stated.</p>
+      <p class="caption">Sessions are listed worst first: by the number of checks at problem level, then at warning level. Click a row to open that session; click a header to sort. ▲ warning, ● problem (levels under "Sign-off criteria"). The sign-off column is the row for this stage in <span class="path">metadata/qc_signoff.csv</span>. Statistics exclude frames flagged <em>bad_behav</em> (mouse caught on the fibre or wires) unless stated.</p>
       <div class="table-wrap scroll" id="tbl"></div>
       <div class="chart-block">
         <div class="chart-head"><span class="chart-title">Compare sessions on one measure</span><label class="controls"><select id="strip-metric" aria-label="Measure"></select></label></div>
@@ -166,8 +167,33 @@
         <li><strong>Nose-neck vs ears, median |Δ|</strong>: warning above 20°, problem above 40°; <strong>|Δ| &gt; 45°</strong>: warning above 10 %, problem above 25 %.</li>
         <li><strong>Implausible speed</strong> (&gt; 100 cm/s) and <strong>AHV</strong> (|AHV| &gt; 1500 °/s): warning above 0.1 %, problem above 1 % of frames. These are almost always tracking jumps that survived filtering.</li>
         <li><strong>Active fraction</strong>: frames with body speed above the session's active threshold. Shown light and dark; a large difference is behaviour, not a processing error, but very low values in both suggest a scale or speed error.</li>
+        <li><strong>Head &gt; 100 mm from body</strong>: frames in which the stage 3 head position lies more than 100 mm from the stage 3 body position. A mouse cannot do this; these are keypoints placed off the animal that passed the likelihood cut-off (see the tracking page, "kept but off the mouse"). Warning above 0.5 %, problem above 2 %.</li>
+        <li><strong>HD vs body axis</strong> and <strong>HD vs maze frame</strong>: head direction is compared with the direction of a vector, θ = atan2(Δy, Δx): the body-to-head vector in millimetre coordinates, and the direction of travel (body faster than 10 cm/s) in maze coordinates. If head direction and the coordinates are in one frame, HD − θ sits at a fixed offset ("direct"); if one is mirrored relative to the other, HD + θ does ("mirrored"). The cell shows which, and the offset. Every session should show the same frame and offset; a session that differs from the majority by more than 30°, or in frame, is at problem level. A difference means head direction cannot be compared with maze coordinates across sessions without a per-session correction.</li>
+        <li><strong>HD opposite to travel</strong>: while the body moves faster than 10 cm/s, frames in which head direction is more than 135° from the direction of travel (after the session's own offset). Warning above 10 %, problem above 20 %. Mice rarely walk backwards, so a high value means head direction or body position is wrong in those frames.</li>
         <li><strong>Champion</strong>: whether the session's kinematics were computed from the current DLC champion model. Sessions from an older model are stale and should be re-run before analysis.</li>
       </ul>
+    </section>
+
+    <section id="signoff">
+      <h2>Sign-off criteria</h2>
+      <p>Agreed 2026-11-29. The status of a session is set by the person who looked at it; the levels on this page say where to look and are not a verdict.</p>
+      <div class="table-wrap"><table class="compact"><thead><tr><th>Check</th><th>Warning</th><th>Problem</th></tr></thead><tbody>
+        <tr><td>Champion</td><td></td><td>not the current DLC champion</td></tr>
+        <tr><td>Timing gaps</td><td>any</td><td></td></tr>
+        <tr><td>Head direction missing; position missing</td><td>more than 2 %</td><td>more than 10 %</td></tr>
+        <tr><td>Nose-neck vs ears, median |Δ|</td><td>more than 20°</td><td>more than 40°</td></tr>
+        <tr><td>|Δ| &gt; 45°</td><td>more than 10 %</td><td>more than 25 %</td></tr>
+        <tr><td>Speed &gt; 100 cm/s; |AHV| &gt; 1500 °/s</td><td>more than 0.1 %</td><td>more than 1 %</td></tr>
+        <tr><td>Head &gt; 100 mm from body</td><td>more than 0.5 %</td><td>more than 2 %</td></tr>
+        <tr><td>HD vs body axis; HD vs maze frame</td><td></td><td>frame differs from the majority of sessions, or offset more than 30° from theirs</td></tr>
+        <tr><td>HD opposite to travel</td><td>more than 10 %</td><td>more than 20 %</td></tr>
+      </tbody></table></div>
+      <div class="table-wrap"><table class="compact"><thead><tr><th>Status</th><th>Condition</th></tr></thead><tbody>
+        <tr><td><span class="chip so-pass">pass</span></td><td>No check at problem level, and the two-minute excerpt and trajectory look like a mouse moving through the maze.</td></tr>
+        <tr><td><span class="chip so-pass_with_caveat">pass with caveat</span></td><td>A check at warning level, or a problem confined to stretches that are masked (<span class="path">bad_behav</span>). The check goes in the notes.</td></tr>
+        <tr><td><span class="chip so-fail">fail</span></td><td>A problem-level check across the session: head direction or position wrong or missing in a large share of frames, or in a frame that differs from the other sessions.</td></tr>
+        <tr><td><span class="chip so-exclude">exclude</span></td><td>The behaviour is not usable.</td></tr>
+      </tbody></table></div>
     </section>
 
     <section id="methods">
@@ -189,6 +215,24 @@
 const DATA = /*__DATA__*/null;
 const S = DATA.sessions;
 const lvl = (w, b) => v => v > b ? "bad" : v > w ? "warn" : null;
+const ov = (s, k) => (s.overview ? s.overview[k] : null);
+const circDev = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+// frame and offset shared by most sessions, for a pair of overview keys
+function majority(keyF, keyO) {
+  const rows = S.filter(s => ov(s, keyF) && QC.isNum(ov(s, keyO)));
+  const n = {}; rows.forEach(s => { n[ov(s, keyF)] = (n[ov(s, keyF)] || 0) + 1; });
+  const frame = Object.keys(n).sort((a, b) => n[b] - n[a])[0] || null;
+  let sx = 0, sy = 0;
+  rows.filter(s => ov(s, keyF) === frame).forEach(s => { const r = ov(s, keyO) * Math.PI / 180; sx += Math.cos(r); sy += Math.sin(r); });
+  return { frame, offset: Math.atan2(sy, sx) * 180 / Math.PI };
+}
+// difference of one session's frame and offset from the majority (360 added when the frame differs)
+function devCol(label, keyF, keyO, title) {
+  const M = majority(keyF, keyO);
+  return { label, title, noStrip: true,
+    get: s => { const f = ov(s, keyF), o = ov(s, keyO); return !f || !QC.isNum(o) ? null : (f !== M.frame ? 360 : 0) + circDev(o, M.offset); },
+    fmt: (v, s) => `${QC.esc(ov(s, keyF))} ${QC.fmt(ov(s, keyO), 0)}°`, flag: v => (v > 30 ? "bad" : null) };
+}
 const COLS = [
   { label: "Champion", get: s => s.summary ? (s.summary.champion_current === null ? null : s.summary.champion_current ? 1 : 0) : null,
     fmt: v => v === null || v === undefined ? "—" : v ? "current" : "stale", flag: v => v === 0 ? "bad" : null },
@@ -202,9 +246,37 @@ const COLS = [
   { key: "speed_q95", label: "Speed 95th pct (cm/s)", fmt: v => QC.fmt(v, 1) },
   { key: "speed_implausible", label: "Speed > 100 cm/s", fmt: v => QC.pct(v, 2), flag: lvl(0.001, 0.01) },
   { key: "ahv_implausible", label: "|AHV| > 1500 °/s", fmt: v => QC.pct(v, 2), flag: lvl(0.001, 0.01) },
+  { key: "head_far_frac", label: "Head > 100 mm from body", fmt: v => QC.pct(v, 2), flag: lvl(0.005, 0.02),
+    title: "Stage 3 head position more than 100 mm from stage 3 body position: keypoints off the animal that passed the likelihood cut-off" },
+  devCol("HD vs body axis", "axis_frame", "axis_offset_deg", "Head direction against the body-to-head vector in mm coordinates: frame (direct or mirrored) and offset; flagged when it differs from the majority of sessions"),
+  { key: "travel_opposite", label: "HD opposite to travel", fmt: v => QC.pct(v, 1), flag: lvl(0.10, 0.20),
+    title: "While the body moves faster than 10 cm/s: frames with head direction more than 135° from the direction of travel" },
+  devCol("HD vs maze frame", "maze_frame", "maze_offset_deg", "Head direction against the direction of travel in maze coordinates: frame and offset; flagged when it differs from the majority of sessions"),
   { key: "active_light", label: "Active, light", fmt: v => QC.pct(v, 0) },
   { key: "active_dark", label: "Active, dark", fmt: v => QC.pct(v, 0) },
 ];
+// every check of one session that is at warning or problem level
+function flagsOf(s) {
+  const out = [];
+  if (!s.summary) return out;
+  COLS.forEach(c => {
+    if (!c.flag) return;
+    const v = c.get ? c.get(s) : ov(s, c.key);
+    if (!QC.isNum(v)) return;
+    const f = c.flag(Number(v));
+    if (f) out.push({ level: f, text: `${c.label.toLowerCase()} (${String(c.fmt(v, s)).replace(/<[^>]+>/g, "")})` });
+  });
+  return out;
+}
+const nLevel = (s, level) => flagsOf(s).filter(f => f.level === level).length;
+const HEAD_COLS = [
+  { label: "Sign-off", noStrip: true, get: s => QC.signoffRank(QC.signoff(DATA, s.exp_id)), fmt: (v, s) => QC.signoffChip(QC.signoff(DATA, s.exp_id)),
+    title: "Status of this session for this stage in metadata/qc_signoff.csv; hover for the date and note" },
+  { label: "Checks at problem level", get: s => nLevel(s, "bad"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "bad" : null), noStrip: true },
+  { label: "Checks at warning level", get: s => nLevel(s, "warn"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "warn" : null), noStrip: true },
+  QC.excludeCol(s => nLevel(s, "bad")),
+];
+const ORDER = S.slice().sort((a, b) => (nLevel(b, "bad") - nLevel(a, "bad")) || (nLevel(b, "warn") - nLevel(a, "warn")));
 const EST = { hd_nose_head: ["nose → head-midpoint", "--s1"], hd_nose_neck: ["nose → neck", "--s2"], hd_head_neck: ["head-midpoint → neck", "--s3"], hd_deg: ["fused (analysis)", "--s4"] };
 const get = id => S.find(s => s.exp_id === id);
 let tlKey = "speed_cm_s";
@@ -272,7 +344,16 @@ function drawSession(id) {
   if (d.champion_current === false) notes.push(["bad", `Computed with DLC model ${a.dlc_champion_id || "unknown"}, not the current champion (${(DATA.champion || {}).champion_id}). Re-run stages 3, 5 and 6 for this session.`]);
   if (d.timing.non_monotonic) notes.push(["bad", `${d.timing.non_monotonic} non-increasing timestamps.`]);
   if (s.notes) notes.push(["", `experiments.csv note: ${s.notes}`]);
-  document.getElementById("sess-callout").innerHTML = notes.map(([c, t]) => `<p class="callout ${c}">${QC.esc(t)}</p>`).join("");
+  const so = QC.signoff(DATA, id), fl = flagsOf(s);
+  const bad = fl.filter(f => f.level === "bad").map(f => QC.esc(f.text)), wrn = fl.filter(f => f.level === "warn").map(f => QC.esc(f.text));
+  const hb = d.head_body || {}, ax = hb.body_axis || {}, tv = hb.travel || {}, mz = hb.travel_maze || {};
+  const one = (name, a) => (a.frame ? `${name}: ${QC.esc(a.frame)}, offset ${QC.fmt(a.offset_deg, 0)}°, concentration ${QC.fmt(a.r, 2)} (${QC.pct(a.frac_within45, 0)} within 45°, ${QC.pct(a.frac_opposite, 1)} opposite; ${Number(a.n).toLocaleString()} frames)` : `${name}: not enough frames`);
+  const verdict = `<p class="callout ${bad.length ? "bad" : wrn.length ? "" : "ok"}"><strong>Sign-off:</strong> ${QC.signoffChip(so)}${so && so.date_checked ? " " + QC.esc(so.date_checked) : ""}${so && so.notes ? " · " + QC.esc(so.notes) : ""}`
+    + `<br><strong>At problem level (${bad.length}):</strong> ${bad.length ? bad.join("; ") : "none"}`
+    + `<br><strong>At warning level (${wrn.length}):</strong> ${wrn.length ? wrn.join("; ") : "none"}`
+    + (hb.body_axis ? `<br><strong>Head direction against the coordinates:</strong> ${one("body-to-head vector (mm)", ax)}; ${one("direction of travel (mm)", tv)}; ${one("direction of travel (maze)", mz)}.` : "")
+    + "</p>";
+  document.getElementById("sess-callout").innerHTML = verdict + notes.map(([c, t]) => `<p class="callout ${c}">${QC.esc(t)}</p>`).join("");
   QC.kv(document.getElementById("kv-attrs"), [
     ["DLC champion id", a.dlc_champion_id], ["DLC model", a.dlc_model_name], ["snapshot", a.dlc_snapshot], ["tracker", a.tracker],
     ["confidence threshold", a.confidence_threshold], ["gap fill (frames)", a.gap_fill_frames], ["scale (mm/px)", a.scale_mm_per_px],
@@ -431,7 +512,7 @@ function drawBouts(d) {
 QC.nav("qc-movement.html");
 QC.header(DATA);
 QC.state.session = QC.initialSession(S);
-QC.sessionTable(document.getElementById("tbl"), S, COLS);
+QC.sessionTable(document.getElementById("tbl"), ORDER, HEAD_COLS.concat(COLS));
 const redrawStrip = QC.metricStrip(document.getElementById("strip-metric"), document.getElementById("plot-strip"), S, COLS.slice(1));
 QC.sessionSelect(document.getElementById("sel-session"), S);
 QC.onSession(drawSession);
