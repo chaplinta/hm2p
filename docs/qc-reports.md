@@ -47,7 +47,7 @@ stretches to check in the video, and checks from `hm2p.pose.quality`:
 
 | Check | Definition | Warning / problem |
 | --- | --- | --- |
-| Jumps | frame-to-frame displacement > 150 cm/s | > 0.5 % / > 2 % of frames |
+| Jumps | frame-to-frame displacement > 150 cm/s; the page reports the fraction of frames in which any keypoint jumps, the sign-off judges each keypoint separately (see "Pass criteria: tracking") | > 0.5 % / > 2 % of frames |
 | Ear swaps | left ear on the minority side of the nose→neck axis within the session | > 1 % / > 5 % |
 | Left ear side | fraction of frames with the left ear on the positive side; must fall on the same side of 50 % as most sessions (catches whole-session left/right mislabelling) | — / other side |
 | Ear-distance, body-length outliers | > 3 robust SD (3 × 1.4826 MAD) from session median, or NaN | > 2 % / > 10 % |
@@ -377,7 +377,64 @@ Rules:
 - The `exclude` and `primary_exp` columns of `metadata/experiments.csv` are
   changed only on the outcome recorded here.
 - The pass criteria of each stage are agreed before that stage is checked and
-  are added to this section at that point. None are set yet.
+  are added below at that point. Set so far: tracking.
+
+### Pass criteria: tracking
+
+Agreed 2026-11-29. The checks and their warning and problem levels are those in
+the table under "Tracking" above, with one change: **jumps are judged per
+keypoint, for each of the eight keypoints**, not on the fraction of frames in
+which any keypoint jumps. The any-keypoint fraction is the union over eight
+keypoints; it exceeds 2 % in 13 of the 26 sessions, while 7 sessions exceed
+2 % on at least one single keypoint. All eight keypoints enter stage 3
+(`hm2p.kinematics.compute`): head direction is a confidence-weighted circular
+mean of five estimates built from `nose_tip`, `left_ear`, `right_ear`,
+`head_midpoint` and `neck`; position is the mean of `mid_back`, `mouse_center`
+and `tail_base`.
+
+| Status | Condition |
+| --- | --- |
+| `pass` | No check at problem level, and in the frames flagged by the report the keypoints are on the animal |
+| `pass_with_caveat` | A check at warning level, or a problem-level check confined to stretches that are masked downstream (for example `bad_behav`); the check and the stretch are written in `notes` |
+| `fail` | A problem-level check across the session (jumps on any single keypoint, ear swaps, ear distance, body length, nose-to-tail order, left-ear side, dark − light likelihood), or a wrong crop or scale |
+| `exclude` | The video is not usable |
+
+The status is set by the person who looked at the session; the levels are a
+guide to where to look, not an automatic verdict.
+
+The checks are computed on the raw tracker output. Stage 3 removes
+low-likelihood points, interpolates short gaps and applies a median filter
+before it computes head direction and position, so fewer jumps reach
+`kinematics.h5` than are counted here. What remains is checked at the
+`movement` stage.
+
+Checked for all 26 sessions on 2026-11-29, from the local mirror of
+`s3://hm2p-derivatives` (no session differed):
+
+- the pose file is the champion model's (`snapshot_best-100`);
+- the champion id stored in `kinematics.h5` and in the provenance file of
+  `labelled_30fps.mp4` equals the current champion;
+- the pose file and `kinematics.h5` have the same number of frames;
+- none of the eight keypoints has a missing coordinate.
+
+Per-session values of every check, worst first:
+`docs/qc/tracking-summary-2026-11-29.tsv`. It was computed with
+`hm2p.qc.tracking.summarise_tracking` and `overview_row`, the functions the
+report page uses, with the frame rate, video scale and light flag taken from
+`kinematics.h5`. The brightness-step check is not in the table; it is on the
+report page.
+
+Two properties of `labelled_30fps.mp4` to allow for when it is viewed with the
+pose file:
+
+- Every labelled video is 416 x 304 pixels. The videos DLC ran on have eight
+  different sizes (768 to 896 pixels wide, 608 to 672 high; `frame_dimensions`
+  in the `_meta.pickle` beside each pose file), and 6 of the 26 are 832 x 608.
+  Pose coordinates are in the pixels of the DLC input video, so the labelled
+  video has to be scaled by `width / 416` in x and `height / 304` in y, which
+  differ in 20 sessions.
+- It has one frame (17 sessions) or two frames (9 sessions) fewer than the pose
+  file.
 
 ## References
 
