@@ -278,12 +278,12 @@ td .sub { color: var(--muted); font-weight: 400; }
       <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
       <div class="eyebrow">hm2p · data quality · stages 0 and 5 synchronisation</div>
       <h1>Synchronisation quality</h1>
-      <p class="meta">Camera, imaging and room-light pulse times from <span class="path">timestamps.h5</span> (stage 0) against <span class="path">kinematics.h5</span> and <span class="path">sync.h5</span> (stage 5), recomputed here independently of the status stage 5 stored. Current DLC champion: <span class="path" id="champion"></span>. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-11-29 · b04b260.</p>
+      <p class="meta">Camera, imaging and room-light pulse times from <span class="path">timestamps.h5</span> (stage 0) against <span class="path">kinematics.h5</span> and <span class="path">sync.h5</span> (stage 5), recomputed here independently of the status stage 5 stored. Current DLC champion: <span class="path" id="champion"></span>. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-11-29 · 8e99594.</p>
     </header>
 
     <section id="sessions">
       <h2>All sessions</h2>
-      <p class="caption">Sessions are listed worst first: by the number of checks at problem level, then at warning level. Click a row to open that session below. Shaded cells pass a warning (▲) or problem (●) level; the levels are listed under "Sign-off criteria" and are proposals that have not been agreed. The sign-off column is the row for this stage in <span class="path">metadata/qc_signoff.csv</span>.</p>
+      <p class="caption">Sessions are listed worst first: by the number of checks at problem level, then at warning level. Click a row to open that session below. Shaded cells pass a warning (▲) or problem (●) level; the levels are listed under "Sign-off criteria". The sign-off column is the row for this stage in <span class="path">metadata/qc_signoff.csv</span>.</p>
       <div class="table-wrap scroll" id="tbl"></div>
       <p class="caption">"Stored status": what stage 5 wrote into <span class="path">sync.h5</span>; "Other stored warnings" leaves out <span class="path">cross_start_offset_high</span>, which every session carries (see "How to read this"). "Pulses − frames": imaging pulses in <span class="path">timestamps.h5</span> minus frames in <span class="path">sync.h5</span>. "Imaging frames with camera": fraction of imaging frames whose time lies inside the camera pulse train. "Imaging start (frames)": first imaging frame time minus first camera pulse, in imaging frame periods. "Camera after imaging": how long the camera ran after the last imaging frame. "Pose vs camera": duration of the pose file at 30 fps minus duration of the camera pulse train. "Largest interval deviation": largest difference between a pulse interval and the median interval. "Unmasked annotated 2P frames": frames listed in <span class="path">bad_2p_frames</span> of <span class="path">experiments.csv</span> that are not flagged in <span class="path">sync.h5</span>. "bad_behav, sync − sheet": seconds flagged <span class="path">bad_behav</span> in <span class="path">sync.h5</span> minus seconds annotated in <span class="path">bad_behav_times</span> inside the imaging window; "not annotated" where the sheet has "?". "Light step lag": see "Room lights"; shown only where the step is large enough to time.</p>
     </section>
@@ -343,7 +343,7 @@ td .sub { color: var(--muted); font-weight: 400; }
 
     <section id="signoff">
       <h2>Sign-off criteria</h2>
-      <p>Proposed 2026-11-29, not yet agreed. The status of a session is set by the person who looked at it; the levels on this page say where to look and are not a verdict.</p>
+      <p>Agreed 2026-11-29. The status of a session is set by the person who looked at it; the levels on this page say where to look and are not a verdict.</p>
       <div class="table-wrap"><table class="compact"><thead><tr><th>Check</th><th>Warning</th><th>Problem</th></tr></thead><tbody>
         <tr><td>Stored status</td><td></td><td>a FAILED status</td></tr>
         <tr><td>Other stored warnings</td><td>any</td><td></td></tr>
