@@ -235,7 +235,7 @@ Added 2026-11-29 (`hm2p.qc.suite2p.suite2p_checks`, from `ops.npy`, `stat.npy`,
 first table on the page lists the sessions worst first with the sign-off
 status.
 
-| Check | Definition | Proposed warning / problem |
+| Check | Definition | Warning / problem |
 | --- | --- | --- |
 | Soma ROIs | number of ROIs classified soma | < 10 / < 5 |
 | Soma failing signal checks | soma ROIs outside a calcium-stage display threshold (event SNR, decay τ, neuropil correlation, active fraction; not bleaching) | > 25 % / > 50 % |
@@ -247,7 +247,7 @@ status.
 | Raw F change | median over soma and dendrite ROIs of raw F in the last 10 % of frames relative to the first 10 % | < −30 % / < −40 % |
 | Overlapping pairs | soma or dendrite ROI pairs sharing more than half of the smaller ROI's pixels | ≥ 1 / — |
 
-The levels are proposals and have not been agreed. Suite2p wrote no z-position
+The levels were agreed on 2026-11-29. Suite2p wrote no z-position
 estimate for these runs (`zcorr.npy` is empty), so drift in depth is not
 scored; `zdrift_meanimg.h5` exists for 12 of the 26 sessions and is not read by
 the page.
@@ -423,7 +423,7 @@ Rules:
 - The `exclude` and `primary_exp` columns of `metadata/experiments.csv` are
   changed only on the outcome recorded here.
 - The pass criteria of each stage are agreed before that stage is checked and
-  are added below at that point. Set so far: tracking.
+  are added below at that point. Set so far: tracking, suite2p.
 
 ### Pass criteria: tracking
 

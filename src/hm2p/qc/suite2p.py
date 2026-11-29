@@ -155,8 +155,8 @@ def overlapping_pairs(
     list of dict
         ``{"a", "b", "frac"}`` with ROI indices ``a < b``, largest overlap first.
     """
-    keep = np.asarray(keep, dtype=bool)
-    idx = [i for i in range(min(len(stat), keep.size)) if keep[i]]
+    mask = np.asarray(keep, dtype=bool)
+    idx = [i for i in range(min(len(stat), mask.size)) if mask[i]]
     pix = {
         i: np.unique(
             np.asarray(stat[i]["ypix"], dtype=np.int64) * int(lx)
@@ -183,13 +183,13 @@ def raw_f_change(f: npt.ArrayLike, keep: npt.ArrayLike, edge_frac: float = 0.1) 
     the median in the first *edge_frac*, minus 1. Negative values mean the
     raw fluorescence fell (bleaching, or the plane drifting out of focus).
     """
-    f = np.asarray(f, dtype=np.float64)
-    keep = np.asarray(keep, dtype=bool)
-    if f.ndim != 2 or f.shape[1] < 2 or not keep[: f.shape[0]].any():
+    arr = np.asarray(f, dtype=np.float64)
+    mask = np.asarray(keep, dtype=bool)
+    if arr.ndim != 2 or arr.shape[1] < 2 or not mask[: arr.shape[0]].any():
         return None
-    f = f[: keep.size][keep[: f.shape[0]]]
-    k = max(1, round(f.shape[1] * edge_frac))
-    first, last = np.nanmedian(f[:, :k], axis=1), np.nanmedian(f[:, -k:], axis=1)
+    kept = arr[: mask.size][mask[: arr.shape[0]]]
+    k = max(1, round(kept.shape[1] * edge_frac))
+    first, last = np.nanmedian(kept[:, :k], axis=1), np.nanmedian(kept[:, -k:], axis=1)
     with np.errstate(divide="ignore", invalid="ignore"):
         change = last / first - 1.0
     change = change[np.isfinite(change)]
