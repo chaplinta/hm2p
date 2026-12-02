@@ -125,6 +125,28 @@ Also on the page:
   than the current champion) and the promotion-gate verdict if present
   (`dlc-retrain/models/_compare_verdict.json`).
 
+#### Annotated tracking videos
+
+Added 2026-12-02. `scripts/render_tracking_qc_videos.py` renders one H.264
+video per session (832 x 704, tracking frame rate, about 50 to 200 MB) into
+`results/qc/videos/tracking-<exp_id>.mp4`. The folder is not in git. The
+tracking page plays the video of the selected session from that folder when
+the page is opened from the repository (`docs/qc/qc-tracking.html`), and moves
+it to the moment of a still frame chosen in the frame viewer.
+
+Each frame shows the eight keypoints the pipeline uses (filled: kept by
+stage 3; ring: below the likelihood cut-off), keypoints kept by stage 3 but
+more than 100 mm from the body centre (red, with a line from the body centre,
+their names and a red border), and the stage 3 head position and head
+direction. A strip under the picture covers the whole session: red where
+keypoints are off the mouse, darker where the lights are off, and a band where
+`bad_behav` is set (`hm2p.qc.tracking_video`).
+
+Inputs are read from the local mirror of the derivatives bucket only. The
+default background is `labelled_pipeline_30fps.mp4` (416 x 304, upscaled; it
+carries the thin skeleton of the earlier rendering). `--video` takes the video
+DLC ran on for one session, for a sharp background.
+
 ### Movement metrics
 
 Frame timing (gaps > 2× median interval), head direction and position missing
