@@ -237,7 +237,13 @@ th.sortable[aria-sort="descending"]::after { content: " ↓"; }
 .table-wrap.scroll th { position: sticky; top: 0; z-index: 1; }
 table.compact { font-size: 13px; }
 table.compact th, table.compact td { padding: 5px 9px; }
-.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 14px; }
+/* The label column may shrink and wrap; the value column keeps at least 45 % of
+   the width. With `max-content 1fr` a long label in a narrow card left the
+   value a few pixels wide, one character per line. */
+.kv { display: grid; grid-template-columns: minmax(0, max-content) minmax(45%, 1fr); gap: 4px 16px; font-size: 14px; }
+/* Cards side by side take the height of the taller one; keep the rows of the
+   shorter card at their own height instead of spreading them over it. */
+.two > .chart-block, .two > div { align-content: start; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
 .callout { border-left: 3px solid var(--warn); background: var(--surface); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 15px; max-width: 80ch; }
@@ -255,6 +261,17 @@ table.compact th, table.compact td { padding: 5px 9px; }
 .chip.so-fail, .chip.so-exclude { color: var(--bad); border-color: currentColor; }
 td .sub { color: var(--muted); font-weight: 400; }
 .roi-map { position: relative; width: 100%; max-width: 640px; }
+/* QC pages use the width of a wide monitor; captions and prose keep their own measure. */
+.page { max-width: 2400px; }
+/* ROI browser (Suite2p page) */
+.br-bar { justify-content: flex-start; gap: 10px 18px; }
+.br-step { display: inline-flex; align-items: center; gap: 10px; }
+.br-step button { font: 600 14px var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.br-step button:hover { border-color: var(--ink); }
+.br-what { margin: 0; font: 600 15px var(--sans); }
+.br-grid { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1200px) { .br-grid { grid-template-columns: minmax(280px, 26%) minmax(0, 1fr) minmax(300px, 24%); } }
+.plot.br-crop { height: auto; aspect-ratio: 1 / 1; max-height: 620px; }
 </style>
 
 </head>
@@ -263,6 +280,7 @@ td .sub { color: var(--muted); font-weight: 400; }
   <nav class="toc" aria-label="Contents">
     <div class="toc-label">Contents</div>
     <ol>
+      <li><a href="#summary">Summary</a></li>
       <li><a href="#sessions">All sessions</a></li>
       <li><a href="#session">One session</a></li>
       <li><a href="#pulses">Pulse trains</a></li>
@@ -278,8 +296,25 @@ td .sub { color: var(--muted); font-weight: 400; }
       <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
       <div class="eyebrow">hm2p · data quality · stages 0 and 5 synchronisation</div>
       <h1>Synchronisation quality</h1>
-      <p class="meta">Camera, imaging and room-light pulse times from <span class="path">timestamps.h5</span> (stage 0) against <span class="path">kinematics.h5</span> and <span class="path">sync.h5</span> (stage 5), recomputed here independently of the status stage 5 stored. Current DLC champion: <span class="path" id="champion"></span>. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-11-29 · 8e99594.</p>
+      <p class="meta">Camera, imaging and room-light pulse times from <span class="path">timestamps.h5</span> (stage 0) against <span class="path">kinematics.h5</span> and <span class="path">sync.h5</span> (stage 5), recomputed here independently of the status stage 5 stored. Current DLC champion: <span class="path" id="champion"></span>. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-02 · ee12104.</p>
     </header>
+
+    <section id="summary">
+      <h2>Summary and assessment</h2>
+      <p class="caption">Written 2026-12-02 from this page. It is an assessment, not a sign-off; the per-session status is in the first table.</p>
+      <div class="prose">
+        <p><strong>Question: are behaviour and imaging on one time base, and does anything need doing at this stage?</strong></p>
+        <p><strong>Assessment: the synchronisation is sound in all 26 sessions.</strong> No session needs to be excluded for it, including the three that carry the note "Camera sync problem" (20220531_11_06_13, 20220601_13_53_18, 20221004_10_42_58). The work needed is on the masks, not on the timing.</p>
+        <ul class="plain">
+          <li><strong>Timing.</strong> No camera or imaging pulse is missing or duplicated in any session; the largest deviation of a pulse interval is 0.0 ms for the camera and 0.1 ms for imaging. Every imaging frame lies inside the camera pulse train. The pose file is within 30 to 73 ms of the length the camera pulses imply, less than one imaging frame. The stored light flag equals the switch times except within one frame of a switch.</li>
+          <li><strong>The stored warning is a constant of the rig.</strong> Every session carries <span class="path">cross_start_offset_high</span> because imaging always starts one frame period (about 102 ms) after the camera. The 50 ms level in stage 5 should be raised or the warning dropped, so that a real offset would stand out.</li>
+          <li><strong>To fix: <span class="path">bad_2p_frames</span> is not applied.</strong> No pipeline code reads that column of <span class="path">experiments.csv</span>. In 20210920_11_09_37 the 1,160 annotated frames (image lost from frame 16840) are not flagged in <span class="path">sync.h5</span>. In 20221018_10_56_17 the annotated stretch is flagged except for 36 frames, only because the <span class="path">bad_behav</span> annotation overlaps it. Stage 4 or 5 should apply the column, followed by a re-run of stage 5 for these two sessions.</li>
+          <li><strong>To do: annotate <span class="path">bad_behav_times</span>.</strong> Ten sessions have "?" in the sheet, so nothing is masked in them (listed as "not annotated" in the table). The tracking page shows stretches where the mouse is caught in the cable in at least one of them (20210920_11_09_37). Where the sheet is annotated, the seconds flagged in <span class="path">sync.h5</span> agree with it to within 0.3 s.</li>
+          <li><strong>20220531_11_06_13.</strong> The camera ran 384 s after the last imaging frame. This does not affect <span class="path">sync.h5</span>, which covers the imaging frames only, but <span class="path">kinematics.h5</span> and the tracking and movement pages include that tail.</li>
+        </ul>
+        <p><strong>Not covered.</strong> Whether each camera pulse belongs to the video frame assumed: the camera is infrared and does not record the room lights, so nothing ties the video to the DAQ clock other than the pulses. The step in the neuropil trace at the light switches is large enough to time in 5 sessions, where it falls 0 to 7 frames after the switch; that rules out an error of seconds in the imaging times and nothing finer.</p>
+      </div>
+    </section>
 
     <section id="sessions">
       <h2>All sessions</h2>
@@ -4300,6 +4335,14 @@ const QC = (() => {
     return out;
   }
   function decodeTyped(b64, Type) { return new Type(b64bytes(b64)); }
+  /* 8-bit trace (hm2p.qc.common.encode_u8): value = offset + scale * uint8, 255 = missing */
+  function decodeU8(enc) {
+    if (!enc) return [];
+    const q = new Uint8Array(b64bytes(enc.b64));
+    const out = new Array(q.length);
+    for (let i = 0; i < q.length; i++) out[i] = q[i] === 255 ? null : enc.offset + enc.scale * q[i];
+    return out;
+  }
 
   function layout(extra) {
     const muted = css("--muted"), rule = css("--rule");
@@ -4544,7 +4587,7 @@ const QC = (() => {
       title: "exclude in metadata/experiments.csv against the checks at problem level on this page: a kept session with a problem, or an excluded session without one, is marked" };
   }
 
-  return { CONFIG, css, isNum, fmt, pct, esc, median, decode, decodeTyped, layout, axTitle, histXY, histLine, histBar,
+  return { CONFIG, css, isNum, fmt, pct, esc, median, decode, decodeTyped, decodeU8, layout, axTitle, histXY, histLine, histBar,
     darkShapes, nav, sessionLabel, chips, state, onSession, setSession, initialSession, sessionSelect, sessionTable,
     stripPlot, metricStrip, kv, empty, ensurePlot, plot, header, onTheme, assetKey, loadAsset,
     signoff, signoffRank, signoffChip, excludeCol };
