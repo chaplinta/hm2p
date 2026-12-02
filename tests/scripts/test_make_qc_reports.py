@@ -313,6 +313,10 @@ def test_collect_rois_writes_session_asset(monkeypatch, tmp_path):
     assert set(a["images"]) == {"meanImg", "max_proj"} and a["image_shape"] == [48, 40]
     np.testing.assert_allclose(decode_i16(a["traces"]["F"][1]), F[2], atol=1e-2)
     assert a["dark"] == [[T // 2, T]] and "xoff" in a["registration"]
+    # the ROI without full traces (artefact, index 1) gets a low-resolution dF/F trace
+    low = json.loads((tmp_path / "assets" / "rois_all" / f"{key}.json").read_text())
+    assert low["rois"] == [1] and low["bin"] == 10 and len(low["dff"]) == 1
+    assert low["dff"][0]["n"] == T // 10
     assert mqr.write_roi_asset(ctx, {}, list(stat), np.array([1, 0, 2]), F, F, 9.6) is None
     # a failed ca.h5 download is an error (retried next run), not a cached partial summary
     del store["calcium/sub-a/ses-a/ca.h5"]

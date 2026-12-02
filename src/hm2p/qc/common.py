@@ -110,6 +110,41 @@ def bin_reduce(x: npt.ArrayLike, n_per_bin: int, how: str = "mean") -> np.ndarra
     raise ValueError(f"unknown reduction {how!r}")
 
 
+U8_NAN = 255
+
+
+def encode_u8(x: npt.ArrayLike) -> dict:
+    """Quantise *x* to uint8 and base64-encode it (half the size of :func:`encode_i16`).
+
+    Decoding: ``value = offset + scale * uint8``; the value ``255`` marks NaN.
+    Precision is ``(max - min) / 254`` of the trace range, enough to draw a
+    trace but not to compute on it.
+    """
+    a = np.asarray(x, dtype=np.float64).ravel()
+    ok = np.isfinite(a)
+    if ok.any():
+        lo, hi = float(a[ok].min()), float(a[ok].max())
+    else:
+        lo, hi = 0.0, 0.0
+    scale = (hi - lo) / 254.0 if hi > lo else 1.0
+    q = np.full(a.size, U8_NAN, dtype=np.uint8)
+    q[ok] = np.round((a[ok] - lo) / scale).astype(np.uint8)
+    return {
+        "b64": base64.b64encode(q.tobytes()).decode("ascii"),
+        "offset": lo,
+        "scale": scale,
+        "n": int(a.size),
+    }
+
+
+def decode_u8(enc: dict) -> np.ndarray:
+    """Inverse of :func:`encode_u8` (NaN where the stored value is 255)."""
+    q = np.frombuffer(base64.b64decode(enc["b64"]), dtype=np.uint8)
+    out = enc["offset"] + enc["scale"] * q.astype(np.float64)
+    out[q == U8_NAN] = np.nan
+    return out
+
+
 def encode_i16(x: npt.ArrayLike) -> dict:
     """Quantise *x* to int16 and base64-encode it (compact trace storage).
 

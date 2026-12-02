@@ -37,6 +37,14 @@ const QC = (() => {
     return out;
   }
   function decodeTyped(b64, Type) { return new Type(b64bytes(b64)); }
+  /* 8-bit trace (hm2p.qc.common.encode_u8): value = offset + scale * uint8, 255 = missing */
+  function decodeU8(enc) {
+    if (!enc) return [];
+    const q = new Uint8Array(b64bytes(enc.b64));
+    const out = new Array(q.length);
+    for (let i = 0; i < q.length; i++) out[i] = q[i] === 255 ? null : enc.offset + enc.scale * q[i];
+    return out;
+  }
 
   function layout(extra) {
     const muted = css("--muted"), rule = css("--rule");
@@ -281,7 +289,7 @@ const QC = (() => {
       title: "exclude in metadata/experiments.csv against the checks at problem level on this page: a kept session with a problem, or an excluded session without one, is marked" };
   }
 
-  return { CONFIG, css, isNum, fmt, pct, esc, median, decode, decodeTyped, layout, axTitle, histXY, histLine, histBar,
+  return { CONFIG, css, isNum, fmt, pct, esc, median, decode, decodeTyped, decodeU8, layout, axTitle, histXY, histLine, histBar,
     darkShapes, nav, sessionLabel, chips, state, onSession, setSession, initialSession, sessionSelect, sessionTable,
     stripPlot, metricStrip, kv, empty, ensurePlot, plot, header, onTheme, assetKey, loadAsset,
     signoff, signoffRank, signoffChip, excludeCol };

@@ -53,6 +53,8 @@ SIGNOFF_STAGE = {
     "spikes": "spikes",
     "sync": "sync",
 }
+# further asset folders a report loads lazily, besides the one named after it
+EXTRA_ASSETS = {"rois": ("rois_all",)}
 QCCSS_MARK = "<!--__QCCSS__-->"
 QCJS_MARK = "<!--__QCJS__-->"
 
@@ -172,9 +174,10 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - file I/O e
         out = args.out_dir / f"qc-{name}.html"
         out.write_text(html)
         print(f"wrote {out} ({len(html) / 1e6:.1f} MB)")
-        n_assets = build_assets(name, args.data_dir, args.out_dir)
-        if n_assets:
-            print(f"  {n_assets} assets -> {args.out_dir / 'assets' / name}")
+        for folder in (name, *EXTRA_ASSETS.get(name, ())):
+            n_assets = build_assets(folder, args.data_dir, args.out_dir)
+            if n_assets:
+                print(f"  {n_assets} assets -> {args.out_dir / 'assets' / folder}")
     return 0
 
 

@@ -46,6 +46,13 @@ templates in `scripts/templates/qc_*.html` with shared helpers in
 
 ## What each page checks
 
+The pages use the width of the window up to 2400 px. The tracking and Suite2p
+pages open with a dated "Summary and assessment" section: a written assessment
+of whether the DLC model needs more training and of what the Suite2p stage
+needs, with the evidence on the page that it rests on. It is prose in the page
+template (`scripts/templates/qc_tracking.html`, `qc_rois.html`), not computed,
+and must be revised when the data change.
+
 ### Tracking
 
 Raw tracker output before filtering. DLC 3 (PyTorch) likelihoods are not
@@ -246,6 +253,22 @@ Suite2p inspection (`hm2p.qc.roi_assets`), loaded per session from
 Cached summaries from before the asset existed have no `asset` key; re-collect
 with `python scripts/make_qc_reports.py --reports rois --refresh` (the page
 then shows the downscaled inline mean image only).
+
+#### ROI browser
+
+Added 2026-12-02. A section of the Suite2p page that steps through every ROI
+of every session (6,884 in the 2026-11-05 collection): the ROI on the mean,
+enhanced, maximum or correlation image, its trace, and its Suite2p and signal
+statistics. The ROI type (all, soma, dendrite, artefact) and the order
+(session then ROI index, or least certain first across sessions) are chosen
+on the page; Previous / Next or the arrow keys step (Shift: ten at a time),
+and stepping past the end of a session opens the next one.
+
+Soma and dendrite ROIs use the full traces of the session asset. The other
+ROIs use a second lazily loaded asset per session,
+`results/qc/assets/rois_all/<sub>_<ses>.json` (built to
+`docs/qc/assets/rois_all/`): dF/F in one-second means with 8-bit precision
+(`hm2p.qc.roi_assets.lowres_traces`), about 15 MB for the 5,842 such ROIs.
 
 #### Suite2p run (session checks)
 

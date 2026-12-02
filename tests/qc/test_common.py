@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 
 import numpy as np
@@ -14,7 +15,9 @@ from hm2p.qc.common import (
     bin_reduce,
     circ_diff_deg,
     decode_i16,
+    decode_u8,
     encode_i16,
+    encode_u8,
     finite,
     fnum,
     hist,
@@ -128,3 +131,18 @@ def test_resample_bool_same_and_different_length():
     assert resample_bool(m, 4).tolist() == m.tolist()
     assert resample_bool(m, 8).tolist() == [True, True, False, False, True, True, False, False]
     assert resample_bool([], 3).tolist() == [False] * 3
+
+
+def test_encode_u8_roundtrip_nan_and_constant():
+    x = np.array([0.0, 1.0, np.nan, 2.54, -1.0])
+    enc = encode_u8(x)
+    assert enc["n"] == 5 and len(base64.b64decode(enc["b64"])) == 5
+    back = decode_u8(enc)
+    assert np.isnan(back[2])
+    ok = np.isfinite(x)
+    # precision is (max - min) / 254 of the range
+    assert np.abs(back[ok] - x[ok]).max() <= (3.54 / 254) / 2 + 1e-12
+    np.testing.assert_allclose(decode_u8(encode_u8(np.full(4, 7.0))), 7.0)
+    assert np.isnan(decode_u8(encode_u8(np.full(3, np.nan)))).all()
+    assert decode_u8(encode_u8([])).size == 0
+    json.dumps(enc)
