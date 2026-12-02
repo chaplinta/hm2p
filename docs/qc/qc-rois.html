@@ -261,6 +261,17 @@ table.compact th, table.compact td { padding: 5px 9px; }
 .chip.so-fail, .chip.so-exclude { color: var(--bad); border-color: currentColor; }
 td .sub { color: var(--muted); font-weight: 400; }
 .roi-map { position: relative; width: 100%; max-width: 640px; }
+/* QC pages use the width of a wide monitor; captions and prose keep their own measure. */
+.page { max-width: 2400px; }
+/* ROI browser (Suite2p page) */
+.br-bar { justify-content: flex-start; gap: 10px 18px; }
+.br-step { display: inline-flex; align-items: center; gap: 10px; }
+.br-step button { font: 600 14px var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.br-step button:hover { border-color: var(--ink); }
+.br-what { margin: 0; font: 600 15px var(--sans); }
+.br-grid { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1200px) { .br-grid { grid-template-columns: minmax(280px, 26%) minmax(0, 1fr) minmax(300px, 24%); } }
+.plot.br-crop { height: auto; aspect-ratio: 1 / 1; max-height: 620px; }
 </style>
 
 </head>
@@ -269,10 +280,11 @@ td .sub { color: var(--muted); font-weight: 400; }
   <nav class="toc" aria-label="Contents">
     <div class="toc-label">Contents</div>
     <ol>
-      <li><a href="#classifier">Classifier accuracy</a></li>
+      <li><a href="#summary">Summary</a></li>
       <li><a href="#sessions">All sessions</a></li>
+      <li><a href="#browse">ROI browser</a></li>
       <li><a href="#session">One session</a></li>
-      <li><a href="#traces">Traces</a></li>
+      <li><a href="#classifier">Classifier accuracy</a></li>
       <li><a href="#signal">Signal quality</a></li>
       <li><a href="#registration">Registration</a></li>
       <li><a href="#features">Features</a></li>
@@ -286,27 +298,26 @@ td .sub { color: var(--muted); font-weight: 400; }
       <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
       <div class="eyebrow">hm2p · data quality · stage 1 Suite2p and ROI classification</div>
       <h1>Suite2p and cell classification quality</h1>
-      <p class="meta">XGBoost classifier (26 shape and signal features) that labels each Suite2p ROI as soma, dendrite or artefact; runs at the end of stage 1 and writes roi_class.npy, roi_class_prob.npy and iscell.npy. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-02 · 026f474. <span hidden id="champion"></span></p>
+      <p class="meta">XGBoost classifier (26 shape and signal features) that labels each Suite2p ROI as soma, dendrite or artefact; runs at the end of stage 1 and writes roi_class.npy, roi_class_prob.npy and iscell.npy. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-02 · a361abd. <span hidden id="champion"></span></p>
       <div class="key"><span><span class="sw" style="background:var(--soma)"></span>soma</span><span><span class="sw" style="background:var(--dend)"></span>dendrite</span><span><span class="sw" style="background:var(--art)"></span>artefact</span></div>
     </header>
 
-    <section id="classifier">
-      <h2>Classifier accuracy on manually labelled ROIs</h2>
-      <div id="clf-callout"></div>
-      <div class="two">
-        <div class="chart-block">
-          <div class="chart-head"><span class="chart-title" id="cm-title">Confusion matrix, leave-one-session-out</span></div>
-          <div id="plot-cm" class="plot" role="img" aria-labelledby="cm-title"></div>
-          <p class="caption">Rows: manual label; columns: prediction for ROIs from a session held out of training. Colour and number: fraction of the row; hover for counts.</p>
-        </div>
-        <div class="chart-block">
-          <div class="chart-head"><span class="chart-title" id="rl-title">Calibration</span></div>
-          <div id="plot-rl" class="plot" role="img" aria-labelledby="rl-title"></div>
-          <p class="caption">Predicted probability for a class (binned) against the fraction of those ROIs that truly belong to it. On the diagonal = probabilities can be read at face value.</p>
-        </div>
+    <section id="summary">
+      <h2>Summary and assessment</h2>
+      <p class="caption">Written 2026-12-02 from this page. It is an assessment, not a sign-off; the per-session status is in the first table.</p>
+      <div class="prose">
+        <p><strong>Question: does Suite2p need to be re-run, or does anything else need doing at this stage?</strong></p>
+        <p><strong>Assessment: no re-run for the data set as a whole.</strong> Frame counts and frame rate agree with the imaging in all 26 sessions (one extra frame in <span class="path">ca.h5</span> for 20221018_10_56_17). Registration is adequate in 21 sessions. What is needed is masking, a decision on two sessions, and curation of the ROI labels.</p>
+        <ul class="plain">
+          <li><strong>Mask three stretches.</strong> 20220608_15_27_32: the first 10 minutes, where registration is at its limit and Suite2p rejected 10 % of frames. 20210920_11_09_37 from frame 16840 and 20221018_10_56_17 from frame 12561: the image is lost. The last two are listed in <span class="path">bad_2p_frames</span>, but the pipeline does not read that column (see the synchronisation page).</li>
+          <li><strong>Decide on 20210923_15_05_14 and 20210924_16_09_21.</strong> Registration is poor across the session, the match to the reference image falls four- to five-fold, and they have 6 and 4 soma ROIs. A re-run is unlikely to help; they are candidates for exclusion.</li>
+          <li><strong>Dendrite labels are the weak part of the classifier.</strong> Leave-one-session-out F1 is 0.64 for dendrites (criterion 0.70) and 0.87 for somata; a quarter of manually labelled dendrites are predicted artefact. If dendrites are analysed, the labels need manual curation or more training labels. The ROI browser below is for that.</li>
+          <li><strong>Remove duplicates.</strong> 12 sessions have between one and four pairs of soma or dendrite ROIs that share more than half their pixels (22 pairs in all).</li>
+          <li><strong>Only two sessions would justify a Suite2p re-run with other detection settings</strong>, and only if they are wanted: 20211216_14_36_39 (4 soma; note "good dends merged") and 20221010_11_43_35 (3 soma; note "suite2p did not detect properly").</li>
+          <li><strong>Bleaching is a caveat for the spikes stage, not for Suite2p.</strong> Raw fluorescence falls by more than 40 % in five sessions; dF/F is computed against a rolling baseline.</li>
+        </ul>
+        <p><strong>Not covered.</strong> Drift in depth is not measured (Suite2p wrote no z estimate). The ROI maps and registration traces were read for the 12 sessions with a check at problem level, not for the other 14.</p>
       </div>
-      <div class="table-wrap"><table class="compact" id="prf-table"><thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Manual labels</th></tr></thead><tbody></tbody></table></div>
-      <details><summary>Per held-out session</summary><div class="table-wrap"><table class="compact" id="ps-table"><thead><tr><th>Legacy session</th><th>ROIs</th><th>Accuracy</th><th>Manual soma / dend / artefact</th><th>Predicted soma / dend / artefact</th></tr></thead><tbody></tbody></table></div></details>
     </section>
 
     <section id="sessions">
@@ -320,6 +331,39 @@ td .sub { color: var(--muted); font-weight: 400; }
       <div class="chart-block">
         <div class="chart-head"><span class="chart-title" id="ct-title">ROIs per class and session</span></div>
         <div id="plot-ct" class="plot tall" role="img" aria-labelledby="ct-title"></div>
+      </div>
+    </section>
+
+    <section id="browse">
+      <h2>ROI browser</h2>
+      <p class="caption">Steps through every ROI of every session: the ROI on the summary image, its trace and its statistics. Choose which ROI types to step through, then use Previous / Next or the ← and → keys (Shift for ten at a time). Stepping past the last ROI of a session opens the next session. Clicking an ROI on the map or in a table below also shows it here.</p>
+      <div class="chart-block">
+        <div class="chart-head br-bar">
+          <div class="seg" role="group" aria-label="ROI type" id="br-type"><button type="button" data-k="all" aria-pressed="true">All</button><button type="button" data-k="soma" aria-pressed="false">Soma</button><button type="button" data-k="dend" aria-pressed="false">Dendrite</button><button type="button" data-k="artefact" aria-pressed="false">Artefact</button></div>
+          <label class="controls">Order <select id="br-order" aria-label="Order"><option value="session">session, then ROI index</option><option value="margin">least certain first (all sessions)</option></select></label>
+          <div class="seg" role="group" aria-label="Background image" id="br-img"><button type="button" data-k="meanImg" aria-pressed="true">Mean</button><button type="button" data-k="meanImgE" aria-pressed="false">Enhanced</button><button type="button" data-k="max_proj" aria-pressed="false">Max</button><button type="button" data-k="Vcorr" aria-pressed="false">Correlation</button></div>
+          <span class="br-step"><button type="button" id="br-prev" aria-label="Previous ROI">← Previous</button><span class="stat" id="br-pos"></span><button type="button" id="br-next" aria-label="Next ROI">Next →</button></span>
+          <label class="controls">ROI in this session <select id="sel-roi" aria-label="ROI"></select></label>
+        </div>
+        <p class="br-what" id="br-what"></p>
+        <div class="br-grid">
+          <div>
+            <div id="plot-crop" class="plot br-crop" role="img" aria-label="Close-up of the selected ROI footprint"></div>
+            <label class="controls"><input type="checkbox" id="crop-w" checked> Pixel weights</label>
+            <label class="controls">Field of view (px) <select id="crop-r" aria-label="Field of view"><option value="20">41</option><option value="40" selected>81</option><option value="80">161</option></select></label>
+            <p class="caption">Region around the ROI centre on the chosen background image. Colour: Suite2p pixel weight (lam, scaled to the ROI's maximum); line: outline.</p>
+          </div>
+          <div>
+            <div id="plot-tr" class="plot xtall" role="img" aria-label="Traces of the selected ROI"></div>
+            <p class="caption" id="tr-note"></p>
+            <p class="caption">Soma and dendrite ROIs: Suite2p raw fluorescence (F) and neuropil (Fneu) with the FISSA-corrected fluorescence (F_corr), dF/F, and CASCADE expected spikes per frame. Other ROIs: dF/F in one-second means. Grey bands: lights off. Drag to zoom; double-click to reset.</p>
+          </div>
+          <div>
+            <dl class="kv" id="kv-roi"></dl>
+            <div class="chart-head"><span class="chart-title">Suite2p statistics and signal quality</span></div>
+            <dl class="kv" id="kv-s2p"></dl>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -344,18 +388,8 @@ td .sub { color: var(--muted); font-weight: 400; }
           <p class="caption">Background: Suite2p mean image, enhanced mean image (meanImgE, local contrast normalised), maximum projection or correlation image (Vcorr) of the registered movie, each contrast-stretched to its 1–99.5 percentile. The maximum projection and correlation image cover only the region valid after registration (ops xrange / yrange) and are placed at that offset in the full frame; the dark border lies outside that region. Every ROI is drawn as an outline and/or a filled region. Colour by class, by P(soma), or a unique colour per ROI (neighbouring ROI numbers get well-separated hues). Click an ROI's centre to inspect it (centres stay clickable when hidden). Soma outlines should be round and ~10–15 µm across; dendrites elongated; artefacts on vessels, edges or neuropil.</p>
         </div>
         <div class="chart-block">
-          <div class="chart-head"><span class="chart-title" id="roi-title">Selected ROI</span><label class="controls"><select id="sel-roi" aria-label="ROI"></select></label></div>
-          <div class="two">
-            <div>
-              <div id="plot-crop" class="plot short" role="img" aria-label="Close-up of the selected ROI footprint"></div>
-              <label class="controls"><input type="checkbox" id="crop-w" checked> Pixel weights</label>
-              <p class="caption">41 × 41 px around the ROI centre on the background chosen for the map. Colour: Suite2p pixel weight (lam, scaled to the ROI's maximum); line: outline.</p>
-            </div>
-            <dl class="kv" id="kv-roi"></dl>
-          </div>
-          <div class="chart-head"><span class="chart-title">Suite2p statistics and signal quality</span></div>
-          <dl class="kv" id="kv-s2p"></dl>
-          <div id="plot-rf" class="plot tall" role="img" aria-label="Selected ROI features against reference"></div>
+          <div class="chart-head"><span class="chart-title" id="roi-title">Selected ROI: classifier features</span></div>
+          <div id="plot-rf" class="plot xtall" role="img" aria-label="Selected ROI features against reference"></div>
           <p class="caption">Each feature of the selected ROI (dot) against the middle 50 % of manually labelled soma, dendrite and artefact ROIs (bars), in units of the pooled reference spread so features share one axis.</p>
         </div>
       </div>
@@ -377,14 +411,23 @@ td .sub { color: var(--muted); font-weight: 400; }
       </div>
     </section>
 
-    <section id="traces">
-      <h2>Traces of the selected ROI</h2>
-      <div class="chart-block">
-        <div class="chart-head"><span class="chart-title" id="tr-title">Fluorescence, dF/F and CASCADE spikes</span></div>
-        <div id="plot-tr" class="plot xtall" role="img" aria-labelledby="tr-title"></div>
-        <p class="caption" id="tr-note"></p>
-        <p class="caption">Top: Suite2p raw ROI fluorescence (F) and neuropil (Fneu), and the FISSA-corrected fluorescence used by stage 4 (F_corr, ca.h5). Middle: dF/F (ca.h5). Bottom: CASCADE expected spikes per frame (ca.h5). Grey bands: lights off. Drag to zoom; double-click to reset.</p>
+    <section id="classifier">
+      <h2>Classifier accuracy on manually labelled ROIs</h2>
+      <div id="clf-callout"></div>
+      <div class="two">
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title" id="cm-title">Confusion matrix, leave-one-session-out</span></div>
+          <div id="plot-cm" class="plot" role="img" aria-labelledby="cm-title"></div>
+          <p class="caption">Rows: manual label; columns: prediction for ROIs from a session held out of training. Colour and number: fraction of the row; hover for counts.</p>
+        </div>
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title" id="rl-title">Calibration</span></div>
+          <div id="plot-rl" class="plot" role="img" aria-labelledby="rl-title"></div>
+          <p class="caption">Predicted probability for a class (binned) against the fraction of those ROIs that truly belong to it. On the diagonal = probabilities can be read at face value.</p>
+        </div>
       </div>
+      <div class="table-wrap"><table class="compact" id="prf-table"><thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Manual labels</th></tr></thead><tbody></tbody></table></div>
+      <details><summary>Per held-out session</summary><div class="table-wrap"><table class="compact" id="ps-table"><thead><tr><th>Legacy session</th><th>ROIs</th><th>Accuracy</th><th>Manual soma / dend / artefact</th><th>Predicted soma / dend / artefact</th></tr></thead><tbody></tbody></table></div></details>
     </section>
 
     <section id="signal">
@@ -4386,6 +4429,14 @@ const QC = (() => {
     return out;
   }
   function decodeTyped(b64, Type) { return new Type(b64bytes(b64)); }
+  /* 8-bit trace (hm2p.qc.common.encode_u8): value = offset + scale * uint8, 255 = missing */
+  function decodeU8(enc) {
+    if (!enc) return [];
+    const q = new Uint8Array(b64bytes(enc.b64));
+    const out = new Array(q.length);
+    for (let i = 0; i < q.length; i++) out[i] = q[i] === 255 ? null : enc.offset + enc.scale * q[i];
+    return out;
+  }
 
   function layout(extra) {
     const muted = css("--muted"), rule = css("--rule");
@@ -4630,7 +4681,7 @@ const QC = (() => {
       title: "exclude in metadata/experiments.csv against the checks at problem level on this page: a kept session with a problem, or an excluded session without one, is marked" };
   }
 
-  return { CONFIG, css, isNum, fmt, pct, esc, median, decode, decodeTyped, layout, axTitle, histXY, histLine, histBar,
+  return { CONFIG, css, isNum, fmt, pct, esc, median, decode, decodeTyped, decodeU8, layout, axTitle, histXY, histLine, histBar,
     darkShapes, nav, sessionLabel, chips, state, onSession, setSession, initialSession, sessionSelect, sessionTable,
     stripPlot, metricStrip, kv, empty, ensurePlot, plot, header, onTheme, assetKey, loadAsset,
     signoff, signoffRank, signoffChip, excludeCol };
@@ -4855,6 +4906,13 @@ function selectRoi(i) {
   ]);
   drawCrop(d, i);
   drawTraces(d, i);
+  brSync(QC.state.session, i);
+  // the panels below the browser are redrawn once stepping pauses
+  clearTimeout(slowTimer);
+  slowTimer = setTimeout(() => { if (roiSel === i && get(QC.state.session) && get(QC.state.session).summary === d) drawRest(d, i); }, 220);
+}
+let slowTimer = null;
+function drawRest(d, i) {
   drawQcDist(d);
   const names = d.feature_names || [];
   if (names.length && REF) {
@@ -4878,6 +4936,7 @@ const IMG_NAME = { meanImg: "mean", meanImgE: "enhanced mean", max_proj: "max pr
 const STAT_KEYS = ["npix", "radius", "aspect_ratio", "compact", "skew", "std", "footprint"];
 const QC_NAME = { snr_event: "event SNR", decay_tau_s: "decay τ (s)", fneu_dff_corr: "dF/F–neuropil correlation (Spearman)", bleach_slope: "bleaching slope (fractional change)", active_fraction: "active fraction", dff_n_clipped: "dF/F samples clipped" };
 let ASSET = null, FP = null, TRC = {}, imgKey = "meanImg", assetMsg = "";
+let LOW = null, LOWC = {};  // low-resolution traces of the session: null while loading, false when absent
 // why the session images / traces are not shown (empty while they are)
 const noAsset = () => assetMsg || "Loading the session images and traces …";
 function assetImage() { return ASSET && ASSET.images ? (ASSET.images[imgKey] || ASSET.images.meanImg || null) : null; }
@@ -4901,9 +4960,15 @@ function qcText(v, t) {
 function qcFails(v, t) { return !!t && QC.isNum(v) && ((QC.isNum(t[0]) && v < t[0]) || (QC.isNum(t[1]) && v > t[1])); }
 function assetNote(msg) { ["mp-asset-note"].forEach(id => { document.getElementById(id).textContent = msg || ""; }); }
 function loadSessionAsset(s) {
-  ASSET = null; FP = null; TRC = {}; assetMsg = "";
+  ASSET = null; FP = null; TRC = {}; assetMsg = ""; LOW = null; LOWC = {};
   updateImgButtons();
   const key = s.summary.asset;
+  if (key) QC.loadAsset("rois_all", key).then(a => a, () => false).then(a => {
+    if (QC.state.session !== s.exp_id) return;
+    LOW = a;
+    if (roiSel !== null && ASSET && !roiTraces(roiSel)) drawTraces(s.summary, roiSel);
+  });
+  else LOW = false;
   if (!key) { assetMsg = "Suite2p images and traces were not collected for this session in this build."; assetNote("No Suite2p image / trace asset for this session in this build (collect it with scripts/make_qc_reports.py --reports rois --refresh); showing the downscaled mean image."); return; }
   assetNote("Loading the session images and traces …");
   QC.loadAsset("rois", key).then(a => {
@@ -4923,7 +4988,7 @@ function loadSessionAsset(s) {
 function updateImgButtons() {
   const have = ASSET && ASSET.images ? ASSET.images : {};
   if (!have[imgKey]) imgKey = "meanImg";
-  document.querySelectorAll("#mp-img button").forEach(b => {
+  document.querySelectorAll("#mp-img button, #br-img button").forEach(b => {
     b.disabled = !have[b.dataset.k];
     b.setAttribute("aria-pressed", b.dataset.k === imgKey && have[imgKey] ? "true" : "false");
   });
@@ -4937,7 +5002,7 @@ function drawCrop(d, i) {
   let cx = 0, cy = 0;
   for (let k = a; k < b; k++) { cx += FP.x[k]; cy += FP.y[k]; }
   cx = Math.round(cx / (b - a)); cy = Math.round(cy / (b - a));
-  const R = 20, x0 = cx - R, y0 = cy - R, n = 2 * R + 1;
+  const R = Number(document.getElementById("crop-r").value) || 40, x0 = cx - R, y0 = cy - R, n = 2 * R + 1;
   const z = Array.from({ length: n }, () => new Array(n).fill(null));
   for (let k = a; k < b; k++) {
     const yy = FP.y[k] - y0, xx = FP.x[k] - x0;
@@ -4964,16 +5029,33 @@ function roiTraces(i) {
   if (!TRC[i]) TRC[i] = Object.fromEntries(Object.entries(ASSET.traces).map(([k, v]) => [k, v[j] ? QC.decode(v[j]) : null]));
   return TRC[i];
 }
+/* one-second-mean dF/F of an ROI without full traces (asset family "rois_all") */
+function drawLowTrace(d, i) {
+  const div = document.getElementById("plot-tr"), note = document.getElementById("tr-note");
+  const cls = CNAME[CLS[d.rois[i].c]];
+  if (LOW === null) return QC.empty(div, `Loading the trace of ROI ${i} …`);
+  const j = LOW ? LOW.rois.indexOf(i) : -1;
+  if (j < 0) return QC.empty(div, `ROI ${i} is predicted ${cls}; no trace is stored for it in this build.`);
+  if (!LOWC[i]) LOWC[i] = QC.decodeU8(LOW.dff[j]);
+  const y = LOWC[i], k = LOW.bin || 1, fps = LOW.fps || 1;
+  const t = y.map((_, n) => (n * k + (k - 1) / 2) / fps);
+  note.textContent = `ROI ${i} is predicted ${cls}: dF/F in means of ${k} frames (${QC.fmt(k / fps, 2)} s), stored with 8-bit precision of the trace's range. Single-frame transients are smoothed.`;
+  const kd = ASSET ? (ASSET.bin || 1) : 1, fa = ASSET ? (ASSET.fps || fps) : fps;
+  const shapes = ((ASSET && ASSET.dark) || []).map(([a, b]) => ({ type: "rect", xref: "x", yref: "paper", x0: a * kd / fa, x1: b * kd / fa, y0: 0, y1: 1, fillcolor: QC.css("--dark-c"), opacity: 0.12, line: { width: 0 }, layer: "below" }));
+  const l = QC.layout({ shapes, margin: { l: 64, r: 14, t: 30, b: 44 } });
+  l.xaxis.title = QC.axTitle("time (s)"); l.yaxis.title = QC.axTitle("dF/F (1 s means)");
+  QC.plot(div, [{ type: "scattergl", mode: "lines", x: t, y, line: { width: 1, color: QC.css("--ink") }, hovertemplate: "dF/F %{y:.3g} at %{x:.0f} s<extra></extra>" }], l);
+}
 function drawTraces(d, i) {
   const div = document.getElementById("plot-tr"), note = document.getElementById("tr-note");
   if (!ASSET) { note.textContent = ""; return QC.empty(div, noAsset()); }
   const fps = ASSET.fps || 1, k = ASSET.bin || 1;
-  note.textContent = `Stored for the ${ASSET.trace_rois.length} ROIs predicted soma or dendrite (artefact ROIs are not stored, to keep the page small). ` +
+  note.textContent = `Full traces are stored for the ${ASSET.trace_rois.length} ROIs predicted soma or dendrite; the other ROIs have a one-second-mean dF/F trace. ` +
     (k > 1 ? `Each point is the mean of ${k} frames (${QC.fmt(k / fps, 2)} s; imaging ${QC.fmt(fps, 2)} Hz), so single-frame transients are smoothed.` : `Full frame rate (${QC.fmt(fps, 2)} Hz).`) +
     " Values are stored with 16-bit precision of each trace's range.";
   if (i === null || !d.rois[i]) return QC.empty(div, "No ROI selected.");
   const T = roiTraces(i);
-  if (!T) return QC.empty(div, `ROI ${i} is predicted ${CNAME[CLS[d.rois[i].c]]}; traces are stored for soma and dendrite ROIs only.`);
+  if (!T) return drawLowTrace(d, i);
   const n = Math.max(...Object.values(T).filter(v => v).map(v => v.length));
   const t = Array.from({ length: n }, (_, j) => (j * k + (k - 1) / 2) / fps);
   const line = (y, name, c, ax, w = 1) => ({ type: "scattergl", mode: "lines", x: t, y, name, xaxis: "x", yaxis: ax, line: { width: w, color: QC.css(c) }, hovertemplate: `${name}: %{y:.4g} at %{x:.1f} s<extra></extra>` });
@@ -5066,8 +5148,9 @@ function drawFeature(d) {
 document.getElementById("sel-feat").addEventListener("change", () => { const s = get(QC.state.session); if (s && s.summary) drawFeature(s.summary); });
 document.getElementById("sel-roi").addEventListener("change", e => selectRoi(Number(e.target.value)));
 document.getElementById("sel-qc").addEventListener("change", () => { const s = get(QC.state.session); if (s && s.summary) drawQcDist(s.summary); });
+document.getElementById("crop-r").addEventListener("change", () => { const s = get(QC.state.session); if (s && s.summary && roiSel !== null) drawCrop(s.summary, roiSel); });
 document.getElementById("crop-w").addEventListener("input", () => { const s = get(QC.state.session); if (s && s.summary && roiSel !== null) drawCrop(s.summary, roiSel); });
-document.querySelectorAll("#mp-img button").forEach(b => b.addEventListener("click", () => {
+document.querySelectorAll("#mp-img button, #br-img button").forEach(b => b.addEventListener("click", () => {
   if (b.disabled) return;
   imgKey = b.dataset.k;
   updateImgButtons();
@@ -5082,6 +5165,56 @@ document.querySelectorAll("#mp-seg button").forEach(b => b.addEventListener("cli
   document.getElementById("mp-alpha-v").textContent = Number(document.getElementById("mp-alpha").value).toFixed(2);
   const s = get(QC.state.session); if (s && s.summary) drawMap(s.summary);
 }));
+
+/* ---- ROI browser: every ROI of every session ---- */
+const BR = { type: "all", order: "session", list: [], pos: -1 };
+let pendingRoi = null;
+const brMargin = r => { const q = [...r.p].sort((a, b) => b - a); return q[0] - q[1]; };
+function brBuild() {
+  const out = [];
+  OK.forEach(s => s.summary.rois.forEach(r => { if (BR.type === "all" || CLS[r.c] === BR.type) out.push({ id: s.exp_id, i: r.i, m: brMargin(r) }); }));
+  if (BR.order === "margin") out.sort((a, b) => a.m - b.m);
+  BR.list = out;
+}
+function brLabel() {
+  const n = BR.list.length, pos = document.getElementById("br-pos"), what = document.getElementById("br-what");
+  const s = get(QC.state.session), r = s && s.summary && roiSel !== null ? s.summary.rois[roiSel] : null;
+  const kind = BR.type === "all" ? "ROIs" : `${CNAME[BR.type]} ROIs`;
+  pos.textContent = BR.pos >= 0 ? `${(BR.pos + 1).toLocaleString()} of ${n.toLocaleString()} ${kind}` : `${n.toLocaleString()} ${kind}; the ROI shown is not one of them`;
+  what.innerHTML = r ? `${QC.esc(s.exp_id)} · ROI ${r.i} · <span class="sw" style="background:var(${CCOL[CLS[r.c]]})"></span> ${CNAME[CLS[r.c]]} · P(soma) ${QC.fmt(r.p[1], 2)}, P(dendrite) ${QC.fmt(r.p[2], 2)}, P(artefact) ${QC.fmt(r.p[0], 2)}` : "";
+}
+function brSync(id, i) { BR.pos = BR.list.findIndex(e => e.id === id && e.i === i); brLabel(); }
+function brShow(pos) {
+  const n = BR.list.length;
+  if (!n) { BR.pos = -1; return brLabel(); }
+  const e = BR.list[((pos % n) + n) % n];
+  if (QC.state.session !== e.id) { pendingRoi = e.i; QC.setSession(e.id); } else selectRoi(e.i);
+}
+function brStep(by) { brShow(BR.pos < 0 ? (by > 0 ? 0 : BR.list.length - 1) : BR.pos + by); }
+function brRefilter() {
+  brBuild();
+  const at = BR.list.findIndex(e => e.id === QC.state.session && e.i === roiSel);
+  if (at >= 0) { BR.pos = at; brLabel(); return; }
+  // keep the place: first ROI of the filter in the session on show, else the first of all
+  const here = BR.list.findIndex(e => e.id === QC.state.session);
+  brShow(BR.order === "session" && here >= 0 ? here : 0);
+}
+document.querySelectorAll("#br-type button").forEach(b => b.addEventListener("click", () => {
+  BR.type = b.dataset.k;
+  document.querySelectorAll("#br-type button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+  brRefilter();
+}));
+document.getElementById("br-order").addEventListener("change", e => { BR.order = e.target.value; brBuild(); brShow(0); });
+document.getElementById("br-prev").addEventListener("click", () => brStep(-1));
+document.getElementById("br-next").addEventListener("click", () => brStep(1));
+document.addEventListener("keydown", e => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  const t = e.target, tag = t && t.tagName;
+  if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || (t && t.isContentEditable)) return;
+  e.preventDefault();
+  brStep((e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 10 : 1));
+});
 
 function drawSession(id) {
   const s = get(id);
@@ -5129,8 +5262,10 @@ function drawSession(id) {
   drawFeature(d);
   if (!ASSET || ASSET_FOR !== id) { ASSET_FOR = id; loadSessionAsset(s); }
   const first = d.rois.find(r => r.c === 1) || d.rois[0];
+  const want = pendingRoi !== null && d.rois[pendingRoi] ? d.rois[pendingRoi] : first;
+  pendingRoi = null;
   roiSel = null;
-  if (first) selectRoi(first.i); else { drawMap(d); drawQcDist(d); }
+  if (want) selectRoi(want.i); else { drawMap(d); drawQcDist(d); }
   drawRegistration();
 }
 let ASSET_FOR = null;
@@ -5143,6 +5278,7 @@ QC.sessionTable(document.getElementById("tbl-s2p"), ORDER, HEAD_COLS.concat(S2P_
 QC.sessionTable(document.getElementById("tbl"), ORDER, COLS);
 drawCounts();
 QC.sessionSelect(document.getElementById("sel-session"), S);
+brBuild();
 QC.onSession(drawSession);
 if (QC.state.session) QC.setSession(QC.state.session);
 QC.onTheme(() => { drawClassifier(); drawCounts(); if (QC.state.session) drawSession(QC.state.session); });

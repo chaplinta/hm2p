@@ -237,7 +237,13 @@ th.sortable[aria-sort="descending"]::after { content: " ↓"; }
 .table-wrap.scroll th { position: sticky; top: 0; z-index: 1; }
 table.compact { font-size: 13px; }
 table.compact th, table.compact td { padding: 5px 9px; }
-.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 14px; }
+/* The label column may shrink and wrap; the value column keeps at least 45 % of
+   the width. With `max-content 1fr` a long label in a narrow card left the
+   value a few pixels wide, one character per line. */
+.kv { display: grid; grid-template-columns: minmax(0, max-content) minmax(45%, 1fr); gap: 4px 16px; font-size: 14px; }
+/* Cards side by side take the height of the taller one; keep the rows of the
+   shorter card at their own height instead of spreading them over it. */
+.two > .chart-block, .two > div { align-content: start; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
 .callout { border-left: 3px solid var(--warn); background: var(--surface); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 15px; max-width: 80ch; }
@@ -255,6 +261,17 @@ table.compact th, table.compact td { padding: 5px 9px; }
 .chip.so-fail, .chip.so-exclude { color: var(--bad); border-color: currentColor; }
 td .sub { color: var(--muted); font-weight: 400; }
 .roi-map { position: relative; width: 100%; max-width: 640px; }
+/* QC pages use the width of a wide monitor; captions and prose keep their own measure. */
+.page { max-width: 2400px; }
+/* ROI browser (Suite2p page) */
+.br-bar { justify-content: flex-start; gap: 10px 18px; }
+.br-step { display: inline-flex; align-items: center; gap: 10px; }
+.br-step button { font: 600 14px var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.br-step button:hover { border-color: var(--ink); }
+.br-what { margin: 0; font: 600 15px var(--sans); }
+.br-grid { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1200px) { .br-grid { grid-template-columns: minmax(280px, 26%) minmax(0, 1fr) minmax(300px, 24%); } }
+.plot.br-crop { height: auto; aspect-ratio: 1 / 1; max-height: 620px; }
 </style>
 
 <style>
@@ -279,6 +296,7 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
   <nav class="toc" aria-label="Contents">
     <div class="toc-label">Contents</div>
     <ol>
+      <li><a href="#summary">Summary</a></li>
       <li><a href="#sessions">All sessions</a></li>
       <li><a href="#session">One session</a></li>
       <li><a href="#timeline">Over time</a></li>
@@ -296,8 +314,24 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
       <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
       <div class="eyebrow">hm2p · data quality · stage 2b pose tracking</div>
       <h1>Tracking quality</h1>
-      <p class="meta">Raw DeepLabCut output for the champion model (<span class="path" id="champion"></span>), before any filtering or interpolation. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-11-29 · b04b260.</p>
+      <p class="meta">Raw DeepLabCut output for the champion model (<span class="path" id="champion"></span>), before any filtering or interpolation. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-02 · a361abd.</p>
     </header>
+
+    <section id="summary">
+      <h2>Summary and assessment</h2>
+      <p class="caption">Written 2026-12-02 from this page. It is an assessment, not a sign-off; the per-session status is in the first table.</p>
+      <div class="prose">
+        <p><strong>Question: does the DeepLabCut model need more training?</strong></p>
+        <p><strong>Assessment: not as the first step.</strong> The model finds the mouse. Its errors are of one kind: when a body part is hidden, the keypoint is placed on one of a few fixed objects at the edge of the arena (left edge, bottom-left corner, top edge), with a likelihood above the stage 3 cut-off, so stage 3 uses it. The table "Keypoints kept by stage 3 but off the mouse" counts these frames.</p>
+        <ul class="plain">
+          <li><strong>How much.</strong> A kept keypoint is off the mouse in under 3 % of frames in 18 of the 26 sessions, and in under 0.3 % in the seven sessions from October 2022 on. It is 26 % in 20220804_13_52_02 (excluded), 14 % in 20220804_11_21_59, and 4 to 7 % in 20220531_11_06_13, 20210920_11_09_37, 20220802_15_06_53, 20220408_15_01_57 and 20220601_13_53_18.</li>
+          <li><strong>First step, without training.</strong> Reject any keypoint more than 100 mm from the body-centre keypoint before stage 3. The body centre is the most stable keypoint (it jumps in at most 0.6 % of frames), and a correctly placed nose lies within about 90 mm of it. The affected frames then count as missing instead of wrong.</li>
+          <li><strong>When training would be needed.</strong> If, after that filter, too many frames are missing. The likely cases are the two sessions of 2022-08-04 (animal 1117646) and the nose in 20220802_15_06_53, 20220601_13_53_18, 20220531_11_06_13 and 20210920_11_09_37, where it is hidden by the cable.</li>
+          <li><strong>What to label, if so.</strong> Frames from those sessions in which the nose or the tail base is hidden while the edge objects are in view, so that the model learns a low likelihood there. A general round of labelling across all sessions is not indicated by this page.</li>
+        </ul>
+        <p><strong>Not covered.</strong> How accurate a keypoint is when it is on the mouse: the stored evaluation (test error 3.8 px on 985 labelled frames) is for a different snapshot from the current champion, and no held-out evaluation of the champion is stored. The frame viewer was read for the seven sessions with a check at problem level, 15 frames each.</p>
+      </div>
+    </section>
 
     <section id="sessions">
       <h2>All sessions</h2>
@@ -4402,6 +4436,14 @@ const QC = (() => {
     return out;
   }
   function decodeTyped(b64, Type) { return new Type(b64bytes(b64)); }
+  /* 8-bit trace (hm2p.qc.common.encode_u8): value = offset + scale * uint8, 255 = missing */
+  function decodeU8(enc) {
+    if (!enc) return [];
+    const q = new Uint8Array(b64bytes(enc.b64));
+    const out = new Array(q.length);
+    for (let i = 0; i < q.length; i++) out[i] = q[i] === 255 ? null : enc.offset + enc.scale * q[i];
+    return out;
+  }
 
   function layout(extra) {
     const muted = css("--muted"), rule = css("--rule");
@@ -4646,7 +4688,7 @@ const QC = (() => {
       title: "exclude in metadata/experiments.csv against the checks at problem level on this page: a kept session with a problem, or an excluded session without one, is marked" };
   }
 
-  return { CONFIG, css, isNum, fmt, pct, esc, median, decode, decodeTyped, layout, axTitle, histXY, histLine, histBar,
+  return { CONFIG, css, isNum, fmt, pct, esc, median, decode, decodeTyped, decodeU8, layout, axTitle, histXY, histLine, histBar,
     darkShapes, nav, sessionLabel, chips, state, onSession, setSession, initialSession, sessionSelect, sessionTable,
     stripPlot, metricStrip, kv, empty, ensurePlot, plot, header, onTheme, assetKey, loadAsset,
     signoff, signoffRank, signoffChip, excludeCol };
