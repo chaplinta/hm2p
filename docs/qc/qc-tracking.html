@@ -293,6 +293,7 @@ td .sub { color: var(--muted); font-weight: 400; }
 .fv-stage { position: relative; background: #111; border-radius: 8px; overflow: hidden; min-height: 120px; }
 .fv-stage svg { display: block; width: 100%; height: auto; }
 .fv-stage .empty { color: #bbb; border-color: #444; }
+#trk-video { width: 100%; max-width: 1250px; aspect-ratio: 832 / 704; background: #000; border-radius: 6px; }
 .fv-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
 .fv-thumbs button { font: inherit; font-size: 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--muted); padding: 3px 8px; cursor: pointer; }
 .fv-thumbs button[aria-pressed="true"] { color: var(--ink); background: var(--soft); font-weight: 600; }
@@ -327,7 +328,7 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
       <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
       <div class="eyebrow">hm2p · data quality · stage 2b pose tracking</div>
       <h1>Tracking quality</h1>
-      <p class="meta">Raw DeepLabCut output for the champion model (<span class="path" id="champion"></span>), before any filtering or interpolation. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-02 · 2b811cd.</p>
+      <p class="meta">Raw DeepLabCut output for the champion model (<span class="path" id="champion"></span>), before any filtering or interpolation. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-02 · ff4f56e.</p>
     </header>
 
     <section id="summary">
@@ -417,6 +418,12 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
     <section id="frames">
       <h2>Frames</h2>
       <p class="caption">Still frames from this session: the lowest-ranked frame in each low-confidence bin, the middle of the longest ear-swap runs, the largest jumps and three random reference frames. Keypoints are the raw DLC output: filled = likelihood at or above the pipeline cut-off, open = below it (the kinematics stage discards those and interpolates gaps up to 5 frames). The white rings and arrow are the stage 3 outputs for the same frame (head position, body position, head direction), mapped from kinematics coordinates back into the video by undoing the stage 3 rotation and scale; they include the confidence filtering, interpolation and smoothing.</p>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="vid-title">Annotated video of the whole session</span></div>
+        <video id="trk-video" controls preload="metadata" aria-labelledby="vid-title"></video>
+        <p class="caption" id="trk-video-note"></p>
+        <p class="caption">Every frame at the tracking rate. Filled dot: keypoint kept by stage 3; ring: below the likelihood cut-off; red dot with a line from the body centre and a red border: kept by stage 3 but more than 100 mm from the body centre; white ring and arrow: stage 3 head position and head direction. The strip under the picture is the whole session: red where keypoints are off the mouse, darker where the lights are off, coloured along the bottom where <span class="path">bad_behav</span> is set. Choosing a still frame below moves the video to that moment. The videos are rendered locally by <span class="path">scripts/render_tracking_qc_videos.py</span> into <span class="path">results/qc/videos/</span>, which is not in git, so the player is empty where they have not been rendered.</p>
+      </div>
       <div class="fv-thumbs" id="fv-thumbs" role="group" aria-label="Frames"></div>
       <div class="fv">
         <div>
@@ -4886,6 +4893,7 @@ function drawSession(id) {
     tr.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
   });
   FV.load(s);
+  loadVideo(id);
   drawDisp(d);
   drawIllum(d);
 
@@ -4916,6 +4924,19 @@ function drawSession(id) {
 // keypoint colours on the (grey) video frame; fixed so they read the same in both themes
 const KPC = { nose_tip: "#ff5a5a", left_ear: "#3ddc84", right_ear: "#d36cf0", head_midpoint: "#ffd23f", neck: "#ff9f1c", mid_back: "#3ec1d3", mouse_center: "#6aa8ff", tail_base: "#f2f2f2" };
 const REASON_C = { "low likelihood": "--s2", "ear swap": "--s3", "jump": "--bad", "reference": "--muted" };
+/* annotated video of the session (local file, not in git) */
+const VIDEO_DIR = "../../results/qc/videos/";
+function loadVideo(id) {
+  const v = document.getElementById("trk-video"), note = document.getElementById("trk-video-note");
+  const src = `${VIDEO_DIR}tracking-${id}.mp4`;
+  note.textContent = `File: results/qc/videos/tracking-${id}.mp4`;
+  v.onerror = () => { note.textContent = `No video at results/qc/videos/tracking-${id}.mp4 (open this page from the repository folder, and render the video with scripts/render_tracking_qc_videos.py --session ${id}).`; };
+  v.src = src;
+}
+function seekVideo(t) {
+  const v = document.getElementById("trk-video");
+  if (v && v.readyState >= 1 && QC.isNum(t)) v.currentTime = Math.min(Number(t), Math.max(0, (v.duration || 0) - 0.05));
+}
 const FV = {
   asset: null, idx: 0, session: null,
   load(s) {
@@ -4961,6 +4982,7 @@ const FV = {
   draw() {
     const a = this.asset, f = a && a.frames[this.idx];
     if (!f) return;
+    seekVideo(f.t_s);
     const W = a.width, H = a.height, vb = this.viewBox(f, W, H), r = vb[2] / 110;
     const showKp = document.getElementById("fv-overlay").checked, showPipe = document.getElementById("fv-pipeline").checked;
     let g = "";
