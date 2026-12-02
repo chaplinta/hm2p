@@ -106,6 +106,15 @@ def test_build_assets_writes_and_prunes(tmp_path):
     assert build_assets("tracking", data_dir, out) == 0
 
 
+def test_extra_asset_folders_are_known_reports_with_distinct_names():
+    from build_qc_reports_html import EXTRA_ASSETS
+
+    assert set(EXTRA_ASSETS) <= set(REPORTS)
+    extra = [f for fs in EXTRA_ASSETS.values() for f in fs]
+    assert len(extra) == len(set(extra)) and not set(extra) & set(REPORTS)
+    assert "rois_all" in EXTRA_ASSETS["rois"]
+
+
 def test_load_signoff_selects_stage_and_defaults(tmp_path):
     from build_qc_reports_html import SIGNOFF_STAGE, load_signoff
 
@@ -140,6 +149,18 @@ def test_sync_page_has_checks_signoff_and_exclude_column():
         assert needle in html
     for name in ("tracking", "rois"):
         assert 'QC.excludeCol(s => nLevel(s, "bad"))' in page_template(name)
+
+
+def test_templates_have_summary_wide_layout_and_browser():
+    trk, roi = page_template("tracking"), page_template("rois")
+    for tpl in (trk, roi, page_template("sync")):
+        assert 'id="summary"' in tpl and "Summary and assessment" in tpl
+        assert ".page { max-width: none;" in tpl
+        # the shared styles end inside one <style> element
+        assert tpl.count("</style>") == tpl.count("<style>")
+    for needle in ('id="browse"', "brStep", 'QC.loadAsset("rois_all"', "decodeU8", 'id="crop-r"'):
+        assert needle in roi
+    assert 'id="traces"' not in roi  # the trace plot lives in the browser
 
 
 def test_rois_page_has_suite2p_checks_and_signoff():

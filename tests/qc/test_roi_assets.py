@@ -11,7 +11,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from hm2p.qc import roi_assets as ra
-from hm2p.qc.common import decode_i16
+from hm2p.qc.common import decode_i16, decode_u8
 
 
 def _roi(cy: int, cx: int, r: int, **extra: object) -> dict:
@@ -193,3 +193,29 @@ def test_session_asset_complete_and_json():
     json.dumps(a)
     b = ra.session_asset(ops, stat, {}, [], fps=9.6)
     assert b["traces"] == {} and b["bin"] == 1 and "dark" not in b
+
+
+def test_lowres_traces_bins_selected_rois():
+    rng = np.random.default_rng(0)
+    fps, n_frames = 10.0, 605
+    trace = rng.normal(0, 1, (4, n_frames))
+    trace[2, 300:320] += 8.0  # a two-second event in ROI 2
+    lo = ra.lowres_traces(trace, [0, 2], fps)
+    json.dumps(lo)
+    assert lo["rois"] == [0, 2] and lo["bin"] == 10 and lo["n_frames"] == n_frames
+    assert len(lo["dff"]) == 2 and lo["dff"][0]["n"] == 61  # 60 full bins and one partial
+    back = decode_u8(lo["dff"][1])
+    expect = np.array([trace[2, i : i + 10].mean() for i in range(0, n_frames, 10)])
+    span = expect.max() - expect.min()
+    assert np.abs(back - expect).max() <= span / 254 / 2 + 1e-9
+    assert back[30] > 6 and back[31] > 6  # the event survives the binning
+    # no ROIs, an unknown frame rate, and a trace that is not 2-D
+    assert ra.lowres_traces(trace, [], fps)["dff"] == []
+    assert ra.lowres_traces(trace, [1], 0.0)["bin"] == 1
+    assert ra.lowres_traces(np.zeros(5), [0], fps) == {
+        "rois": [0],
+        "n_frames": 0,
+        "bin": 10,
+        "fps": 10.0,
+        "dff": [],
+    }

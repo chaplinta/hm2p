@@ -1363,7 +1363,9 @@ def write_roi_asset(
     weights, registration offsets and the F / Fneu / F_corr / dF/F / CASCADE
     traces of the soma and dendrite ROIs (binned if needed to stay within
     ``qra.TRACE_BUDGET_BYTES``). Returns the asset key, or None when
-    ``ops.npy`` lacks the frame size.
+    ``ops.npy`` lacks the frame size. A second asset,
+    ``results/qc/assets/rois_all/<sub>_<ses>.json``, holds a one-second-binned
+    dF/F trace of every other ROI (:func:`hm2p.qc.roi_assets.lowres_traces`).
     """
     if "Ly" not in ops or "Lx" not in ops:
         return None
@@ -1386,6 +1388,11 @@ def write_roi_asset(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(_clean(asset), separators=(",", ":")))
     log.info("rois asset %s: %.2f MB (bin %d)", path.name, path.stat().st_size / 1e6, asset["bin"])
+    if "dff" in traces:
+        # one low-resolution dF/F trace for every ROI without full traces (artefacts)
+        rest = np.setdiff1d(np.arange(n), sel)
+        size = _write_asset("rois_all", key, qra.lowres_traces(traces["dff"], rest, fps))
+        log.info("rois_all asset %s: %.2f MB (%d ROIs)", key, size / 1e6, rest.size)
     del traces, ca_d
     return key
 

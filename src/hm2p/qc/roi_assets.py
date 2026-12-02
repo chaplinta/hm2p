@@ -28,7 +28,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from hm2p.qc.common import bin_reduce, encode_i16, fnum, mask_intervals
+from hm2p.qc.common import bin_reduce, encode_i16, encode_u8, fnum, mask_intervals
 
 # ops.npy image key -> page label
 IMAGE_KEYS = {
@@ -42,6 +42,7 @@ STAT_FIELDS = ("npix", "radius", "aspect_ratio", "compact", "skew", "std", "foot
 # Traces stored per ROI: asset key -> (source, description)
 TRACE_KEYS = ("F", "Fneu", "F_corr", "dff", "spikes")
 TRACE_BUDGET_BYTES = 2_500_000
+LOWRES_BIN_S = 1.0  # bin of the low-resolution traces kept for the remaining ROIs
 
 
 def pad_to_frame(
@@ -278,3 +279,38 @@ def session_asset(
     if light_on is not None:
         asset["dark"] = binned_dark_intervals(light_on, k)
     return asset
+
+
+def lowres_traces(
+    trace: npt.ArrayLike, rois: npt.ArrayLike, fps: float, bin_s: float = LOWRES_BIN_S
+) -> dict:
+    """One low-resolution trace for each ROI in *rois* (JSON-ready).
+
+    The session asset stores full traces for the soma and dendrite ROIs only.
+    This keeps one trace (dF/F) for the other ROIs, so that every ROI can be
+    looked at: means over bins of *bin_s* seconds, stored with 8-bit precision
+    of each trace's range (:func:`hm2p.qc.common.encode_u8`). A one-second
+    mean smooths single-frame transients and keeps calcium events, which last
+    about a second or more.
+
+    Parameters
+    ----------
+    trace
+        ``(n_rois, n_frames)`` array, rows in ``stat`` order.
+    rois
+        ROI indices to keep.
+    fps
+        Imaging frame rate (Hz).
+    bin_s
+        Bin width (s).
+    """
+    a = np.asarray(trace)
+    sel = np.asarray(rois, dtype=np.int64).ravel()
+    k = max(1, round(bin_s * fps)) if fps and fps > 0 else 1
+    return {
+        "rois": [int(i) for i in sel],
+        "n_frames": int(a.shape[1]) if a.ndim == 2 else 0,
+        "bin": int(k),
+        "fps": fnum(fps, 4),
+        "dff": [encode_u8(bin_reduce(a[i], k)) for i in sel] if a.ndim == 2 else [],
+    }
