@@ -59,7 +59,7 @@ revised when the data change. Every page has the sign-off column, the
 box of the checks at problem and warning level, and a "Sign-off criteria"
 section. On the syllables page each acceptance criterion that is not met is a
 check at warning level, and meeting at most one of the four is a check at
-problem level (proposed 2026-12-02, not agreed).
+problem level (agreed 2026-12-02).
 
 ### Tracking
 
@@ -321,7 +321,7 @@ and the CASCADE rate, and the whole-session F with its F0 baseline.
 Added 2026-11-29: the sign-off column, the exclude-flag column and a
 worst-first order, and these session checks:
 
-| Check | Definition | Proposed warning / problem |
+| Check | Definition | Warning / problem |
 | --- | --- | --- |
 | Soma ROIs | soma ROIs in `ca.h5` | < 10 / < 5 |
 | Neuropil method, F0 method, CASCADE model | `neuropil_method`, `f0_method`, `spikes_model` in `ca.h5` | — / differs from most sessions |
@@ -329,8 +329,8 @@ worst-first order, and these session checks:
 | CASCADE rate | session median over soma ROIs | > 3 Hz / > 10 Hz |
 | Soma failing signal checks | soma ROIs outside at least one `hm2p.calcium.qc` threshold other than the bleaching slope | > 25 % / > 50 % |
 
-These levels and the statuses on the page are proposals and have not been
-agreed; the other levels (SNR, Jaccard, events with spikes, spike–dF/F ρ, raw F
+These levels and the statuses on the page were agreed on 2026-12-02; the
+other levels (SNR, Jaccard, events with spikes, spike–dF/F ρ, raw F
 end / start) are those already listed above. In the 2026-11-29 build all 26
 sessions carry the same neuropil method (FISSA), F0 method (rolling) and
 CASCADE model.
@@ -526,7 +526,7 @@ Rules:
 - The `exclude` and `primary_exp` columns of `metadata/experiments.csv` are
   changed only on the outcome recorded here.
 - The pass criteria of each stage are agreed before that stage is checked and
-  are added below at that point. Set so far: tracking, suite2p, sync, movement.
+  are added below at that point. Set so far: tracking, suite2p, sync, movement, spikes, syllables.
 
 ### Pass criteria: tracking
 
