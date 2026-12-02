@@ -286,7 +286,11 @@ def _s(v: object) -> str | None:
 
 
 def _qc_fail_fractions(qc: dict[str, np.ndarray], types: np.ndarray) -> dict:
-    """Fraction of soma ROIs failing each threshold in :mod:`hm2p.calcium.qc`."""
+    """Fraction of soma ROIs failing each threshold in :mod:`hm2p.calcium.qc`.
+
+    ``any_not_bleach`` is the fraction failing at least one threshold other
+    than the bleaching slope (bleaching is scored on its own, from raw F).
+    """
     soma = types == 0
     if not soma.any() or not qc:
         return {}
@@ -298,12 +302,17 @@ def _qc_fail_fractions(qc: dict[str, np.ndarray], types: np.ndarray) -> dict:
         "active_fraction": lambda v: v < ACTIVE_FRAC_MIN,
     }
     out = {}
+    any_fail = np.zeros(int(soma.sum()), dtype=bool)
     for k, f in tests.items():
         if k in qc:
             v = qc[k][soma]
             with np.errstate(invalid="ignore"):
                 # NaN (e.g. tau with too few events) counts as a pass, as in flag_roi_qc
-                out[k] = fnum(np.mean(np.where(np.isfinite(v), f(v), False)), 3)
+                fail = np.where(np.isfinite(v), f(v), False)
+            out[k] = fnum(np.mean(fail), 3)
+            if k != "bleach_slope":
+                any_fail |= fail.astype(bool)
+    out["any_not_bleach"] = fnum(any_fail.mean(), 3)
     return out
 
 
@@ -360,4 +369,5 @@ def overview_row(s: dict) -> dict:
         "f0_end_over_start": med("f0_end_over_start"),
         "raw_end_over_start": med("raw_end_over_start"),
         "has_spikes": s["has"]["spikes"],
+        "soma_fail_frac": (s.get("qc_fail") or {}).get("any_not_bleach"),
     }
