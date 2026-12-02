@@ -47,13 +47,19 @@ templates in `scripts/templates/qc_*.html` with shared helpers in
 ## What each page checks
 
 The pages use the full width of the window; the summary and the reading notes
-flow into two or three columns on wide windows. The tracking, Suite2p
-and synchronisation pages open with a dated "Summary and assessment" section:
-a written assessment of whether the DLC model needs more training, of what the
-Suite2p stage needs, and of whether the synchronisation is sound, with the
-evidence on the page that it rests on. It is prose in the page template
-(`scripts/templates/qc_tracking.html`, `qc_rois.html`, `qc_sync.html`), not
-computed, and must be revised when the data change.
+flow into two or three columns on wide windows. Every page opens with a dated
+"Summary and assessment" section: a written assessment of what the stage
+needs (whether the DLC model needs more training, what the Suite2p stage
+needs, whether the synchronisation is sound, whether stage 3 needs changing,
+whether stage 4 needs re-running, whether the syllable fit needs redoing),
+with the evidence on the page that it rests on. It is prose in the page
+template (`scripts/templates/qc_<page>.html`), not computed, and must be
+revised when the data change. Every page has the sign-off column, the
+"Exclude flag vs checks" column, a worst-first session order, a per-session
+box of the checks at problem and warning level, and a "Sign-off criteria"
+section. On the syllables page each acceptance criterion that is not met is a
+check at warning level, and meeting at most one of the four is a check at
+problem level (agreed 2026-12-02).
 
 ### Tracking
 
@@ -312,6 +318,23 @@ correlations, and the fraction of soma ROIs failing each threshold in
 `hm2p.calcium.qc`. A 90 s trace viewer per ROI shows dF/F with both event masks
 and the CASCADE rate, and the whole-session F with its F0 baseline.
 
+Added 2026-11-29: the sign-off column, the exclude-flag column and a
+worst-first order, and these session checks:
+
+| Check | Definition | Warning / problem |
+| --- | --- | --- |
+| Soma ROIs | soma ROIs in `ca.h5` | < 10 / < 5 |
+| Neuropil method, F0 method, CASCADE model | `neuropil_method`, `f0_method`, `spikes_model` in `ca.h5` | — / differs from most sessions |
+| Recorded and present | dF/F denominator recorded; CASCADE spikes and both event masks present | — / not |
+| CASCADE rate | session median over soma ROIs | > 3 Hz / > 10 Hz |
+| Soma failing signal checks | soma ROIs outside at least one `hm2p.calcium.qc` threshold other than the bleaching slope | > 25 % / > 50 % |
+
+These levels and the statuses on the page were agreed on 2026-12-02; the
+other levels (SNR, Jaccard, events with spikes, spike–dF/F ρ, raw F
+end / start) are those already listed above. In the 2026-11-29 build all 26
+sessions carry the same neuropil method (FISSA), F0 method (rolling) and
+CASCADE model.
+
 ### Synchronisation
 
 Added 2026-11-29 (`hm2p.qc.sync.summarise_sync`). The page recomputes the
@@ -503,7 +526,7 @@ Rules:
 - The `exclude` and `primary_exp` columns of `metadata/experiments.csv` are
   changed only on the outcome recorded here.
 - The pass criteria of each stage are agreed before that stage is checked and
-  are added below at that point. Set so far: tracking, suite2p, sync, movement.
+  are added below at that point. Set so far: tracking, suite2p, sync, movement, spikes, syllables.
 
 ### Pass criteria: tracking
 

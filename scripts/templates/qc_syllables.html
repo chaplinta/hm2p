@@ -18,6 +18,7 @@
   <nav class="toc" aria-label="Contents">
     <div class="toc-label">Contents</div>
     <ol>
+      <li><a href="#summary">Summary</a></li>
       <li><a href="#model">Which model</a></li>
       <li><a href="#sessions">All sessions</a></li>
       <li><a href="#usage">Usage across sessions</a></li>
@@ -25,6 +26,7 @@
       <li><a href="#session">One session</a></li>
       <li><a href="#signature">Do syllables differ?</a></li>
       <li><a href="#reading">How to read this</a></li>
+      <li><a href="#signoff">Sign-off criteria</a></li>
       <li><a href="#methods">Methods</a></li>
     </ol>
   </nav>
@@ -35,6 +37,23 @@
       <h1>Syllable quality</h1>
       <p class="meta">keypoint-MoSeq syllable sequences (syllables.npz) per session, frame-aligned with kinematics.h5. Current DLC champion: <span class="path" id="champion"></span>. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built __BUILD__.</p>
     </header>
+
+    <section id="summary">
+      <h2>Summary and assessment</h2>
+      <p class="caption">Written 2026-12-02 from this page. It is an assessment, not a sign-off; the per-session status is in the first table.</p>
+      <div class="prose">
+        <p><strong>Question: are the syllables usable, and does the keypoint-MoSeq fit need redoing?</strong></p>
+        <p><strong>Assessment: the fit needs redoing; the syllables should not be used as they are.</strong> No session meets all four acceptance criteria, and the failure is the same everywhere: a few syllables carry most of the frames.</p>
+        <ul class="plain">
+          <li><strong>Usage.</strong> Between 4 and 12 syllables cover 80 % of frames in every session (criterion 20 to 40), and the five most-used cover 51 to 86 %. This fails in all 26 sessions.</li>
+          <li><strong>Bout length.</strong> The median bout is within 300 to 500 ms in 19 sessions. Five per cent or more of bouts are a single frame in 13 sessions, up to 18 %.</li>
+          <li><strong>The fit on file.</strong> <span class="path">syllables.provenance.json</span> reports 10 principal components and κ = 100000, the settings of the fit already judged not usable, not the revised recipe (4 components, AR-only stage, noise calibration). It also used a keypoint confidence threshold of 0.9, while stage 3 uses 0.5.</li>
+          <li><strong>Tracking first.</strong> The sessions with the most single-frame bouts (17 to 18 % in 20210920_11_09_37, 20220531_11_06_13 and 20220601_13_53_18) are sessions the tracking page flags for keypoints off the mouse. A refit before those are removed would model the errors.</li>
+          <li><strong>Order of work.</strong> Fix the stage 3 input (reject keypoints far from the body centre), then refit with the revised recipe and a κ sweep, then judge the sessions. Per-session sign-off is not meaningful before that.</li>
+        </ul>
+        <p><strong>Not covered.</strong> The grid movies were not watched for this assessment; it rests on the criteria table and the fit record. Syllables are computed in the animal's own frame, so the maze-coordinate fault on the movement page does not affect them, except in the occupancy maps.</p>
+      </div>
+    </section>
 
     <section id="model">
       <h2>Which model produced these syllables</h2>
@@ -54,7 +73,7 @@
 
     <section id="sessions">
       <h2>All sessions against the acceptance criteria</h2>
-      <p class="caption">Criteria from docs/kpms-improvement-report.md: median bout 300–500 ms; 20–40 syllables cover 80 % of frames; usage entropy ratio 0.6–0.8; fewer than 5 % single-frame bouts. Green = pass, red = fail. Click a row to open that session.</p>
+      <p class="caption">Sessions are listed worst first: by the number of checks at problem level, then at warning level. Criteria from docs/kpms-improvement-report.md: median bout 300–500 ms; 20–40 syllables cover 80 % of frames; usage entropy ratio 0.6–0.8; fewer than 5 % single-frame bouts. Green = pass, red = fail. Each criterion not met is a check at warning level; meeting at most one of the four is a check at problem level. The sign-off column is the row for this stage in <span class="path">metadata/qc_signoff.csv</span>. Click a row to open that session.</p>
       <div class="table-wrap scroll" id="tbl"></div>
       <div class="chart-block">
         <div class="chart-head"><span class="chart-title">Compare sessions on one measure</span><label class="controls"><select id="strip-metric" aria-label="Measure"></select></label></div>
@@ -156,6 +175,25 @@
       </ul>
     </section>
 
+    <section id="signoff">
+      <h2>Sign-off criteria</h2>
+      <p>Agreed 2026-12-02. The status of a session is set by the person who looked at it; the levels on this page say where to look and are not a verdict.</p>
+      <div class="table-wrap"><table class="compact"><thead><tr><th>Check</th><th>Warning</th><th>Problem</th></tr></thead><tbody>
+        <tr><td>Median bout</td><td>outside 300–500 ms</td><td></td></tr>
+        <tr><td>Syllables covering 80 % of frames</td><td>outside 20–40</td><td></td></tr>
+        <tr><td>Usage entropy ratio</td><td>outside 0.6–0.8</td><td></td></tr>
+        <tr><td>Single-frame bouts</td><td>5 % or more</td><td></td></tr>
+        <tr><td>Criteria met</td><td></td><td>at most one of the four</td></tr>
+        <tr><td>Sequence length</td><td></td><td>differs from kinematics.h5</td></tr>
+      </tbody></table></div>
+      <div class="table-wrap"><table class="compact"><thead><tr><th>Status</th><th>Condition</th></tr></thead><tbody>
+        <tr><td><span class="chip so-pass">pass</span></td><td>All four criteria met, and the grid movies of the session's most-used syllables show one recognisable movement each.</td></tr>
+        <tr><td><span class="chip so-pass_with_caveat">pass with caveat</span></td><td>One criterion missed by a small margin (the two usage criteria are only met together in a narrow range). The criterion goes in the notes.</td></tr>
+        <tr><td><span class="chip so-fail">fail</span></td><td>Two or more criteria missed, or the sequence does not match the kinematics.</td></tr>
+        <tr><td><span class="chip so-exclude">exclude</span></td><td>The behaviour is not usable (set at the tracking or movement stage).</td></tr>
+      </tbody></table></div>
+    </section>
+
     <section id="methods">
       <h2>Methods</h2>
       <details>
@@ -189,6 +227,27 @@ const COLS = [
   { key: "top5_frac", label: "Top 5 cover", fmt: v => QC.pct(v, 0) },
   { key: "n_pass", label: "Criteria passed", fmt: v => QC.isNum(v) ? `${v} / 4` : "—", flag: v => v <= 1 ? "bad" : v <= 2 ? "warn" : null },
 ];
+const CRIT_NAME = { median_bout_ms: "median bout outside 300–500 ms", n_syll_80pct: "syllables for 80 % outside 20–40", entropy_ratio: "entropy ratio outside 0.6–0.8", single_frame_frac: "5 % or more single-frame bouts" };
+// every check of one session that is at warning or problem level
+function flagsOf(s) {
+  const out = [];
+  if (!s.summary) return out;
+  const c = s.summary.criteria || {};
+  Object.keys(CRIT_NAME).forEach(k => { if (c[k] === false) out.push({ level: "warn", text: `${CRIT_NAME[k]} (${k === "single_frame_frac" ? QC.pct(s.summary[k], 1) : k === "entropy_ratio" ? QC.fmt(s.summary[k], 2) : QC.fmt(s.summary[k], 0)})` }); });
+  const n = s.overview ? s.overview.n_pass : null;
+  if (QC.isNum(n) && n <= 1) out.push({ level: "bad", text: `${n} of 4 criteria met` });
+  if (s.summary.aligned_to_kinematics === false) out.push({ level: "bad", text: "sequence length differs from kinematics.h5" });
+  return out;
+}
+const nLevel = (s, level) => flagsOf(s).filter(f => f.level === level).length;
+const HEAD_COLS = [
+  { label: "Sign-off", noStrip: true, get: s => QC.signoffRank(QC.signoff(DATA, s.exp_id)), fmt: (v, s) => QC.signoffChip(QC.signoff(DATA, s.exp_id)),
+    title: "Status of this session for this stage in metadata/qc_signoff.csv; hover for the date and note" },
+  { label: "Checks at problem level", get: s => nLevel(s, "bad"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "bad" : null), noStrip: true },
+  { label: "Checks at warning level", get: s => nLevel(s, "warn"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "warn" : null), noStrip: true },
+  QC.excludeCol(s => nLevel(s, "bad")),
+];
+const SORDER = S.slice().sort((a, b) => (nLevel(b, "bad") - nLevel(a, "bad")) || (nLevel(b, "warn") - nLevel(a, "warn")));
 const CAT = ["--s1", "--s2", "--s3", "--s4", "--penk", "--good", "--dark-c", "--nonpenk"];
 
 // pooled usage and global order
@@ -270,7 +329,12 @@ function drawSession(id) {
   const notes = [];
   if (!d.aligned_to_kinematics) notes.push("Syllable sequence length differs from kinematics.h5, so speed, AHV and light-condition breakdowns are missing for this session.");
   if (QC.isNum(d.frac_unassigned) && d.frac_unassigned > 0) notes.push(`${QC.pct(d.frac_unassigned)} of frames have no syllable assigned.`);
-  document.getElementById("sess-callout").innerHTML = notes.map(t => `<p class="callout">${QC.esc(t)}</p>`).join("");
+  const so = QC.signoff(DATA, id), fl = flagsOf(s);
+  const bad = fl.filter(f => f.level === "bad").map(f => QC.esc(f.text)), wrn = fl.filter(f => f.level === "warn").map(f => QC.esc(f.text));
+  const verdict = `<p class="callout ${bad.length ? "bad" : wrn.length ? "" : "ok"}"><strong>Sign-off:</strong> ${QC.signoffChip(so)}${so && so.date_checked ? " " + QC.esc(so.date_checked) : ""}${so && so.notes ? " · " + QC.esc(so.notes) : ""}`
+    + `<br><strong>At problem level (${bad.length}):</strong> ${bad.length ? bad.join("; ") : "none"}`
+    + `<br><strong>At warning level (${wrn.length}):</strong> ${wrn.length ? wrn.join("; ") : "none"}</p>`;
+  document.getElementById("sess-callout").innerHTML = verdict + notes.map(t => `<p class="callout">${QC.esc(t)}</p>`).join("");
 
   let c = 0; const cum = keys.map(k => (c += ps[k].frac));
   const l = QC.layout({ showlegend: false, shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: 0.8, y1: 0.8, line: { dash: "dot", width: 1, color: QC.css("--muted") } }] });
@@ -452,7 +516,7 @@ QC.nav("qc-syllables.html");
 QC.header(DATA);
 drawModel();
 QC.state.session = QC.initialSession(S);
-QC.sessionTable(document.getElementById("tbl"), S, COLS);
+QC.sessionTable(document.getElementById("tbl"), SORDER, HEAD_COLS.concat(COLS));
 const redrawStrip = QC.metricStrip(document.getElementById("strip-metric"), document.getElementById("plot-strip"), S, COLS);
 drawUsageHeatmap();
 QC.sessionSelect(document.getElementById("sel-session"), S);

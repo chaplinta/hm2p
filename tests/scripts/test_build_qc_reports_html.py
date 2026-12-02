@@ -153,7 +153,8 @@ def test_sync_page_has_checks_signoff_and_exclude_column():
 
 def test_templates_have_summary_wide_layout_and_browser():
     trk, roi = page_template("tracking"), page_template("rois")
-    for tpl in (trk, roi, page_template("sync")):
+    others = [page_template(n) for n in ("sync", "movement", "spikes", "syllables")]
+    for tpl in (trk, roi, *others):
         assert 'id="summary"' in tpl and "Summary and assessment" in tpl
         assert ".page { max-width: none;" in tpl
         # the shared styles end inside one <style> element
@@ -161,6 +162,15 @@ def test_templates_have_summary_wide_layout_and_browser():
     for needle in ('id="browse"', "brStep", 'QC.loadAsset("rois_all"', "decodeU8", 'id="crop-r"'):
         assert needle in roi
     assert 'id="traces"' not in roi  # the trace plot lives in the browser
+
+
+@pytest.mark.parametrize("name", ["movement", "spikes", "syllables"])
+def test_movement_spikes_syllables_pages_have_signoff_and_exclude_column(name):
+    data = DOCS[name]()
+    data["signoff"] = {}
+    html = build_page(name, data, "test-build", "/* plotly */")
+    for needle in ("QC.signoffChip", "QC.excludeCol", "Sign-off criteria", "flagsOf"):
+        assert needle in html
 
 
 def test_rois_page_has_suite2p_checks_and_signoff():

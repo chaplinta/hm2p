@@ -122,6 +122,22 @@ def test_qc_fail_counts_nan_as_pass():
     assert s["qc_fail"]["decay_tau_s"] == 0.0
 
 
+def test_qc_fail_any_leaves_out_bleaching():
+    ca = _ca(n_rois=1)
+    # bleaching alone fails: not counted in the combined fraction
+    ca["roi_qc/bleach_slope"] = np.array([-0.9])
+    s = summarise_spikes(ca, {"fps_imaging": 10.0})
+    assert s["qc_fail"]["bleach_slope"] == 1.0 and s["qc_fail"]["any_not_bleach"] == 0.0
+    assert overview_row(s)["soma_fail_frac"] == 0.0
+    # a low event SNR is counted
+    ca["roi_qc/snr_event"] = np.array([0.5])
+    s2 = summarise_spikes(ca, {"fps_imaging": 10.0})
+    assert s2["qc_fail"]["any_not_bleach"] == 1.0 and overview_row(s2)["soma_fail_frac"] == 1.0
+    # no roi_qc in the file: nothing to report
+    bare = summarise_spikes({k: v for k, v in ca.items() if not k.startswith("roi_qc/")})
+    assert overview_row(bare)["soma_fail_frac"] is None
+
+
 def test_light_tolerates_one_frame_offset():
     s = summarise_spikes(_ca(n_rois=1), {"fps_imaging": 10.0}, light_on=np.ones(2999))
     assert "light" in s["population"]

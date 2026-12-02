@@ -13,11 +13,13 @@
   <nav class="toc" aria-label="Contents">
     <div class="toc-label">Contents</div>
     <ol>
+      <li><a href="#summary">Summary</a></li>
       <li><a href="#sessions">All sessions</a></li>
       <li><a href="#session">One session</a></li>
       <li><a href="#rois">ROIs in the session</a></li>
       <li><a href="#trace">One ROI</a></li>
       <li><a href="#reading">How to read this</a></li>
+      <li><a href="#signoff">Sign-off criteria</a></li>
       <li><a href="#methods">Methods</a></li>
     </ol>
   </nav>
@@ -29,9 +31,26 @@
       <p class="meta">ca.h5 per session: neuropil-corrected fluorescence, the F0 baseline, dF/F, two event detectors (Voigts &amp; Harnett noise-probability events; SD-threshold events) and CASCADE spike-rate inference. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built __BUILD__. <span hidden id="champion"></span></p>
     </header>
 
+    <section id="summary">
+      <h2>Summary and assessment</h2>
+      <p class="caption">Written 2026-12-02 from this page. It is an assessment, not a sign-off; the per-session status is in the first table.</p>
+      <div class="prose">
+        <p><strong>Question: are dF/F, the events and the CASCADE spikes usable, and does stage 4 need re-running?</strong></p>
+        <p><strong>Assessment: no re-run of stage 4 for the data set as a whole.</strong> All 26 sessions were processed the same way (FISSA neuropil, rolling baseline, one CASCADE model), every file has spikes and both event masks, and the session-median spike rates (0.03 to 0.24 Hz) are plausible for sparse cortical firing.</p>
+        <ul class="plain">
+          <li><strong>The detectors agree.</strong> In 22 sessions at least 86 % of V&amp;H events contain CASCADE spikes, and the spike–dF/F correlation is positive in every session. The lowest agreement is in 20220608_16_22_06 (55 %) and 20211216_14_36_39 (62 %).</li>
+          <li><strong>Bleaching.</strong> Raw fluorescence ends below 60 % of its start in seven sessions. dF/F uses a rolling baseline, so the traces remain usable, but event amplitudes and noise are not constant across such a session. In 20210920_11_09_37 and 20221018_10_56_17 part of the drop is the stretch where the image is lost, which should be masked (see the synchronisation page: <span class="path">bad_2p_frames</span> is not applied).</li>
+          <li><strong>Few cells.</strong> Four sessions have fewer than 5 soma ROIs (20211028_10_22_38, 20221010_11_43_35, 20210924_16_09_21, 20211216_14_36_39). That is a limit of the recording, not of this stage.</li>
+          <li><strong>Weak signal.</strong> In 20221117_13_20_31 (excluded) 80 % of soma ROIs fail a signal threshold and the session-median SNR is 3.9; this supports its exclusion.</li>
+          <li><strong>To do at this stage:</strong> nothing until the masks are applied; then re-run stage 4 for the two sessions with lost-image stretches so that events and spikes are not computed on blank frames.</li>
+        </ul>
+        <p><strong>Not covered.</strong> Individual traces were not read ROI by ROI; the assessment rests on the session medians in the first table. Whether the CASCADE model (10 Hz, excitatory, 200 ms smoothing) suits both cell types is not tested here.</p>
+      </div>
+    </section>
+
     <section id="sessions">
       <h2>All sessions</h2>
-      <p class="caption">Medians over the session's soma ROIs. Click a row to open that session; click a header to sort. ▲ warning, ● problem (levels under "How to read this").</p>
+      <p class="caption">Sessions are listed worst first: by the number of checks at problem level, then at warning level. Medians over the session's soma ROIs. Click a row to open that session; click a header to sort. ▲ warning, ● problem (levels under "Sign-off criteria"). The sign-off column is the row for this stage in <span class="path">metadata/qc_signoff.csv</span>. "Neuropil", "F0", "CASCADE model": the processing record in <span class="path">ca.h5</span>; a session that differs from most sessions is marked, because cells are then not comparable across sessions. "Soma failing signal checks": soma ROIs outside at least one display threshold of <span class="path">hm2p.calcium.qc</span> other than bleaching, which is scored as "Raw F end / start".</p>
       <div class="table-wrap scroll" id="tbl"></div>
       <div class="chart-block">
         <div class="chart-head"><span class="chart-title">Compare sessions on one measure</span><label class="controls"><select id="strip-metric" aria-label="Measure"></select></label></div>
@@ -100,6 +119,29 @@
       </ul>
     </section>
 
+    <section id="signoff">
+      <h2>Sign-off criteria</h2>
+      <p>Agreed 2026-12-02. The status of a session is set by the person who looked at it; the levels on this page say where to look and are not a verdict.</p>
+      <div class="table-wrap"><table class="compact"><thead><tr><th>Check</th><th>Warning</th><th>Problem</th></tr></thead><tbody>
+        <tr><td>Soma ROIs</td><td>fewer than 10</td><td>fewer than 5</td></tr>
+        <tr><td>Neuropil method, F0 method, CASCADE model</td><td></td><td>differs from most sessions</td></tr>
+        <tr><td>dF/F denominator, CASCADE spikes, event masks</td><td></td><td>not recorded or missing</td></tr>
+        <tr><td>SNR (session median)</td><td>below 5</td><td>below 3</td></tr>
+        <tr><td>V&amp;H vs SD Jaccard</td><td>below 0.3</td><td>below 0.15</td></tr>
+        <tr><td>CASCADE rate (session median)</td><td>above 3 Hz</td><td>above 10 Hz</td></tr>
+        <tr><td>Spike–dF/F ρ</td><td></td><td>negative</td></tr>
+        <tr><td>V&amp;H events with spikes</td><td>below 70 %</td><td>below 50 %</td></tr>
+        <tr><td>Raw F end / start</td><td>below 0.75</td><td>below 0.6</td></tr>
+        <tr><td>Soma failing signal checks (other than bleaching)</td><td>more than 25 %</td><td>more than 50 %</td></tr>
+      </tbody></table></div>
+      <div class="table-wrap"><table class="compact"><thead><tr><th>Status</th><th>Condition</th></tr></thead><tbody>
+        <tr><td><span class="chip so-pass">pass</span></td><td>No check at problem level, and in the trace viewer the events and CASCADE spikes sit on the transients of the soma ROIs looked at.</td></tr>
+        <tr><td><span class="chip so-pass_with_caveat">pass with caveat</span></td><td>A check at warning level, or a problem that is handled downstream (for example bleaching removed by the dF/F baseline, or few cells). The check goes in the notes.</td></tr>
+        <tr><td><span class="chip so-fail">fail</span></td><td>Processing differs from the other sessions, spikes or events missing, or the signal is too weak to detect events.</td></tr>
+        <tr><td><span class="chip so-exclude">exclude</span></td><td>The imaging is not usable.</td></tr>
+      </tbody></table></div>
+    </section>
+
     <section id="methods">
       <h2>Methods</h2>
       <details>
@@ -125,18 +167,62 @@ const get = id => S.find(s => s.exp_id === id);
 const TCOL = { soma: "--soma", dend: "--dend", artefact: "--art" };
 const TNAME = { soma: "soma", dend: "dendrite", artefact: "artefact" };
 const lo = (w, b) => v => v < b ? "bad" : v < w ? "warn" : null;
+const hi = (w, b) => v => v > b ? "bad" : v > w ? "warn" : null;
+const sm = (s, k) => (s.summary ? s.summary[k] : null);
+// value of a processing-record field shared by most sessions
+function modeOf(k) {
+  const n = {};
+  S.filter(s => s.summary).forEach(s => { const v = String(sm(s, k) ?? ""); n[v] = (n[v] || 0) + 1; });
+  return Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+}
+function catCol(label, k) {
+  const M = modeOf(k);
+  return { label, noStrip: true, title: `${k} in ca.h5; most sessions: ${M || "not recorded"}`,
+    get: s => (!s.summary ? null : String(sm(s, k) ?? "") === M && M !== "" ? 0 : 1),
+    fmt: (v, s) => QC.esc(String(sm(s, k) ?? "not recorded")), flag: v => (v === 1 ? "bad" : null) };
+}
 const COLS = [
-  { key: "n_soma", label: "Soma ROIs", fmt: v => QC.isNum(v) ? String(v) : "—" },
+  { key: "n_soma", label: "Soma ROIs", fmt: v => QC.isNum(v) ? String(v) : "—", flag: lo(10, 5) },
+  catCol("Neuropil", "neuropil_method"),
+  catCol("F0", "f0_method"),
+  catCol("CASCADE model", "spikes_model"),
+  { label: "Recorded and present", noStrip: true, title: "dF/F denominator recorded; CASCADE spikes and both event masks present",
+    get: s => (!s.summary ? null : s.summary.dff_denominator && s.summary.has && s.summary.has.spikes && s.summary.has.vh && s.summary.has.sd ? 0 : 1),
+    fmt: v => (v === 0 ? "✓" : v === 1 ? "✕" : "—"), flag: v => (v === 1 ? "bad" : null) },
   { key: "noise_sd", label: "Noise SD (dF/F)", fmt: v => QC.fmt(v, 3) },
   { key: "snr_p99", label: "SNR", fmt: v => QC.fmt(v, 1), flag: lo(5, 3) },
   { key: "rate_vh", label: "V&amp;H events / min", fmt: v => QC.fmt(v, 2) },
   { key: "rate_sd", label: "SD events / min", fmt: v => QC.fmt(v, 2) },
   { key: "jaccard_vh_sd", label: "V&amp;H vs SD Jaccard", fmt: v => QC.fmt(v, 2), flag: lo(0.3, 0.15) },
-  { key: "spk_rate", label: "CASCADE rate (Hz)", fmt: v => QC.fmt(v, 2) },
+  { key: "spk_rate", label: "CASCADE rate (Hz)", fmt: v => QC.fmt(v, 2), flag: hi(3, 10) },
   { key: "spk_dff_rho", label: "Spike–dF/F ρ", fmt: v => QC.fmt(v, 2), flag: v => v < 0 ? "bad" : null },
   { key: "vh_with_spikes", label: "V&amp;H events with spikes", fmt: v => QC.pct(v, 0), flag: lo(0.7, 0.5) },
   { key: "raw_end_over_start", label: "Raw F end / start", fmt: v => QC.fmt(v, 2), flag: lo(0.75, 0.6) },
+  { key: "soma_fail_frac", label: "Soma failing signal checks", fmt: v => QC.pct(v, 0), flag: hi(0.25, 0.5),
+    title: "Soma ROIs outside at least one hm2p.calcium.qc threshold other than the bleaching slope" },
 ];
+// every check of one session that is at warning or problem level
+function flagsOf(s) {
+  const out = [];
+  if (!s.summary) return out;
+  COLS.forEach(c => {
+    if (!c.flag) return;
+    const v = c.get ? c.get(s) : (s.overview ? s.overview[c.key] : null);
+    if (!QC.isNum(v)) return;
+    const f = c.flag(Number(v));
+    if (f) out.push({ level: f, text: `${c.label.replace(/&amp;/g, "&").toLowerCase()} (${String(c.fmt(v, s)).replace(/<[^>]+>/g, "")})` });
+  });
+  return out;
+}
+const nLevel = (s, level) => flagsOf(s).filter(f => f.level === level).length;
+const HEAD_COLS = [
+  { label: "Sign-off", noStrip: true, get: s => QC.signoffRank(QC.signoff(DATA, s.exp_id)), fmt: (v, s) => QC.signoffChip(QC.signoff(DATA, s.exp_id)),
+    title: "Status of this session for this stage in metadata/qc_signoff.csv; hover for the date and note" },
+  { label: "Checks at problem level", get: s => nLevel(s, "bad"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "bad" : null), noStrip: true },
+  { label: "Checks at warning level", get: s => nLevel(s, "warn"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "warn" : null), noStrip: true },
+  QC.excludeCol(s => nLevel(s, "bad")),
+];
+const ORDER = S.slice().sort((a, b) => (nLevel(b, "bad") - nLevel(a, "bad")) || (nLevel(b, "warn") - nLevel(a, "warn")));
 const METRICS = {
   noise_sd: "noise SD (dF/F)", snr_p99: "SNR (p99 / noise)", rate_vh: "V&H events / min", rate_sd: "SD events / min", amp_vh: "median V&H event peak (dF/F)",
   jaccard_vh_sd: "V&H vs SD Jaccard", spk_rate: "CASCADE mean rate (Hz)", spk_dff_rho: "spike–dF/F Spearman ρ", spk_in_events: "fraction of spikes inside events",
@@ -164,7 +250,7 @@ function drawPopulation(d) {
     lp.xaxis.title = QC.axTitle("pairwise correlation"); lp.yaxis.tickformat = ".0%";
     QC.plot("plot-pc", [QC.histBar(p.pair_corr_hist, "pairs", QC.css("--s1"))], lp);
   } else QC.empty(document.getElementById("plot-pc"), "Fewer than two soma ROIs with complete traces.");
-  const qf = d.qc_fail || {}, keys = Object.keys(qf);
+  const qf = d.qc_fail || {}, keys = Object.keys(qf).filter(k => k !== "any_not_bleach");
   if (keys.length) {
     const NAMES = { snr_event: "event SNR < 3", decay_tau_s: "τ outside 0.2–4 s", fneu_dff_corr: "neuropil ρ > 0.6", bleach_slope: "bleaching > 40 %", active_fraction: "active < 5 %" };
     const lq = QC.layout({ margin: { l: 130, r: 14, t: 10, b: 44 } }); lq.xaxis.tickformat = ".0%"; lq.xaxis.range = [0, 1]; lq.xaxis.title = QC.axTitle("fraction of soma ROIs");
@@ -246,7 +332,12 @@ function drawSession(id) {
   else notes.push(["", `CASCADE model ${d.spikes_model || "?"}. Stored units attribute: "${d.spikes_units || "not recorded"}"; this page converts CASCADE output (expected spikes per frame) to Hz.`]);
   notes.push([d.dff_denominator ? "" : "bad", `dF/F denominator: ${d.dff_denominator || "not recorded (ca.h5 written before 2026-10-07)"}; neuropil method: ${d.neuropil_method || "?"}.`]);
   if (!d.has.vh || !d.has.sd) notes.push(["bad", `Missing event masks: ${!d.has.vh ? "V&H " : ""}${!d.has.sd ? "SD" : ""}.`]);
-  document.getElementById("sess-callout").innerHTML = notes.map(([c, t]) => `<p class="callout ${c}">${QC.esc(t)}</p>`).join("");
+  const so = QC.signoff(DATA, id), fl = flagsOf(s);
+  const bad = fl.filter(f => f.level === "bad").map(f => QC.esc(f.text)), wrn = fl.filter(f => f.level === "warn").map(f => QC.esc(f.text));
+  const verdict = `<p class="callout ${bad.length ? "bad" : wrn.length ? "" : "ok"}"><strong>Sign-off:</strong> ${QC.signoffChip(so)}${so && so.date_checked ? " " + QC.esc(so.date_checked) : ""}${so && so.notes ? " · " + QC.esc(so.notes) : ""}`
+    + `<br><strong>At problem level (${bad.length}):</strong> ${bad.length ? bad.join("; ") : "none"}`
+    + `<br><strong>At warning level (${wrn.length}):</strong> ${wrn.length ? wrn.join("; ") : "none"}</p>`;
+  document.getElementById("sess-callout").innerHTML = verdict + notes.map(([c, t]) => `<p class="callout ${c}">${QC.esc(t)}</p>`).join("");
   drawPopulation(d);
   const opts = d.rois.filter(r => r.type !== "artefact");
   document.getElementById("sel-roi").innerHTML = d.rois.map(r => `<option value="${r.i}">ROI ${r.i} · ${TNAME[r.type] || r.type} · SNR ${QC.fmt(r.snr_p99, 1)}</option>`).join("");
@@ -258,8 +349,8 @@ function drawSession(id) {
 QC.nav("qc-spikes.html");
 QC.header(DATA);
 QC.state.session = QC.initialSession(S);
-QC.sessionTable(document.getElementById("tbl"), S, COLS);
-const redrawStrip = QC.metricStrip(document.getElementById("strip-metric"), document.getElementById("plot-strip"), S, COLS);
+QC.sessionTable(document.getElementById("tbl"), ORDER, HEAD_COLS.concat(COLS));
+const redrawStrip = QC.metricStrip(document.getElementById("strip-metric"), document.getElementById("plot-strip"), S, COLS.filter(c => !c.noStrip));
 QC.sessionSelect(document.getElementById("sel-session"), S);
 QC.onSession(drawSession);
 if (QC.state.session) QC.setSession(QC.state.session);
