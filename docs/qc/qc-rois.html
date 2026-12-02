@@ -237,7 +237,13 @@ th.sortable[aria-sort="descending"]::after { content: " ↓"; }
 .table-wrap.scroll th { position: sticky; top: 0; z-index: 1; }
 table.compact { font-size: 13px; }
 table.compact th, table.compact td { padding: 5px 9px; }
-.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 14px; }
+/* The label column may shrink and wrap; the value column keeps at least 45 % of
+   the width. With `max-content 1fr` a long label in a narrow card left the
+   value a few pixels wide, one character per line. */
+.kv { display: grid; grid-template-columns: minmax(0, max-content) minmax(45%, 1fr); gap: 4px 16px; font-size: 14px; }
+/* Cards side by side take the height of the taller one; keep the rows of the
+   shorter card at their own height instead of spreading them over it. */
+.two > .chart-block, .two > div { align-content: start; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
 .callout { border-left: 3px solid var(--warn); background: var(--surface); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 15px; max-width: 80ch; }
@@ -280,7 +286,7 @@ td .sub { color: var(--muted); font-weight: 400; }
       <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
       <div class="eyebrow">hm2p · data quality · stage 1 Suite2p and ROI classification</div>
       <h1>Suite2p and cell classification quality</h1>
-      <p class="meta">XGBoost classifier (26 shape and signal features) that labels each Suite2p ROI as soma, dendrite or artefact; runs at the end of stage 1 and writes roi_class.npy, roi_class_prob.npy and iscell.npy. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-11-29 · b04b260. <span hidden id="champion"></span></p>
+      <p class="meta">XGBoost classifier (26 shape and signal features) that labels each Suite2p ROI as soma, dendrite or artefact; runs at the end of stage 1 and writes roi_class.npy, roi_class_prob.npy and iscell.npy. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-02 · 026f474. <span hidden id="champion"></span></p>
       <div class="key"><span><span class="sw" style="background:var(--soma)"></span>soma</span><span><span class="sw" style="background:var(--dend)"></span>dendrite</span><span><span class="sw" style="background:var(--art)"></span>artefact</span></div>
     </header>
 
