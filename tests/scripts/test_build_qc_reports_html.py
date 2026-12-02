@@ -151,9 +151,9 @@ def test_sync_page_has_checks_signoff_and_exclude_column():
         assert 'QC.excludeCol(s => nLevel(s, "bad"))' in page_template(name)
 
 
-def test_tracking_and_rois_templates_have_summary_and_browser():
+def test_templates_have_summary_wide_layout_and_browser():
     trk, roi = page_template("tracking"), page_template("rois")
-    for tpl in (trk, roi):
+    for tpl in (trk, roi, page_template("sync")):
         assert 'id="summary"' in tpl and "Summary and assessment" in tpl
         assert ".page { max-width: 2400px; }" in tpl
         # the shared styles end inside one <style> element
