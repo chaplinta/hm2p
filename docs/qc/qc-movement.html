@@ -297,6 +297,7 @@ td .sub { color: var(--muted); font-weight: 400; }
   <nav class="toc" aria-label="Contents">
     <div class="toc-label">Contents</div>
     <ol>
+      <li><a href="#summary">Summary</a></li>
       <li><a href="#sessions">All sessions</a></li>
       <li><a href="#session">One session</a></li>
       <li><a href="#excerpt">Two-minute excerpt</a></li>
@@ -314,8 +315,24 @@ td .sub { color: var(--muted); font-weight: 400; }
       <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
       <div class="eyebrow">hm2p · data quality · stage 3 kinematics</div>
       <h1>Movement metrics quality</h1>
-      <p class="meta">kinematics.h5 per session (head direction, position, speed, angular head velocity, movement state, light and bad-behaviour flags), at the tracking frame rate. Current DLC champion: <span class="path" id="champion"></span>. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-02 · 2b811cd.</p>
+      <p class="meta">kinematics.h5 per session (head direction, position, speed, angular head velocity, movement state, light and bad-behaviour flags), at the tracking frame rate. Current DLC champion: <span class="path" id="champion"></span>. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-02 · a6b2b2a.</p>
     </header>
+
+    <section id="summary">
+      <h2>Summary and assessment</h2>
+      <p class="caption">Written 2026-12-02 from this page. It is an assessment, not a sign-off; the per-session status is in the first table.</p>
+      <div class="prose">
+        <p><strong>Question: are head direction, position and speed usable, and does stage 3 need changing?</strong></p>
+        <p><strong>Assessment: head direction, speed and position in millimetres are usable; two things in stage 3 need fixing, followed by a re-run of stages 3, 3b, 5 and 6.</strong> Head direction relates to the millimetre coordinates in the same way in all 26 sessions, and the head leads the direction of travel, so it is not reversed in any session.</p>
+        <ul class="plain">
+          <li><strong>Fix 1: maze coordinates.</strong> In the 7 sessions with <span class="path">orientation = 90</span> (20221003 to 20221117) the trajectory in <span class="path">x_maze</span>, <span class="path">y_maze</span> is not the maze: the camera image has the maze turned by 90°, and the turned shape is clipped onto the 7 × 5 outline. Anything that uses maze position is wrong in those sessions. In the 3 sessions with <span class="path">orientation = 180</span> the shape is right, but head direction relates to the maze frame differently from the other sessions and from each other, so a flip cannot be ruled out from this page.</li>
+          <li><strong>Fix 2: keypoints off the mouse.</strong> The stage 3 head position is more than 100 mm from the body position in more than 2 % of frames in five sessions (20.5 % in 20220804_13_52_02, 8.8 % in 20220804_11_21_59, 2 to 3 % in 20220531_11_06_13, 20220408_15_01_57 and 20220601_13_53_18). These are the placements described on the tracking page; rejecting keypoints far from the body centre before stage 3 removes them.</li>
+          <li><strong>Head direction itself.</strong> Missing in under 3 % of frames in 24 sessions (most 6.4 %). The nose-to-neck estimate differs from the ear-based one by a median of 8 to 13° in every session.</li>
+          <li><strong>Masks.</strong> <span class="path">bad_behav_times</span> is "?" in ten sessions (see the synchronisation page); stretches where the mouse is caught in the cable are not excluded there.</li>
+        </ul>
+        <p><strong>Not covered.</strong> Why the maze transform goes wrong: the stage 3 code that builds the maze coordinates has not been read. The two-minute excerpts were not read for every session; the verdict box and trajectory map were.</p>
+      </div>
+    </section>
 
     <section id="sessions">
       <h2>All sessions</h2>
