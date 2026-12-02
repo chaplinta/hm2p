@@ -46,7 +46,8 @@ templates in `scripts/templates/qc_*.html` with shared helpers in
 
 ## What each page checks
 
-The pages use the width of the window up to 2400 px. The tracking, Suite2p
+The pages use the full width of the window; the summary and the reading notes
+flow into two or three columns on wide windows. The tracking, Suite2p
 and synchronisation pages open with a dated "Summary and assessment" section:
 a written assessment of whether the DLC model needs more training, of what the
 Suite2p stage needs, and of whether the synchronisation is sound, with the

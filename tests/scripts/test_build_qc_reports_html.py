@@ -155,7 +155,7 @@ def test_templates_have_summary_wide_layout_and_browser():
     trk, roi = page_template("tracking"), page_template("rois")
     for tpl in (trk, roi, page_template("sync")):
         assert 'id="summary"' in tpl and "Summary and assessment" in tpl
-        assert ".page { max-width: 2400px; }" in tpl
+        assert ".page { max-width: none;" in tpl
         # the shared styles end inside one <style> element
         assert tpl.count("</style>") == tpl.count("<style>")
     for needle in ('id="browse"', "brStep", 'QC.loadAsset("rois_all"', "decodeU8", 'id="crop-r"'):
