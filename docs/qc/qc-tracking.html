@@ -211,7 +211,6 @@ tr.pick[aria-selected="true"] td { background: var(--soft); }
   --seq-lo: #1a2433; --seq-mid: #3987e5; --seq-hi: #cde2fb;
   --bad: #f2867d;
 }
-.page { max-width: 1280px; }
 nav.qc-nav { display: flex; flex-wrap: wrap; gap: 6px; font-size: 14px; }
 nav.qc-nav a { color: var(--muted); text-decoration: none; border: 1px solid var(--rule); border-radius: 6px; padding: 4px 10px; background: var(--surface); }
 nav.qc-nav a[aria-current="page"] { color: var(--ink); background: var(--soft); font-weight: 600; }
@@ -261,8 +260,22 @@ table.compact th, table.compact td { padding: 5px 9px; }
 .chip.so-fail, .chip.so-exclude { color: var(--bad); border-color: currentColor; }
 td .sub { color: var(--muted); font-weight: 400; }
 .roi-map { position: relative; width: 100%; max-width: 640px; }
-/* QC pages use the width of a wide monitor; captions and prose keep their own measure. */
-.page { max-width: 2400px; }
+/* QC pages use the full width of the window, whatever its size. Text keeps a
+   readable measure: captions up to 140 characters, and the long prose blocks
+   (summary, how to read) flow into columns once the window is wide enough. */
+.page { max-width: none; padding-inline: 12px; }
+.caption { max-width: 140ch; }
+@media (min-width: 1500px) {
+  .prose, ul.plain { max-width: none; }
+  /* multi-column layout needs a block container (.prose and ul.plain are grids) */
+  #summary .prose, #reading ul.plain { display: block; columns: 2 52ch; column-gap: 56px; }
+  #summary .prose > * { margin: 0 0 14px; }
+  #reading ul.plain li { margin-bottom: 8px; }
+  #summary .prose > *, #summary .prose li, #reading ul.plain li { break-inside: avoid; }
+  #summary .prose ul.plain { display: block; columns: auto; }
+  #summary .prose ul.plain li { margin-bottom: 8px; }
+}
+@media (min-width: 2600px) { #summary .prose, #reading ul.plain { columns: 3 52ch; } }
 /* ROI browser (Suite2p page) */
 .br-bar { justify-content: flex-start; gap: 10px 18px; }
 .br-step { display: inline-flex; align-items: center; gap: 10px; }
@@ -314,7 +327,7 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
       <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
       <div class="eyebrow">hm2p · data quality · stage 2b pose tracking</div>
       <h1>Tracking quality</h1>
-      <p class="meta">Raw DeepLabCut output for the champion model (<span class="path" id="champion"></span>), before any filtering or interpolation. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-02 · a361abd.</p>
+      <p class="meta">Raw DeepLabCut output for the champion model (<span class="path" id="champion"></span>), before any filtering or interpolation. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-02 · 2b811cd.</p>
     </header>
 
     <section id="summary">
