@@ -13,6 +13,7 @@
   <nav class="toc" aria-label="Contents">
     <div class="toc-label">Contents</div>
     <ol>
+      <li><a href="#summary">Summary</a></li>
       <li><a href="#sessions">All sessions</a></li>
       <li><a href="#session">One session</a></li>
       <li><a href="#rois">ROIs in the session</a></li>
@@ -29,6 +30,23 @@
       <h1>Spike extraction quality</h1>
       <p class="meta">ca.h5 per session: neuropil-corrected fluorescence, the F0 baseline, dF/F, two event detectors (Voigts &amp; Harnett noise-probability events; SD-threshold events) and CASCADE spike-rate inference. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built __BUILD__. <span hidden id="champion"></span></p>
     </header>
+
+    <section id="summary">
+      <h2>Summary and assessment</h2>
+      <p class="caption">Written 2026-12-02 from this page. It is an assessment, not a sign-off; the per-session status is in the first table.</p>
+      <div class="prose">
+        <p><strong>Question: are dF/F, the events and the CASCADE spikes usable, and does stage 4 need re-running?</strong></p>
+        <p><strong>Assessment: no re-run of stage 4 for the data set as a whole.</strong> All 26 sessions were processed the same way (FISSA neuropil, rolling baseline, one CASCADE model), every file has spikes and both event masks, and the session-median spike rates (0.03 to 0.24 Hz) are plausible for sparse cortical firing.</p>
+        <ul class="plain">
+          <li><strong>The detectors agree.</strong> In 22 sessions at least 86 % of V&amp;H events contain CASCADE spikes, and the spike–dF/F correlation is positive in every session. The lowest agreement is in 20220608_16_22_06 (55 %) and 20211216_14_36_39 (62 %).</li>
+          <li><strong>Bleaching.</strong> Raw fluorescence ends below 60 % of its start in seven sessions. dF/F uses a rolling baseline, so the traces remain usable, but event amplitudes and noise are not constant across such a session. In 20210920_11_09_37 and 20221018_10_56_17 part of the drop is the stretch where the image is lost, which should be masked (see the synchronisation page: <span class="path">bad_2p_frames</span> is not applied).</li>
+          <li><strong>Few cells.</strong> Four sessions have fewer than 5 soma ROIs (20211028_10_22_38, 20221010_11_43_35, 20210924_16_09_21, 20211216_14_36_39). That is a limit of the recording, not of this stage.</li>
+          <li><strong>Weak signal.</strong> In 20221117_13_20_31 (excluded) 80 % of soma ROIs fail a signal threshold and the session-median SNR is 3.9; this supports its exclusion.</li>
+          <li><strong>To do at this stage:</strong> nothing until the masks are applied; then re-run stage 4 for the two sessions with lost-image stretches so that events and spikes are not computed on blank frames.</li>
+        </ul>
+        <p><strong>Not covered.</strong> Individual traces were not read ROI by ROI; the assessment rests on the session medians in the first table. Whether the CASCADE model (10 Hz, excitatory, 200 ms smoothing) suits both cell types is not tested here.</p>
+      </div>
+    </section>
 
     <section id="sessions">
       <h2>All sessions</h2>

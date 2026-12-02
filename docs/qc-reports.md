@@ -47,13 +47,19 @@ templates in `scripts/templates/qc_*.html` with shared helpers in
 ## What each page checks
 
 The pages use the full width of the window; the summary and the reading notes
-flow into two or three columns on wide windows. The tracking, Suite2p
-and synchronisation pages open with a dated "Summary and assessment" section:
-a written assessment of whether the DLC model needs more training, of what the
-Suite2p stage needs, and of whether the synchronisation is sound, with the
-evidence on the page that it rests on. It is prose in the page template
-(`scripts/templates/qc_tracking.html`, `qc_rois.html`, `qc_sync.html`), not
-computed, and must be revised when the data change.
+flow into two or three columns on wide windows. Every page opens with a dated
+"Summary and assessment" section: a written assessment of what the stage
+needs (whether the DLC model needs more training, what the Suite2p stage
+needs, whether the synchronisation is sound, whether stage 3 needs changing,
+whether stage 4 needs re-running, whether the syllable fit needs redoing),
+with the evidence on the page that it rests on. It is prose in the page
+template (`scripts/templates/qc_<page>.html`), not computed, and must be
+revised when the data change. Every page has the sign-off column, the
+"Exclude flag vs checks" column, a worst-first session order, a per-session
+box of the checks at problem and warning level, and a "Sign-off criteria"
+section. On the syllables page each acceptance criterion that is not met is a
+check at warning level, and meeting at most one of the four is a check at
+problem level (proposed 2026-12-02, not agreed).
 
 ### Tracking
 
