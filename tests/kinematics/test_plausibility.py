@@ -174,10 +174,12 @@ def test_fusion_properties(seed, n, shift, max_dev):
     ok = np.isfinite(fused)
     assert ((fused[ok] >= 0) & (fused[ok] < 360)).all()
     assert (reason[ok] == REASON_OK).all() and (reason[~ok] != REASON_OK).all()
-    assert (n_agree[ok] >= 2).all() and (n_agree[~ok] == 0).all()
-    # at least two estimates lie within the limit of every reported value
+    # two estimates are needed, or one where only one estimator has any value
+    need = min(2, int(np.isfinite(est).any(axis=1).sum()))
+    assert (n_agree[ok] >= need).all() and (n_agree[~ok] == 0).all()
+    # that many estimates lie within the limit of every reported value
     close = np.abs(wrap_deg(est - fused)) <= max_dev + 1e-9
-    assert (close.sum(axis=0)[ok] >= 2).all()
+    assert (close.sum(axis=0)[ok] >= need).all()
     # turning all estimates turns the result and changes nothing else
     fused2, n2, reason2 = robust_circular_fusion(est + shift, w, max_dev_deg=max_dev)
     same = (reason2 == reason) & (n2 == n_agree)
