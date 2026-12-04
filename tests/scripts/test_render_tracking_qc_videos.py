@@ -82,3 +82,35 @@ def test_draw_hud_places_strip_cursor_and_text():
     quiet = np.zeros_like(img)
     rtv.draw_hud(quiet, h0, strip, 0, "status", None, [])
     assert not (quiet[h0 + 56 : h0 + 70] == tv.OFF_BGR).all(axis=2).any()
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(None, None), ("none", None), (b"none", None), (100.0, 100.0), ("80", 80.0),
+     (np.float64(120.5), 120.5), (0.0, None), (float("nan"), None), ("abc", None)],
+)  # fmt: skip
+def test_filter_limit_mm(value, expected):
+    assert rtv.filter_limit_mm(value) == expected
+
+
+def test_draw_overlay_marks_removed_keypoints_with_a_cross_and_no_frame():
+    pytest.importorskip("cv2")
+    img = np.zeros((200, 300, 3), dtype=np.uint8)
+    pts = {"mouse_center": (150, 100), "tail_base": (40, 40)}
+    states = {"mouse_center": tv.STATE_KEPT, "tail_base": tv.STATE_REMOVED}
+    rtv.draw_overlay(img, pts, states)
+    assert tuple(img[40, 40]) == tv.REMOVED_BGR  # centre of the cross
+    assert tuple(img[36, 36]) == tv.REMOVED_BGR and tuple(img[44, 36]) == tv.REMOVED_BGR
+    assert not img[40, 48:60].any()  # no disc and no label
+    assert not (img == tv.OFF_BGR).all(axis=2).any()  # no red line, disc or frame
+
+
+def test_draw_hud_banner_colour():
+    pytest.importorskip("cv2")
+    h0 = 10
+    img = np.zeros((h0 + rtv.HUD_H, rtv.OUT_W, 3), dtype=np.uint8)
+    strip = tv.timeline_strip(np.zeros(10, bool), np.ones(10, bool), np.zeros(10, bool), rtv.OUT_W)
+    rtv.draw_hud(img, h0, strip, 0, "status", "BANNER", [], tv.REMOVED_BGR)
+    band = img[h0 + 52 : h0 + 70]
+    assert (band == tv.REMOVED_BGR).all(axis=2).any()
+    assert not (band == tv.OFF_BGR).all(axis=2).any()

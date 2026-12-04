@@ -142,6 +142,14 @@ direction. A strip under the picture covers the whole session: red where
 keypoints are off the mouse, darker where the lights are off, and a band where
 `bad_behav` is set (`hm2p.qc.tracking_video`).
 
+When `kinematics.h5` records a limit of the stage 3 filter for keypoints off
+the mouse (attribute `max_dist_from_centre_mm`), a keypoint that passes the
+likelihood cut-off and is removed by that filter is drawn as an amber cross,
+named in an amber line under the picture and marked in amber on the strip. It
+is then no longer counted as "kept but off the mouse". `--kinematics` reads
+the stage 3 outputs of one session from another file, for a trial run that
+has not been uploaded.
+
 Inputs are read from the local mirror of the derivatives bucket only. The
 default background is `labelled_pipeline_30fps.mp4` (416 x 304, upscaled; it
 carries the thin skeleton of the earlier rendering). `--video` takes the video
@@ -608,7 +616,8 @@ direction or position missing.
 frames the filter removed as `off_animal_rejected_frac_<keypoint>`.
 
 The check "kept but off the mouse" on the tracking page still measures from
-`mouse_center` and does not yet read these attributes. Files written before
+`mouse_center` and does not yet read these attributes; the annotated videos
+do (see "Annotated tracking videos"). Files written before
 this change have no such attribute and were not filtered. A re-run of stage 3
 with the filter invalidates stages 3b, 5 and 6.
 

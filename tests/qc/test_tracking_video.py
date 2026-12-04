@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import xarray as xr
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -10,16 +11,20 @@ from hm2p.qc.tracking_video import (
     BAD_BEHAV_BGR,
     KEYPOINT_BGR,
     OFF_BGR,
+    REMOVED_BGR,
     SHORT_NAME,
     SKELETON,
     STATE_DROPPED,
     STATE_KEPT,
     STATE_MISSING,
     STATE_OFF,
+    STATE_REMOVED,
     frame_column,
     hud_text,
     keypoint_states,
     off_banner,
+    removed_banner,
+    stage3_removed_masks,
     timeline_strip,
 )
 
@@ -110,3 +115,91 @@ def test_timeline_strip_properties(n, width, seed):
     expect = np.zeros(width, bool)
     expect[cols[off]] = True
     assert (red_cols == expect).all()
+
+
+def test_keypoint_states_removed_takes_precedence_over_off():
+    n = 5
+    kp = {
+        "nose_tip": {
+            "x": np.array([1.0, 1.0, 1.0, np.nan, 1.0]),
+            "y": np.ones(n),
+            "likelihood": np.full(n, 0.9),
+        }
+    }
+    off = {"nose_tip": np.array([False, True, True, True, False])}
+    removed = {"nose_tip": np.array([False, False, True, True, False])}
+    s = keypoint_states(kp, ["nose_tip"], off, 0.5, removed)
+    assert s["nose_tip"].tolist() == [
+        STATE_KEPT,
+        STATE_OFF,
+        STATE_REMOVED,
+        STATE_MISSING,
+        STATE_KEPT,
+    ]
+    # without the masks, or for a keypoint without a mask, nothing is "removed"
+    assert STATE_REMOVED not in keypoint_states(kp, ["nose_tip"], off, 0.5)["nose_tip"]
+    assert STATE_REMOVED not in keypoint_states(kp, ["nose_tip"], off, 0.5, {})["nose_tip"]
+
+
+def _pose_ds(n: int = 10) -> xr.Dataset:
+    names = ["nose_tip", "neck", "mid_back", "mouse_center", "tail_base", "extra"]
+    x0 = {"nose_tip": 140.0, "neck": 120.0, "mid_back": 105.0, "mouse_center": 95.0,
+          "tail_base": 75.0, "extra": 100.0}  # fmt: skip
+    pos = np.zeros((n, 2, len(names), 1))
+    for i, b in enumerate(names):
+        pos[:, 0, i, 0] = x0[b]
+        pos[:, 1, i, 0] = 200.0
+    coords = {"time": np.arange(n, dtype=float), "individuals": ["mouse"], "keypoints": names}
+    return xr.Dataset(
+        {
+            "position": xr.DataArray(
+                pos,
+                dims=["time", "space", "keypoints", "individuals"],
+                coords={**coords, "space": ["x", "y"]},
+            ),
+            "confidence": xr.DataArray(
+                np.ones((n, len(names), 1)),
+                dims=["time", "keypoints", "individuals"],
+                coords=coords,
+            ),
+        }
+    )
+
+
+def test_stage3_removed_masks_marks_only_what_the_distance_filter_removes():
+    ds = _pose_ds(10)
+    # frames 2..4: nose far away, confident; frames 6..7: nose far away, low likelihood
+    ds.position.loc[{"keypoints": "nose_tip", "space": "x", "time": slice(2, 4)}] = 900.0
+    ds.position.loc[{"keypoints": "nose_tip", "space": "x", "time": slice(6, 7)}] = 900.0
+    ds.confidence.loc[{"keypoints": "nose_tip", "time": slice(6, 7)}] = 0.1
+    masks = stage3_removed_masks(ds, ["nose_tip", "neck", "left_ear"], cutoff=0.5, max_dist_px=120)
+    assert set(masks) == {"nose_tip", "neck"}  # left_ear is not in the pose file
+    assert masks["nose_tip"].tolist() == [False, False, True, True, True] + [False] * 5
+    assert masks["nose_tip"].dtype == bool and not masks["neck"].any()
+    # a wide limit removes nothing
+    wide = stage3_removed_masks(ds, ["nose_tip"], cutoff=0.5, max_dist_px=5000)
+    assert not wide["nose_tip"].any()
+
+
+def test_timeline_strip_removed_bars_lie_under_the_off_bars():
+    n, width = 1000, 10
+    off = np.zeros(n, bool)
+    off[200:203] = True  # column 2: short red bar
+    removed = np.zeros(n, bool)
+    removed[200:230] = True  # column 2: full-height bar underneath
+    removed[500:530] = True  # column 5: only removed
+    strip = timeline_strip(off, np.ones(n, bool), np.zeros(n, bool), width, removed=removed)
+    red = (strip == OFF_BGR).all(axis=2).sum(axis=0)
+    amber = (strip == REMOVED_BGR).all(axis=2).sum(axis=0)
+    assert amber[5] == 16 and red[5] == 0
+    assert 0 < red[2] < 16 and red[2] + amber[2] == 16
+    assert amber[0] == 0
+    # without the argument the strip is as before
+    plain = timeline_strip(off, np.ones(n, bool), np.zeros(n, bool), width)
+    assert not (plain == REMOVED_BGR).all(axis=2).any()
+
+
+def test_removed_banner():
+    assert removed_banner({"nose_tip": STATE_KEPT, "neck": STATE_OFF}) is None
+    banner = removed_banner({"nose_tip": STATE_REMOVED, "tail_base": STATE_REMOVED})
+    assert banner == "REMOVED BY STAGE 3, OFF THE MOUSE: nose, tail base"
