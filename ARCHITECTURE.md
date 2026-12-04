@@ -433,6 +433,13 @@ Attributes stored on the root group:
 - `max_dist_from_centre_mm`, `off_animal_rejected_frac_<keypoint>` — limit of
   the off-animal keypoint filter and the fraction of frames it removed per
   pipeline keypoint (absent in files written before 2026-12-04)
+- `plausibility` (`on` or `off`), `plausibility_<limit>` — whether the rules
+  for implausible values were applied and with which limits
+  (`hm2p.kinematics.plausibility`, `pose_plausibility` in
+  `config/pipeline.yaml`); `hd_reason_frac_<reason>`,
+  `head_reason_frac_<reason>`, `body_reason_frac_<reason>` — fraction of
+  frames per reason (`ok`, `too_few`, `disagree`, `excursion`, `speed`)
+  (absent in files written before 2026-12-04)
 - `dlc_model_name`, `dlc_snapshot` — provenance from the DLC h5 filename
 - `dlc_champion_id` — stable project-wide champion identifier; see
   [docs/dlc-champion-model.md](docs/dlc-champion-model.md)
@@ -445,6 +452,10 @@ Attributes stored on the root group:
 /hd_nose_neck        (N,) float32 — HD from nose→neck vector (QC)
 /hd_head_neck        (N,) float32 — HD from head→neck vector (QC)
 /hd_confidence       (N,) float32 — confidence of fused HD estimate
+/hd_reason           (N,) uint8   — why hd_deg is not reported in a frame (0 ok, 1 too few
+                                    estimates, 2 estimates disagree, 3 jump and back, 4 over limit)
+/head_reason         (N,) uint8   — the same for the head position
+/body_reason         (N,) uint8   — the same for the body position
 /x_head_mm           (N,) float32 — head x position, mm
 /y_head_mm           (N,) float32 — head y position, mm
 /speed_head_cm_s     (N,) float32 — head speed, cm/s

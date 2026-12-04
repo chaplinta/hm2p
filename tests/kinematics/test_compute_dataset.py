@@ -956,6 +956,57 @@ class TestKinematicsRun:
             seen[2], (2 * centre[0] - 550.0, 2 * centre[1] - 260.0), atol=1e-6
         )
 
+    def test_run_plausibility_reasons_and_speed_gate(self, tmp_path: Path) -> None:
+        """Reason arrays and attributes are stored; a jump of the body is removed."""
+        from hm2p.io.hdf5 import read_attrs, read_h5
+        from hm2p.kinematics.plausibility import REASON_OK, REASON_SPEED
+
+        ts_h5 = tmp_path / "timestamps.h5"
+        self._write_timestamps(ts_h5, n_cam=300)
+        pose_ds = self._make_pose_ds(300)
+        # the body is 300 px away for frames 150..152: far above 100 cm/s
+        pos = pose_ds.position.values.copy()
+        for kp in ("mid_back", "mouse_center", "tail_base"):
+            pos[150:153, 0, KEYPOINTS.index(kp), 0] += 300.0
+        pose_ds = pose_ds.assign(position=pose_ds.position.copy(data=pos))
+        corners = np.array([[100.0, 50.0], [800.0, 50.0], [800.0, 550.0], [100.0, 550.0]])
+        kwargs = {
+            "pose_path": tmp_path / "fake_pose.h5",
+            "timestamps_h5": ts_h5,
+            "session_id": "plausibility_test",
+            "tracker": "dlc",
+            "orientation_deg": 0.0,
+            "scale_mm_per_px": 1.0,
+            "maze_corners_px": corners,
+            "bad_behav_intervals": [],
+            "max_dist_from_centre_mm": None,
+        }
+
+        self._setup_mocks(pose_ds)
+        try:
+            run(output_path=tmp_path / "on.h5", **kwargs)
+            run(output_path=tmp_path / "off.h5", plausibility=None, **kwargs)
+        finally:
+            _remove_mock_movement()
+
+        on, off = read_h5(tmp_path / "on.h5"), read_h5(tmp_path / "off.h5")
+        a_on, a_off = read_attrs(tmp_path / "on.h5"), read_attrs(tmp_path / "off.h5")
+        for d in (on, off):
+            for key in ("hd_reason", "head_reason", "body_reason"):
+                assert d[key].shape == (300,) and d[key].dtype == np.uint8
+        # rules off: the jump is in the output
+        assert np.isfinite(off["x_body_mm"]).all() and np.nanmax(off["speed_body_cm_s"]) > 100
+        assert (off["body_reason"] == REASON_OK).all() and a_off["plausibility"] == "off"
+        assert "plausibility_max_ahv_deg_s" not in a_off
+        # rules on: the frames of the jump and two either side are removed
+        gone = on["body_reason"] == REASON_SPEED
+        assert gone[148:155].all() and not gone[:140].any() and not gone[165:].any()
+        assert np.isnan(on["x_body_mm"][gone]).all() and np.isnan(on["x_maze"][gone]).all()
+        assert np.nanmax(on["speed_body_cm_s"]) < 100
+        assert a_on["plausibility"] == "on" and float(a_on["plausibility_max_ahv_deg_s"]) == 1500.0
+        assert float(a_on["body_reason_frac_speed"]) == pytest.approx(gone.mean())
+        assert float(a_on["hd_reason_frac_ok"]) == 1.0
+
     def test_run_provenance_attrs_default_unknown(self, tmp_path: Path) -> None:
         """dlc_model_name and dlc_snapshot default to 'unknown' when not provided."""
         from hm2p.io.hdf5 import read_attrs

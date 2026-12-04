@@ -44,6 +44,18 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from hm2p.constants import SPEED_ACTIVE_THRESHOLD
+from hm2p.kinematics.plausibility import (
+    DEFAULT_LIMITS,
+    REASON_EXCURSION,
+    REASON_OK,
+    REASON_SPEED,
+    REASON_TOO_FEW,
+    PlausibilityLimits,
+    excursion_mask,
+    gate_until_clear,
+    reason_fractions,
+    robust_circular_fusion,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1547,7 +1559,12 @@ def compute_head_speed(
 # ---------------------------------------------------------------------------
 
 
-def compute_hd_multi(ds: xr.Dataset, scale_mm_per_px: float) -> dict[str, np.ndarray]:
+def compute_hd_multi(
+    ds: xr.Dataset,
+    scale_mm_per_px: float,
+    limits: PlausibilityLimits | None = None,
+    frame_rate_hz: float | None = None,
+) -> dict[str, np.ndarray]:
     """Compute HD from 4 independent estimates via confidence-weighted circular mean.
 
     Estimates:
@@ -1596,6 +1613,15 @@ def compute_hd_multi(ds: xr.Dataset, scale_mm_per_px: float) -> dict[str, np.nda
             Wrapped HD from head_midpoint→neck axis, degrees. NaN if keypoints absent.
         hd_confidence : (N,) float32
             Sum of weights used in the circular mean (proxy for fusion quality).
+        hd_reason : (N,) uint8
+            Why head direction is not reported in a frame
+            (``hm2p.kinematics.plausibility.REASON_*``; 0 where it is, or
+            where *limits* is None and the frame has no estimate).
+
+    With *limits*, the fused value is the mean of the estimates that agree
+    with each other (:func:`hm2p.kinematics.plausibility.robust_circular_fusion`),
+    and excursions (a jump that is reversed within ``limits.excursion_max_s``;
+    needs *frame_rate_hz*) are removed before smoothing.
     """
     pos = ds.position.isel(individuals=0)
     available_kps = list(pos.coords["keypoints"].values)
@@ -1690,6 +1716,27 @@ def compute_hd_multi(ds: xr.Dataset, scale_mm_per_px: float) -> dict[str, np.nda
     fused_wrapped = np.full(n, np.nan, dtype=np.float64)
     has_any = w_sum > 0
     fused_wrapped[has_any] = np.degrees(np.arctan2(sin_sum[has_any], cos_sum[has_any])) % 360.0
+    hd_reason = np.full(n, REASON_OK, dtype=np.uint8)
+
+    if limits is not None:
+        fused_wrapped, _, hd_reason = robust_circular_fusion(
+            np.stack([np.asarray(e, dtype=np.float64) for e in estimates]),
+            np.stack(weights),
+            max_dev_deg=limits.hd_max_dev_deg,
+            min_agree=limits.hd_min_agree,
+            allow_single=limits.hd_allow_single,
+        )
+        if frame_rate_hz is not None and frame_rate_hz > 0:
+            away = excursion_mask(
+                fused_wrapped,
+                max_frames=int(round(limits.excursion_max_s * frame_rate_hz)),
+                jump_deg=limits.excursion_jump_deg,
+                return_deg=limits.excursion_return_deg,
+                jump_frames=limits.excursion_jump_frames,
+            )
+            away &= np.isfinite(fused_wrapped)
+            fused_wrapped[away] = np.nan
+            hd_reason[away] = REASON_EXCURSION
 
     # Unwrap fused HD so AHV can be computed via gradient
     hd_fused = _unwrap_and_smooth(fused_wrapped, median_filter_win=3)
@@ -1707,10 +1754,13 @@ def compute_hd_multi(ds: xr.Dataset, scale_mm_per_px: float) -> dict[str, np.nda
         "hd_nose_neck": hd_nose_neck,
         "hd_head_neck": hd_head_neck,
         "hd_confidence": w_sum.astype(np.float32),
+        "hd_reason": hd_reason,
     }
 
 
-def compute_head_position(ds: xr.Dataset, scale_mm_per_px: float) -> tuple[np.ndarray, np.ndarray]:
+def compute_head_position(
+    ds: xr.Dataset, scale_mm_per_px: float, min_estimates: int = 1
+) -> tuple[np.ndarray, np.ndarray]:
     """Confidence-weighted head position from 3 independent estimates.
 
     Estimates:
@@ -1727,6 +1777,10 @@ def compute_head_position(ds: xr.Dataset, scale_mm_per_px: float) -> tuple[np.nd
         movement Dataset (filtered + interpolated) with confidence.
     scale_mm_per_px : float
         Pixel → mm scale factor.
+    min_estimates : int
+        Fewest estimates for a head position to be reported in a frame
+        (default 1). Lowered to the number of estimates the keypoints of
+        the pose file allow.
 
     Returns
     -------
@@ -1756,15 +1810,19 @@ def compute_head_position(ds: xr.Dataset, scale_mm_per_px: float) -> tuple[np.nd
     x_sum = np.zeros(n, dtype=np.float64)
     y_sum = np.zeros(n, dtype=np.float64)
     w_sum = np.zeros(n, dtype=np.float64)
+    n_est = np.zeros(n, dtype=np.int64)  # estimates used per frame
+    n_possible = 0  # estimates the keypoints of this pose file allow
 
     # Estimate 1: head_midpoint
     implant_mm = _kp_xy_mm(_IMPLANT)
     if implant_mm is not None:
+        n_possible += 1
         w1 = _kp_conf(_IMPLANT)
         valid = ~np.isnan(implant_mm[0]) & ~np.isnan(implant_mm[1]) & (w1 > 0)
         x_sum[valid] += w1[valid] * implant_mm[0][valid]
         y_sum[valid] += w1[valid] * implant_mm[1][valid]
         w_sum[valid] += w1[valid]
+        n_est += valid
 
     # Estimate 2: centroid of nose_tip, left_ear, right_ear
     nose_mm = _kp_xy_mm(_NOSE)
@@ -1774,10 +1832,12 @@ def compute_head_position(ds: xr.Dataset, scale_mm_per_px: float) -> tuple[np.nd
         cx2 = (nose_mm[0] + ear_l_mm[0] + ear_r_mm[0]) / 3.0
         cy2 = (nose_mm[1] + ear_l_mm[1] + ear_r_mm[1]) / 3.0
         w2 = (_kp_conf(_NOSE) + _kp_conf(_EAR_LEFT) + _kp_conf(_EAR_RIGHT)) / 3.0
+        n_possible += 1
         valid = ~np.isnan(cx2) & ~np.isnan(cy2) & (w2 > 0)
         x_sum[valid] += w2[valid] * cx2[valid]
         y_sum[valid] += w2[valid] * cy2[valid]
         w_sum[valid] += w2[valid]
+        n_est += valid
 
     # Estimate 3: midpoint of nose_tip and neck
     neck_mm = _kp_xy_mm(_NECK)
@@ -1785,14 +1845,17 @@ def compute_head_position(ds: xr.Dataset, scale_mm_per_px: float) -> tuple[np.nd
         cx3 = (nose_mm[0] + neck_mm[0]) / 2.0
         cy3 = (nose_mm[1] + neck_mm[1]) / 2.0
         w3 = (_kp_conf(_NOSE) + _kp_conf(_NECK)) / 2.0
+        n_possible += 1
         valid = ~np.isnan(cx3) & ~np.isnan(cy3) & (w3 > 0)
         x_sum[valid] += w3[valid] * cx3[valid]
         y_sum[valid] += w3[valid] * cy3[valid]
         w_sum[valid] += w3[valid]
+        n_est += valid
 
     x_mm_out = np.full(n, np.nan, dtype=np.float64)
     y_mm_out = np.full(n, np.nan, dtype=np.float64)
-    has_w = w_sum > 0
+    # *min_estimates* is lowered to what the keypoints of the file allow
+    has_w = (w_sum > 0) & (n_est >= max(1, min(int(min_estimates), n_possible)))
     x_mm_out[has_w] = x_sum[has_w] / w_sum[has_w]
     y_mm_out[has_w] = y_sum[has_w] / w_sum[has_w]
 
@@ -1834,7 +1897,9 @@ def compute_body_position_unweighted(
     return (x_px * scale_mm_per_px).astype(np.float32), (y_px * scale_mm_per_px).astype(np.float32)
 
 
-def compute_body_position(ds: xr.Dataset, scale_mm_per_px: float) -> tuple[np.ndarray, np.ndarray]:
+def compute_body_position(
+    ds: xr.Dataset, scale_mm_per_px: float, min_keypoints: int = 1
+) -> tuple[np.ndarray, np.ndarray]:
     """Confidence-weighted body centroid from mid_back, mouse_center, tail_base.
 
     These keypoints lie along the body axis. Because the head rotates
@@ -1850,6 +1915,9 @@ def compute_body_position(ds: xr.Dataset, scale_mm_per_px: float) -> tuple[np.nd
         movement Dataset (filtered + interpolated) with confidence.
     scale_mm_per_px : float
         Pixel → mm scale factor.
+    min_keypoints : int
+        Fewest body keypoints for a position to be reported in a frame
+        (default 1). Lowered to the number of body keypoints in the pose file.
 
     Returns
     -------
@@ -1865,10 +1933,13 @@ def compute_body_position(ds: xr.Dataset, scale_mm_per_px: float) -> tuple[np.nd
     x_sum = np.zeros(n, dtype=np.float64)
     y_sum = np.zeros(n, dtype=np.float64)
     w_sum = np.zeros(n, dtype=np.float64)
+    n_kp = np.zeros(n, dtype=np.int64)  # keypoints used per frame
+    n_possible = 0  # body keypoints present in this pose file
 
     for kp_name in _BODY_KEYPOINTS:
         if kp_name not in available_kps:
             continue
+        n_possible += 1
         kp = pos.sel(keypoints=kp_name)
         x_px = kp.sel(space="x").values.astype(np.float64)
         y_px = kp.sel(space="y").values.astype(np.float64)
@@ -1885,10 +1956,12 @@ def compute_body_position(ds: xr.Dataset, scale_mm_per_px: float) -> tuple[np.nd
         x_sum[valid] += w[valid] * x_kp[valid]
         y_sum[valid] += w[valid] * y_kp[valid]
         w_sum[valid] += w[valid]
+        n_kp += valid
 
     x_out = np.full(n, np.nan, dtype=np.float64)
     y_out = np.full(n, np.nan, dtype=np.float64)
-    has_w = w_sum > 0
+    # *min_keypoints* is lowered to the number of body keypoints in the file
+    has_w = (w_sum > 0) & (n_kp >= max(1, min(int(min_keypoints), n_possible)))
     x_out[has_w] = x_sum[has_w] / w_sum[has_w]
     y_out[has_w] = y_sum[has_w] / w_sum[has_w]
 
@@ -2019,6 +2092,7 @@ def run(
     dlc_snapshot: str = "unknown",
     dlc_champion_id: str = "unknown",
     extra_attrs: dict[str, object] | None = None,
+    plausibility: PlausibilityLimits | None = DEFAULT_LIMITS,
 ) -> None:
     """End-to-end Stage 3: pose file → kinematics.h5.
 
@@ -2076,6 +2150,12 @@ def run(
             can refuse to display sessions whose id does not match the
             current champion. ``"unknown"`` means the session was processed
             before the champion system existed (treated as stale).
+        plausibility: Limits of the rules under which head direction and
+            position are not reported (hm2p.kinematics.plausibility):
+            agreement of the head-direction estimates, excursions, fewest
+            keypoints for a position, speed limits. The reason per frame
+            is stored as ``hd_reason``, ``head_reason`` and ``body_reason``.
+            ``None`` switches the rules off.
         extra_attrs: Further attributes to store on kinematics.h5 (e.g.
             where the maze outline came from). They do not replace the
             attributes this function writes.
@@ -2161,15 +2241,65 @@ def run(
 
     # --- Kinematics ---
 
-    # Head direction: 4-estimate confidence-weighted circular mean.
-    hd_result = compute_hd_multi(ds, scale_mm_per_px)
+    limits = plausibility
+    dt = np.diff(np.asarray(frame_times, dtype=np.float64))
+    frame_rate_hz = float(1.0 / np.median(dt)) if dt.size and np.median(dt) > 0 else None
+
+    # Head direction: 4-estimate confidence-weighted circular mean; with
+    # *limits*, of the estimates that agree, and without excursions.
+    hd_result = compute_hd_multi(ds, scale_mm_per_px, limits=limits, frame_rate_hz=frame_rate_hz)
     hd_deg = hd_result["hd_deg"]  # (N,) float32, unwrapped
+    hd_reason = hd_result["hd_reason"].copy()
+    hd_reason[np.isnan(hd_deg) & (hd_reason == REASON_OK)] = REASON_TOO_FEW
 
     # Head position: confidence-weighted average of 3 head-keypoint estimates.
-    x_head_mm, y_head_mm = compute_head_position(ds, scale_mm_per_px)
+    x_head_mm, y_head_mm = compute_head_position(
+        ds, scale_mm_per_px, min_estimates=limits.min_head_estimates if limits else 1
+    )
+    head_reason = np.where(
+        np.isnan(x_head_mm) | np.isnan(y_head_mm), REASON_TOO_FEW, REASON_OK
+    ).astype(np.uint8)
 
     # Body position: confidence-weighted centroid of mid_back, mouse_center, tail_base.
-    x_body_mm, y_body_mm = compute_body_position(ds, scale_mm_per_px)
+    x_body_mm, y_body_mm = compute_body_position(
+        ds, scale_mm_per_px, min_keypoints=limits.min_body_keypoints if limits else 1
+    )
+    body_reason = np.where(
+        np.isnan(x_body_mm) | np.isnan(y_body_mm), REASON_TOO_FEW, REASON_OK
+    ).astype(np.uint8)
+
+    if limits is not None:
+        # Speed gate: what is still faster than the limit is removed with a
+        # few frames either side. The speeds and AHV written below are
+        # computed from the gated signals.
+        pad = limits.gate_pad_frames
+        n_frames = len(frame_times)
+
+        def _speed_without(x: np.ndarray, y: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
+            return lambda gone: compute_speed_from_position(
+                np.where(gone, np.nan, x), np.where(gone, np.nan, y), frame_times, median_window=3
+            )
+
+        fast = gate_until_clear(
+            _speed_without(x_body_mm, y_body_mm), n_frames, limits.max_body_speed_cm_s, pad
+        ) & (body_reason == REASON_OK)
+        x_body_mm[fast] = np.nan
+        y_body_mm[fast] = np.nan
+        body_reason[fast] = REASON_SPEED
+        fast = gate_until_clear(
+            _speed_without(x_head_mm, y_head_mm), n_frames, limits.max_head_speed_cm_s, pad
+        ) & (head_reason == REASON_OK)
+        x_head_mm[fast] = np.nan
+        y_head_mm[fast] = np.nan
+        head_reason[fast] = REASON_SPEED
+        fast = gate_until_clear(
+            lambda gone: compute_ahv(np.where(gone, np.nan, hd_deg), frame_times, median_window=3),
+            n_frames,
+            limits.max_ahv_deg_s,
+            pad,
+        ) & (hd_reason == REASON_OK)
+        hd_deg[fast] = np.nan
+        hd_reason[fast] = REASON_SPEED
 
     # Rotate the maze corners by the same angle about the same centre as the
     # keypoints.
@@ -2287,6 +2417,11 @@ def run(
         "active": active,
         "light_on": light_on,
         "bad_behav": bad_behav,
+        # Why head direction, head position and body position are not
+        # reported in a frame (hm2p.kinematics.plausibility.REASON_*)
+        "hd_reason": hd_reason,
+        "head_reason": head_reason,
+        "body_reason": body_reason,
         # Backward-compatible aliases (point to body position/speed)
         "x_mm": x_body_mm,
         "y_mm": y_body_mm,
@@ -2324,6 +2459,13 @@ def run(
         for kp_name in _PIPELINE_KEYPOINTS:
             if kp_name in rejected_frac:
                 attrs[f"off_animal_rejected_frac_{kp_name}"] = float(rejected_frac[kp_name])
+    attrs["plausibility"] = "off" if limits is None else "on"
+    if limits is not None:
+        for name, value in vars(limits).items():
+            attrs[f"plausibility_{name}"] = float(value)
+    for signal, reason in (("hd", hd_reason), ("head", head_reason), ("body", body_reason)):
+        for name, frac in reason_fractions(reason).items():
+            attrs[f"{signal}_reason_frac_{name}"] = frac
     for key, value in (extra_attrs or {}).items():
         attrs.setdefault(key, value)
     write_h5(output_path, datasets, attrs=attrs)

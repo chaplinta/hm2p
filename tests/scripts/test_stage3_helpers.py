@@ -17,7 +17,41 @@ from run_stage3_kinematics import (
     parse_bad_behav_times,
     parse_meta_frame,
     parse_meta_txt,
+    plausibility_kwargs,
 )
+
+
+class TestPlausibilityKwargs:
+    def test_default_and_off(self):
+        assert plausibility_kwargs(True, None) == {}
+        assert plausibility_kwargs(True, []) == {}
+        assert plausibility_kwargs(False, ["hd_allow_single=true"]) == {"plausibility": None}
+
+    def test_overrides_keep_the_type_of_the_field(self):
+        from hm2p.kinematics.plausibility import DEFAULT_LIMITS
+
+        limits = plausibility_kwargs(
+            True, ["hd_allow_single=false", "min_head_estimates=2", "max_ahv_deg_s = 1200"]
+        )["plausibility"]
+        assert limits.hd_allow_single is False
+        assert limits.min_head_estimates == 2 and isinstance(limits.min_head_estimates, int)
+        assert limits.max_ahv_deg_s == 1200.0
+        assert limits.hd_max_dev_deg == DEFAULT_LIMITS.hd_max_dev_deg
+
+    @pytest.mark.parametrize(
+        "item",
+        [
+            "unknown=1",
+            "hd_allow_single",
+            "hd_allow_single=yes",
+            "max_ahv_deg_s=fast",
+            "max_ahv_deg_s=0",
+            "min_head_estimates=1.5",
+        ],
+    )
+    def test_bad_override_raises(self, item):
+        with pytest.raises(ValueError):
+            plausibility_kwargs(True, [item])
 
 
 class TestMaxDistKwargs:

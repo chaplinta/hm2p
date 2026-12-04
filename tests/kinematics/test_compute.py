@@ -36,6 +36,7 @@ from hm2p.kinematics.compute import (
     compute_position_mm,
     compute_speed_from_position,
 )
+from hm2p.kinematics.plausibility import PlausibilityLimits
 
 # ---------------------------------------------------------------------------
 # Dataset builder
@@ -1658,6 +1659,7 @@ class TestComputeHdMulti:
             "hd_nose_neck",
             "hd_head_neck",
             "hd_confidence",
+            "hd_reason",
         }
         assert set(result.keys()) == required_keys
 
@@ -1674,7 +1676,8 @@ class TestComputeHdMulti:
         ds = _make_full_dataset()
         result = compute_hd_multi(ds, scale_mm_per_px=0.1)
         for key, arr in result.items():
-            assert arr.dtype == np.float32, f"Key {key} dtype={arr.dtype}"
+            want = np.uint8 if key == "hd_reason" else np.float32
+            assert arr.dtype == want, f"Key {key} dtype={arr.dtype}"
 
     def test_fused_hd_finite_when_all_keypoints_present(self) -> None:
         """When all keypoints are present with conf=1, fused HD is finite."""
@@ -2353,3 +2356,103 @@ class TestKinematicsRunProvenanceAttrs:
                 "orientation_deg",
             ):
                 assert attr in f.attrs, f"Required attr '{attr}' missing from kinematics.h5"
+
+
+# ---------------------------------------------------------------------------
+# Plausibility rules inside the dataset-level functions
+# ---------------------------------------------------------------------------
+
+
+class TestPlausibilityInStage3:
+    def _set(self, ds: xr.Dataset, name: str, frames: slice, xy: tuple[float, float]) -> None:
+        ds.position.loc[{"keypoints": name, "space": "x", "time": frames}] = xy[0]
+        ds.position.loc[{"keypoints": name, "space": "y", "time": frames}] = xy[1]
+
+    def test_hd_not_reported_where_the_nose_is_at_the_tail(self) -> None:
+        from hm2p.kinematics.plausibility import (
+            DEFAULT_LIMITS,
+            REASON_DISAGREE,
+            REASON_OK,
+        )
+
+        ds = _make_full_dataset(n=40)
+        # frames 10..19: nose on the tail base. Two estimates (nose-head,
+        # nose-neck) turn by 180 degrees, two (ears, head-neck) do not: a tie.
+        self._set(ds, "nose_tip", slice(10, 19), (0.5, 4.0))
+        plain = compute_hd_multi(ds, scale_mm_per_px=0.1)
+        ruled = compute_hd_multi(ds, scale_mm_per_px=0.1, limits=DEFAULT_LIMITS, frame_rate_hz=30)
+        assert np.isfinite(plain["hd_deg"]).all() and (plain["hd_reason"] == REASON_OK).all()
+        assert np.isnan(ruled["hd_deg"][10:20]).all()
+        assert (ruled["hd_reason"][10:20] == REASON_DISAGREE).all()
+        assert np.isfinite(ruled["hd_deg"][:10]).all() and np.isfinite(ruled["hd_deg"][20:]).all()
+        assert (ruled["hd_reason"][:10] == REASON_OK).all()
+        # where it is reported it equals the plain value of an undisturbed frame
+        np.testing.assert_allclose(ruled["hd_deg"][:8], plain["hd_deg"][:8], atol=1e-3)
+
+    def test_hd_excursion_of_the_whole_head_is_removed(self) -> None:
+        from hm2p.kinematics.plausibility import DEFAULT_LIMITS, REASON_EXCURSION
+
+        ds = _make_full_dataset(n=90)
+        # frames 30..44: every head keypoint mirrored in y about the neck, so
+        # all four estimates turn by 180 degrees together and agree
+        for name, xy in {
+            "nose_tip": (0.5, 3.0),
+            "left_ear": (1.0, 2.0),
+            "right_ear": (0.0, 2.0),
+            "head_midpoint": (0.5, 2.0),
+        }.items():
+            self._set(ds, name, slice(30, 44), xy)
+        ruled = compute_hd_multi(ds, scale_mm_per_px=0.1, limits=DEFAULT_LIMITS, frame_rate_hz=30)
+        assert np.isnan(ruled["hd_deg"][30:45]).all()
+        assert (ruled["hd_reason"][30:45] == REASON_EXCURSION).all()
+        assert np.isfinite(ruled["hd_deg"][:26]).all() and np.isfinite(ruled["hd_deg"][50:]).all()
+        # without a frame rate the excursion rule is not applied
+        no_rate = compute_hd_multi(ds, scale_mm_per_px=0.1, limits=DEFAULT_LIMITS)
+        assert np.isfinite(no_rate["hd_deg"]).all()
+
+    def test_positions_need_their_minimum_support(self) -> None:
+        ds = _make_full_dataset(n=12)
+        for name in ("mid_back", "mouse_center"):
+            self._set(ds, name, slice(0, 3), (np.nan, np.nan))  # one body keypoint left
+        self._set(ds, "tail_base", slice(6, 8), (np.nan, np.nan))  # two left
+        x1, _ = compute_body_position(ds, scale_mm_per_px=1.0)
+        x2, y2 = compute_body_position(ds, scale_mm_per_px=1.0, min_keypoints=2)
+        assert np.isfinite(x1).all()
+        assert np.isnan(x2[:4]).all() and np.isnan(y2[:4]).all() and np.isfinite(x2[4:]).all()
+        # head: nose missing leaves only the head_midpoint estimate
+        self._set(ds, "nose_tip", slice(0, 3), (np.nan, np.nan))
+        h1, _ = compute_head_position(ds, scale_mm_per_px=1.0)
+        h2, _ = compute_head_position(ds, scale_mm_per_px=1.0, min_estimates=2)
+        assert np.isfinite(h1).all()
+        assert np.isnan(h2[:4]).all() and np.isfinite(h2[4:]).all()
+
+    def test_a_lone_hd_estimate_is_reported_by_default(self) -> None:
+        from dataclasses import replace
+
+        from hm2p.kinematics.plausibility import DEFAULT_LIMITS, REASON_OK, REASON_TOO_FEW
+
+        ds = _make_full_dataset(n=20)
+        # frames 5..9: nose and head midpoint missing, which leaves the ears
+        # as the only head-direction estimate
+        for name in ("nose_tip", "head_midpoint"):
+            self._set(ds, name, slice(5, 9), (np.nan, np.nan))
+        plain = compute_hd_multi(ds, scale_mm_per_px=0.1)
+        default = compute_hd_multi(ds, scale_mm_per_px=0.1, limits=DEFAULT_LIMITS)
+        strict = compute_hd_multi(
+            ds, scale_mm_per_px=0.1, limits=replace(DEFAULT_LIMITS, hd_allow_single=False)
+        )
+        assert np.isfinite(default["hd_deg"]).all() and (default["hd_reason"] == REASON_OK).all()
+        np.testing.assert_allclose(default["hd_deg"][5:10], plain["hd_ears"][5:10], atol=1e-3)
+        assert np.isnan(strict["hd_deg"][5:10]).all()
+        assert (strict["hd_reason"][5:10] == REASON_TOO_FEW).all()
+        np.testing.assert_allclose(strict["hd_deg"][:5], default["hd_deg"][:5], atol=1e-6)
+
+    def test_minimum_support_is_lowered_to_what_the_pose_file_has(self) -> None:
+        ds = _make_full_dataset(n=5).sel(keypoints=["left_ear", "right_ear", "mouse_center"])
+        x, _ = compute_body_position(ds, scale_mm_per_px=1.0, min_keypoints=2)
+        assert np.isfinite(x).all()
+        # ears only: no head-position estimate at all, with or without the rule
+        h, _ = compute_head_position(ds, scale_mm_per_px=1.0, min_estimates=2)
+        assert np.isnan(h).all()
+        ruled = compute_hd_multi(ds, scale_mm_per_px=1.0, limits=PlausibilityLimits())
+        assert np.isfinite(ruled["hd_deg"]).all()

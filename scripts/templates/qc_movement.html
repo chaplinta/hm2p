@@ -183,6 +183,7 @@
         <li><strong>Head direction missing</strong>: warning above 2 %, problem above 10 % of frames.</li>
         <li><strong>Nose-neck vs ears, median |Δ|</strong>: warning above 20°, problem above 40°; <strong>|Δ| &gt; 45°</strong>: warning above 10 %, problem above 25 %.</li>
         <li><strong>Implausible speed</strong> (&gt; 100 cm/s) and <strong>AHV</strong> (|AHV| &gt; 1500 °/s): warning above 0.1 %, problem above 1 % of frames. These are almost always tracking jumps that survived filtering.</li>
+        <li><strong>HD: no usable estimate / estimates disagree / jump and back / over the AHV limit</strong>, <strong>Head position not reported</strong>, <strong>Body position not reported</strong>: frames in which stage 3 does not report a value, by the reason it records per frame (<code>hd_reason</code>, <code>head_reason</code>, <code>body_reason</code> in <code>kinematics.h5</code>). The four head-direction columns add up to "HD missing". Head direction is not reported where its estimates disagree, between a jump and the jump that reverses it within a few seconds, and where angular head velocity is still above the limit; positions are not reported with too few keypoints or above the speed limit. These rules remove tracking failures that pass the likelihood cut-off (head and tail exchanged, head keypoints on the body, animal partly hidden); they do not correct them. A dash: the file was written before the rules existed. No level agreed. See docs/qc-reports.md, "Implausible speeds".</li>
         <li><strong>Active fraction</strong>: frames with body speed above the session's active threshold. Shown light and dark; a large difference is behaviour, not a processing error, but very low values in both suggest a scale or speed error.</li>
         <li><strong>Head &gt; 100 mm from body</strong>: frames in which the stage 3 head position lies more than 100 mm from the stage 3 body position. A mouse cannot do this; these are keypoints placed off the animal that passed the likelihood cut-off (see the tracking page, "kept but off the mouse"). Warning above 0.5 %, problem above 2 %.</li>
         <li><strong>HD vs body axis</strong> and <strong>HD vs maze frame</strong>: head direction is compared with the direction of a vector, θ = atan2(Δy, Δx): the body-to-head vector in millimetre coordinates, and the direction of travel (body faster than 10 cm/s) in maze coordinates. If head direction and the coordinates are in one frame, HD − θ sits at a fixed offset ("direct"); if one is mirrored relative to the other, HD + θ does ("mirrored"). The cell shows which, and the offset. Every session should show the same frame and offset; a session that differs from the majority by more than 30°, or in frame, is at problem level. A difference means head direction cannot be compared with maze coordinates across sessions without a per-session correction.</li>
@@ -258,6 +259,18 @@ const COLS = [
   { key: "frac_bad_behav", label: "bad_behav", fmt: v => QC.pct(v, 1) },
   { key: "hd_nan", label: "HD missing", fmt: v => QC.pct(v, 2), flag: lvl(0.02, 0.10) },
   { key: "pos_nan", label: "Position missing", fmt: v => QC.pct(v, 2), flag: lvl(0.02, 0.10) },
+  { key: "hd_too_few", label: "HD: no usable estimate", fmt: v => v == null ? "–" : QC.pct(v, 2),
+    title: "Frames without a usable head-direction estimate (attribute hd_reason_frac_too_few). These were missing before the rules existed as well. A dash: the file was written before stage 3 recorded reasons. No level agreed." },
+  { key: "hd_disagree", label: "HD: estimates disagree", fmt: v => v == null ? "–" : QC.pct(v, 2),
+    title: "Frames with two or more head-direction estimates of which no two agree within the limit, or two against two (attribute hd_reason_frac_disagree). No level agreed." },
+  { key: "hd_excursion", label: "HD: jump and back", fmt: v => v == null ? "–" : QC.pct(v, 2),
+    title: "Frames between a jump of head direction and the jump that reverses it within a few seconds (attribute hd_reason_frac_excursion). No level agreed." },
+  { key: "hd_speed", label: "HD: over the AHV limit", fmt: v => v == null ? "–" : QC.pct(v, 2),
+    title: "Frames removed because angular head velocity was still above the limit, with the frames either side (attribute hd_reason_frac_speed). No level agreed." },
+  { key: "head_not_reported", label: "Head position not reported", fmt: v => v == null ? "–" : QC.pct(v, 2),
+    title: "Frames without a head position: too few estimates, or over the head speed limit (sum of the head_reason_frac_* attributes). No level agreed." },
+  { key: "body_not_reported", label: "Body position not reported", fmt: v => v == null ? "–" : QC.pct(v, 2),
+    title: "Frames without a body position: fewer body keypoints than required, or over the body speed limit (sum of the body_reason_frac_* attributes). No level agreed." },
   { key: "hd_nose_neck_mad", label: "Nose-neck vs ears, median |Δ| (°)", fmt: v => QC.fmt(v, 1), flag: lvl(20, 40) },
   { key: "hd_nose_neck_gt45", label: "|Δ| > 45°", fmt: v => QC.pct(v, 1), flag: lvl(0.10, 0.25) },
   { key: "speed_q95", label: "Speed 95th pct (cm/s)", fmt: v => QC.fmt(v, 1) },
@@ -384,6 +397,18 @@ function drawSession(id) {
     ["video turned by the legacy crop", a.video_turned ?? "not recorded"],
     ["maze outline from", a.maze_roi_source ?? "not recorded"],
     ["body inside maze", a.maze_inside_frac == null ? "not recorded" : QC.pct(a.maze_inside_frac, 1)],
+    ["rules for implausible values", a.plausibility ?? "not recorded"],
+    ...(a.plausibility === "on" ? [
+      ["head-direction estimates must agree within (°)", a.plausibility_hd_max_dev_deg],
+      ["a lone head-direction estimate is", Number(a.plausibility_hd_allow_single) ? "reported" : "not reported"],
+      ["jump and back removed up to (s)", a.plausibility_excursion_max_s],
+      ["fewest body keypoints / head-position estimates", `${a.plausibility_min_body_keypoints} / ${a.plausibility_min_head_estimates}`],
+      ["limits: body, head (cm/s), AHV (°/s)", `${a.plausibility_max_body_speed_cm_s}, ${a.plausibility_max_head_speed_cm_s}, ${a.plausibility_max_ahv_deg_s}`],
+    ] : []),
+    ...["hd", "head", "body"].filter(k => a[k + "_reason_frac_ok"] != null).map(k => [
+      ({ hd: "head direction", head: "head position", body: "body position" })[k] + " not reported",
+      `${QC.pct(1 - a[k + "_reason_frac_ok"], 2)} of frames: too few ${QC.pct(a[k + "_reason_frac_too_few"], 2)}, disagree ${QC.pct(a[k + "_reason_frac_disagree"], 2)}, jump and back ${QC.pct(a[k + "_reason_frac_excursion"], 2)}, over limit ${QC.pct(a[k + "_reason_frac_speed"], 2)}`,
+    ]),
   ]);
   const bi = d.bad_intervals_s || [];
   QC.kv(document.getElementById("kv-timing"), [

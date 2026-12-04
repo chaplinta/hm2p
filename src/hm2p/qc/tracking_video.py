@@ -63,6 +63,15 @@ SKELETON: tuple[tuple[str, str], ...] = (
 )
 OFF_BGR = (60, 60, 255)
 REMOVED_BGR = (0, 190, 255)
+NOT_REPORTED_BGR = (205, 205, 205)
+# Text for the reasons of hm2p.kinematics.plausibility (REASON_* codes).
+REASON_TEXT: dict[int, str] = {
+    1: "too few keypoints",
+    2: "estimates disagree",
+    3: "jump and back",
+    4: "too fast",
+}
+STRIP_NOT_REPORTED_FRAC = 0.2  # share of a column's frames for its top rows to be marked
 BAD_BEHAV_BGR = (0, 150, 220)
 
 STATE_MISSING = 0  # no coordinates
@@ -170,6 +179,7 @@ def timeline_strip(
     width: int,
     height: int = STRIP_HEIGHT,
     removed: npt.ArrayLike | None = None,
+    not_reported: npt.ArrayLike | None = None,
 ) -> np.ndarray:
     """Picture of the whole session, ``(height, width, 3)`` uint8 BGR.
 
@@ -180,7 +190,9 @@ def timeline_strip(
     coloured where most of the column is ``bad_behav``. With *removed* (frames
     in which stage 3 removed a keypoint as off the animal), bars of the same
     scale in ``REMOVED_BGR`` are drawn first, so that the red bars stay
-    visible on top of them.
+    visible on top of them. With *not_reported* (frames in which stage 3 does
+    not report head direction), the top four rows of a column are light grey
+    where more than ``STRIP_NOT_REPORTED_FRAC`` of its frames are such frames.
     """
     off = np.asarray(any_off, dtype=bool).ravel()
     n = off.size
@@ -207,6 +219,9 @@ def timeline_strip(
         for c in np.flatnonzero(f_bar > 0):
             h = int(round(2 + (base - 2) * min(1.0, f_bar[c] / STRIP_FULL_SCALE)))
             strip[base - h : base, c] = colour
+    if not_reported is not None:
+        f_nr = frac(np.asarray(not_reported, dtype=bool).ravel()[:n])
+        strip[:4, f_nr > STRIP_NOT_REPORTED_FRAC] = NOT_REPORTED_BGR
     return strip
 
 
@@ -230,3 +245,21 @@ def removed_banner(states_at_frame: dict[str, int]) -> str | None:
     """Banner naming the keypoints that are ``STATE_REMOVED`` in one frame, or None."""
     names = [SHORT_NAME.get(b, b) for b, s in states_at_frame.items() if s == STATE_REMOVED]
     return "REMOVED BY STAGE 3, OFF THE MOUSE: " + ", ".join(names) if names else None
+
+
+def not_reported_banner(hd_reason: int, head_reason: int, body_reason: int) -> str | None:
+    """Banner for a frame in which stage 3 does not report a value, or None.
+
+    The arguments are the reason codes of the frame for head direction, head
+    position and body position (0: reported).
+    """
+    parts = [
+        f"{name} ({REASON_TEXT.get(int(code), str(int(code)))})"
+        for name, code in (
+            ("head direction", hd_reason),
+            ("head position", head_reason),
+            ("body position", body_reason),
+        )
+        if int(code) != 0
+    ]
+    return "NOT REPORTED BY STAGE 3: " + ", ".join(parts) if parts else None

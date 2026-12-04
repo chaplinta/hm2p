@@ -59,6 +59,44 @@ class TestPipelineConfigDefaults:
         with pytest.raises(ValidationError):
             PipelineConfig(pose_max_dist_from_centre_mm=0.0)
 
+    def test_pose_plausibility(self) -> None:
+        from dataclasses import asdict, replace
+
+        from hm2p.kinematics.plausibility import DEFAULT_LIMITS
+
+        cfg = PipelineConfig()
+        assert cfg.pose_plausibility == asdict(DEFAULT_LIMITS)
+        assert cfg.plausibility_limits() == DEFAULT_LIMITS
+        # null switches the rules off
+        off = PipelineConfig(pose_plausibility=None)
+        assert off.pose_plausibility is None and off.plausibility_limits() is None
+        # limits that are not named keep their default
+        part = PipelineConfig(pose_plausibility={"hd_allow_single": False, "max_ahv_deg_s": 1200})
+        assert part.plausibility_limits() == replace(
+            DEFAULT_LIMITS, hd_allow_single=False, max_ahv_deg_s=1200.0
+        )
+        assert part.pose_plausibility["min_body_keypoints"] == 2
+        for bad in (
+            {"no_such_limit": 1},
+            {"hd_allow_single": 1},
+            {"max_ahv_deg_s": 0},
+            {"min_body_keypoints": 1.5},
+        ):
+            with pytest.raises(ValidationError):
+                PipelineConfig(pose_plausibility=bad)
+
+    def test_pose_plausibility_in_pipeline_yaml(self, tmp_path: Path) -> None:
+        from hm2p.kinematics.plausibility import DEFAULT_LIMITS
+
+        # the limits listed in config/pipeline.yaml are the defaults of the code
+        repo_yaml = Path(__file__).resolve().parent.parent / "config" / "pipeline.yaml"
+        assert load_config(repo_yaml).plausibility_limits() == DEFAULT_LIMITS
+        yaml_path = tmp_path / "pipeline.yaml"
+        yaml_path.write_text("pose_plausibility:\n  gate_pad_frames: 0\n")
+        assert load_config(yaml_path).plausibility_limits().gate_pad_frames == 0
+        yaml_path.write_text("pose_plausibility: null\n")
+        assert load_config(yaml_path).plausibility_limits() is None
+
 
 # ---------------------------------------------------------------------------
 # load_config — YAML loading

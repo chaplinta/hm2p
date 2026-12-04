@@ -286,6 +286,37 @@ def test_summary_and_overview_carry_head_body():
     )
 
 
+def test_not_reported_fractions_and_overview_columns():
+    from hm2p.qc.movement import NOT_REPORTED_REASONS, not_reported_fractions
+
+    attrs = {"plausibility": "on", "plausibility_max_ahv_deg_s": 1500.0}
+    for signal, vals in {
+        "hd": (0.02, 0.01, 0.004, 0.001),
+        "head": (0.03, 0.0, 0.0, 0.002),
+        "body": (0.001, 0.0, 0.0, 0.0005),
+    }.items():
+        attrs[f"{signal}_reason_frac_ok"] = 1.0 - sum(vals)
+        for name, v in zip(NOT_REPORTED_REASONS, vals, strict=True):
+            attrs[f"{signal}_reason_frac_{name}"] = v
+    nr = not_reported_fractions(attrs)
+    assert set(nr) == {"hd", "head", "body"}
+    assert nr["hd"]["disagree"] == 0.01 and nr["hd"]["total"] == pytest.approx(0.035)
+    assert nr["body"]["total"] == pytest.approx(0.0015)
+    row = overview_row(summarise_movement(_kin(n=600), attrs))
+    assert row["plausibility"] == "on"
+    assert (row["hd_too_few"], row["hd_disagree"]) == (0.02, 0.01)
+    assert (row["hd_excursion"], row["hd_speed"]) == (0.004, 0.001)
+    assert row["head_not_reported"] == pytest.approx(0.032)
+    assert row["body_not_reported"] == pytest.approx(0.0015)
+    # a signal with an attribute missing is left out; a file without any gives None
+    del attrs["head_reason_frac_speed"]
+    assert set(not_reported_fractions(attrs)) == {"hd", "body"}
+    assert not_reported_fractions({"maze_inside_frac": 0.9}) is None
+    bare = overview_row(summarise_movement(_kin(n=600)))
+    assert bare["plausibility"] is None and bare["hd_too_few"] is None
+    assert bare["head_not_reported"] is None and bare["body_not_reported"] is None
+
+
 def test_overview_carries_stage3_filter_and_outline_attributes():
     attrs = {
         "off_animal_rejected_frac_nose_tip": 0.031,

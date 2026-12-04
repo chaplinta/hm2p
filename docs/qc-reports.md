@@ -241,6 +241,185 @@ the page read these attributes (no level set): "Removed as off the mouse"
 (largest per-keypoint fraction of frames removed by the stage 3 filter) and
 "Body inside maze". Files written before this change show a dash.
 
+#### Implausible speeds (rules added 2026-12-04)
+
+After the filter for keypoints off the mouse and the maze frame fix, most
+sessions still had angular head velocity above 1500 °/s in 0.1 to 0.5 % of
+frames and a few had body speed above 100 cm/s. Over all 26 sessions there
+were 2,894 events above 1000 °/s; in 81 % of them head direction changed by
+more than 100 degrees, and 46 % of those were followed within 3 s (median
+0.13 s) by a jump back.
+
+**What the video shows.** Frame strips of the cropped 100 fps video were
+made around 22 sampled events in each of two sessions (20220804_11_21_59,
+the kept session with the most events, and 20210920_11_09_37, in which the
+cable often lies over the animal). None of the events was a clear fast turn
+of the head. They were:
+
+- head and tail exchanged on a stretched animal (all head keypoints move to
+  the tail end together, so the separate head-direction estimates agree);
+- head keypoints placed on the body, or the nose on the cable;
+- the animal partly out of view: at the dark left edge of the arena, behind
+  a wall, rearing, or under the cable;
+- a curled animal, where head and body keypoints lie close together.
+
+In these frames the keypoints pass the likelihood cut-off and lie on the
+animal, so neither earlier filter removes them.
+
+**Rules** (`hm2p.kinematics.plausibility`, applied in
+`hm2p.kinematics.compute`). They do not correct a frame; they set the value
+to NaN and record the reason per frame in `hd_reason`, `head_reason` and
+`body_reason` (0 reported, 1 too few estimates or keypoints, 2 estimates
+disagree, 3 jump and back, 4 over a limit).
+
+1. *Agreement.* Head direction is the confidence-weighted circular mean of
+   the estimates that agree. The estimate furthest from the mean is dropped
+   while it is more than 30 degrees from it; at least two estimates must
+   remain within 30 degrees of the mean. Two against two is not reported. A
+   frame that has only one estimate is reported as that estimate.
+2. *Jump and back.* A jump is a change of head direction of more than
+   100 degrees within 3 frames. Where head direction returns to within
+   60 degrees of its value before the jump, by a second jump, no more than
+   3 s later, the frames in between are not reported. A jump that is not
+   reversed in that time is left alone: it cannot be decided which side of
+   it is wrong.
+3. *Support.* Body position needs two of its three keypoints. Head position
+   is reported from one estimate.
+4. *Limits.* What is still above 1500 °/s (head direction), 100 cm/s (body
+   position) or 150 cm/s (head position) is not reported, with two frames
+   either side.
+
+The limits are the fields of `PlausibilityLimits`, set under
+`pose_plausibility` in `config/pipeline.yaml` (`null` switches the rules
+off) and recorded in `kinematics.h5` as `plausibility` and
+`plausibility_<limit>`, with the fraction of frames per reason as
+`hd_reason_frac_<reason>`, `head_reason_frac_<reason>` and
+`body_reason_frac_<reason>`. `scripts/run_stage3_kinematics.py` takes
+`--no-plausibility` and `--limit NAME=VALUE` for comparisons.
+
+**Trial** (2026-12-04, stage 3 run locally for all 26 sessions, nothing
+uploaded). Three versions were compared: no rules; a strict version that
+required two agreeing estimates in every frame for head direction and two
+of three estimates for head position; and the default above, which accepts
+a lone estimate.
+
+Percentage of frames over the 26 sessions (median; largest session):
+
+| | No rules | Strict | Default |
+| --- | --- | --- | --- |
+| Angular head velocity above 1500 °/s | 0.133; 0.478 | 0.000; 0.002 | 0.000; 0.000 |
+| Angular head velocity above 1000 °/s | 0.33; 1.13 | 0.04; 0.11 | 0.04; 0.11 |
+| Body speed above 100 cm/s | 0.002; 0.429 | 0.000; 0.000 | 0.000; 0.000 |
+| Head speed above 150 cm/s | 0.004; 0.696 | 0.000; 0.000 | 0.000; 0.000 |
+| Head direction missing | 0.56; 6.65 | 3.42; 14.51 | 3.22; 10.12 |
+| Head position missing | 0.70; 9.71 | 3.00; 20.35 | 0.73; 9.72 |
+| Body position missing | 0.03; 4.83 | 0.10; 5.82 | 0.10; 5.82 |
+
+The strict version was run before the limits were applied repeatedly; one
+frame in one session stayed above 1500 °/s.
+
+With the default rules no session has a frame above 1500 °/s, 100 cm/s
+(body) or 150 cm/s (head); without rules all 26 sessions have frames
+above 1500 °/s. Of the 6,182 frames above 1000 °/s without rules, 5,102
+(82.5 %; 54.5 to 93.6 % per session) are not reported with the default
+rules, and of the 588 frames with body speed above 100 cm/s, 570 (96.9 %)
+are not.
+
+Head direction not reported with the default rules, by reason (median and
+range over sessions, % of frames): no usable estimate 0.56 (0.01 to 6.65;
+these frames are missing without the rules as well), estimates disagree
+1.49 (0.26 to 3.50), jump and back 0.91 (0.17 to 2.50), over the limit
+0.05 (0.00 to 0.27).
+
+The strict version and the default remove the same fast frames. The
+strict version loses more: head direction in sessions where the nose is
+often hidden (20210923_15_05_14: 10.0 against 5.0 %; 20211028_10_22_38:
+14.5 against 7.9 %), and head position in every session (median 3.0
+against 0.7 %). The default was chosen for that reason (decision of
+2026-12-04).
+
+By the levels agreed for "Head direction missing" (warning above 2 %,
+problem above 10 %), 20 sessions are above 2 % with the default rules (4
+without rules) and one is above 10 % (20220531_11_06_13, 10.1 %; 6.7 % of
+its frames have no usable estimate without the rules). The levels were
+agreed before the rules existed and have not been revisited.
+
+Effect on the other outputs: the fraction of frames classed as active
+falls by at most 1.2 points (median 69.0 to 68.6 %), and the mean body
+speed by at most 1.2 cm/s (20220804_13_52_02, excluded; 0.7 cm/s in
+20220531_11_06_13; under 0.3 cm/s in all other sessions).
+
+Per session, % of frames missing (sorted by head direction with the
+default rules):
+
+| # | Session | Excluded | HD: no rules | HD: strict | HD: default | Head position: no rules | strict | default |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 13 | 20220531_11_06_13_1117217 |  | 6.65 | 11.05 | 10.12 | 7.05 | 10.15 | 7.88 |
+| 5 | 20211028_10_22_38_1114356 | yes | 4.68 | 14.51 | 7.88 | 9.71 | 20.35 | 9.72 |
+| 19 | 20220804_13_52_02_1117646 | yes | 1.85 | 12.89 | 6.87 | 5.79 | 17.75 | 7.35 |
+| 2 | 20210920_11_09_37_1114356 |  | 0.85 | 8.22 | 6.72 | 1.98 | 9.57 | 2.10 |
+| 7 | 20211029_13_50_08_1115465 |  | 1.64 | 6.88 | 6.06 | 2.36 | 6.75 | 2.44 |
+| 17 | 20220802_15_06_53_1117646 |  | 2.96 | 6.37 | 5.65 | 3.23 | 5.91 | 3.28 |
+| 18 | 20220804_11_21_59_1117646 |  | 0.74 | 5.98 | 5.04 | 1.28 | 4.08 | 1.93 |
+| 3 | 20210923_15_05_14_1114356 |  | 2.77 | 10.03 | 4.97 | 6.65 | 9.88 | 6.73 |
+| 15 | 20220608_15_27_32_1117217 |  | 1.66 | 5.37 | 4.82 | 1.92 | 4.19 | 2.21 |
+| 4 | 20210924_16_09_21_1114356 |  | 1.03 | 6.95 | 3.90 | 3.44 | 8.21 | 3.45 |
+| 6 | 20211028_11_25_50_1115465 |  | 0.98 | 4.40 | 3.82 | 1.29 | 5.38 | 1.29 |
+| 21 | 20221004_10_42_58_1118023 |  | 0.63 | 3.98 | 3.47 | 1.08 | 3.94 | 1.08 |
+| 8 | 20211102_15_11_34_1115465 |  | 0.12 | 3.54 | 3.46 | 0.13 | 0.61 | 0.14 |
+| 26 | 20221117_13_20_31_1118317 | yes | 0.53 | 3.27 | 2.97 | 0.78 | 1.19 | 0.78 |
+| 1 | 20210823_16_59_50_1114353 |  | 0.15 | 3.02 | 2.92 | 0.16 | 0.91 | 0.16 |
+| 14 | 20220601_13_53_18_1117217 |  | 0.27 | 3.29 | 2.82 | 0.50 | 2.80 | 0.68 |
+| 10 | 20211216_14_36_39_1115816 |  | 0.42 | 3.02 | 2.72 | 0.56 | 3.19 | 0.69 |
+| 16 | 20220608_16_22_06_1116994 |  | 0.28 | 2.60 | 2.51 | 0.33 | 1.25 | 0.35 |
+| 9 | 20211203_15_10_27_1115464 |  | 0.32 | 2.44 | 2.17 | 0.34 | 0.86 | 0.34 |
+| 20 | 20221003_14_36_54_1118020 |  | 0.10 | 2.14 | 2.01 | 0.13 | 0.92 | 0.13 |
+| 23 | 20221018_10_56_17_1117788 |  | 0.15 | 2.11 | 1.74 | 0.59 | 1.49 | 0.59 |
+| 24 | 20221115_13_27_42_1118213 |  | 0.15 | 1.53 | 1.40 | 0.18 | 0.62 | 0.18 |
+| 12 | 20220411_16_45_08_1116663 |  | 0.15 | 1.41 | 1.32 | 0.15 | 0.50 | 0.15 |
+| 22 | 20221010_11_43_35_1118018 |  | 0.01 | 1.28 | 1.22 | 0.07 | 1.13 | 0.07 |
+| 11 | 20220408_15_01_57_1116663 |  | 0.59 | 1.21 | 1.04 | 0.61 | 1.09 | 0.64 |
+| 25 | 20221116_14_31_12_1118320 |  | 0.19 | 1.26 | 0.97 | 0.32 | 1.08 | 0.32 |
+
+Video check with the default rules, same 22 sampled events per session:
+in 20210920_11_09_37 the fast frames are not reported in all 22 strips
+(in one, two frames with the nose on the cable before the jump stay). In
+20220804_11_21_59, of the 12 strips looked at, the fast frames are not
+reported in 8; in 2 nothing is removed (a curled or rearing animal whose
+head direction changes at up to about 1000 °/s, below the limits and
+without a jump back); in 1, two wrong frames after the removed stretch
+stay; 1 was missing without the rules.
+
+**What the rules do not do.**
+
+- A jump that is not followed by a jump back within 3 s stays, with the
+  frames after it (seen for a curled animal, and for two frames with the
+  nose on the cable before a jump).
+- A few correctly tracked frames next to a removed stretch are removed with
+  it (padding, and the frames between a jump and its reversal).
+- Steps between two consecutive reported frames that correspond to more
+  than 1500 °/s remain (median 16 per session, at most 40; 152 and 463
+  without rules): the stored
+  angular head velocity is a smoothed central difference and is below the
+  limit there, or is itself missing next to a gap.
+- Single-frame steps of the body position of more than 3.3 cm (100 cm/s
+  between two frames) remain in small numbers; the stored body speed is
+  smoothed and below the limit. One cause is the body position changing
+  when one of its three keypoints is missing in a frame.
+
+Not yet done: stages 5 and 6 on files with these gaps. Stage 5 interpolates
+linearly between camera frames, so an imaging frame next to a missing
+camera frame is missing as well, and it does not yet treat the three reason
+arrays as categories.
+
+The movement page shows the reasons as columns ("HD: no usable estimate",
+"HD: estimates disagree", "HD: jump and back", "HD: over the AHV limit",
+"Head position not reported", "Body position not reported"; no level set)
+and the limits in the per-session box. The annotated tracking videos
+(`scripts/render_tracking_qc_videos.py --kinematics`) mark the frames that
+are not reported in grey on the timeline and name the reason under the
+picture.
+
 Also on the page:
 
 - **Trajectory map.** Every third frame (10 Hz) of the filtered body position
