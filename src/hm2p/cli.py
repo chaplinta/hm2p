@@ -121,7 +121,7 @@ def kinematics(
         typer.echo(f"[FAIL] {session} — no *.meta.txt found in {behav_dir}")
         raise typer.Exit(code=1)
     meta = parse_behav_meta(meta_files[0])
-    frame = maze_frame_from_meta(meta)
+    frame = maze_frame_from_meta(meta, ses.orientation)
 
     # --- bad_behav intervals (total_seconds from timestamps) ---
     from hm2p.io.hdf5 import read_h5
@@ -140,9 +140,9 @@ def kinematics(
         timestamps_h5=timestamps_h5,
         session_id=session,
         tracker=ses.tracker,
-        # the tilt of the maze only: the tracked video is already upright, so
-        # the sheet orientation is recorded and not applied
-        orientation_deg=frame["maze_rotation_deg"],
+        # the part of the sheet orientation that the tracked video does not
+        # already have, plus the tilt of the maze (hm2p.kinematics.maze_frame)
+        orientation_deg=frame["rotation_deg"],
         scale_mm_per_px=meta["scale_mm_per_px"],
         maze_corners_px=frame["maze_corners_px"],
         camera_center_px=frame["camera_center_px"],
@@ -150,6 +150,7 @@ def kinematics(
             "sheet_orientation_deg": float(ses.orientation),
             "maze_roi_source": frame["roi_source"],
             "video_turned": bool(frame["video_turned"]),
+            "remaining_turn_deg": float(frame["remaining_turn_deg"]),
         },
         bad_behav_intervals=bad_behav_intervals,
         output_path=out_path,

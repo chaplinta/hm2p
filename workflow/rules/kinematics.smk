@@ -69,7 +69,7 @@ ses = get_session(
     experiments_csv=Path('{params.metadata_dir}') / 'experiments.csv',
 )
 meta = parse_behav_meta(Path('{input.meta_txt}'))
-frame = maze_frame_from_meta(meta)
+frame = maze_frame_from_meta(meta, ses.orientation)
 ts = read_h5(Path('{input.timestamps}'))
 total_seconds = float(ts['frame_times_camera'][-1])
 bad_behav_intervals = parse_bad_behav_times(ses.bad_behav_times, total_seconds)
@@ -78,7 +78,7 @@ run(
     timestamps_h5=Path('{input.timestamps}'),
     session_id=session_id,
     tracker=ses.tracker,
-    orientation_deg=frame['maze_rotation_deg'],
+    orientation_deg=frame['rotation_deg'],
     scale_mm_per_px=meta['scale_mm_per_px'],
     maze_corners_px=frame['maze_corners_px'],
     camera_center_px=frame['camera_center_px'],
@@ -86,6 +86,7 @@ run(
         sheet_orientation_deg=float(ses.orientation),
         maze_roi_source=frame['roi_source'],
         video_turned=bool(frame['video_turned']),
+        remaining_turn_deg=float(frame['remaining_turn_deg']),
     ),
     bad_behav_intervals=bad_behav_intervals,
     output_path=Path('{output.h5}'),

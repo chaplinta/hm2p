@@ -569,6 +569,25 @@ class TestMazeUnits:
             np.testing.assert_allclose(after[0], before[0], atol=1e-4)
             np.testing.assert_allclose(after[1], before[1], atol=1e-4)
 
+    def test_half_turn_with_maze_order_corners_gives_the_standard_maze_frame(self) -> None:
+        """A session turned by 180 degrees: corners in maze order, keypoints turned by run()."""
+        from hm2p.kinematics.compute import _rotate_xy
+
+        # as the video shows it: a point near the top-left of the outline
+        x, y = np.array([170.0]), np.array([100.0])
+        maze_order = self.CORNERS[[2, 3, 0, 1]]
+        # in the standard maze frame that point is near the bottom right
+        xm, ym = maze_units(x, y, maze_order, 1.0)
+        np.testing.assert_allclose([xm[0], ym[0]], [6.3, 4.5], atol=1e-5)
+        # turning point and corners by 180 degrees about one centre changes nothing
+        centre = (431.0, 287.0)
+        xr, yr = _rotate_xy(x, y, 180.0, *centre)
+        cx, cy = _rotate_xy(maze_order[:, 0], maze_order[:, 1], 180.0, *centre)
+        xm2, ym2 = maze_units(xr, yr, np.column_stack([cx, cy]), 1.0)
+        np.testing.assert_allclose([xm2[0], ym2[0]], [6.3, 4.5], atol=1e-4)
+        # and the turned corners are again top-left first
+        assert cx[0] < cx[1] and cy[0] < cy[3]
+
     def test_inside_fraction(self) -> None:
         # (0.5, 0.5) and (6.5, 4.5) are in the maze; (3.5, 0.5) is in a gap; (9, 9) is outside
         x = np.array([0.5, 6.5, 3.5, 9.0, np.nan])
@@ -896,6 +915,46 @@ class TestKinematicsRun:
             )
         finally:
             _remove_mock_movement()
+
+    def test_run_turns_the_camera_centre_with_the_keypoints(self, tmp_path: Path) -> None:
+        """The camera centre is given in the video frame and turned about the same centre."""
+        from unittest.mock import patch
+
+        ts_h5 = tmp_path / "timestamps.h5"
+        self._write_timestamps(ts_h5, n_cam=200)
+        pose_ds = self._make_pose_ds(200)
+        centre = rotation_centre(pose_ds)
+        corners = np.array([[100.0, 50.0], [800.0, 50.0], [800.0, 550.0], [100.0, 550.0]])
+        seen: list[tuple[float, float]] = []
+
+        def fake_correct(ds, camera_center_px, camera_height_mm, bodypart_heights):
+            seen.append(camera_center_px)
+            return ds
+
+        self._setup_mocks(pose_ds)
+        try:
+            with patch("hm2p.kinematics.perspective.correct_dataset_perspective", fake_correct):
+                for angle in (0.0, 180.0):
+                    run(
+                        pose_path=tmp_path / "fake_pose.h5",
+                        timestamps_h5=ts_h5,
+                        session_id="camera_centre_test",
+                        tracker="dlc",
+                        orientation_deg=angle,
+                        scale_mm_per_px=1.0,
+                        maze_corners_px=corners,
+                        bad_behav_intervals=[],
+                        output_path=tmp_path / f"cam{int(angle)}.h5",
+                        camera_center_px=(550.0, 260.0),
+                    )
+        finally:
+            _remove_mock_movement()
+        # two calls per run (filtered and raw pose), the same centre in both
+        assert seen[0] == seen[1] == (550.0, 260.0)
+        assert seen[2] == seen[3]
+        np.testing.assert_allclose(
+            seen[2], (2 * centre[0] - 550.0, 2 * centre[1] - 260.0), atol=1e-6
+        )
 
     def test_run_provenance_attrs_default_unknown(self, tmp_path: Path) -> None:
         """dlc_model_name and dlc_snapshot default to 'unknown' when not provided."""

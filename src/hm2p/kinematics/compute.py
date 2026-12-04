@@ -837,9 +837,9 @@ def apply_orientation_rotation(
 ) -> xr.Dataset:
     """Rotate all keypoint (x, y) coordinates by angle_deg around a centre.
 
-    Used to remove the small tilt of the maze against the image axes. The
-    ``orientation`` column of experiments.csv is not applied here: the video
-    the tracker ran on is already upright (see hm2p.kinematics.maze_frame).
+    Used for the rotation that hm2p.kinematics.maze_frame works out for a
+    session: the small tilt of the maze against the image axes, plus 180
+    degrees where the tracked video shows the maze turned by 180 degrees.
 
     Args:
         ds: movement Dataset with position DataArray.
@@ -2028,15 +2028,17 @@ def run(
         session_id: Canonical session identifier.
         tracker: Tracker backend name for movement.io.load_dataset().
         orientation_deg: Rotation (degrees, clockwise) applied to the
-            keypoints and the maze corners about one centre: the tilt of
-            the maze against the image axes
-            (``maze_rotation_deg`` of hm2p.kinematics.maze_frame). The
-            ``orientation`` column of experiments.csv is not to be passed
-            here: the tracked video is already upright.
+            keypoints, the maze corners and the camera centre about one
+            centre: ``rotation_deg`` of hm2p.kinematics.maze_frame (the
+            part of the sheet orientation that the tracked video does not
+            already have, plus the tilt of the maze against the image
+            axes). The ``orientation`` column of experiments.csv is not to
+            be passed here as it is.
         scale_mm_per_px: Pixel → mm conversion from meta.txt.
         maze_corners_px: (4, 2) maze corner pixel coordinates in the frame
-            of the tracked video, ordered [top-left, top-right,
-            bottom-right, bottom-left] (hm2p.kinematics.maze_frame).
+            of the tracked video, in the order of the maze: [top-left,
+            top-right, bottom-right, bottom-left] of the maze in its
+            standard orientation (hm2p.kinematics.maze_frame).
         bad_behav_intervals: Stuck-fibre periods as (start_s, end_s) tuples.
         output_path: Destination kinematics.h5 file path.
         confidence_threshold: DLC/SLEAP confidence cutoff. Either:
@@ -2061,8 +2063,9 @@ def run(
             per-frame centre of the pipeline keypoints are set to NaN after
             the likelihood filter (:func:`reject_off_animal_keypoints`).
             ``None`` switches the filter off. Default 100 mm.
-        camera_center_px: Camera optical centre in cropped-frame pixels for
-            perspective correction. If None, perspective correction is skipped.
+        camera_center_px: Camera optical centre in pixels of the tracked
+            video, for perspective correction. If None, perspective
+            correction is skipped.
         camera_height_mm: Camera-to-floor distance in mm (default 700).
         dlc_model_name: DLC project name or ``"superanimal_topviewmouse"`` for
             the SuperAnimal baseline. Stored as HDF5 attribute for provenance.
@@ -2101,6 +2104,16 @@ def run(
     # in one frame.
     centre_px = rotation_centre(ds)
     ds = apply_orientation_rotation(ds, orientation_deg, centre_px)
+    if camera_center_px is not None and orientation_deg != 0.0:
+        # the camera centre is given in the frame of the video
+        cam_x, cam_y = _rotate_xy(
+            np.array([camera_center_px[0]], dtype=np.float64),
+            np.array([camera_center_px[1]], dtype=np.float64),
+            orientation_deg,
+            centre_px[0],
+            centre_px[1],
+        )
+        camera_center_px = (float(cam_x[0]), float(cam_y[0]))
     # Snapshot raw (unfiltered) pose for the "raw" frontend display.
     # Orientation rotation is geometric and applied for coordinate alignment;
     # confidence filtering / gap interpolation / median smoothing are skipped.

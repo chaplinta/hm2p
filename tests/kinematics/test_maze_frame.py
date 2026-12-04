@@ -17,6 +17,7 @@ from hm2p.kinematics.maze_frame import (
     maze_frame_from_meta,
     order_corners,
     parse_behav_meta,
+    remaining_turn_deg,
     roi_is_usable,
     roi_sides,
     turn_ccw,
@@ -120,6 +121,36 @@ def test_upright_session_uses_the_raw_outline_as_it_is(tmp_path):
     assert frame["roi_source"] == ROI_FROM_RAW and frame["video_turned"] is False
     assert frame["camera_center_px"] == (1280 / 2 - 63, 1024 / 2 - 249)
     assert abs(frame["maze_rotation_deg"]) < 1.0
+    assert frame["remaining_turn_deg"] == 0.0
+    assert frame["rotation_deg"] == frame["maze_rotation_deg"]
+
+
+def test_remaining_turn():
+    assert remaining_turn_deg(0, False) == 0.0
+    assert remaining_turn_deg(90.0, True) == 0.0  # the legacy crop turned the video
+    assert remaining_turn_deg(180, False) == 180.0
+    assert remaining_turn_deg(270, True) == 180.0
+    for sheet, turned in ((90, False), (0, True), (180, True), (45, False)):
+        with pytest.raises(ValueError, match="neither 0 nor 180"):
+            remaining_turn_deg(sheet, turned)
+
+
+def test_session_turned_by_180_lists_the_corners_in_maze_order(tmp_path):
+    meta = parse_behav_meta(_write_meta(tmp_path / "m.txt", LANDSCAPE, LANDSCAPE))
+    upright = maze_frame_from_meta(meta)
+    frame = maze_frame_from_meta(meta, sheet_orientation_deg=180.0)
+    # the top-left corner of the maze is the bottom-right corner in the video
+    np.testing.assert_array_equal(frame["maze_corners_px"], np.array(LANDSCAPE)[[2, 3, 0, 1]])
+    assert frame["remaining_turn_deg"] == 180.0
+    # the tilt is that of the outline as the video shows it
+    assert frame["maze_rotation_deg"] == upright["maze_rotation_deg"]
+    assert frame["rotation_deg"] == pytest.approx(180.0 + upright["maze_rotation_deg"])
+    assert frame["camera_center_px"] == upright["camera_center_px"]
+    # the outline turned by 180 degrees about any point is upright again
+    turned = 2 * np.array([480.0, 310.0]) - frame["maze_corners_px"]
+    np.testing.assert_array_equal(order_corners(turned), turned)
+    with pytest.raises(ValueError, match="neither 0 nor 180"):
+        maze_frame_from_meta(meta, sheet_orientation_deg=90.0)
 
 
 def test_reflected_stored_outline_is_ignored_when_the_raw_outline_is_usable(tmp_path):
@@ -127,10 +158,11 @@ def test_reflected_stored_outline_is_ignored_when_the_raw_outline_is_usable(tmp_
     raw = [(172.0, 86.0), (776.0, 86.0), (776.0, 526.0), (172.0, 526.0)]
     stored = [(172.0, 554.0), (776.0, 554.0), (776.0, 114.0), (172.0, 114.0)]
     meta = parse_behav_meta(_write_meta(tmp_path / "m.txt", stored, raw, crop=(64, 272, 864, 640)))
-    frame = maze_frame_from_meta(meta)
-    np.testing.assert_array_equal(frame["maze_corners_px"], raw)
+    frame = maze_frame_from_meta(meta, sheet_orientation_deg=180.0)
+    np.testing.assert_array_equal(frame["maze_corners_px"], np.array(raw)[[2, 3, 0, 1]])
     assert frame["roi_source"] == ROI_FROM_RAW and frame["video_turned"] is False
     assert frame["maze_rotation_deg"] == pytest.approx(0.0)
+    assert frame["rotation_deg"] == pytest.approx(180.0)
 
 
 @pytest.mark.parametrize(
@@ -143,8 +175,9 @@ def test_reflected_stored_outline_is_ignored_when_the_raw_outline_is_usable(tmp_
 def test_turned_session_turns_the_raw_outline_and_the_camera_centre(tmp_path, stored):
     crop = (269, 98, 672, 832)  # taller than wide: the video is 832 x 672
     meta = parse_behav_meta(_write_meta(tmp_path / "m.txt", stored, PORTRAIT, crop=crop))
-    frame = maze_frame_from_meta(meta)
+    frame = maze_frame_from_meta(meta, sheet_orientation_deg=90.0)
     assert frame["video_turned"] is True and frame["roi_source"] == ROI_FROM_RAW
+    assert frame["remaining_turn_deg"] == 0.0 and frame["rotation_deg"] == pytest.approx(0.0)
     # (x, y) -> (y, 672 - x): x 124..554 -> y 118..548; y 120..709 -> x 120..709
     np.testing.assert_array_equal(
         frame["maze_corners_px"], [(120, 118), (709, 118), (709, 548), (120, 548)]
@@ -163,7 +196,7 @@ def test_turned_session_with_placeholder_raw_outline_falls_back_to_the_stored_on
     stored = [(124.0, 120.0), (124.0, 547.0), (711.0, 547.0), (711.0, 120.0)]
     crop = (270, 99, 640, 832)
     meta = parse_behav_meta(_write_meta(tmp_path / "m.txt", stored, placeholder, crop=crop))
-    frame = maze_frame_from_meta(meta)
+    frame = maze_frame_from_meta(meta, 90.0)
     assert frame["roi_source"] == ROI_FROM_STORED_UNSWAPPED and frame["video_turned"] is True
     # exchanged back: x 120..547, y 124..711; turned: x 124..711, y 93..520
     np.testing.assert_array_equal(
@@ -171,7 +204,7 @@ def test_turned_session_with_placeholder_raw_outline_falls_back_to_the_stored_on
     )
     # stored corners that are not exchanged are turned as they are
     meta = parse_behav_meta(_write_meta(tmp_path / "n.txt", PORTRAIT, placeholder, crop=crop))
-    frame = maze_frame_from_meta(meta)
+    frame = maze_frame_from_meta(meta, 90.0)
     assert frame["roi_source"] == ROI_FROM_STORED
     np.testing.assert_array_equal(
         frame["maze_corners_px"], [(120, 86), (709, 86), (709, 516), (120, 516)]

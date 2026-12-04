@@ -217,16 +217,27 @@ class TestParseMetaTxt:
         stored = [[124.0, 120.0], [554.0, 120.0], [554.0, 709.0], [124.0, 709.0]]
         raw = [[x + 269, y + 98] for x, y in stored]
         self._write_meta(meta, 0.8, stored, crop_x=269, crop_y=98, crop_wh=(672, 832), raw=raw)
-        mm_per_pix, frame = parse_meta_frame(meta)
+        with pytest.raises(ValueError, match="neither 0 nor 180"):
+            parse_meta_frame(meta)  # a turned video needs the sheet orientation of 90
+        mm_per_pix, frame = parse_meta_frame(meta, 90.0)
         assert mm_per_pix == pytest.approx(0.8)
+        assert frame["rotation_deg"] == pytest.approx(0.0)
         assert frame["video_turned"] is True and frame["roi_source"] == "raw"
         np.testing.assert_allclose(
             frame["maze_corners_px"], [[120, 118], [709, 118], [709, 548], [120, 548]]
         )
         assert frame["camera_center_px"] == (512.0 - 98, 672 - (640.0 - 269))
-        _, corners, centre, rot = parse_meta_txt(meta)
+        _, corners, centre, rot = parse_meta_txt(meta, 90.0)
         np.testing.assert_allclose(corners, frame["maze_corners_px"])
         assert centre == frame["camera_center_px"] and rot == pytest.approx(0.0)
+
+    def test_orientation_180_leaves_a_half_turn(self, tmp_path):
+        meta = tmp_path / "meta.txt"
+        self._write_meta(meta, 0.5, self.CORNERS)
+        _, frame = parse_meta_frame(meta, 180.0)
+        assert frame["remaining_turn_deg"] == 180.0
+        assert frame["rotation_deg"] == pytest.approx(180.0 + frame["maze_rotation_deg"])
+        np.testing.assert_allclose(frame["maze_corners_px"][0], self.CORNERS[2])
 
     def test_unusable_outline_raises(self, tmp_path):
         meta = tmp_path / "meta.txt"

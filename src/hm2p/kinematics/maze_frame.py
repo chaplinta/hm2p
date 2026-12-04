@@ -26,13 +26,26 @@ checked on 2026-12-04, see docs/qc-reports.md, "Maze frame"):
 
 The rule used here: take the corners of the crop frame (the ``_raw`` fields
 minus the crop offset), turn them with the video where the crop is taller
-than wide, and order them by position. With this outline 94.8 to 100 % of
-confident body-centre positions lie inside the maze polygon in every session
-(99.9 to 100 % in the seven turned sessions; 31 to 44 % there with the
-unturned corners).
+than wide, and order them by position.
 
-The ``orientation`` column of ``experiments.csv`` is therefore not applied to
-the keypoints: the video the tracker ran on is already upright.
+The ``orientation`` column of ``experiments.csv`` gives the turn of a session
+against the standard orientation of the maze in the image (wide inner block
+at the top, two small blocks at the bottom). Only the part of it that the
+legacy video processing has not applied is left for stage 3:
+
+- ``orientation = 90``: the video was turned by the legacy processing and
+  shows the maze in the standard orientation. Nothing is left to apply.
+- ``orientation = 180``: the video was not turned and shows the maze turned
+  by 180 degrees. Stage 3 turns the keypoints by 180 degrees, and the corners
+  are listed in the order of the maze (the top-left corner of the maze is at
+  the bottom right of the video).
+
+The maze is symmetric left to right but not top to bottom, so the fraction
+of body positions inside the maze polygon tells the two orientations apart:
+in the three sessions with ``orientation = 180`` it is 95.4 to 99.1 % as the
+video shows the maze and 99.8 to 99.9 % turned by 180 degrees; in the seven
+sessions with ``orientation = 90`` it is 99.9 to 100 % as the video shows the
+maze (8 to 44 % with the corners of the crop frame left unturned).
 """
 
 from __future__ import annotations
@@ -169,27 +182,63 @@ def parse_behav_meta(meta_path: Path) -> dict[str, Any]:
     }
 
 
-def maze_frame_from_meta(meta: dict[str, Any]) -> dict[str, Any]:
+def remaining_turn_deg(sheet_orientation_deg: float, video_turned: bool) -> float:
+    """Part of the sheet orientation that the legacy video processing has not applied.
+
+    Args:
+        sheet_orientation_deg: ``orientation`` of ``experiments.csv`` (0, 90 or 180).
+        video_turned: True if the tracked video is the crop turned by 90 degrees.
+
+    Returns:
+        0.0 or 180.0: the turn stage 3 still has to apply to the keypoints.
+
+    Raises:
+        ValueError: For a combination that does not occur in the data and for
+            which the frame of the video is therefore not known (for example
+            ``orientation = 90`` with a video that was not turned).
+    """
+    left = (float(sheet_orientation_deg) - (90.0 if video_turned else 0.0)) % 360.0
+    if left not in (0.0, 180.0):
+        raise ValueError(
+            f"orientation {sheet_orientation_deg} with video_turned={video_turned} "
+            "leaves a turn that is neither 0 nor 180 degrees"
+        )
+    return left
+
+
+def maze_frame_from_meta(
+    meta: dict[str, Any], sheet_orientation_deg: float = 0.0
+) -> dict[str, Any]:
     """Maze outline and camera centre in the frame of the tracked video.
 
     Args:
         meta: Output of :func:`parse_behav_meta`.
+        sheet_orientation_deg: ``orientation`` of ``experiments.csv``.
 
     Returns:
         Dict with keys
 
-        - ``maze_corners_px``: (4, 2) float64, ordered [top-left, top-right,
-          bottom-right, bottom-left] in the video frame
+        - ``maze_corners_px``: (4, 2) float64 corner positions in the video
+          frame, in the order of the maze: [top-left, top-right,
+          bottom-right, bottom-left] of the maze in its standard
+          orientation. For a session that is turned by 180 degrees in the
+          video the first corner is therefore at the bottom right of the
+          video.
         - ``camera_center_px``: (cx, cy) optical centre in the video frame
         - ``maze_rotation_deg``: tilt of the outline against the image axes
           (:func:`hm2p.kinematics.perspective.compute_maze_rotation`)
+        - ``remaining_turn_deg``: 0.0 or 180.0 (:func:`remaining_turn_deg`)
+        - ``rotation_deg``: ``remaining_turn_deg + maze_rotation_deg``, the
+          rotation stage 3 applies to keypoints, corners and camera centre
         - ``video_turned``: True if the crop is taller than wide, i.e. the
           video is the crop turned 90 degrees counter-clockwise
         - ``roi_source``: which fields the outline was taken from
           (``ROI_FROM_*``)
 
     Raises:
-        ValueError: If neither set of corner fields is a usable outline.
+        ValueError: If neither set of corner fields is a usable outline, or
+            the orientation cannot be combined with the video
+            (:func:`remaining_turn_deg`).
     """
     crop_x, crop_y, crop_w, crop_h = meta["crop"]
     turned = crop_w is not None and crop_h is not None and crop_h > crop_w
@@ -220,10 +269,18 @@ def maze_frame_from_meta(meta: dict[str, Any]) -> dict[str, Any]:
         corners = turn_ccw(corners, crop_w)
         centre = turn_ccw(centre, crop_w)
     corners = order_corners(corners)
+    tilt = float(compute_maze_rotation(corners))
+    left = remaining_turn_deg(sheet_orientation_deg, bool(turned))
+    if left == 180.0:
+        # the maze is turned by 180 degrees in the video: its top-left corner
+        # is the bottom-right corner of the outline as the video shows it
+        corners = corners[[2, 3, 0, 1]]
     return {
         "maze_corners_px": corners,
         "camera_center_px": (float(centre[0, 0]), float(centre[0, 1])),
-        "maze_rotation_deg": float(compute_maze_rotation(corners)),
+        "maze_rotation_deg": tilt,
+        "remaining_turn_deg": left,
+        "rotation_deg": left + tilt,
         "video_turned": bool(turned),
         "roi_source": source,
     }
