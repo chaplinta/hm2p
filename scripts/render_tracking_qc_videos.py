@@ -102,6 +102,12 @@ def load_session(mirror: Path, exp_id: str, kinematics: Path | None = None) -> d
             name: k[name][:]
             for name in ("light_on", "bad_behav", "x_head_mm", "y_head_mm", "hd_deg")
         }
+        # reasons of the stage 3 plausibility rules (absent in older files)
+        n_kin = kin["hd_deg"].shape[0]
+        reasons = {
+            name: k[name][:] if name in k else np.zeros(n_kin, dtype=np.uint8)
+            for name in ("hd_reason", "head_reason", "body_reason")
+        }
     masks, _ = qtrk.confident_off_animal(kp, parts, cutoff, qtrk.off_animal_threshold_px(scale))
     removed = (
         tv.stage3_removed_masks(ds, parts, cutoff, max_dist_mm / scale)
@@ -124,6 +130,7 @@ def load_session(mirror: Path, exp_id: str, kinematics: Path | None = None) -> d
         "x_head_mm": kin["x_head_mm"],
         "y_head_mm": kin["y_head_mm"],
         "hd_deg": kin["hd_deg"],
+        "reasons": reasons,
         "background": pdir / BACKGROUND,
     }
 
@@ -250,8 +257,18 @@ def render(
     for b in parts:
         any_off |= states[b][:n] == tv.STATE_OFF
         any_removed |= states[b][:n] == tv.STATE_REMOVED
+    reasons = session.get("reasons") or {}
+    zero = np.zeros(n_pose, dtype=np.uint8)
+    hd_r, head_r, body_r = (
+        reasons.get(name, zero) for name in ("hd_reason", "head_reason", "body_reason")
+    )
     strip = tv.timeline_strip(
-        any_off, session["light"][:n], session["bad"][:n], OUT_W, removed=any_removed
+        any_off,
+        session["light"][:n],
+        session["bad"][:n],
+        OUT_W,
+        removed=any_removed,
+        not_reported=hd_r[:n] != 0,
     )
     cols = tv.frame_column(n, OUT_W)
     px = {b: (np.asarray(kp[b]["x"]) * sx, np.asarray(kp[b]["y"]) * sy) for b in parts}
@@ -322,6 +339,9 @@ def render(
         banner, banner_bgr = tv.off_banner(st), tv.OFF_BGR
         if banner is None:
             banner, banner_bgr = tv.removed_banner(st), tv.REMOVED_BGR
+        if banner is None:
+            banner = tv.not_reported_banner(int(hd_r[i]), int(head_r[i]), int(body_r[i]))
+            banner_bgr = tv.NOT_REPORTED_BGR
         draw_hud(img, OUT_H, strip, int(cols[i]), status, banner, parts, banner_bgr)
         ff.stdin.write(img.tobytes())
         done += 1
@@ -335,6 +355,7 @@ def render(
         "frames": done,
         "off_frames": int(any_off[:done].sum()),
         "removed_frames": int(any_removed[:done].sum()),
+        "hd_not_reported_frames": int((hd_r[:done] != 0).sum()),
     }
 
 

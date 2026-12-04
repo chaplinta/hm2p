@@ -10,7 +10,9 @@ from hypothesis import strategies as st
 from hm2p.qc.tracking_video import (
     BAD_BEHAV_BGR,
     KEYPOINT_BGR,
+    NOT_REPORTED_BGR,
     OFF_BGR,
+    REASON_TEXT,
     REMOVED_BGR,
     SHORT_NAME,
     SKELETON,
@@ -22,6 +24,7 @@ from hm2p.qc.tracking_video import (
     frame_column,
     hud_text,
     keypoint_states,
+    not_reported_banner,
     off_banner,
     removed_banner,
     stage3_removed_masks,
@@ -203,3 +206,31 @@ def test_removed_banner():
     assert removed_banner({"nose_tip": STATE_KEPT, "neck": STATE_OFF}) is None
     banner = removed_banner({"nose_tip": STATE_REMOVED, "tail_base": STATE_REMOVED})
     assert banner == "REMOVED BY STAGE 3, OFF THE MOUSE: nose, tail base"
+
+
+def test_not_reported_banner_and_reason_text_match_the_stage3_codes():
+    from hm2p.kinematics import plausibility as pl
+
+    assert set(REASON_TEXT) == set(pl.REASON_NAMES) - {pl.REASON_OK}
+    assert not_reported_banner(0, 0, 0) is None
+    assert (
+        not_reported_banner(pl.REASON_EXCURSION, 0, pl.REASON_SPEED)
+        == "NOT REPORTED BY STAGE 3: head direction (jump and back), body position (too fast)"
+    )
+    assert not_reported_banner(0, pl.REASON_TOO_FEW, 0).endswith(
+        "head position (too few keypoints)"
+    )
+    assert not_reported_banner(9, 0, 0).endswith("head direction (9)")
+
+
+def test_timeline_strip_marks_columns_where_head_direction_is_not_reported():
+    n, width = 1000, 10
+    nr = np.zeros(n, bool)
+    nr[100:150] = True  # half of column 1
+    nr[300:310] = True  # a tenth of column 3: below the share
+    strip = timeline_strip(
+        np.zeros(n, bool), np.ones(n, bool), np.zeros(n, bool), width, not_reported=nr
+    )
+    top = (strip[:4] == NOT_REPORTED_BGR).all(axis=2).all(axis=0)
+    assert top.tolist() == [False, True] + [False] * 8
+    assert tuple(strip[5, 1]) == (46, 46, 46)  # only the top four rows
