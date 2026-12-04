@@ -695,7 +695,7 @@ Columns:
 | `zstack_id` | str | Reference z-stack session ID |
 | `fibre` | str | Fibre type (e.g. `SFB`) |
 | `lens` | str | Camera lens (`f4mm` or `f6mm`) |
-| `orientation` | float | Rotation angle (degrees) applied to all keypoint coords to correct for per-session camera placement variation; ensures HD is referenced consistently across sessions |
+| `orientation` | float | Turn (degrees: 0, 90, 180) of the session against the standard orientation of the maze in the image. The legacy cropped videos already have the 90° turn applied; Stage 3 applies only the 180° turn (`hm2p.kinematics.maze_frame`, docs/qc-reports.md "Maze frame and orientation") |
 | `maze_session_num` | int | Which visit to the maze for this animal |
 | `bad_2p_frames` | str | Manual bad-frame ranges, format `start-end;start-end` (frame numbers) |
 | `bad_behav_times` | str | Manual bad-behaviour ranges, format `MM:SS-MM:SS;…` |

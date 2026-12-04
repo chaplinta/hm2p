@@ -185,6 +185,62 @@ and to the maze coordinates in that way only in the 16 sessions with
 relations (direct near 180°, direct near −90°, direct near 90°, mirrored near
 −90° or 10°).
 
+#### Maze frame and orientation (fixed 2026-12-04)
+
+The differences in "HD vs maze frame" above had one cause. The videos the
+tracker ran on were made by the legacy pre-processing, which had already
+turned the video of the seven sessions with `orientation = 90` by 90 degrees
+counter-clockwise (they show the maze in its standard orientation: wide
+inner block at the top, two small blocks at the bottom). Stage 3 turned the
+keypoints by the `orientation` value a second time, and used the maze
+corners of `meta.txt` as stored, in four different orders and two different
+frames. The three sessions with `orientation = 180` are different: their
+video was not turned and shows the maze turned by 180 degrees, and a second
+defect (the tilt estimate returned −90° for their corner order) made the
+applied rotation 90° in two of them.
+
+`hm2p.kinematics.maze_frame` now puts the maze outline and the camera centre
+into the frame of the tracked video (corners from the `_raw` fields minus the
+crop offset, turned with the video where the crop is taller than wide) and
+works out the rotation still to apply: nothing for `orientation = 90`, 180
+degrees for `orientation = 180`, plus the tilt of the maze (under 1°).
+Keypoints, corners and camera centre are turned about one centre.
+
+Evidence, from the pose files and `meta.txt` of all 26 sessions:
+
+- The tracked video is wider than high in every session, and so is the range
+  of the body centre. In the seven turned sessions the crop recorded in
+  `meta.txt` is taller than wide (for example 672 × 832 for a 832 × 672
+  video).
+- The maze is symmetric left to right and not top to bottom, so the fraction
+  of body-centre positions inside the maze polygon tests the frame. With the
+  outline turned counter-clockwise with the video it is 99.9 to 100 % in the
+  seven turned sessions (8 to 44 % with the crop-frame corners unturned;
+  88 to 96 % turned by a further 180 degrees). In the three sessions with
+  `orientation = 180` it is 95.4 to 99.1 % as the video shows the maze and
+  99.8 to 99.9 % turned by 180 degrees.
+- One session (20221003_14_36_54) holds a 4 × 4 px placeholder in the `_raw`
+  corner fields; its outline is taken from the stored corners with x and y
+  exchanged back.
+
+Result of a local re-run of stage 3 for all 26 sessions (2026-12-04, not
+uploaded, with the filter for keypoints off the mouse): 98.4 to 100 % of
+body positions inside the maze polygon before clipping (99.5 % or more in
+all sessions but the excluded 20220804_13_52_02), and "HD vs maze frame" is
+the same in all 26 sessions (mirrored, offset within 18° of 180°).
+
+Not settled by these data: whether the turn of the `orientation = 180`
+sessions is a turn of the camera or of the maze in the room. In both cases
+the maze coordinates and head direction are now in the frame of the maze in
+its standard orientation.
+
+`kinematics.h5` records `orientation_deg` (the rotation applied),
+`sheet_orientation_deg`, `remaining_turn_deg`, `video_turned`,
+`maze_roi_source`, `maze_corners_px` and `maze_inside_frac`. Two columns on
+the page read these attributes (no level set): "Removed as off the mouse"
+(largest per-keypoint fraction of frames removed by the stage 3 filter) and
+"Body inside maze". Files written before this change show a dash.
+
 Also on the page:
 
 - **Trajectory map.** Every third frame (10 Hz) of the filtered body position

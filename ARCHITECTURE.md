@@ -424,6 +424,12 @@ S3 path: `kinematics/{sub}/{ses}/kinematics.h5`
 Attributes stored on the root group:
 - `session_id`, `tracker`, `confidence_threshold`, `gap_fill_frames`,
   `scale_mm_per_px`, `orientation_deg`, `speed_active_threshold_cm_s`
+- `orientation_deg` is the rotation stage 3 applied (the part of the sheet
+  orientation the tracked video does not already have, plus the tilt of the
+  maze); `sheet_orientation_deg`, `remaining_turn_deg`, `video_turned`,
+  `maze_roi_source`, `maze_corners_px` (video frame, maze order) and
+  `maze_inside_frac` record how the maze frame was derived
+  (`hm2p.kinematics.maze_frame`; absent in files written before 2026-12-04)
 - `max_dist_from_centre_mm`, `off_animal_rejected_frac_<keypoint>` — limit of
   the off-animal keypoint filter and the fraction of frames it removed per
   pipeline keypoint (absent in files written before 2026-12-04)

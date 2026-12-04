@@ -161,7 +161,7 @@ Do not pin to old versions without a documented compatibility reason.
 **NeuroBlueprint session name:** `ses-{YYYYMMDD}T{HHMMSS}` (e.g. `ses-20220804T135202`) — full timestamp required as multiple sessions per day exist.
 **Ground-truth registry:** `metadata/animals.csv`, `metadata/experiments.csv`.
 **Experiment types:** All sessions are q-rose maze only. Side camera (`_side_left.camera.mp4`) is never used — ignore it.
-**orientation column:** Per-session rotation angle (degrees) in `experiments.csv` to correct for camera placement variation. Applied as a 2D rotation to all keypoint coordinates before HD computation.
+**orientation column:** Per-session turn (degrees: 0, 90 or 180) in `experiments.csv` against the standard orientation of the maze in the image. The videos the tracker ran on already have the 90° turn applied (legacy crop), so Stage 3 does not apply it again; it applies the 180° turn, which those videos do not have. `hm2p.kinematics.maze_frame` works this out per session and also puts the maze corners and camera centre of `meta.txt` into the frame of the tracked video. Never pass the column value to `kinematics.compute.run` directly.
 **New columns needed in experiments.csv:** `extractor` (default `"suite2p"`) and `tracker` (default `"dlc"`) — to be added when setting up the project skeleton (deferred).
 **Data volume:** ~113 GB to upload to S3 (26 sessions × ~4 GB average, excl. side_left and red.tif).
 
