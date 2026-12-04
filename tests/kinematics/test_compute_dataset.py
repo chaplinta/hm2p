@@ -711,6 +711,48 @@ class TestKinematicsRun:
         finally:
             _remove_mock_movement()
 
+    def test_run_off_animal_filter_attrs(self, tmp_path: Path) -> None:
+        """The off-animal limit and the per-keypoint rejected fractions are stored."""
+        from hm2p.io.hdf5 import read_attrs
+
+        ts_h5 = tmp_path / "timestamps.h5"
+        self._write_timestamps(ts_h5, n_cam=200)
+        pose_ds = self._make_pose_ds(200)
+        corners = np.array([[149, 72], [764, 82], [757, 509], [143, 500]], dtype=np.float64)
+        kwargs = {
+            "pose_path": tmp_path / "fake_pose.h5",
+            "timestamps_h5": ts_h5,
+            "session_id": "off_animal_test",
+            "tracker": "dlc",
+            "orientation_deg": 0.0,
+            "scale_mm_per_px": 0.5,
+            "maze_corners_px": corners,
+            "bad_behav_intervals": [],
+        }
+
+        self._setup_mocks(pose_ds)
+        try:
+            # default: 100 mm, here 200 px. The ears circle (400, 300) while the body
+            # crosses the frame, so the ears are beyond the limit at both ends.
+            run(output_path=tmp_path / "default.h5", **kwargs)
+            attrs = read_attrs(tmp_path / "default.h5")
+            assert float(attrs["max_dist_from_centre_mm"]) == 100.0
+            assert 0.0 < float(attrs["off_animal_rejected_frac_left_ear"]) < 1.0
+            assert float(attrs["off_animal_rejected_frac_mouse_center"]) == 0.0
+            assert "off_animal_rejected_frac_nose_tip" not in attrs  # not in the pose file
+
+            run(output_path=tmp_path / "wide.h5", max_dist_from_centre_mm=5000.0, **kwargs)
+            attrs = read_attrs(tmp_path / "wide.h5")
+            assert float(attrs["max_dist_from_centre_mm"]) == 5000.0
+            assert float(attrs["off_animal_rejected_frac_left_ear"]) == 0.0
+
+            run(output_path=tmp_path / "off.h5", max_dist_from_centre_mm=None, **kwargs)
+            attrs = read_attrs(tmp_path / "off.h5")
+            assert attrs["max_dist_from_centre_mm"] == "none"
+            assert not [k for k in attrs if k.startswith("off_animal_rejected_frac_")]
+        finally:
+            _remove_mock_movement()
+
     def test_run_provenance_attrs_default_unknown(self, tmp_path: Path) -> None:
         """dlc_model_name and dlc_snapshot default to 'unknown' when not provided."""
         from hm2p.io.hdf5 import read_attrs

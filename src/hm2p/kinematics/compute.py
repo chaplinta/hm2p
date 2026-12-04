@@ -19,6 +19,11 @@ Falls back gracefully when keypoints are occluded (e.g. nose behind the
 
 Individual HD estimates are stored alongside the fused signal for QC.
 
+Keypoint filtering, in order: likelihood cut-off, rejection of keypoints that
+lie far from the other keypoints of the same frame
+(:func:`reject_off_animal_keypoints`), linear fill of short gaps, 3-frame
+median.
+
 Position is separated into:
   - Head position: confidence-weighted average of 3 head-keypoint estimates.
   - Body position: confidence-weighted centroid of mid_back, mouse_center,
@@ -32,6 +37,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -110,6 +116,26 @@ _NECK: str = "neck"
 
 # Keypoints used for body centroid position
 _BODY_KEYPOINTS: tuple[str, ...] = ("mid_back", "mouse_center", "tail_base")
+
+# The eight keypoints that head direction, head position and body position
+# are computed from.
+_PIPELINE_KEYPOINTS: tuple[str, ...] = (
+    _NOSE,
+    _EAR_LEFT,
+    _EAR_RIGHT,
+    _IMPLANT,
+    _NECK,
+    *_BODY_KEYPOINTS,
+)
+
+# A keypoint further than this from the per-frame centre of the pipeline
+# keypoints is treated as not on the animal (see reject_off_animal_keypoints).
+# A mouse is about 100 mm from nose to tail base, so no keypoint of a
+# correctly tracked animal is this far from the centre of the others.
+DEFAULT_MAX_DIST_FROM_CENTRE_MM: float = 100.0
+
+# Fewest finite pipeline keypoints in a frame for its centre to be used.
+_MIN_KEYPOINTS_FOR_CENTRE: int = 3
 
 # SuperAnimal → project bodypart name mapping.
 # The SA model outputs "nose" instead of "nose_tip" and
@@ -942,6 +968,74 @@ def filter_by_keypoint_quantile(
         threshold_map[str(kp_name)] = float(thresholds.sel(keypoints=kp_name).values)
 
     return ds.assign(position=filtered_pos), threshold_map
+
+
+def reject_off_animal_keypoints(
+    ds: xr.Dataset,
+    max_dist_px: float,
+    centre_keypoints: tuple[str, ...] = _PIPELINE_KEYPOINTS,
+    min_keypoints: int = _MIN_KEYPOINTS_FOR_CENTRE,
+) -> tuple[xr.Dataset, dict[str, float]]:
+    """Set position to NaN for keypoints that lie far from the others in the same frame.
+
+    The likelihood cut-off keeps a keypoint wherever it is. The tracker
+    sometimes places a single keypoint on a fixed spot of the arena, far from
+    the animal, with high likelihood (docs/qc-reports.md, tracking). This
+    filter removes such placements. It is applied after the likelihood
+    cut-off, so positions already set to NaN take no part in it.
+
+    For each frame the centre is the per-axis median of the finite
+    *centre_keypoints*. Every keypoint of the Dataset further than
+    *max_dist_px* from that centre is set to NaN. The median is used, and not
+    one reference keypoint, so that a misplaced reference does not lead to
+    the rejection of the correctly placed keypoints. Frames with fewer than
+    *min_keypoints* finite centre keypoints are left unchanged, because with
+    one or two keypoints it cannot be decided which one is misplaced.
+
+    This is not a movement function: movement has no filter on the distance
+    between keypoints. The distance is a plain Euclidean norm over ``space``.
+
+    Args:
+        ds: movement Dataset (after the likelihood filter).
+        max_dist_px: Largest allowed distance from the centre, in pixels.
+        centre_keypoints: Keypoints the centre is computed from; names absent
+            from the Dataset are ignored.
+        min_keypoints: Fewest finite centre keypoints for a frame to be
+            filtered.
+
+    Returns:
+        Tuple of (filtered Dataset, dict mapping keypoint name to the fraction
+        of frames in which the filter set it to NaN).
+
+    Raises:
+        ValueError: If *max_dist_px* is not a positive number.
+    """
+    if not max_dist_px > 0:
+        raise ValueError(f"max_dist_px must be positive, got {max_dist_px}")
+
+    pos = ds.position
+    names = [str(k) for k in pos.coords["keypoints"].values.tolist()]
+    present = [k for k in centre_keypoints if k in names]
+    if len(present) < min_keypoints or pos.sizes["time"] == 0:
+        return ds, dict.fromkeys(names, 0.0)
+
+    sub = pos.sel(keypoints=present)
+    finite = sub.notnull().all(dim="space")  # (time, keypoints, individuals)
+    n_finite = finite.sum(dim="keypoints")  # (time, individuals)
+    with warnings.catch_warnings():
+        # frames without any finite keypoint give an all-NaN slice
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        centre = sub.where(finite).median(dim="keypoints", skipna=True)
+
+    delta = pos - centre
+    dx = delta.sel(space="x", drop=True)
+    dy = delta.sel(space="y", drop=True)
+    dist = (dx**2 + dy**2) ** 0.5  # NaN where the keypoint or the centre is NaN
+    far = (dist > max_dist_px) & (n_finite >= min_keypoints)
+
+    rejected = {name: float(far.sel(keypoints=name).mean()) for name in names}
+    filtered_pos = pos.where(~far).transpose(*pos.dims)
+    return ds.assign(position=filtered_pos), rejected
 
 
 def interpolate_gaps(ds: xr.Dataset, max_gap_frames: int = 5) -> xr.Dataset:
@@ -1856,6 +1950,7 @@ def run(
     confidence_threshold: float | str = DEFAULT_CONFIDENCE_THRESHOLD,
     gap_fill_frames: int = 5,
     speed_active_threshold: float = SPEED_ACTIVE_THRESHOLD,
+    max_dist_from_centre_mm: float | None = DEFAULT_MAX_DIST_FROM_CENTRE_MM,
     camera_center_px: tuple[float, float] | None = None,
     camera_height_mm: float = 700.0,
     dlc_model_name: str = "unknown",
@@ -1892,6 +1987,10 @@ def run(
             against travel direction while running (docs/qc-reports.md).
         gap_fill_frames: Max frames to interpolate over.
         speed_active_threshold: cm/s threshold for active/inactive state.
+        max_dist_from_centre_mm: Keypoints further than this (mm) from the
+            per-frame centre of the pipeline keypoints are set to NaN after
+            the likelihood filter (:func:`reject_off_animal_keypoints`).
+            ``None`` switches the filter off. Default 100 mm.
         camera_center_px: Camera optical centre in cropped-frame pixels for
             perspective correction. If None, perspective correction is skipped.
         camera_height_mm: Camera-to-floor distance in mm (default 700).
@@ -1941,6 +2040,16 @@ def run(
         )
     else:
         ds = filter_low_confidence(ds, threshold=float(confidence_threshold))
+    rejected_frac: dict[str, float] | None = None
+    if max_dist_from_centre_mm is not None:
+        ds, rejected_frac = reject_off_animal_keypoints(
+            ds, max_dist_px=float(max_dist_from_centre_mm) / float(scale_mm_per_px)
+        )
+        _log.info(
+            "Keypoints more than %g mm from the frame centre set to NaN (fraction of frames): %s",
+            max_dist_from_centre_mm,
+            ", ".join(f"{k}={rejected_frac.get(k, 0.0):.4f}" for k in _PIPELINE_KEYPOINTS),
+        )
     ds = interpolate_gaps(ds, max_gap_frames=gap_fill_frames)
     # 3 frames at 30fps ≈ 100ms (old pipeline: 5 frames at 100fps = 50ms)
     ds = median_filter_dataset(ds, window=3)
@@ -2107,6 +2216,9 @@ def run(
         "tracker": tracker,
         "confidence_threshold": str(confidence_threshold),
         "gap_fill_frames": gap_fill_frames,
+        "max_dist_from_centre_mm": (
+            "none" if max_dist_from_centre_mm is None else float(max_dist_from_centre_mm)
+        ),
         "scale_mm_per_px": scale_mm_per_px,
         "orientation_deg": orientation_deg,
         "speed_active_threshold_cm_s": speed_active_threshold,
@@ -2117,4 +2229,8 @@ def run(
     if applied_thresholds is not None:
         for kp_name, thr in applied_thresholds.items():
             attrs[f"confidence_threshold_{kp_name}"] = float(thr)
+    if rejected_frac is not None:
+        for kp_name in _PIPELINE_KEYPOINTS:
+            if kp_name in rejected_frac:
+                attrs[f"off_animal_rejected_frac_{kp_name}"] = float(rejected_frac[kp_name])
     write_h5(output_path, datasets, attrs=attrs)

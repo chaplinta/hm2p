@@ -7,9 +7,14 @@ what stage 3 made of it, so that errors can be seen in context:
   (likelihood at or above the cut-off) and as a ring when it drops them;
 - keypoints that stage 3 keeps although they lie off the mouse
   (:func:`hm2p.qc.tracking.confident_off_animal`), drawn in red;
+- keypoints that pass the likelihood cut-off but are removed by the stage 3
+  filter for keypoints off the animal
+  (:func:`hm2p.kinematics.compute.reject_off_animal_keypoints`), drawn as a
+  cross;
 - the stage 3 head position and head direction;
 - a strip along the bottom with the whole session: where the off-mouse frames
-  are, the dark epochs and the ``bad_behav`` intervals.
+  and the frames with a removed keypoint are, the dark epochs and the
+  ``bad_behav`` intervals.
 
 This module holds the parts that do not need a video library (states, the
 timeline strip, the status text). ``scripts/render_tracking_qc_videos.py``
@@ -18,8 +23,13 @@ draws them with OpenCV and encodes with ffmpeg.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 import numpy.typing as npt
+
+if TYPE_CHECKING:
+    import xarray as xr
 
 # BGR, as OpenCV draws
 KEYPOINT_BGR: dict[str, tuple[int, int, int]] = {
@@ -52,12 +62,14 @@ SKELETON: tuple[tuple[str, str], ...] = (
     ("right_ear", "head_midpoint"),
 )
 OFF_BGR = (60, 60, 255)
+REMOVED_BGR = (0, 190, 255)
 BAD_BEHAV_BGR = (0, 150, 220)
 
 STATE_MISSING = 0  # no coordinates
 STATE_DROPPED = 1  # likelihood below the cut-off: stage 3 discards it
 STATE_KEPT = 2  # likelihood at or above the cut-off
 STATE_OFF = 3  # kept, but more than the allowed distance from the body centre
+STATE_REMOVED = 4  # passes the cut-off, removed by the stage 3 off-animal filter
 
 STRIP_HEIGHT = 22
 STRIP_FULL_SCALE = 0.3  # fraction of off-mouse frames in a column drawn at full height
@@ -68,6 +80,7 @@ def keypoint_states(
     parts: list[str],
     off_masks: dict[str, np.ndarray],
     cutoff: float,
+    removed_masks: dict[str, np.ndarray] | None = None,
 ) -> dict[str, np.ndarray]:
     """State of each keypoint in each frame (``STATE_*`` codes, int8).
 
@@ -83,6 +96,11 @@ def keypoint_states(
         mask (the reference keypoint) is never ``STATE_OFF``.
     cutoff
         Stage 3 likelihood cut-off.
+    removed_masks
+        Per-keypoint boolean masks from :func:`stage3_removed_masks`: frames in
+        which stage 3 removed the keypoint as off the animal. Such a keypoint
+        is ``STATE_REMOVED`` and not ``STATE_OFF``, because stage 3 no longer
+        keeps it.
     """
     out: dict[str, np.ndarray] = {}
     for b in parts:
@@ -92,9 +110,50 @@ def keypoint_states(
         s = np.where(lik >= cutoff, STATE_KEPT, STATE_DROPPED).astype(np.int8)
         if b in off_masks:
             s[np.asarray(off_masks[b], dtype=bool)[: s.size]] = STATE_OFF
+        if removed_masks is not None and b in removed_masks:
+            s[np.asarray(removed_masks[b], dtype=bool)[: s.size]] = STATE_REMOVED
         s[~(np.isfinite(x) & np.isfinite(y))] = STATE_MISSING
         out[b] = s
     return out
+
+
+def stage3_removed_masks(
+    ds: xr.Dataset, parts: list[str], cutoff: float, max_dist_px: float
+) -> dict[str, np.ndarray]:
+    """Frames in which the stage 3 off-animal filter removes each keypoint.
+
+    Repeats the first two filter steps of stage 3 on the tracker output: the
+    likelihood cut-off, then
+    :func:`hm2p.kinematics.compute.reject_off_animal_keypoints`. A keypoint is
+    marked where it passes the first and is set to NaN by the second. The
+    distance between keypoints does not depend on the rotation stage 3
+    applies beforehand, so the unrotated tracker output gives the same masks.
+
+    Parameters
+    ----------
+    ds
+        movement Dataset of the tracker output (``position``, ``confidence``;
+        project keypoint names).
+    parts
+        Keypoints to return masks for; names absent from *ds* are left out.
+    cutoff
+        Stage 3 likelihood cut-off.
+    max_dist_px
+        Limit of the filter in pixels of the tracker output.
+    """
+    from hm2p.kinematics.compute import reject_off_animal_keypoints
+
+    kept = ds.assign(position=ds.position.where(ds.confidence >= cutoff))
+    filtered, _ = reject_off_animal_keypoints(kept, max_dist_px)
+    removed = kept.position.notnull().all(dim="space") & filtered.position.isnull().any(
+        dim="space"
+    )
+    names = set(removed.coords["keypoints"].values.tolist())
+    return {
+        b: np.asarray(removed.sel(keypoints=b).isel(individuals=0).values, dtype=bool)
+        for b in parts
+        if b in names
+    }
 
 
 def frame_column(n_frames: int, width: int) -> np.ndarray:
@@ -110,6 +169,7 @@ def timeline_strip(
     bad_behav: npt.ArrayLike,
     width: int,
     height: int = STRIP_HEIGHT,
+    removed: npt.ArrayLike | None = None,
 ) -> np.ndarray:
     """Picture of the whole session, ``(height, width, 3)`` uint8 BGR.
 
@@ -117,7 +177,10 @@ def timeline_strip(
     dark (lights off) has a darker background. Red bars from the middle
     upwards give the fraction of frames in the column with a kept keypoint off
     the mouse (full height at ``STRIP_FULL_SCALE``). The bottom rows are
-    coloured where most of the column is ``bad_behav``.
+    coloured where most of the column is ``bad_behav``. With *removed* (frames
+    in which stage 3 removed a keypoint as off the animal), bars of the same
+    scale in ``REMOVED_BGR`` are drawn first, so that the red bars stay
+    visible on top of them.
     """
     off = np.asarray(any_off, dtype=bool).ravel()
     n = off.size
@@ -137,10 +200,13 @@ def timeline_strip(
     base = height - 6  # rows below this are the bad_behav band
     strip[:, frac(~light) > 0.5] = (28, 28, 28)
     strip[base:, frac(bad) > 0.5] = BAD_BEHAV_BGR
-    f_off = frac(off)
-    for c in np.flatnonzero(f_off > 0):
-        h = int(round(2 + (base - 2) * min(1.0, f_off[c] / STRIP_FULL_SCALE)))
-        strip[base - h : base, c] = OFF_BGR
+    bars = [(frac(off), OFF_BGR)]
+    if removed is not None:
+        bars.insert(0, (frac(np.asarray(removed, dtype=bool).ravel()[:n]), REMOVED_BGR))
+    for f_bar, colour in bars:
+        for c in np.flatnonzero(f_bar > 0):
+            h = int(round(2 + (base - 2) * min(1.0, f_bar[c] / STRIP_FULL_SCALE)))
+            strip[base - h : base, c] = colour
     return strip
 
 
@@ -158,3 +224,9 @@ def off_banner(states_at_frame: dict[str, int]) -> str | None:
     """Banner naming the keypoints that are ``STATE_OFF`` in one frame, or None."""
     names = [SHORT_NAME.get(b, b) for b, s in states_at_frame.items() if s == STATE_OFF]
     return "KEPT BY STAGE 3 BUT OFF THE MOUSE: " + ", ".join(names) if names else None
+
+
+def removed_banner(states_at_frame: dict[str, int]) -> str | None:
+    """Banner naming the keypoints that are ``STATE_REMOVED`` in one frame, or None."""
+    names = [SHORT_NAME.get(b, b) for b, s in states_at_frame.items() if s == STATE_REMOVED]
+    return "REMOVED BY STAGE 3, OFF THE MOUSE: " + ", ".join(names) if names else None

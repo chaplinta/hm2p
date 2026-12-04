@@ -142,6 +142,14 @@ direction. A strip under the picture covers the whole session: red where
 keypoints are off the mouse, darker where the lights are off, and a band where
 `bad_behav` is set (`hm2p.qc.tracking_video`).
 
+When `kinematics.h5` records a limit of the stage 3 filter for keypoints off
+the mouse (attribute `max_dist_from_centre_mm`), a keypoint that passes the
+likelihood cut-off and is removed by that filter is drawn as an amber cross,
+named in an amber line under the picture and marked in amber on the strip. It
+is then no longer counted as "kept but off the mouse". `--kinematics` reads
+the stage 3 outputs of one session from another file, for a trial run that
+has not been uploaded.
+
 Inputs are read from the local mirror of the derivatives bucket only. The
 default background is `labelled_pipeline_30fps.mp4` (416 x 304, upscaled; it
 carries the thin skeleton of the earlier rendering). `--video` takes the video
@@ -587,6 +595,31 @@ is a fixed constant: in the sessions without flags a confident nose is within
 about 90 mm of the body centre in 99.9 % of frames. No warning or problem level
 has been agreed for it, so it does not count towards a session's number of
 checks at problem or warning level.
+
+#### Stage 3 filter for keypoints off the mouse (added 2026-12-04)
+
+Stage 3 now removes these placements itself. After the likelihood cut-off and
+before the gap fill, `hm2p.kinematics.compute.reject_off_animal_keypoints`
+sets to missing every keypoint that lies more than
+`pose_max_dist_from_centre_mm` (default 100 mm, `config/pipeline.yaml`; `null`
+switches the filter off) from the centre of its frame. The centre is the
+per-axis median of the eight pipeline keypoints that passed the likelihood
+cut-off. The median is used, and not the `mouse_center` keypoint, because a
+misplaced `mouse_center` would otherwise lead to the rejection of the seven
+correctly placed keypoints. Frames with fewer than three such keypoints are
+not filtered. The existing gap fill (up to 5 frames) and 3-frame median then
+run as before, so short removals are interpolated and longer ones leave head
+direction or position missing.
+
+`kinematics.h5` records the limit as the attribute `max_dist_from_centre_mm`
+(`"none"` when switched off) and, for each pipeline keypoint, the fraction of
+frames the filter removed as `off_animal_rejected_frac_<keypoint>`.
+
+The check "kept but off the mouse" on the tracking page still measures from
+`mouse_center` and does not yet read these attributes; the annotated videos
+do (see "Annotated tracking videos"). Files written before
+this change have no such attribute and were not filtered. A re-run of stage 3
+with the filter invalidates stages 3b, 5 and 6.
 
 The report page is the record of these checks: `docs/qc/qc-tracking.html`
 applies the levels above, lists the sessions worst first and shows the sign-off

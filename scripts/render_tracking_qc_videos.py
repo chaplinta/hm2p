@@ -4,8 +4,9 @@
 One H.264 video per session, at the tracking frame rate, showing on every
 frame the eight keypoints the pipeline uses (filled: kept by stage 3; ring:
 below the likelihood cut-off), the keypoints stage 3 keeps although they are
-off the mouse (red, with a line from the body centre), the stage 3 head
-position and head direction, and a strip with the whole session. See
+off the mouse (red, with a line from the body centre), the keypoints stage 3
+removes as off the animal (cross), the stage 3 head position and head
+direction, and a strip with the whole session. See
 ``hm2p.qc.tracking_video`` and ``docs/qc-reports.md``.
 
 All inputs are read from a local mirror of the derivatives bucket; nothing is
@@ -18,6 +19,9 @@ downloaded and nothing is uploaded:
 
 The default background is the 416 x 304 labelled video, upscaled. Pass
 ``--video`` with the video DLC ran on (one session) for a sharp background.
+
+``--kinematics`` reads the stage 3 outputs of a single session from another
+file, e.g. a trial run that has not been uploaded.
 
 Usage:
     python scripts/render_tracking_qc_videos.py --session 20220804_11_21_59_1117646
@@ -62,8 +66,14 @@ def video_path(out_dir: Path, exp_id: str) -> Path:
     return out_dir / f"tracking-{exp_id}.mp4"
 
 
-def load_session(mirror: Path, exp_id: str) -> dict[str, Any]:
-    """Everything the renderer needs for one session, from the local mirror."""
+def load_session(mirror: Path, exp_id: str, kinematics: Path | None = None) -> dict[str, Any]:
+    """Everything the renderer needs for one session, from the local mirror.
+
+    *kinematics* replaces the ``kinematics.h5`` of the mirror. When the file
+    records a limit of the stage 3 off-animal filter (attribute
+    ``max_dist_from_centre_mm``), the keypoints that filter removes are marked
+    ``STATE_REMOVED``.
+    """
     import h5py
 
     import hm2p.qc.tracking as qtrk
@@ -79,24 +89,32 @@ def load_session(mirror: Path, exp_id: str) -> dict[str, Any]:
         float(np.nanmean(ds["position"].sel(space="y").values)),
     )
     kp = qtrk.normalise_names(qtrk.keypoints_from_dataset(ds))
-    del ds
     parts = [b for b in qtrk.BODYPARTS if b in kp]
     with open(next(pdir.glob("*_meta.pickle")), "rb") as fh:
         src_w, src_h = pickle.load(fh)["data"]["frame_dimensions"]  # noqa: S301 - local DLC file
-    with h5py.File(mirror / "kinematics" / sub / ses / "kinematics.h5", "r") as k:
+    kin_path = kinematics or mirror / "kinematics" / sub / ses / "kinematics.h5"
+    with h5py.File(kin_path, "r") as k:
         scale = float(k.attrs["scale_mm_per_px"])
         orient = float(k.attrs.get("orientation_deg", 0.0) or 0.0)
         cutoff = float(k.attrs.get("confidence_threshold", qtrk.POSE_CUTOFF))
+        max_dist_mm = filter_limit_mm(k.attrs.get("max_dist_from_centre_mm"))
         kin = {
             name: k[name][:]
             for name in ("light_on", "bad_behav", "x_head_mm", "y_head_mm", "hd_deg")
         }
     masks, _ = qtrk.confident_off_animal(kp, parts, cutoff, qtrk.off_animal_threshold_px(scale))
+    removed = (
+        tv.stage3_removed_masks(ds, parts, cutoff, max_dist_mm / scale)
+        if max_dist_mm is not None
+        else None
+    )
+    del ds
     return {
         "exp_id": exp_id,
         "kp": kp,
         "parts": parts,
-        "states": tv.keypoint_states(kp, parts, masks, cutoff),
+        "states": tv.keypoint_states(kp, parts, masks, cutoff, removed),
+        "max_dist_mm": max_dist_mm,
         "src_size": (int(src_w), int(src_h)),
         "scale": scale,
         "orient": orient,
@@ -108,6 +126,23 @@ def load_session(mirror: Path, exp_id: str) -> dict[str, Any]:
         "hd_deg": kin["hd_deg"],
         "background": pdir / BACKGROUND,
     }
+
+
+def filter_limit_mm(value: Any) -> float | None:
+    """Limit of the stage 3 off-animal filter from the ``kinematics.h5`` attribute.
+
+    None when the attribute is absent (file written before the filter
+    existed) or ``"none"`` (filter switched off).
+    """
+    if value is None:
+        return None
+    if isinstance(value, bytes):
+        value = value.decode()
+    try:
+        limit = float(value)
+    except (TypeError, ValueError):
+        return None
+    return limit if np.isfinite(limit) and limit > 0 else None
 
 
 def draw_overlay(
@@ -151,6 +186,9 @@ def draw_overlay(
             cv2.circle(img, (x, y), 4, colour, -1, cv2.LINE_AA)
         elif s == tv.STATE_DROPPED:
             cv2.circle(img, (x, y), 5, colour, 1, cv2.LINE_AA)
+        elif s == tv.STATE_REMOVED:
+            cv2.line(img, (x - 6, y - 6), (x + 6, y + 6), tv.REMOVED_BGR, 2, cv2.LINE_AA)
+            cv2.line(img, (x - 6, y + 6), (x + 6, y - 6), tv.REMOVED_BGR, 2, cv2.LINE_AA)
     if head is not None:
         cv2.circle(img, head, 11, (255, 255, 255), 2, cv2.LINE_AA)
         if hd_vec is not None:
@@ -168,6 +206,7 @@ def draw_hud(
     status: str,
     banner: str | None,
     parts: list[str],
+    banner_bgr: tuple[int, int, int] = tv.OFF_BGR,
 ) -> None:
     """Draw the strip, the cursor, the status line, the banner and the colour key below *y0*."""
     import cv2
@@ -177,7 +216,7 @@ def draw_hud(
     cv2.line(img, (column, y0), (column, y0 + strip.shape[0] + 3), (255, 255, 255), 1)
     cv2.putText(img, status, (8, y0 + 46), font, 0.5, (235, 235, 235), 1, cv2.LINE_AA)
     if banner:
-        cv2.putText(img, banner, (8, y0 + 66), font, 0.5, tv.OFF_BGR, 2, cv2.LINE_AA)
+        cv2.putText(img, banner, (8, y0 + 66), font, 0.5, banner_bgr, 2, cv2.LINE_AA)
     x = 8
     for b in parts:
         name = tv.SHORT_NAME.get(b, b)
@@ -186,14 +225,14 @@ def draw_hud(
         )
         cv2.putText(img, name, (x + 13, y0 + 88), font, 0.4, (200, 200, 200), 1, cv2.LINE_AA)
         x += 22 + 8 * len(name)
-    cv2.putText(img, "filled=kept  ring=dropped  arrow=head direction", (x + 6, y0 + 88),
+    cv2.putText(img, "filled=kept ring=dropped x=removed", (x + 6, y0 + 88),
                 font, 0.38, (150, 150, 150), 1, cv2.LINE_AA)  # fmt: skip
 
 
 def render(
     session: dict[str, Any], out: Path, video: Path | None = None, max_frames: int | None = None
 ) -> dict[str, Any]:  # pragma: no cover - video I/O
-    """Render one session to *out*; returns frame and off-mouse counts."""
+    """Render one session to *out*; returns frame, off-mouse and removed counts."""
     import cv2
 
     import hm2p.qc.frames as qfr
@@ -207,9 +246,13 @@ def render(
     fps = 30.0
     sx, sy = OUT_W / session["src_size"][0], OUT_H / session["src_size"][1]
     any_off = np.zeros(n, dtype=bool)
+    any_removed = np.zeros(n, dtype=bool)
     for b in parts:
         any_off |= states[b][:n] == tv.STATE_OFF
-    strip = tv.timeline_strip(any_off, session["light"][:n], session["bad"][:n], OUT_W)
+        any_removed |= states[b][:n] == tv.STATE_REMOVED
+    strip = tv.timeline_strip(
+        any_off, session["light"][:n], session["bad"][:n], OUT_W, removed=any_removed
+    )
     cols = tv.frame_column(n, OUT_W)
     px = {b: (np.asarray(kp[b]["x"]) * sx, np.asarray(kp[b]["y"]) * sy) for b in parts}
     hx, hy = qfr.mm_to_video_px(
@@ -276,7 +319,10 @@ def render(
         status = tv.hud_text(
             session["exp_id"], i, fps, bool(session["light"][i]), bool(session["bad"][i])
         )
-        draw_hud(img, OUT_H, strip, int(cols[i]), status, tv.off_banner(st), parts)
+        banner, banner_bgr = tv.off_banner(st), tv.OFF_BGR
+        if banner is None:
+            banner, banner_bgr = tv.removed_banner(st), tv.REMOVED_BGR
+        draw_hud(img, OUT_H, strip, int(cols[i]), status, banner, parts, banner_bgr)
         ff.stdin.write(img.tobytes())
         done += 1
     ff.stdin.close()
@@ -285,7 +331,11 @@ def render(
     if rc != 0:
         raise RuntimeError(f"ffmpeg exited with code {rc}")
     os.replace(partial, out)
-    return {"frames": done, "off_frames": int(any_off[:done].sum())}
+    return {
+        "frames": done,
+        "off_frames": int(any_off[:done].sum()),
+        "removed_frames": int(any_removed[:done].sum()),
+    }
 
 
 def all_sessions() -> list[str]:
@@ -307,13 +357,16 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - file and v
     )
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--video", type=Path, help="background video for a single --session")
+    ap.add_argument(
+        "--kinematics", type=Path, help="kinematics.h5 to use for a single --session (trial runs)"
+    )
     ap.add_argument("--skip-existing", action="store_true")
     ap.add_argument("--max-frames", type=int)
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     ids = all_sessions() if a.all else a.session
-    if a.video and len(ids) != 1:
-        ap.error("--video needs exactly one --session")
+    if (a.video or a.kinematics) and len(ids) != 1:
+        ap.error("--video and --kinematics need exactly one --session")
     failed = 0
     for exp_id in ids:
         out = video_path(a.out_dir, exp_id)
@@ -321,9 +374,12 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - file and v
             log.info("%s exists, skipped", out.name)
             continue
         try:
-            res = render(load_session(a.mirror, exp_id), out, a.video, a.max_frames)
-            log.info("%s: %d frames, %d with a kept keypoint off the mouse, %.0f MB",
-                     out.name, res["frames"], res["off_frames"], out.stat().st_size / 1e6)  # fmt: skip
+            session = load_session(a.mirror, exp_id, a.kinematics)
+            res = render(session, out, a.video, a.max_frames)
+            log.info("%s: %d frames, %d with a kept keypoint off the mouse, "
+                     "%d with a keypoint removed by stage 3, %.0f MB",
+                     out.name, res["frames"], res["off_frames"], res["removed_frames"],
+                     out.stat().st_size / 1e6)  # fmt: skip
         except Exception as exc:  # noqa: BLE001 - one session must not stop the batch
             failed += 1
             log.error("%s failed: %s", exp_id, exc)

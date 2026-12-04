@@ -187,6 +187,23 @@ def _extract_dlc_provenance(dlc_filename: str) -> tuple[str, str]:
     return extract_dlc_provenance(dlc_filename)
 
 
+def max_dist_kwargs(value: str | None) -> dict[str, float | None]:
+    """Keyword arguments for ``hm2p.kinematics.compute.run`` from ``--max-dist-mm``.
+
+    ``None`` (option not given) leaves the default of ``run`` in place;
+    ``"none"`` or ``"off"`` switches the off-animal keypoint filter off; any
+    other value is the distance in mm.
+    """
+    if value is None:
+        return {}
+    if value.strip().lower() in ("none", "off"):
+        return {"max_dist_from_centre_mm": None}
+    dist = float(value)
+    if not dist > 0:
+        raise ValueError(f"--max-dist-mm must be positive, got {value}")
+    return {"max_dist_from_centre_mm": dist}
+
+
 def run_session(
     s3,
     sub: str,
@@ -201,6 +218,7 @@ def run_session(
     champion_manifest: dict | None = None,
     confidence_threshold: float | str | None = None,
     local_out: Path | None = None,
+    max_dist_mm: str | None = None,
 ) -> str:
     """Run Stage 3 for a single session. Returns status string."""
     print(f"\n--- {sub}/{ses} ({exp_id}) ---")
@@ -339,6 +357,7 @@ def run_session(
                 if confidence_threshold is None
                 else {"confidence_threshold": confidence_threshold}
             ),
+            **max_dist_kwargs(max_dist_mm),
         )
 
         # Report stats from kinematics.h5
@@ -413,6 +432,13 @@ def main():
         "(default: hm2p.kinematics.compute.run default)",
     )
     parser.add_argument(
+        "--max-dist-mm",
+        default=None,
+        help="Discard keypoints further than this (mm) from the centre of the other "
+        'keypoints in the frame; "none" switches the filter off '
+        "(default: hm2p.kinematics.compute.run default)",
+    )
+    parser.add_argument(
         "--local-out",
         type=Path,
         default=None,
@@ -468,6 +494,7 @@ def main():
                 champion_manifest=champion_manifest,
                 confidence_threshold=thr,
                 local_out=args.local_out,
+                max_dist_mm=args.max_dist_mm,
             )
             results[ses["exp_id"]] = status
     finally:
