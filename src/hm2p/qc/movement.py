@@ -431,11 +431,47 @@ def off_animal_removed_max(attrs: dict) -> float | None:
     return max(vals) if vals else None
 
 
+# Reasons for which stage 3 does not report a value in a frame, in the order
+# of hm2p.kinematics.plausibility.REASON_NAMES (without "ok").
+NOT_REPORTED_REASONS: tuple[str, ...] = ("too_few", "disagree", "excursion", "speed")
+
+
+def not_reported_fractions(attrs: dict) -> dict[str, dict[str, float]] | None:
+    """Fraction of frames stage 3 does not report, per signal and reason.
+
+    Read from the ``<signal>_reason_frac_<reason>`` attributes of
+    ``kinematics.h5`` (signals ``hd``, ``head``, ``body``), which stage 3
+    writes together with the per-frame reasons.
+
+    Returns:
+        ``{signal: {reason: fraction, ..., "total": sum}}`` for the signals
+        whose attributes are all present; None when none is (a file written
+        before the rules existed).
+    """
+    out: dict[str, dict[str, float]] = {}
+    for signal in ("hd", "head", "body"):
+        vals = [attrs.get(f"{signal}_reason_frac_{r}") for r in NOT_REPORTED_REASONS]
+        if any(v is None for v in vals):
+            continue
+        fracs = {r: float(v) for r, v in zip(NOT_REPORTED_REASONS, vals, strict=True)}
+        fracs["total"] = float(sum(fracs.values()))
+        out[signal] = fracs
+    return out or None
+
+
 def overview_row(s: dict) -> dict:
     """The few numbers shown per session in the cross-session table."""
     agr = s.get("hd_agreement", {})
     attrs = s.get("attrs") or {}
+    nr = not_reported_fractions(attrs) or {}
     return {
+        "plausibility": attrs.get("plausibility"),
+        "hd_too_few": (nr.get("hd") or {}).get("too_few"),
+        "hd_disagree": (nr.get("hd") or {}).get("disagree"),
+        "hd_excursion": (nr.get("hd") or {}).get("excursion"),
+        "hd_speed": (nr.get("hd") or {}).get("speed"),
+        "head_not_reported": (nr.get("head") or {}).get("total"),
+        "body_not_reported": (nr.get("body") or {}).get("total"),
         "maze_inside_frac": attrs.get("maze_inside_frac"),
         "off_removed_max": off_animal_removed_max(attrs),
         "fps": s["fps"],
