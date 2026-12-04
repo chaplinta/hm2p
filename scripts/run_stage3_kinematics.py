@@ -215,6 +215,7 @@ def run_session(
     confidence_threshold: float | str | None = None,
     local_out: Path | None = None,
     max_dist_mm: str | None = None,
+    plausibility: bool = True,
 ) -> str:
     """Run Stage 3 for a single session. Returns status string."""
     print(f"\n--- {sub}/{ses} ({exp_id}) ---")
@@ -358,6 +359,7 @@ def run_session(
                 else {"confidence_threshold": confidence_threshold}
             ),
             **max_dist_kwargs(max_dist_mm),
+            **({} if plausibility else {"plausibility": None}),
             extra_attrs={
                 "sheet_orientation_deg": float(orientation),
                 "maze_roi_source": frame["roi_source"],
@@ -445,6 +447,11 @@ def main():
         "(default: hm2p.kinematics.compute.run default)",
     )
     parser.add_argument(
+        "--no-plausibility",
+        action="store_true",
+        help="Switch off the stage 3 plausibility rules (hm2p.kinematics.plausibility)",
+    )
+    parser.add_argument(
         "--local-out",
         type=Path,
         default=None,
@@ -501,6 +508,7 @@ def main():
                 confidence_threshold=thr,
                 local_out=args.local_out,
                 max_dist_mm=args.max_dist_mm,
+                plausibility=not args.no_plausibility,
             )
             results[ses["exp_id"]] = status
     finally:
