@@ -823,15 +823,28 @@ def _normalise_dim_names(ds: xr.Dataset) -> xr.Dataset:
     return ds.rename(rename) if rename else ds
 
 
-def apply_orientation_rotation(ds: xr.Dataset, angle_deg: float) -> xr.Dataset:
-    """Rotate all keypoint (x, y) coordinates by angle_deg around the frame centre.
+def rotation_centre(ds: xr.Dataset) -> tuple[float, float]:
+    """Centre of the stage 3 rotation: mean x and mean y of all keypoints, NaN ignored."""
+    pos = ds.position
+    return (
+        float(np.nanmean(pos.sel(space="x").values)),
+        float(np.nanmean(pos.sel(space="y").values)),
+    )
 
-    Applied to correct for per-session camera placement variation. The rotation
-    angle is stored in experiments.csv orientation column.
+
+def apply_orientation_rotation(
+    ds: xr.Dataset, angle_deg: float, centre: tuple[float, float] | None = None
+) -> xr.Dataset:
+    """Rotate all keypoint (x, y) coordinates by angle_deg around a centre.
+
+    Used to remove the small tilt of the maze against the image axes. The
+    ``orientation`` column of experiments.csv is not applied here: the video
+    the tracker ran on is already upright (see hm2p.kinematics.maze_frame).
 
     Args:
         ds: movement Dataset with position DataArray.
         angle_deg: Clockwise rotation angle in degrees.
+        centre: Rotation centre (x, y). Default: :func:`rotation_centre` of *ds*.
 
     Returns:
         Dataset with rotated position coordinates (copy).
@@ -843,9 +856,7 @@ def apply_orientation_rotation(ds: xr.Dataset, angle_deg: float) -> xr.Dataset:
     x = pos.sel(space="x").values  # (time, keypoints, individuals)
     y = pos.sel(space="y").values
 
-    # Rotate around mean of all keypoints (ignoring NaN)
-    cx = float(np.nanmean(x))
-    cy = float(np.nanmean(y))
+    cx, cy = rotation_centre(ds) if centre is None else centre
 
     x_rot, y_rot = _rotate_xy(x, y, angle_deg, cx, cy)
 
@@ -1180,6 +1191,73 @@ def compute_position_mm(
     return x_px.astype(np.float32), y_px.astype(np.float32)
 
 
+def maze_units(
+    x_mm: np.ndarray,
+    y_mm: np.ndarray,
+    maze_corners_px: np.ndarray,
+    scale_mm_per_px: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Map mm positions to q-rose maze coordinate units (0–7 × 0–5), not clipped.
+
+    Args:
+        x_mm: (N,) x position in mm.
+        y_mm: (N,) y position in mm.
+        maze_corners_px: (4, 2) pixel coordinates of the maze corners in the
+            same frame as the positions, ordered [top-left, top-right,
+            bottom-right, bottom-left] (hm2p.kinematics.maze_frame).
+        scale_mm_per_px: Pixel → mm scale factor.
+
+    Returns:
+        Tuple of (x_maze, y_maze), each (N,) float32. Positions outside the
+        maze are outside ``[0, 7] x [0, 5]`` or outside the maze polygon.
+    """
+    # Convert corners to mm.
+    corners_mm = maze_corners_px * scale_mm_per_px  # (4, 2)
+    origin = corners_mm[0]
+    # Basis vectors along the maze edges (TL→TR for x, TL→BL for y).
+    # Using vectors instead of x/y differences makes the transform correct
+    # for any rotation of the corners — required because corners may be
+    # rotated by orientation_deg before reaching this function. Axis-aligned
+    # corners give the same result as the previous scalar-diff form.
+    dx_vec = corners_mm[1] - origin
+    dy_vec = corners_mm[3] - origin
+    dx_sq = float(dx_vec @ dx_vec)
+    dy_sq = float(dy_vec @ dy_vec)
+
+    delta_x = x_mm.astype(np.float64) - float(origin[0])
+    delta_y = y_mm.astype(np.float64) - float(origin[1])
+    x_maze = (delta_x * float(dx_vec[0]) + delta_y * float(dx_vec[1])) / dx_sq * 7.0
+    y_maze = (delta_x * float(dy_vec[0]) + delta_y * float(dy_vec[1])) / dy_sq * 5.0
+    return x_maze.astype(np.float32), y_maze.astype(np.float32)
+
+
+def maze_inside_fraction(x_maze: np.ndarray, y_maze: np.ndarray) -> float:
+    """Fraction of finite positions (maze units, not clipped) inside the maze polygon.
+
+    A check on the maze outline: with the outline in the right place nearly
+    all body positions lie inside the polygon; with a misplaced or wrongly
+    ordered outline many do not.
+
+    Args:
+        x_maze: (N,) x positions in maze units from :func:`maze_units`.
+        y_maze: (N,) y positions in maze units.
+
+    Returns:
+        Fraction in [0, 1]; NaN when no position is finite.
+    """
+    import shapely
+    from shapely import make_valid
+    from shapely.geometry import Polygon
+
+    x = np.asarray(x_maze, dtype=np.float64)
+    y = np.asarray(y_maze, dtype=np.float64)
+    ok = np.isfinite(x) & np.isfinite(y)
+    if not ok.any():
+        return float("nan")
+    poly = make_valid(Polygon(MAZE_POLYGON_COORDS))
+    return float(np.mean(shapely.contains_xy(poly, x[ok], y[ok])))
+
+
 def compute_maze_coords(
     x_mm: np.ndarray,
     y_mm: np.ndarray,
@@ -1201,24 +1279,8 @@ def compute_maze_coords(
     Returns:
         Tuple of (x_maze, y_maze), each (N,) float32, clipped to maze polygon.
     """
-    # Convert corners to mm.
-    corners_mm = maze_corners_px * scale_mm_per_px  # (4, 2)
-    origin = corners_mm[0]
-    # Basis vectors along the maze edges (TL→TR for x, TL→BL for y).
-    # Using vectors instead of x/y differences makes the transform correct
-    # for any rotation of the corners — required because corners may be
-    # rotated by orientation_deg before reaching this function. Axis-aligned
-    # corners give the same result as the previous scalar-diff form.
-    dx_vec = corners_mm[1] - origin
-    dy_vec = corners_mm[3] - origin
-    dx_sq = float(dx_vec @ dx_vec)
-    dy_sq = float(dy_vec @ dy_vec)
-
-    delta_x = x_mm.astype(np.float64) - float(origin[0])
-    delta_y = y_mm.astype(np.float64) - float(origin[1])
-    x_maze = (delta_x * float(dx_vec[0]) + delta_y * float(dx_vec[1])) / dx_sq * 7.0
-    y_maze = (delta_x * float(dy_vec[0]) + delta_y * float(dy_vec[1])) / dy_sq * 5.0
-    return _clip_to_maze_polygon(x_maze.astype(np.float32), y_maze.astype(np.float32))
+    x_maze, y_maze = maze_units(x_mm, y_mm, maze_corners_px, scale_mm_per_px)
+    return _clip_to_maze_polygon(x_maze, y_maze)
 
 
 def compute_light_on(
@@ -1956,6 +2018,7 @@ def run(
     dlc_model_name: str = "unknown",
     dlc_snapshot: str = "unknown",
     dlc_champion_id: str = "unknown",
+    extra_attrs: dict[str, object] | None = None,
 ) -> None:
     """End-to-end Stage 3: pose file → kinematics.h5.
 
@@ -1964,9 +2027,16 @@ def run(
         timestamps_h5: Stage 0 timestamps file.
         session_id: Canonical session identifier.
         tracker: Tracker backend name for movement.io.load_dataset().
-        orientation_deg: Camera rotation from experiments.csv.
+        orientation_deg: Rotation (degrees, clockwise) applied to the
+            keypoints and the maze corners about one centre: the tilt of
+            the maze against the image axes
+            (``maze_rotation_deg`` of hm2p.kinematics.maze_frame). The
+            ``orientation`` column of experiments.csv is not to be passed
+            here: the tracked video is already upright.
         scale_mm_per_px: Pixel → mm conversion from meta.txt.
-        maze_corners_px: (4, 2) maze corner pixel coordinates.
+        maze_corners_px: (4, 2) maze corner pixel coordinates in the frame
+            of the tracked video, ordered [top-left, top-right,
+            bottom-right, bottom-left] (hm2p.kinematics.maze_frame).
         bad_behav_intervals: Stuck-fibre periods as (start_s, end_s) tuples.
         output_path: Destination kinematics.h5 file path.
         confidence_threshold: DLC/SLEAP confidence cutoff. Either:
@@ -2003,6 +2073,9 @@ def run(
             can refuse to display sessions whose id does not match the
             current champion. ``"unknown"`` means the session was processed
             before the champion system existed (treated as stale).
+        extra_attrs: Further attributes to store on kinematics.h5 (e.g.
+            where the maze outline came from). They do not replace the
+            attributes this function writes.
     """
     from hm2p.io.hdf5 import read_h5, write_h5
     from hm2p.kinematics.perspective import (
@@ -2024,7 +2097,10 @@ def run(
     if n_cam != n_pose and n_cam > n_pose:
         indices = np.round(np.linspace(0, n_cam - 1, n_pose)).astype(int)
         frame_times = frame_times[indices]
-    ds = apply_orientation_rotation(ds, orientation_deg)
+    # One centre for the keypoints and the maze corners, so that both stay
+    # in one frame.
+    centre_px = rotation_centre(ds)
+    ds = apply_orientation_rotation(ds, orientation_deg, centre_px)
     # Snapshot raw (unfiltered) pose for the "raw" frontend display.
     # Orientation rotation is geometric and applied for coordinate alignment;
     # confidence filtering / gap interpolation / median smoothing are skipped.
@@ -2082,25 +2158,25 @@ def run(
     # Body position: confidence-weighted centroid of mid_back, mouse_center, tail_base.
     x_body_mm, y_body_mm = compute_body_position(ds, scale_mm_per_px)
 
-    # Rotate maze corners by the same orientation angle as the keypoints,
-    # using the SAME rotation centre (mean of all keypoint positions).
+    # Rotate the maze corners by the same angle about the same centre as the
+    # keypoints.
+    maze_corners_video_px = np.asarray(maze_corners_px, dtype=np.float64)
     if orientation_deg != 0.0:
-        pos = ds.position.isel(individuals=0)
-        all_x = pos.sel(space="x").values
-        all_y = pos.sel(space="y").values
-        cx = float(np.nanmean(all_x))
-        cy = float(np.nanmean(all_y))
         rot_x, rot_y = _rotate_xy(
-            maze_corners_px[:, 0].astype(float),
-            maze_corners_px[:, 1].astype(float),
+            maze_corners_video_px[:, 0],
+            maze_corners_video_px[:, 1],
             orientation_deg,
-            cx,
-            cy,
+            centre_px[0],
+            centre_px[1],
         )
         maze_corners_px = np.column_stack([rot_x, rot_y])
 
     # Maze coords use body position (body centroid, not head).
     x_maze, y_maze = compute_maze_coords(x_body_mm, y_body_mm, maze_corners_px, scale_mm_per_px)
+    # Check on the outline: share of body positions inside the maze before clipping.
+    inside_frac = maze_inside_fraction(
+        *maze_units(x_body_mm, y_body_mm, maze_corners_px, scale_mm_per_px)
+    )
 
     # Per-bodypart positions in mm and maze coords for skeleton visualisation
     pos = ds.position.isel(individuals=0)
@@ -2221,6 +2297,8 @@ def run(
         ),
         "scale_mm_per_px": scale_mm_per_px,
         "orientation_deg": orientation_deg,
+        "maze_corners_px": maze_corners_video_px.ravel(),
+        "maze_inside_frac": inside_frac,
         "speed_active_threshold_cm_s": speed_active_threshold,
         "dlc_model_name": dlc_model_name,
         "dlc_snapshot": dlc_snapshot,
@@ -2233,4 +2311,6 @@ def run(
         for kp_name in _PIPELINE_KEYPOINTS:
             if kp_name in rejected_frac:
                 attrs[f"off_animal_rejected_frac_{kp_name}"] = float(rejected_frac[kp_name])
+    for key, value in (extra_attrs or {}).items():
+        attrs.setdefault(key, value)
     write_h5(output_path, datasets, attrs=attrs)

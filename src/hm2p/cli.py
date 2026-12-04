@@ -89,7 +89,7 @@ def kinematics(
 ) -> None:
     """Compute kinematics from pose output → kinematics.h5 (Stage 3)."""
     from hm2p.kinematics.compute import run as kin_run
-    from hm2p.pose.preprocess import load_meta
+    from hm2p.kinematics.maze_frame import maze_frame_from_meta, parse_behav_meta
     from hm2p.session import parse_bad_behav_times
 
     cfg, ses = _load_session(session)
@@ -120,7 +120,8 @@ def kinematics(
     if not meta_files:
         typer.echo(f"[FAIL] {session} — no *.meta.txt found in {behav_dir}")
         raise typer.Exit(code=1)
-    meta = load_meta(meta_files[0])
+    meta = parse_behav_meta(meta_files[0])
+    frame = maze_frame_from_meta(meta)
 
     # --- bad_behav intervals (total_seconds from timestamps) ---
     from hm2p.io.hdf5 import read_h5
@@ -139,9 +140,17 @@ def kinematics(
         timestamps_h5=timestamps_h5,
         session_id=session,
         tracker=ses.tracker,
-        orientation_deg=ses.orientation,
+        # the tilt of the maze only: the tracked video is already upright, so
+        # the sheet orientation is recorded and not applied
+        orientation_deg=frame["maze_rotation_deg"],
         scale_mm_per_px=meta["scale_mm_per_px"],
-        maze_corners_px=meta["maze_corners"],
+        maze_corners_px=frame["maze_corners_px"],
+        camera_center_px=frame["camera_center_px"],
+        extra_attrs={
+            "sheet_orientation_deg": float(ses.orientation),
+            "maze_roi_source": frame["roi_source"],
+            "video_turned": bool(frame["video_turned"]),
+        },
         bad_behav_intervals=bad_behav_intervals,
         output_path=out_path,
         confidence_threshold=cfg.pose_confidence_threshold,

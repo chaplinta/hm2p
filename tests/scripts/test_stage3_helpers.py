@@ -15,6 +15,7 @@ from run_stage3_kinematics import (
     _extract_dlc_provenance,
     max_dist_kwargs,
     parse_bad_behav_times,
+    parse_meta_frame,
     parse_meta_txt,
 )
 
@@ -143,6 +144,8 @@ class TestParseBadBehavTimes:
 
 
 class TestParseMetaTxt:
+    CORNERS = [[171.0, 100.0], [788.0, 98.0], [790.0, 523.0], [173.0, 526.0]]
+
     def _write_meta(
         self,
         path: Path,
@@ -150,19 +153,24 @@ class TestParseMetaTxt:
         corners: list[list[float]],
         crop_x: int = 108,
         crop_y: int = 261,
+        crop_wh: tuple[int, int] = (832, 608),
+        raw: list[list[float]] | None = None,
     ):
         lines = [
             "[crop]",
             f"x = {crop_x}",
             f"y = {crop_y}",
-            "width = 832",
-            "height = 608",
+            f"width = {crop_wh[0]}",
+            f"height = {crop_wh[1]}",
             "",
             "[scale]",
             f"mm_per_pix = {mm_per_pix}",
             "",
             "[roi]",
         ]
+        for i, (x, y) in enumerate(raw or [], start=1):
+            lines.append(f"x{i}_raw = {x}")
+            lines.append(f"y{i}_raw = {y}")
         for i, (x, y) in enumerate(corners, start=1):
             lines.append(f"x{i} = {x}")
             lines.append(f"y{i} = {y}")
@@ -170,69 +178,61 @@ class TestParseMetaTxt:
 
     def test_basic_parsing(self, tmp_path):
         meta = tmp_path / "meta.txt"
-        corners = [[10.0, 20.0], [30.0, 40.0], [50.0, 60.0], [70.0, 80.0]]
-        self._write_meta(meta, 0.1234, corners)
+        self._write_meta(meta, 0.1234, self.CORNERS)
         mm_per_pix, result_corners, camera_center, maze_rot = parse_meta_txt(meta)
         assert mm_per_pix == pytest.approx(0.1234)
-        expected = np.array(corners)
-        np.testing.assert_allclose(result_corners, expected)
-        assert isinstance(camera_center, tuple)
-        assert len(camera_center) == 2
-        assert isinstance(maze_rot, float)
+        np.testing.assert_allclose(result_corners, np.array(self.CORNERS))
+        assert isinstance(mm_per_pix, float) and isinstance(result_corners, np.ndarray)
+        assert result_corners.shape == (4, 2)
+        assert isinstance(camera_center, tuple) and len(camera_center) == 2
+        assert isinstance(maze_rot, float) and abs(maze_rot) < 1.0
 
     def test_camera_center_computation(self, tmp_path):
         meta = tmp_path / "meta.txt"
-        corners = [[10, 20], [30, 40], [50, 60], [70, 80]]
-        self._write_meta(meta, 0.5, corners, crop_x=108, crop_y=261)
+        self._write_meta(meta, 0.5, self.CORNERS, crop_x=108, crop_y=261)
         _, _, (cx, cy), _ = parse_meta_txt(meta)
         assert cx == pytest.approx(1280 / 2 - 108)
         assert cy == pytest.approx(1024 / 2 - 261)
+        self._write_meta(meta, 0.5, self.CORNERS, crop_x=0, crop_y=0)
+        _, _, (cx, cy), _ = parse_meta_txt(meta)
+        assert (cx, cy) == (640.0, 512.0)
 
-    def test_returns_float_and_ndarray(self, tmp_path):
+    def test_corners_are_ordered_by_position(self, tmp_path):
         meta = tmp_path / "meta.txt"
-        corners = [[1, 2], [3, 4], [5, 6], [7, 8]]
-        self._write_meta(meta, 0.5, corners)
-        mm_per_pix, result_corners, camera_center, _ = parse_meta_txt(meta)
-        assert isinstance(mm_per_pix, float)
-        assert isinstance(result_corners, np.ndarray)
-        assert isinstance(camera_center, tuple)
-
-    def test_corners_shape(self, tmp_path):
-        meta = tmp_path / "meta.txt"
-        corners = [[100, 200], [300, 400], [500, 600], [700, 800]]
-        self._write_meta(meta, 1.0, corners)
+        self._write_meta(meta, 1.0, self.CORNERS[::-1])
         _, result_corners, _, _ = parse_meta_txt(meta)
-        assert result_corners.shape == (4, 2)
+        np.testing.assert_allclose(result_corners, np.array(self.CORNERS))
 
-    def test_fractional_corners(self, tmp_path):
+    def test_fractional_corners_and_zero_scale(self, tmp_path):
         meta = tmp_path / "meta.txt"
-        corners = [[10.5, 20.3], [30.7, 40.1], [50.9, 60.2], [70.4, 80.6]]
-        self._write_meta(meta, 0.0567, corners)
+        corners = [[10.5, 20.3], [630.7, 22.1], [628.9, 460.2], [9.4, 458.6]]
+        self._write_meta(meta, 0.0, corners)
         mm_per_pix, result_corners, _, _ = parse_meta_txt(meta)
-        assert mm_per_pix == pytest.approx(0.0567)
+        assert mm_per_pix == 0.0
         np.testing.assert_allclose(result_corners, np.array(corners), atol=1e-10)
 
-    def test_zero_scale(self, tmp_path):
+    def test_turned_video_and_frame_details(self, tmp_path):
+        # crop taller than wide: the tracked video is the crop turned 90 degrees
         meta = tmp_path / "meta.txt"
-        corners = [[0, 0], [1, 0], [1, 1], [0, 1]]
-        self._write_meta(meta, 0.0, corners)
-        mm_per_pix, _, _, _ = parse_meta_txt(meta)
-        assert mm_per_pix == 0.0
+        stored = [[124.0, 120.0], [554.0, 120.0], [554.0, 709.0], [124.0, 709.0]]
+        raw = [[x + 269, y + 98] for x, y in stored]
+        self._write_meta(meta, 0.8, stored, crop_x=269, crop_y=98, crop_wh=(672, 832), raw=raw)
+        mm_per_pix, frame = parse_meta_frame(meta)
+        assert mm_per_pix == pytest.approx(0.8)
+        assert frame["video_turned"] is True and frame["roi_source"] == "raw"
+        np.testing.assert_allclose(
+            frame["maze_corners_px"], [[120, 118], [709, 118], [709, 548], [120, 548]]
+        )
+        assert frame["camera_center_px"] == (512.0 - 98, 672 - (640.0 - 269))
+        _, corners, centre, rot = parse_meta_txt(meta)
+        np.testing.assert_allclose(corners, frame["maze_corners_px"])
+        assert centre == frame["camera_center_px"] and rot == pytest.approx(0.0)
 
-    def test_large_coordinates(self, tmp_path):
+    def test_unusable_outline_raises(self, tmp_path):
         meta = tmp_path / "meta.txt"
-        corners = [[1920, 1080], [0, 1080], [0, 0], [1920, 0]]
-        self._write_meta(meta, 0.08, corners)
-        _, result_corners, _, _ = parse_meta_txt(meta)
-        np.testing.assert_allclose(result_corners[0], [1920, 1080])
-
-    def test_zero_crop_offset(self, tmp_path):
-        meta = tmp_path / "meta.txt"
-        corners = [[10, 20], [30, 40], [50, 60], [70, 80]]
-        self._write_meta(meta, 0.5, corners, crop_x=0, crop_y=0)
-        _, _, (cx, cy), _ = parse_meta_txt(meta)
-        assert cx == pytest.approx(640.0)
-        assert cy == pytest.approx(512.0)
+        self._write_meta(meta, 0.5, [[10, 20], [30, 40], [50, 60], [70, 80]])
+        with pytest.raises(ValueError, match="no usable maze outline"):
+            parse_meta_txt(meta)
 
     def test_missing_scale_section_raises(self, tmp_path):
         meta = tmp_path / "meta.txt"
@@ -259,8 +259,7 @@ class TestParseMetaTxt:
 
     def test_nonexistent_file_raises(self, tmp_path):
         meta = tmp_path / "nonexistent.txt"
-        # configparser.read silently ignores missing files, so it will raise KeyError
-        with pytest.raises(KeyError):
+        with pytest.raises(FileNotFoundError):
             parse_meta_txt(meta)
 
     def test_extra_sections_ignored(self, tmp_path):
@@ -268,7 +267,7 @@ class TestParseMetaTxt:
         content = (
             "[crop]\nx = 0\ny = 0\nwidth = 100\nheight = 100\n"
             "[scale]\nmm_per_pix = 0.25\n"
-            "[roi]\nx1=1\ny1=2\nx2=3\ny2=4\nx3=5\ny3=6\nx4=7\ny4=8\n"
+            "[roi]\nx1=10\ny1=20\nx2=710\ny2=20\nx3=710\ny3=520\nx4=10\ny4=520\n"
             "[extra]\nfoo = bar\n"
         )
         meta.write_text(content)

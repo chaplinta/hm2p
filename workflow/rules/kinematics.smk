@@ -57,7 +57,7 @@ rule compute_kinematics:
         """
         python -c "
 from hm2p.kinematics.compute import run
-from hm2p.pose.preprocess import load_meta
+from hm2p.kinematics.maze_frame import maze_frame_from_meta, parse_behav_meta
 from hm2p.session import get_session, parse_bad_behav_times
 from hm2p.io.hdf5 import read_h5
 from pathlib import Path
@@ -68,7 +68,8 @@ ses = get_session(
     animals_csv=Path('{params.metadata_dir}') / 'animals.csv',
     experiments_csv=Path('{params.metadata_dir}') / 'experiments.csv',
 )
-meta = load_meta(Path('{input.meta_txt}'))
+meta = parse_behav_meta(Path('{input.meta_txt}'))
+frame = maze_frame_from_meta(meta)
 ts = read_h5(Path('{input.timestamps}'))
 total_seconds = float(ts['frame_times_camera'][-1])
 bad_behav_intervals = parse_bad_behav_times(ses.bad_behav_times, total_seconds)
@@ -77,9 +78,15 @@ run(
     timestamps_h5=Path('{input.timestamps}'),
     session_id=session_id,
     tracker=ses.tracker,
-    orientation_deg=ses.orientation,
+    orientation_deg=frame['maze_rotation_deg'],
     scale_mm_per_px=meta['scale_mm_per_px'],
-    maze_corners_px=meta['maze_corners'],
+    maze_corners_px=frame['maze_corners_px'],
+    camera_center_px=frame['camera_center_px'],
+    extra_attrs=dict(
+        sheet_orientation_deg=float(ses.orientation),
+        maze_roi_source=frame['roi_source'],
+        video_turned=bool(frame['video_turned']),
+    ),
     bad_behav_intervals=bad_behav_intervals,
     output_path=Path('{output.h5}'),
 )

@@ -14,7 +14,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import configparser
 import csv
 import re
 import shutil
@@ -109,39 +108,33 @@ def parse_bad_behav_times(raw: str) -> list[tuple[float, float]]:
 def parse_meta_txt(meta_path: Path) -> tuple[float, np.ndarray, tuple[float, float], float]:
     """Parse meta.txt for mm_per_pix, maze corners, camera centre, and maze rotation.
 
+    The corners and the camera centre are in the frame of the tracked video
+    (see hm2p.kinematics.maze_frame).
+
     Returns:
         (mm_per_pix, maze_corners_px, camera_center_px, maze_rotation_deg) where
-        maze_corners_px is (4, 2) array, camera_center_px is (cx, cy)
-        in cropped-frame coordinates, and maze_rotation_deg is the angle
-        of the maze relative to the image axes (from corner coordinates).
+        maze_corners_px is (4, 2), ordered [top-left, top-right, bottom-right,
+        bottom-left], camera_center_px is (cx, cy), and maze_rotation_deg is
+        the tilt of the maze against the image axes.
     """
-    config = configparser.ConfigParser()
-    config.read(str(meta_path))
-
-    mm_per_pix = float(config["scale"]["mm_per_pix"])
-
-    corners = np.array(
-        [
-            [float(config["roi"]["x1"]), float(config["roi"]["y1"])],
-            [float(config["roi"]["x2"]), float(config["roi"]["y2"])],
-            [float(config["roi"]["x3"]), float(config["roi"]["y3"])],
-            [float(config["roi"]["x4"]), float(config["roi"]["y4"])],
-        ]
+    mm_per_pix, frame = parse_meta_frame(meta_path)
+    return (
+        mm_per_pix,
+        frame["maze_corners_px"],
+        frame["camera_center_px"],
+        frame["maze_rotation_deg"],
     )
 
-    # Camera optical centre in cropped-frame coordinates
-    # Full sensor: 1280×1024 (Basler acA1300-200um)
-    crop_x = int(config["crop"]["x"])
-    crop_y = int(config["crop"]["y"])
-    cx = 1280.0 / 2.0 - crop_x
-    cy = 1024.0 / 2.0 - crop_y
 
-    # Maze rotation from corner geometry
-    from hm2p.kinematics.perspective import compute_maze_rotation
+def parse_meta_frame(meta_path: Path) -> tuple[float, dict]:
+    """``(mm_per_pix, frame)`` with *frame* from hm2p.kinematics.maze_frame.maze_frame_from_meta.
 
-    maze_rotation_deg = compute_maze_rotation(corners)
+    Raises KeyError when a required section or key is absent.
+    """
+    from hm2p.kinematics.maze_frame import maze_frame_from_meta, parse_behav_meta
 
-    return mm_per_pix, corners, (cx, cy), maze_rotation_deg
+    meta = parse_behav_meta(meta_path)
+    return float(meta["scale_mm_per_px"]), maze_frame_from_meta(meta)
 
 
 def find_champion_dlc_h5(
@@ -311,23 +304,24 @@ def run_session(
         s3.download_file(RAWDATA_BUCKET, meta_key, str(meta_local))
 
         # Parse meta.txt
-        mm_per_pix, maze_corners_px, camera_center_px, maze_rotation = parse_meta_txt(meta_local)
+        mm_per_pix, frame = parse_meta_frame(meta_local)
+        maze_corners_px = frame["maze_corners_px"]
+        camera_center_px = frame["camera_center_px"]
+        maze_rotation = frame["maze_rotation_deg"]
         print(f"  Scale: {mm_per_pix:.4f} mm/px")
-        print(f"  Maze corners (px): {maze_corners_px.tolist()}")
+        print(f"  Maze corners (video px): {maze_corners_px.tolist()}")
+        print(f"  Maze outline from: {frame['roi_source']}; video turned: {frame['video_turned']}")
         print(
-            f"  Camera centre (cropped px): ({camera_center_px[0]:.1f}, {camera_center_px[1]:.1f})"
+            f"  Camera centre (video px): ({camera_center_px[0]:.1f}, {camera_center_px[1]:.1f})"
         )
         print(f"  Maze rotation from corners: {maze_rotation:.2f}°")
 
-        # Total orientation = CSV orientation + maze rotation from corners.
-        # CSV orientation handles 90°/180° camera placement differences.
-        # Maze rotation handles the small residual tilt (<1°) of the maze
-        # in the camera frame, computed from the ROI corner coordinates.
-        total_orientation = orientation + maze_rotation
-        if abs(maze_rotation) > 0.01:
-            print(
-                f"  Total orientation: {orientation}° + {maze_rotation:.2f}° = {total_orientation:.2f}°"
-            )
+        # Only the small tilt of the maze against the image axes is applied.
+        # The orientation column of experiments.csv is not: the video the
+        # tracker ran on is already upright (hm2p.kinematics.maze_frame).
+        total_orientation = maze_rotation
+        if orientation != 0:
+            print(f"  Sheet orientation {orientation}° recorded, not applied")
 
         # Run kinematics pipeline (with perspective correction)
         print(f"  Running kinematics pipeline...")
@@ -358,6 +352,11 @@ def run_session(
                 else {"confidence_threshold": confidence_threshold}
             ),
             **max_dist_kwargs(max_dist_mm),
+            extra_attrs={
+                "sheet_orientation_deg": float(orientation),
+                "maze_roi_source": frame["roi_source"],
+                "video_turned": bool(frame["video_turned"]),
+            },
         )
 
         # Report stats from kinematics.h5
