@@ -15,6 +15,7 @@ from hm2p.kinematics.plausibility import (
     REASON_TOO_FEW,
     PlausibilityLimits,
     excursion_mask,
+    limits_from_mapping,
     over_limit,
     pad_mask,
     reason_fractions,
@@ -38,6 +39,41 @@ def test_limits_defaults_and_wrap():
     assert DEFAULT_LIMITS.min_body_keypoints == 2
     np.testing.assert_allclose(wrap_deg([0, 180, 190, -190, 540]), [0, -180, -170, 170, -180])
     assert set(REASON_NAMES.values()) == {"ok", "too_few", "disagree", "excursion", "speed"}
+
+
+def test_limits_from_mapping():
+    assert limits_from_mapping(None) is DEFAULT_LIMITS
+    assert limits_from_mapping({}) is DEFAULT_LIMITS
+    lim = limits_from_mapping(
+        {"hd_allow_single": False, "min_head_estimates": 2.0, "max_ahv_deg_s": 1200}
+    )
+    assert lim.hd_allow_single is False
+    assert lim.min_head_estimates == 2 and isinstance(lim.min_head_estimates, int)
+    assert lim.max_ahv_deg_s == 1200.0 and isinstance(lim.max_ahv_deg_s, float)
+    assert lim.hd_max_dev_deg == DEFAULT_LIMITS.hd_max_dev_deg
+    # a second mapping is applied on top of the first
+    assert limits_from_mapping({"gate_pad_frames": 0}, base=lim).max_ahv_deg_s == 1200.0
+    assert limits_from_mapping({"gate_pad_frames": 0}).gate_pad_frames == 0
+
+
+@pytest.mark.parametrize(
+    ("values", "match"),
+    [
+        ({"no_such_limit": 1}, "unknown plausibility limit"),
+        ({"hd_allow_single": 1}, "true or false"),
+        ({"hd_allow_single": "true"}, "true or false"),
+        ({"max_ahv_deg_s": True}, "must be a number"),
+        ({"max_ahv_deg_s": "fast"}, "must be a number"),
+        ({"max_ahv_deg_s": 0}, "above 0"),
+        ({"hd_max_dev_deg": -5.0}, "above 0"),
+        ({"excursion_max_s": float("nan")}, "above 0"),
+        ({"min_body_keypoints": 0}, "above 0"),
+        ({"min_body_keypoints": 1.5}, "whole number"),
+    ],
+)
+def test_limits_from_mapping_rejects(values, match):
+    with pytest.raises(ValueError, match=match):
+        limits_from_mapping(values)
 
 
 def test_fusion_agreeing_estimates_give_their_mean():

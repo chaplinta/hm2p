@@ -31,15 +31,23 @@ class TestPlausibilityKwargs:
         from hm2p.kinematics.plausibility import DEFAULT_LIMITS
 
         limits = plausibility_kwargs(
-            True, ["hd_allow_single=true", "min_head_estimates=1", "max_ahv_deg_s = 1200"]
+            True, ["hd_allow_single=false", "min_head_estimates=2", "max_ahv_deg_s = 1200"]
         )["plausibility"]
-        assert limits.hd_allow_single is True
-        assert limits.min_head_estimates == 1 and isinstance(limits.min_head_estimates, int)
+        assert limits.hd_allow_single is False
+        assert limits.min_head_estimates == 2 and isinstance(limits.min_head_estimates, int)
         assert limits.max_ahv_deg_s == 1200.0
         assert limits.hd_max_dev_deg == DEFAULT_LIMITS.hd_max_dev_deg
 
     @pytest.mark.parametrize(
-        "item", ["unknown=1", "hd_allow_single", "hd_allow_single=yes", "max_ahv_deg_s=fast"]
+        "item",
+        [
+            "unknown=1",
+            "hd_allow_single",
+            "hd_allow_single=yes",
+            "max_ahv_deg_s=fast",
+            "max_ahv_deg_s=0",
+            "min_head_estimates=1.5",
+        ],
     )
     def test_bad_override_raises(self, item):
         with pytest.raises(ValueError):

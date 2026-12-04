@@ -36,10 +36,14 @@ checks on the tracker output.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, replace
+from typing import TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 REASON_OK = 0
 REASON_TOO_FEW = 1  # too few keypoints or estimates
@@ -95,6 +99,60 @@ class PlausibilityLimits:
 
 
 DEFAULT_LIMITS = PlausibilityLimits()
+
+# limits that may be 0 (all other numeric limits must be above 0)
+_MAY_BE_ZERO = frozenset({"gate_pad_frames"})
+
+
+def limits_from_mapping(
+    values: Mapping[str, object] | None, base: PlausibilityLimits = DEFAULT_LIMITS
+) -> PlausibilityLimits:
+    """Limits from a mapping of field names to values (configuration, command line).
+
+    Fields that are not named keep their value in *base*.
+
+    Args:
+        values: ``{field name: value}``; None or empty returns *base*.
+        base: Limits the named fields are changed in.
+
+    Returns:
+        The limits with the named fields replaced.
+
+    Raises:
+        ValueError: For a name that is not a field of
+            :class:`PlausibilityLimits`, a value of the wrong kind (a switch
+            that is not true or false, a count that is not a whole number),
+            or a limit that is not above 0 (``gate_pad_frames`` may be 0).
+    """
+    if not values:
+        return base
+    kinds = {f.name: type(getattr(base, f.name)) for f in fields(base)}
+    changes: dict[str, bool | int | float] = {}
+    for name, value in values.items():
+        if name not in kinds:
+            raise ValueError(
+                f"unknown plausibility limit {name!r}; known limits: {', '.join(sorted(kinds))}"
+            )
+        kind = kinds[name]
+        if kind is bool:
+            if not isinstance(value, bool):
+                raise ValueError(f"plausibility limit {name} must be true or false, got {value!r}")
+            changes[name] = value
+            continue
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise ValueError(f"plausibility limit {name} must be a number, got {value!r}")
+        number = float(value)
+        if not np.isfinite(number) or number < 0 or (number == 0 and name not in _MAY_BE_ZERO):
+            raise ValueError(f"plausibility limit {name} must be above 0, got {value!r}")
+        if kind is int:
+            if number != int(number):
+                raise ValueError(
+                    f"plausibility limit {name} must be a whole number, got {value!r}"
+                )
+            changes[name] = int(number)
+        else:
+            changes[name] = number
+    return replace(base, **changes)  # type: ignore[arg-type]
 
 
 def wrap_deg(a: npt.ArrayLike) -> np.ndarray:

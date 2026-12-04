@@ -211,9 +211,9 @@ def plausibility_kwargs(enabled: bool, overrides: list[str] | None) -> dict:
         return {"plausibility": None}
     if not overrides:
         return {}
-    from dataclasses import fields, replace
+    from dataclasses import fields
 
-    from hm2p.kinematics.plausibility import DEFAULT_LIMITS
+    from hm2p.kinematics.plausibility import DEFAULT_LIMITS, limits_from_mapping
 
     kinds = {f.name: type(getattr(DEFAULT_LIMITS, f.name)) for f in fields(DEFAULT_LIMITS)}
     changes: dict[str, object] = {}
@@ -228,8 +228,8 @@ def plausibility_kwargs(enabled: bool, overrides: list[str] | None) -> dict:
                 raise ValueError(f"--limit {name} expects true or false, got {value!r}")
             changes[name] = value.strip().lower() == "true"
         else:
-            changes[name] = kind(float(value))
-    return {"plausibility": replace(DEFAULT_LIMITS, **changes)}
+            changes[name] = float(value)
+    return {"plausibility": limits_from_mapping(changes)}
 
 
 def run_session(
@@ -489,7 +489,7 @@ def main():
         action="append",
         default=None,
         metavar="NAME=VALUE",
-        help="Override one limit of the plausibility rules, e.g. hd_allow_single=true "
+        help="Override one limit of the plausibility rules, e.g. hd_allow_single=false "
         "(repeatable; for parameter comparisons with --local-out)",
     )
     parser.add_argument(

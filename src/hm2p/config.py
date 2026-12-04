@@ -8,10 +8,22 @@ with HM2P_ (e.g. HM2P_DATA_ROOT=/mnt/data).
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+if TYPE_CHECKING:
+    from hm2p.kinematics.plausibility import PlausibilityLimits
+
+
+def _default_plausibility() -> dict[str, float | int | bool]:
+    """Limits of the stage 3 plausibility rules as a plain mapping."""
+    from dataclasses import asdict
+
+    from hm2p.kinematics.plausibility import DEFAULT_LIMITS
+
+    return asdict(DEFAULT_LIMITS)
 
 
 def _validate_confidence_threshold(v: float | str) -> float | str:
@@ -110,6 +122,37 @@ class PipelineConfig(BaseSettings):
             "null switches the filter off."
         ),
     )
+    pose_plausibility: dict[str, float | int | bool] | None = Field(
+        default_factory=_default_plausibility,
+        description=(
+            "Limits of the rules under which stage 3 does not report head "
+            "direction or position (fields of "
+            "hm2p.kinematics.plausibility.PlausibilityLimits). Limits that are "
+            "not named keep their default. null switches the rules off."
+        ),
+    )
+
+    @field_validator("pose_plausibility")
+    @classmethod
+    def _check_pose_plausibility(
+        cls, v: dict[str, float | int | bool] | None
+    ) -> dict[str, float | int | bool] | None:
+        if v is None:
+            return None
+        from dataclasses import asdict
+
+        from hm2p.kinematics.plausibility import limits_from_mapping
+
+        return asdict(limits_from_mapping(v))
+
+    def plausibility_limits(self) -> PlausibilityLimits | None:
+        """Limits of the stage 3 plausibility rules, or None when they are switched off."""
+        if self.pose_plausibility is None:
+            return None
+        from hm2p.kinematics.plausibility import limits_from_mapping
+
+        return limits_from_mapping(self.pose_plausibility)
+
     speed_active_threshold_cm_s: float = Field(
         default=2.0,
         description="Speed threshold (cm/s) above which the mouse is considered active.",

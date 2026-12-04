@@ -33,6 +33,24 @@ pose_confidence_threshold: 0.5              # fixed likelihood cutoff (see docs/
 pose_gap_fill_frames: 5          # max consecutive NaN frames to interpolate
 pose_max_dist_from_centre_mm: 100.0  # keypoints further than this from the centre of the
                                      # other keypoints in the frame are discarded (null: off)
+# Rules under which stage 3 does not report head direction or position
+# (hm2p.kinematics.plausibility; docs/qc-reports.md, "Implausible speeds").
+# Set pose_plausibility to null to switch the rules off.
+pose_plausibility:
+  hd_max_dev_deg: 30.0           # an estimate further than this from the mean of the
+                                 # kept head-direction estimates does not agree
+  hd_min_agree: 2                # fewest agreeing estimates where two or more exist
+  hd_allow_single: true          # report a frame that has exactly one estimate
+  excursion_jump_deg: 100.0      # change of head direction that counts as a jump
+  excursion_jump_frames: 3       # ... within this many frames
+  excursion_return_deg: 60.0     # "back" = within this of the value before the jump
+  excursion_max_s: 3.0           # longest jump-and-back stretch that is removed
+  min_body_keypoints: 2          # fewest body keypoints for a body position
+  min_head_estimates: 1          # fewest estimates for a head position
+  max_body_speed_cm_s: 100.0     # faster frames are removed ...
+  max_head_speed_cm_s: 150.0
+  max_ahv_deg_s: 1500.0
+  gate_pad_frames: 2             # ... with this many frames either side
 speed_active_threshold_cm_s: 2.0 # cm/s above → active state
 
 # ── Stage 1 — 2P Extraction ───────────────────────────────────────────────
