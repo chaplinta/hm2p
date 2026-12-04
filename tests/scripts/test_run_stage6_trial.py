@@ -1,0 +1,102 @@
+"""Tests for the trial-run options of ``run_stage6_analysis`` (fake S3, synthetic files)."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import h5py
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+
+import run_stage6_analysis as rs6  # noqa: E402
+
+EXP = "20220804_13_52_02_1117646"
+SUB, SES = "sub-1117646", "ses-20220804T135202"
+
+
+class _FakeS3:
+    def __init__(self, has_sync: bool = True) -> None:
+        self.has_sync = has_sync
+        self.downloads: list[str] = []
+        self.uploads: list[str] = []
+
+    def download_file(self, bucket, key, dest):
+        if not self.has_sync:
+            raise RuntimeError("404")
+        self.downloads.append(key)
+        Path(dest).write_bytes(b"from s3")
+
+    def upload_file(self, src, bucket, key):
+        self.uploads.append(key)
+
+    def head_object(self, Bucket, Key):  # noqa: N803
+        return {}
+
+
+def test_parse_session_id() -> None:
+    assert rs6.parse_session_id(EXP) == (SUB, SES)
+
+
+def test_check_trial_args() -> None:
+    rs6.check_trial_args(None, None)
+    rs6.check_trial_args(None, Path("out"))
+    rs6.check_trial_args(Path("sync"), Path("out"))
+    with pytest.raises(ValueError, match="--local-out"):
+        rs6.check_trial_args(Path("sync"), None)
+
+
+def test_locate_sync_downloads_from_s3(tmp_path: Path) -> None:
+    s3 = _FakeS3()
+    path = rs6.locate_sync(s3, SUB, SES, EXP, tmp_path)
+    assert path == tmp_path / "sync.h5" and s3.downloads == [f"sync/{SUB}/{SES}/sync.h5"]
+    assert rs6.locate_sync(_FakeS3(has_sync=False), SUB, SES, EXP, tmp_path) is None
+
+
+def test_locate_sync_in_a_local_folder(tmp_path: Path) -> None:
+    s3 = _FakeS3()
+    sync_dir = tmp_path / "trial"
+    sync_dir.mkdir()
+    assert rs6.locate_sync(s3, SUB, SES, EXP, tmp_path, sync_dir) is None
+    local = sync_dir / f"{EXP}.sync.h5"
+    local.write_bytes(b"x")
+    assert rs6.locate_sync(s3, SUB, SES, EXP, tmp_path, sync_dir) == local
+    assert s3.downloads == []
+
+
+def test_read_sync_provenance(tmp_path: Path) -> None:
+    path = tmp_path / "sync.h5"
+    with h5py.File(path, "w") as f:
+        f.attrs["dlc_champion_id"] = "champ"
+        f.attrs["dlc_snapshot"] = np.bytes_(b"100")
+        f.attrs["plausibility"] = "on"
+        f.attrs["max_dist_from_centre_mm"] = np.float64(100.0)
+        f.attrs["remaining_turn_deg"] = 180.0
+        f.attrs["session_id"] = "not copied"
+    dlc, stage3 = rs6.read_sync_provenance(path)
+    assert dlc == {"dlc_champion_id": "champ", "dlc_snapshot": "100"}
+    assert stage3 == {
+        "plausibility": "on",
+        "max_dist_from_centre_mm": 100.0,
+        "remaining_turn_deg": 180.0,
+    }
+    assert isinstance(stage3["max_dist_from_centre_mm"], float)
+    # a sync.h5 made before the stage 3 changes carries none of the settings
+    old = tmp_path / "old.h5"
+    with h5py.File(old, "w") as f:
+        f.attrs["dlc_champion_id"] = "champ"
+    assert rs6.read_sync_provenance(old) == ({"dlc_champion_id": "champ"}, {})
+
+
+def test_deliver_analysis(tmp_path: Path) -> None:
+    out = tmp_path / "analysis.h5"
+    out.write_bytes(b"analysis")
+    s3 = _FakeS3()
+    rs6.deliver_analysis(s3, out, f"analysis/{SUB}/{SES}/analysis.h5", EXP)
+    assert s3.uploads == [f"analysis/{SUB}/{SES}/analysis.h5"]
+    s3 = _FakeS3()
+    local = tmp_path / "trial" / "analysis"
+    rs6.deliver_analysis(s3, out, f"analysis/{SUB}/{SES}/analysis.h5", EXP, local)
+    assert s3.uploads == [] and (local / f"{EXP}.analysis.h5").read_bytes() == b"analysis"

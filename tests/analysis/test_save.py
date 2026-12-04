@@ -231,3 +231,52 @@ class TestSaveLoad:
             assert "hd" in loaded[sig]
             assert "place" in loaded[sig]
             assert "activity" in loaded[sig]
+
+    def test_provenance_and_stage3_settings_are_stamped(self, tmp_path: Path):
+        import h5py
+
+        from hm2p.analysis.save import STAGE3_SETTING_KEYS
+
+        out = tmp_path / "analysis.h5"
+        save_analysis_results(
+            out,
+            {"dff": [_make_cell_result(0)]},
+            AnalysisParams(),
+            session_id="test_session",
+            n_rois=1,
+            n_frames=100,
+            fps=30.0,
+            signal_types_available=["dff"],
+            dlc_provenance={"dlc_champion_id": "champ", "other": "ignored"},
+            stage3_settings={
+                "plausibility": "on",
+                "max_dist_from_centre_mm": 100.0,
+                "remaining_turn_deg": 180.0,
+                "not_a_setting": 1.0,
+            },
+        )
+        with h5py.File(out, "r") as f:
+            attrs = dict(f.attrs)
+        assert attrs["dlc_champion_id"] == "champ" and "other" not in attrs
+        assert attrs["plausibility"] == "on"
+        assert float(attrs["max_dist_from_centre_mm"]) == 100.0
+        assert float(attrs["remaining_turn_deg"]) == 180.0
+        assert "not_a_setting" not in attrs and "sheet_orientation_deg" not in attrs
+        assert "plausibility" in STAGE3_SETTING_KEYS
+
+    def test_no_stage3_settings_by_default(self, tmp_path: Path):
+        import h5py
+
+        out = tmp_path / "analysis.h5"
+        save_analysis_results(
+            out,
+            {"dff": [_make_cell_result(0)]},
+            AnalysisParams(),
+            session_id="test_session",
+            n_rois=1,
+            n_frames=100,
+            fps=30.0,
+            signal_types_available=["dff"],
+        )
+        with h5py.File(out, "r") as f:
+            assert "plausibility" not in f.attrs

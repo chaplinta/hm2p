@@ -8,6 +8,14 @@ Usage:
     python scripts/run_stage5_sync.py              # all sessions
     python scripts/run_stage5_sync.py --session 0   # first session only
     python scripts/run_stage5_sync.py --dry-run     # show what would be done
+
+Trial runs (nothing is written to S3):
+    python scripts/run_stage5_sync.py --session <exp_id> --local-out <dir>
+        saves <dir>/<exp_id>.sync.h5 instead of uploading
+    ... --kinematics-dir <dir>
+        reads <dir>/<exp_id>.kinematics.h5 (as written by
+        run_stage3_kinematics.py --local-out) instead of the file on S3;
+        only allowed together with --local-out
 """
 
 from __future__ import annotations
@@ -56,6 +64,49 @@ def s3_key_exists(s3, bucket: str, key: str) -> bool:
         return False
 
 
+def check_trial_args(kinematics_dir: Path | None, local_out: Path | None) -> None:
+    """Refuse to upload a sync.h5 made from kinematics that are not the ones on S3."""
+    if kinematics_dir is not None and local_out is None:
+        raise ValueError("--kinematics-dir needs --local-out: a trial sync.h5 is never uploaded")
+
+
+def local_kinematics_path(kinematics_dir: Path, exp_id: str) -> Path:
+    """Path of a session's kinematics file in a ``--local-out`` folder of stage 3."""
+    return Path(kinematics_dir) / f"{exp_id}.kinematics.h5"
+
+
+def fetch_kinematics(
+    s3, kin_key: str, kin_local: Path, exp_id: str, kinematics_dir: Path | None = None
+) -> None:
+    """Put the session's kinematics.h5 at *kin_local*.
+
+    From S3 by default. With *kinematics_dir* the local trial file is copied
+    (the copy is changed later, when syllables are appended to it).
+    """
+    if kinematics_dir is None:
+        print("  Downloading kinematics.h5...")
+        s3.download_file(DERIVATIVES_BUCKET, kin_key, str(kin_local))
+        return
+    src = local_kinematics_path(kinematics_dir, exp_id)
+    print(f"  Using local kinematics {src}")
+    shutil.copyfile(src, kin_local)
+
+
+def deliver_sync(
+    s3, output_path: Path, sync_key: str, exp_id: str, local_out: Path | None = None
+) -> None:
+    """Upload sync.h5 to S3, or with *local_out* save it there and upload nothing."""
+    if local_out is None:
+        print(f"  Uploading to s3://{DERIVATIVES_BUCKET}/{sync_key}")
+        s3_upload_with_verify(s3, output_path, DERIVATIVES_BUCKET, sync_key)
+        return
+    local_out = Path(local_out)
+    local_out.mkdir(parents=True, exist_ok=True)
+    dest = local_out / f"{exp_id}.sync.h5"
+    shutil.copyfile(output_path, dest)
+    print(f"  Saved {dest} (not uploaded)")
+
+
 def attach_syllables(s3, sub: str, ses: str, kin_local: Path) -> bool:
     """Append ``syllable_id`` from ``syllables.npz`` on S3 to a local kinematics.h5.
 
@@ -100,8 +151,13 @@ def run_session(
     dry_run: bool = False,
     force: bool = False,
     champion_id: str = "",
+    kinematics_dir: Path | None = None,
+    local_out: Path | None = None,
 ) -> str:
     """Run Stage 5 for a single session. Returns status string.
+
+    With *local_out* the result is saved there and nothing is uploaded; with
+    *kinematics_dir* the kinematics come from a local trial folder.
 
     Parameters
     ----------
@@ -118,12 +174,16 @@ def run_session(
     sync_key = f"sync/{sub}/{ses}/sync.h5"
 
     # Check if sync.h5 already exists
-    if not force and s3_key_exists(s3, DERIVATIVES_BUCKET, sync_key):
+    if not force and local_out is None and s3_key_exists(s3, DERIVATIVES_BUCKET, sync_key):
         print("  SKIP: sync.h5 already exists (use --force to re-run)")
         return "skip_exists"
 
     # Check for kinematics.h5
-    if not s3_key_exists(s3, DERIVATIVES_BUCKET, kin_key):
+    if kinematics_dir is not None:
+        if not local_kinematics_path(kinematics_dir, exp_id).is_file():
+            print(f"  SKIP: no {local_kinematics_path(kinematics_dir, exp_id)}")
+            return "skip_no_kinematics"
+    elif not s3_key_exists(s3, DERIVATIVES_BUCKET, kin_key):
         print(f"  SKIP: no kinematics.h5 at {kin_key}")
         return "skip_no_kinematics"
 
@@ -133,7 +193,10 @@ def run_session(
         return "skip_no_ca"
 
     if dry_run:
-        print("  DRY RUN: would process and upload sync.h5")
+        print(
+            "  DRY RUN: would process and "
+            + ("upload sync.h5" if local_out is None else f"save sync.h5 to {local_out}")
+        )
         return "dry_run"
 
     session_dir = work_dir / sub / ses
@@ -142,8 +205,7 @@ def run_session(
     try:
         # Download kinematics.h5
         kin_local = session_dir / "kinematics.h5"
-        print("  Downloading kinematics.h5...")
-        s3.download_file(DERIVATIVES_BUCKET, kin_key, str(kin_local))
+        fetch_kinematics(s3, kin_key, kin_local, exp_id, kinematics_dir)
 
         # --- Champion enforcement: verify kinematics.h5 was produced by
         # the current champion model. If the dlc_champion_id attribute
@@ -254,9 +316,8 @@ def run_session(
                     if k in f:
                         print(f"  {k} length: {f[k].shape[0]} (resampled)")
 
-        # Upload to S3 with verify
-        print(f"  Uploading to s3://{DERIVATIVES_BUCKET}/{sync_key}")
-        s3_upload_with_verify(s3, output_path, DERIVATIVES_BUCKET, sync_key)
+        # Upload to S3 with verify (or save locally for a trial run)
+        deliver_sync(s3, output_path, sync_key, exp_id, local_out)
 
         print("  DONE")
 
@@ -291,7 +352,23 @@ def main():
         action="store_true",
         help="Re-run even if sync.h5 already exists on S3",
     )
+    parser.add_argument(
+        "--local-out",
+        type=Path,
+        default=None,
+        help="Save <exp_id>.sync.h5 files here instead of uploading to S3 (trial runs)",
+    )
+    parser.add_argument(
+        "--kinematics-dir",
+        type=Path,
+        default=None,
+        help="Read <exp_id>.kinematics.h5 from this folder instead of S3 (needs --local-out)",
+    )
     args = parser.parse_args()
+    try:
+        check_trial_args(args.kinematics_dir, args.local_out)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     sessions = get_sessions()
     print(f"Found {len(sessions)} sessions")
@@ -333,6 +410,8 @@ def main():
                 dry_run=args.dry_run,
                 force=args.force,
                 champion_id=champion_id,
+                kinematics_dir=args.kinematics_dir,
+                local_out=args.local_out,
             )
             results[ses["exp_id"]] = status
     finally:
