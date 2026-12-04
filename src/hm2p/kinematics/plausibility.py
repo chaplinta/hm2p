@@ -12,15 +12,23 @@ These rules do not correct such frames. They set the affected value to NaN
 where the evidence for it is weak, and record why:
 
 1. Agreement (:func:`robust_circular_fusion`): head direction is the mean of
-   the estimates that agree with each other; it is reported only when at
-   least two do.
+   the estimates that agree with each other. Where two or more estimates
+   exist in a frame, at least two must agree. Where only one exists (mostly
+   frames with the nose hidden) it is reported as it is: there is nothing to
+   compare it with.
 2. Excursion (:func:`excursion_mask`): a jump of head direction that is
    reversed within a few seconds marks the frames in between.
-3. Support: body position needs at least two body keypoints, head position
-   at least two of its three estimates (applied in
-   ``hm2p.kinematics.compute``).
+3. Support: body position needs at least two body keypoints (applied in
+   ``hm2p.kinematics.compute``). Head position is reported from one of its
+   three estimates by default (``min_head_estimates``).
 4. Speed gate (:func:`pad_mask` on a threshold): what is still faster than a
    limit is removed with a few frames either side.
+
+The defaults were chosen on a trial over all 26 sessions (2026-12-04,
+docs/qc-reports.md, "Implausible speeds"). Requiring two estimates in every
+frame for head direction and for head position removed the same fast frames
+but about twice as many frames in the sessions with a hidden nose, so a lone
+estimate is accepted by default.
 
 No published method is implemented here; the rules are simple consistency
 checks on the tracker output.
@@ -73,13 +81,13 @@ class PlausibilityLimits:
 
     hd_max_dev_deg: float = 30.0
     hd_min_agree: int = 2
-    hd_allow_single: bool = False
+    hd_allow_single: bool = True
     excursion_jump_deg: float = 100.0
     excursion_jump_frames: int = 3
     excursion_return_deg: float = 60.0
     excursion_max_s: float = 3.0
     min_body_keypoints: int = 2
-    min_head_estimates: int = 2
+    min_head_estimates: int = 1
     max_body_speed_cm_s: float = 100.0
     max_head_speed_cm_s: float = 150.0
     max_ahv_deg_s: float = 1500.0

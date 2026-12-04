@@ -2426,6 +2426,27 @@ class TestPlausibilityInStage3:
         assert np.isfinite(h1).all()
         assert np.isnan(h2[:4]).all() and np.isfinite(h2[4:]).all()
 
+    def test_a_lone_hd_estimate_is_reported_by_default(self) -> None:
+        from dataclasses import replace
+
+        from hm2p.kinematics.plausibility import DEFAULT_LIMITS, REASON_OK, REASON_TOO_FEW
+
+        ds = _make_full_dataset(n=20)
+        # frames 5..9: nose and head midpoint missing, which leaves the ears
+        # as the only head-direction estimate
+        for name in ("nose_tip", "head_midpoint"):
+            self._set(ds, name, slice(5, 9), (np.nan, np.nan))
+        plain = compute_hd_multi(ds, scale_mm_per_px=0.1)
+        default = compute_hd_multi(ds, scale_mm_per_px=0.1, limits=DEFAULT_LIMITS)
+        strict = compute_hd_multi(
+            ds, scale_mm_per_px=0.1, limits=replace(DEFAULT_LIMITS, hd_allow_single=False)
+        )
+        assert np.isfinite(default["hd_deg"]).all() and (default["hd_reason"] == REASON_OK).all()
+        np.testing.assert_allclose(default["hd_deg"][5:10], plain["hd_ears"][5:10], atol=1e-3)
+        assert np.isnan(strict["hd_deg"][5:10]).all()
+        assert (strict["hd_reason"][5:10] == REASON_TOO_FEW).all()
+        np.testing.assert_allclose(strict["hd_deg"][:5], default["hd_deg"][:5], atol=1e-6)
+
     def test_minimum_support_is_lowered_to_what_the_pose_file_has(self) -> None:
         ds = _make_full_dataset(n=5).sel(keypoints=["left_ear", "right_ear", "mouse_center"])
         x, _ = compute_body_position(ds, scale_mm_per_px=1.0, min_keypoints=2)

@@ -33,6 +33,9 @@ def test_limits_defaults_and_wrap():
     assert PlausibilityLimits() == DEFAULT_LIMITS
     assert DEFAULT_LIMITS.hd_max_dev_deg == 30.0 and DEFAULT_LIMITS.hd_min_agree == 2
     assert DEFAULT_LIMITS.max_ahv_deg_s == 1500.0 and DEFAULT_LIMITS.max_body_speed_cm_s == 100.0
+    # a lone estimate is accepted by default (trial of 2026-12-04)
+    assert DEFAULT_LIMITS.hd_allow_single is True and DEFAULT_LIMITS.min_head_estimates == 1
+    assert DEFAULT_LIMITS.min_body_keypoints == 2
     np.testing.assert_allclose(wrap_deg([0, 180, 190, -190, 540]), [0, -180, -170, 170, -180])
     assert set(REASON_NAMES.values()) == {"ok", "too_few", "disagree", "excursion", "speed"}
 
@@ -72,7 +75,7 @@ def test_fusion_does_not_report_ties_or_scatter():
 def test_fusion_too_few_estimates_and_weights():
     # frame 0: one usable estimate; frame 1: none; frame 2: two that agree
     cols = [[10, np.nan, np.nan, np.nan], [np.nan] * 4, [100, 110, np.nan, np.nan]]
-    fused, n, reason = _fuse(cols)
+    fused, n, reason = _fuse(cols, allow_single=False)
     assert np.isnan(fused[:2]).all() and reason[:2].tolist() == [REASON_TOO_FEW, REASON_TOO_FEW]
     assert fused[2] == pytest.approx(105.0) and reason[2] == REASON_OK and n.tolist() == [0, 0, 2]
     # weight 0 makes an estimate unusable; weights shift the mean
@@ -97,14 +100,16 @@ def test_fusion_allow_single_reports_a_lone_estimate_only():
         [np.nan] * 4,  # none
         [100, 110, np.nan, np.nan],  # two that agree
     ]
-    fused, n, reason = _fuse(cols, allow_single=True)
+    fused, n, reason = _fuse(cols)  # the default accepts a lone estimate
     assert fused[0] == pytest.approx(10.0) and n[0] == 1 and reason[0] == REASON_OK
     assert np.isnan(fused[1]) and reason[1] == REASON_DISAGREE
     assert np.isnan(fused[2]) and reason[2] == REASON_TOO_FEW
     assert fused[3] == pytest.approx(105.0) and n[3] == 2
-    strict, _, reason = _fuse(cols)
+    same, _, _ = _fuse(cols, allow_single=True)
+    np.testing.assert_array_equal(same, fused)
+    strict, _, reason = _fuse(cols, allow_single=False)
     assert np.isnan(strict[0]) and reason[0] == REASON_TOO_FEW
-    assert DEFAULT_LIMITS.hd_allow_single is False
+    np.testing.assert_array_equal(strict[1:], fused[1:])
 
 
 def test_fusion_errors_and_empty():
@@ -180,25 +185,33 @@ def test_reason_fractions():
     n=st.integers(1, 60),
     shift=st.floats(-720, 720),
     max_dev=st.floats(5.0, 90.0),
+    single=st.booleans(),
 )
 @settings(max_examples=80, deadline=None)
-def test_fusion_properties(seed, n, shift, max_dev):
+def test_fusion_properties(seed, n, shift, max_dev, single):
     rng = np.random.default_rng(seed)
     est = rng.uniform(0, 360, (4, n))
     est[rng.random((4, n)) < 0.2] = np.nan
     w = rng.uniform(0.1, 1.0, (4, n))
-    fused, n_agree, reason = robust_circular_fusion(est, w, max_dev_deg=max_dev)
+    fused, n_agree, reason = robust_circular_fusion(
+        est, w, max_dev_deg=max_dev, allow_single=single
+    )
     ok = np.isfinite(fused)
     assert ((fused[ok] >= 0) & (fused[ok] < 360)).all()
     assert (reason[ok] == REASON_OK).all() and (reason[~ok] != REASON_OK).all()
     # two estimates are needed, or one where only one estimator has any value
-    need = min(2, int(np.isfinite(est).any(axis=1).sum()))
-    assert (n_agree[ok] >= need).all() and (n_agree[~ok] == 0).all()
+    # or, with allow_single, where the frame has exactly one estimate
+    need = np.full(n, min(2, int(np.isfinite(est).any(axis=1).sum())))
+    if single:
+        need[np.isfinite(est).sum(axis=0) == 1] = 1
+    assert (n_agree[ok] >= need[ok]).all() and (n_agree[~ok] == 0).all()
     # that many estimates lie within the limit of every reported value
     close = np.abs(wrap_deg(est - fused)) <= max_dev + 1e-9
-    assert (close.sum(axis=0)[ok] >= need).all()
+    assert (close.sum(axis=0)[ok] >= need[ok]).all()
     # turning all estimates turns the result and changes nothing else
-    fused2, n2, reason2 = robust_circular_fusion(est + shift, w, max_dev_deg=max_dev)
+    fused2, n2, reason2 = robust_circular_fusion(
+        est + shift, w, max_dev_deg=max_dev, allow_single=single
+    )
     same = (reason2 == reason) & (n2 == n_agree)
     assert same.mean() > 0.95  # a value within rounding of the limit may fall either way
     both = ok & np.isfinite(fused2) & same
