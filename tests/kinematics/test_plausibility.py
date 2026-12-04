@@ -90,6 +90,23 @@ def test_fusion_with_one_estimator_in_the_data_reports_it():
     assert np.isnan(fused[3]) and reason[3] == REASON_TOO_FEW and n.tolist() == [1, 1, 1, 0, 1]
 
 
+def test_fusion_allow_single_reports_a_lone_estimate_only():
+    cols = [
+        [10, np.nan, np.nan, np.nan],  # one estimate: reported with allow_single
+        [10, 90, np.nan, np.nan],  # two that disagree: still not reported
+        [np.nan] * 4,  # none
+        [100, 110, np.nan, np.nan],  # two that agree
+    ]
+    fused, n, reason = _fuse(cols, allow_single=True)
+    assert fused[0] == pytest.approx(10.0) and n[0] == 1 and reason[0] == REASON_OK
+    assert np.isnan(fused[1]) and reason[1] == REASON_DISAGREE
+    assert np.isnan(fused[2]) and reason[2] == REASON_TOO_FEW
+    assert fused[3] == pytest.approx(105.0) and n[3] == 2
+    strict, _, reason = _fuse(cols)
+    assert np.isnan(strict[0]) and reason[0] == REASON_TOO_FEW
+    assert DEFAULT_LIMITS.hd_allow_single is False
+
+
 def test_fusion_errors_and_empty():
     with pytest.raises(ValueError, match="K, N"):
         robust_circular_fusion(np.zeros(4), np.zeros(4))

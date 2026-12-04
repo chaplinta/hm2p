@@ -1724,6 +1724,7 @@ def compute_hd_multi(
             np.stack(weights),
             max_dev_deg=limits.hd_max_dev_deg,
             min_agree=limits.hd_min_agree,
+            allow_single=limits.hd_allow_single,
         )
         if frame_rate_hz is not None and frame_rate_hz > 0:
             away = excursion_mask(

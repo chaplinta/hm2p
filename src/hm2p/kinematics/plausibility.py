@@ -56,6 +56,8 @@ class PlausibilityLimits:
             kept estimates does not agree with them.
         hd_min_agree: Fewest agreeing estimates for head direction to be
             reported.
+        hd_allow_single: Report head direction also where exactly one
+            estimate is usable in a frame (nothing to compare it with).
         excursion_jump_deg: Change of head direction that counts as a jump.
         excursion_jump_frames: A jump happens within this many frames.
         excursion_return_deg: Head direction is "back" when it is within this
@@ -71,6 +73,7 @@ class PlausibilityLimits:
 
     hd_max_dev_deg: float = 30.0
     hd_min_agree: int = 2
+    hd_allow_single: bool = False
     excursion_jump_deg: float = 100.0
     excursion_jump_frames: int = 3
     excursion_return_deg: float = 60.0
@@ -105,6 +108,7 @@ def robust_circular_fusion(
     weights: npt.ArrayLike,
     max_dev_deg: float = DEFAULT_LIMITS.hd_max_dev_deg,
     min_agree: int = DEFAULT_LIMITS.hd_min_agree,
+    allow_single: bool = DEFAULT_LIMITS.hd_allow_single,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Mean of the angle estimates that agree with each other, per frame.
 
@@ -127,6 +131,9 @@ def robust_circular_fusion(
         weights: (K, N) weights; an estimate with weight <= 0 is not used.
         max_dev_deg: Largest distance from the mean for an estimate to agree.
         min_agree: Fewest agreeing estimates for a frame to be reported.
+        allow_single: Report a frame with exactly one usable estimate as that
+            estimate. Frames with two or more usable estimates still need
+            *min_agree* of them to agree.
 
     Returns:
         Tuple of
@@ -175,11 +182,15 @@ def robust_circular_fusion(
     n_drop_agree = agree_drop.sum(axis=0)
     tie = ok & (n_drop_agree >= n_agree) & (n_drop_agree >= 2)
     ok &= ~tie
+    if allow_single:
+        single = n_usable == 1
+        ok |= single
+        n_agree = np.where(single, 1, n_agree)
 
     fused = np.where(ok, mean % 360.0, np.nan)
     reason = np.full(n, REASON_OK, dtype=np.uint8)
     reason[~ok] = REASON_DISAGREE
-    reason[n_usable < need] = REASON_TOO_FEW
+    reason[(n_usable < need) & ~ok] = REASON_TOO_FEW
     return fused, np.where(ok, n_agree, 0).astype(np.int8), reason
 
 

@@ -200,6 +200,38 @@ def max_dist_kwargs(value: str | None) -> dict[str, float | None]:
     return {"max_dist_from_centre_mm": dist}
 
 
+def plausibility_kwargs(enabled: bool, overrides: list[str] | None) -> dict:
+    """Keyword arguments for ``hm2p.kinematics.compute.run`` from the plausibility options.
+
+    *enabled* False switches the rules off. *overrides* are ``name=value``
+    strings for fields of ``hm2p.kinematics.plausibility.PlausibilityLimits``
+    (for parameter comparisons); without them the default of ``run`` is used.
+    """
+    if not enabled:
+        return {"plausibility": None}
+    if not overrides:
+        return {}
+    from dataclasses import fields, replace
+
+    from hm2p.kinematics.plausibility import DEFAULT_LIMITS
+
+    kinds = {f.name: type(getattr(DEFAULT_LIMITS, f.name)) for f in fields(DEFAULT_LIMITS)}
+    changes: dict[str, object] = {}
+    for item in overrides:
+        name, sep, value = item.partition("=")
+        name = name.strip()
+        if not sep or name not in kinds:
+            raise ValueError(f"--limit expects name=value with a known name, got {item!r}")
+        kind = kinds[name]
+        if kind is bool:
+            if value.strip().lower() not in ("true", "false"):
+                raise ValueError(f"--limit {name} expects true or false, got {value!r}")
+            changes[name] = value.strip().lower() == "true"
+        else:
+            changes[name] = kind(float(value))
+    return {"plausibility": replace(DEFAULT_LIMITS, **changes)}
+
+
 def run_session(
     s3,
     sub: str,
@@ -216,6 +248,7 @@ def run_session(
     local_out: Path | None = None,
     max_dist_mm: str | None = None,
     plausibility: bool = True,
+    limit_overrides: list[str] | None = None,
 ) -> str:
     """Run Stage 3 for a single session. Returns status string."""
     print(f"\n--- {sub}/{ses} ({exp_id}) ---")
@@ -359,7 +392,7 @@ def run_session(
                 else {"confidence_threshold": confidence_threshold}
             ),
             **max_dist_kwargs(max_dist_mm),
-            **({} if plausibility else {"plausibility": None}),
+            **plausibility_kwargs(plausibility, limit_overrides),
             extra_attrs={
                 "sheet_orientation_deg": float(orientation),
                 "maze_roi_source": frame["roi_source"],
@@ -452,6 +485,14 @@ def main():
         help="Switch off the stage 3 plausibility rules (hm2p.kinematics.plausibility)",
     )
     parser.add_argument(
+        "--limit",
+        action="append",
+        default=None,
+        metavar="NAME=VALUE",
+        help="Override one limit of the plausibility rules, e.g. hd_allow_single=true "
+        "(repeatable; for parameter comparisons with --local-out)",
+    )
+    parser.add_argument(
         "--local-out",
         type=Path,
         default=None,
@@ -509,6 +550,7 @@ def main():
                 local_out=args.local_out,
                 max_dist_mm=args.max_dist_mm,
                 plausibility=not args.no_plausibility,
+                limit_overrides=args.limit,
             )
             results[ses["exp_id"]] = status
     finally:
