@@ -588,6 +588,30 @@ about 90 mm of the body centre in 99.9 % of frames. No warning or problem level
 has been agreed for it, so it does not count towards a session's number of
 checks at problem or warning level.
 
+#### Stage 3 filter for keypoints off the mouse (added 2026-12-04)
+
+Stage 3 now removes these placements itself. After the likelihood cut-off and
+before the gap fill, `hm2p.kinematics.compute.reject_off_animal_keypoints`
+sets to missing every keypoint that lies more than
+`pose_max_dist_from_centre_mm` (default 100 mm, `config/pipeline.yaml`; `null`
+switches the filter off) from the centre of its frame. The centre is the
+per-axis median of the eight pipeline keypoints that passed the likelihood
+cut-off. The median is used, and not the `mouse_center` keypoint, because a
+misplaced `mouse_center` would otherwise lead to the rejection of the seven
+correctly placed keypoints. Frames with fewer than three such keypoints are
+not filtered. The existing gap fill (up to 5 frames) and 3-frame median then
+run as before, so short removals are interpolated and longer ones leave head
+direction or position missing.
+
+`kinematics.h5` records the limit as the attribute `max_dist_from_centre_mm`
+(`"none"` when switched off) and, for each pipeline keypoint, the fraction of
+frames the filter removed as `off_animal_rejected_frac_<keypoint>`.
+
+The check "kept but off the mouse" on the tracking page still measures from
+`mouse_center` and does not yet read these attributes. Files written before
+this change have no such attribute and were not filtered. A re-run of stage 3
+with the filter invalidates stages 3b, 5 and 6.
+
 The report page is the record of these checks: `docs/qc/qc-tracking.html`
 applies the levels above, lists the sessions worst first and shows the sign-off
 status. On the page built on 2026-11-29, 7 sessions have at least one check at

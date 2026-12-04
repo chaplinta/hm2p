@@ -50,6 +50,15 @@ class TestPipelineConfigDefaults:
         with pytest.raises(ValidationError):
             PipelineConfig(pose_confidence_threshold=1.5)
 
+    def test_pose_max_dist_from_centre(self) -> None:
+        assert PipelineConfig().pose_max_dist_from_centre_mm == 100.0
+        assert (
+            PipelineConfig(pose_max_dist_from_centre_mm=None).pose_max_dist_from_centre_mm is None
+        )
+        assert PipelineConfig(pose_max_dist_from_centre_mm=80).pose_max_dist_from_centre_mm == 80.0
+        with pytest.raises(ValidationError):
+            PipelineConfig(pose_max_dist_from_centre_mm=0.0)
+
 
 # ---------------------------------------------------------------------------
 # load_config — YAML loading

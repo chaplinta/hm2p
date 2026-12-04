@@ -101,6 +101,15 @@ class PipelineConfig(BaseSettings):
         ge=0,
         description="Max consecutive NaN frames to interpolate over.",
     )
+    pose_max_dist_from_centre_mm: float | None = Field(
+        default=100.0,
+        gt=0.0,
+        description=(
+            "Keypoints further than this (mm) from the per-frame centre of the "
+            "pipeline keypoints are discarded after the likelihood cut-off. "
+            "null switches the filter off."
+        ),
+    )
     speed_active_threshold_cm_s: float = Field(
         default=2.0,
         description="Speed threshold (cm/s) above which the mouse is considered active.",

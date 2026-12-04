@@ -424,6 +424,9 @@ S3 path: `kinematics/{sub}/{ses}/kinematics.h5`
 Attributes stored on the root group:
 - `session_id`, `tracker`, `confidence_threshold`, `gap_fill_frames`,
   `scale_mm_per_px`, `orientation_deg`, `speed_active_threshold_cm_s`
+- `max_dist_from_centre_mm`, `off_animal_rejected_frac_<keypoint>` — limit of
+  the off-animal keypoint filter and the fraction of frames it removed per
+  pipeline keypoint (absent in files written before 2026-12-04)
 - `dlc_model_name`, `dlc_snapshot` — provenance from the DLC h5 filename
 - `dlc_champion_id` — stable project-wide champion identifier; see
   [docs/dlc-champion-model.md](docs/dlc-champion-model.md)

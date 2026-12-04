@@ -11,7 +11,31 @@ import pytest
 # Add scripts to path so we can import the module
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
 
-from run_stage3_kinematics import _extract_dlc_provenance, parse_bad_behav_times, parse_meta_txt
+from run_stage3_kinematics import (
+    _extract_dlc_provenance,
+    max_dist_kwargs,
+    parse_bad_behav_times,
+    parse_meta_txt,
+)
+
+
+class TestMaxDistKwargs:
+    def test_option_not_given_leaves_the_default(self):
+        assert max_dist_kwargs(None) == {}
+
+    @pytest.mark.parametrize("value", ["none", "None", " off "])
+    def test_none_or_off_switches_the_filter_off(self, value):
+        assert max_dist_kwargs(value) == {"max_dist_from_centre_mm": None}
+
+    def test_number_is_the_distance_in_mm(self):
+        assert max_dist_kwargs("80") == {"max_dist_from_centre_mm": 80.0}
+        assert max_dist_kwargs("120.5") == {"max_dist_from_centre_mm": 120.5}
+
+    @pytest.mark.parametrize("value", ["0", "-10", "abc"])
+    def test_invalid_value_raises(self, value):
+        with pytest.raises(ValueError):
+            max_dist_kwargs(value)
+
 
 # ---------------------------------------------------------------------------
 # parse_bad_behav_times
