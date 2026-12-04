@@ -21,8 +21,9 @@ where the evidence for it is weak, and record why:
 3. Support: body position needs at least two body keypoints (applied in
    ``hm2p.kinematics.compute``). Head position is reported from one of its
    three estimates by default (``min_head_estimates``).
-4. Speed gate (:func:`pad_mask` on a threshold): what is still faster than a
-   limit is removed with a few frames either side.
+4. Speed gate (:func:`gate_until_clear`): what is still faster than a limit
+   is removed with a few frames either side, and the limit is applied again
+   to the speed recomputed without those frames.
 
 The defaults were chosen on a trial over all 26 sessions (2026-12-04,
 docs/qc-reports.md, "Implausible speeds"). Requiring two estimates in every
@@ -43,7 +44,7 @@ import numpy as np
 import numpy.typing as npt
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
 REASON_OK = 0
 REASON_TOO_FEW = 1  # too few keypoints or estimates
@@ -363,6 +364,41 @@ def over_limit(values: npt.ArrayLike, limit: float, pad: int) -> np.ndarray:
     v = np.asarray(values, dtype=np.float64).ravel()
     with np.errstate(invalid="ignore"):
         return pad_mask(np.abs(v) > limit, pad)
+
+
+def gate_until_clear(
+    compute: Callable[[np.ndarray], npt.ArrayLike],
+    n: int,
+    limit: float,
+    pad: int,
+    max_passes: int = 3,
+) -> np.ndarray:
+    """Frames to remove so that a derived signal no longer exceeds *limit*.
+
+    Speed and angular velocity are smoothed differences of a signal whose
+    gaps are bridged. Removing the frames over the limit therefore changes
+    the derived signal at the edges of the new gaps, where it can exceed the
+    limit again. The limit is applied to the recomputed signal until no
+    further frame exceeds it, at most *max_passes* times.
+
+    Args:
+        compute: Function of an (n,) bool mask that returns the derived
+            signal (n,) with the masked frames removed from its input.
+        n: Number of frames.
+        limit: Largest absolute value that is kept.
+        pad: Frames removed either side of a frame over the limit.
+        max_passes: Largest number of times the limit is applied.
+
+    Returns:
+        (n,) bool mask of the frames to remove.
+    """
+    mask = np.zeros(int(n), dtype=bool)
+    for _ in range(max(int(max_passes), 1)):
+        new = over_limit(compute(mask), limit, pad) & ~mask
+        if not new.any():
+            break
+        mask |= new
+    return mask
 
 
 def reason_fractions(reason: npt.ArrayLike) -> dict[str, float]:

@@ -15,6 +15,7 @@ from hm2p.kinematics.plausibility import (
     REASON_TOO_FEW,
     PlausibilityLimits,
     excursion_mask,
+    gate_until_clear,
     limits_from_mapping,
     over_limit,
     pad_mask,
@@ -266,3 +267,34 @@ def test_excursion_properties(seed, n, max_frames):
     assert mask.shape == (n,) and mask.dtype == bool
     # a constant turn of the whole series does not change the mask
     np.testing.assert_array_equal(excursion_mask(hd2 + 77.0, max_frames), mask)
+
+
+def test_gate_until_clear_applies_the_limit_to_the_recomputed_signal():
+    calls = []
+
+    def compute(gone):
+        # removing frames 8..12 raises the value at the new edge (frame 13);
+        # removing that edge as well leaves nothing over the limit
+        calls.append(gone.copy())
+        v = np.zeros(30)
+        if not gone[10]:
+            v[10] = 200.0
+        elif not gone[13]:
+            v[13] = 150.0
+        return v
+
+    mask = gate_until_clear(compute, 30, limit=100.0, pad=2)
+    assert np.flatnonzero(mask).tolist() == list(range(8, 16))
+    assert len(calls) == 3 and not calls[0].any() and calls[1][8:13].all()
+    # one pass only: the frame at the new edge stays
+    assert np.flatnonzero(gate_until_clear(compute, 30, 100.0, 2, max_passes=1)).tolist() == [
+        8,
+        9,
+        10,
+        11,
+        12,
+    ]
+    # nothing over the limit: one evaluation, empty mask
+    calls.clear()
+    assert not gate_until_clear(lambda gone: np.full(5, 3.0), 5, 100.0, 2).any()
+    assert not gate_until_clear(lambda gone: np.full(0, 3.0), 0, 100.0, 2).any()

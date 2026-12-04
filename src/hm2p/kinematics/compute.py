@@ -52,7 +52,7 @@ from hm2p.kinematics.plausibility import (
     REASON_TOO_FEW,
     PlausibilityLimits,
     excursion_mask,
-    over_limit,
+    gate_until_clear,
     reason_fractions,
     robust_circular_fusion,
 )
@@ -2273,24 +2273,30 @@ def run(
         # few frames either side. The speeds and AHV written below are
         # computed from the gated signals.
         pad = limits.gate_pad_frames
-        fast = over_limit(
-            compute_speed_from_position(x_body_mm, y_body_mm, frame_times, median_window=3),
-            limits.max_body_speed_cm_s,
-            pad,
+        n_frames = len(frame_times)
+
+        def _speed_without(x: np.ndarray, y: np.ndarray) -> Callable[[np.ndarray], np.ndarray]:
+            return lambda gone: compute_speed_from_position(
+                np.where(gone, np.nan, x), np.where(gone, np.nan, y), frame_times, median_window=3
+            )
+
+        fast = gate_until_clear(
+            _speed_without(x_body_mm, y_body_mm), n_frames, limits.max_body_speed_cm_s, pad
         ) & (body_reason == REASON_OK)
         x_body_mm[fast] = np.nan
         y_body_mm[fast] = np.nan
         body_reason[fast] = REASON_SPEED
-        fast = over_limit(
-            compute_speed_from_position(x_head_mm, y_head_mm, frame_times, median_window=3),
-            limits.max_head_speed_cm_s,
-            pad,
+        fast = gate_until_clear(
+            _speed_without(x_head_mm, y_head_mm), n_frames, limits.max_head_speed_cm_s, pad
         ) & (head_reason == REASON_OK)
         x_head_mm[fast] = np.nan
         y_head_mm[fast] = np.nan
         head_reason[fast] = REASON_SPEED
-        fast = over_limit(
-            compute_ahv(hd_deg, frame_times, median_window=3), limits.max_ahv_deg_s, pad
+        fast = gate_until_clear(
+            lambda gone: compute_ahv(np.where(gone, np.nan, hd_deg), frame_times, median_window=3),
+            n_frames,
+            limits.max_ahv_deg_s,
+            pad,
         ) & (hd_reason == REASON_OK)
         hd_deg[fast] = np.nan
         hd_reason[fast] = REASON_SPEED

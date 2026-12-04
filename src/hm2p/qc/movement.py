@@ -450,10 +450,13 @@ def not_reported_fractions(attrs: dict) -> dict[str, dict[str, float]] | None:
     """
     out: dict[str, dict[str, float]] = {}
     for signal in ("hd", "head", "body"):
-        vals = [attrs.get(f"{signal}_reason_frac_{r}") for r in NOT_REPORTED_REASONS]
-        if any(v is None for v in vals):
+        fracs = {
+            r: float(v)
+            for r in NOT_REPORTED_REASONS
+            if (v := attrs.get(f"{signal}_reason_frac_{r}")) is not None
+        }
+        if len(fracs) < len(NOT_REPORTED_REASONS):
             continue
-        fracs = {r: float(v) for r, v in zip(NOT_REPORTED_REASONS, vals, strict=True)}
         fracs["total"] = float(sum(fracs.values()))
         out[signal] = fracs
     return out or None
