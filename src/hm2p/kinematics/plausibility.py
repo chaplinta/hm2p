@@ -316,10 +316,10 @@ def excursion_mask(
     before = np.array(
         [
             _circular_mean_deg(hd[max(0, s - jump_frames - 2) : max(1, s - jump_frames + 1)])
-            for s in starts
+            for s in starts.tolist()
         ]
     )
-    after = np.array([_circular_mean_deg(hd[max(0, e - 1) : e + 2]) for e in ends])
+    after = np.array([_circular_mean_deg(hd[max(0, e - 1) : e + 2]) for e in ends.tolist()])
 
     i = 0
     while i < starts.size:
