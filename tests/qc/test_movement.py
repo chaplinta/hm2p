@@ -14,6 +14,7 @@ from hm2p.qc.movement import (
     axis_agreement,
     bout_lengths,
     clean_attrs,
+    off_animal_removed_max,
     overview_row,
     summarise_movement,
     trajectory_asset,
@@ -283,3 +284,19 @@ def test_summary_and_overview_carry_head_body():
     assert (
         bare["head_far_frac"] is None and bare["axis_frame"] is None and bare["maze_frame"] is None
     )
+
+
+def test_overview_carries_stage3_filter_and_outline_attributes():
+    attrs = {
+        "off_animal_rejected_frac_nose_tip": 0.031,
+        "off_animal_rejected_frac_tail_base": 0.108,
+        "maze_inside_frac": 0.992,
+        "max_dist_from_centre_mm": 100.0,
+    }
+    assert off_animal_removed_max(attrs) == 0.108
+    assert off_animal_removed_max({"maze_inside_frac": 0.9}) is None
+    row = overview_row(summarise_movement(_kin(n=600), attrs))
+    assert row["off_removed_max"] == 0.108 and row["maze_inside_frac"] == 0.992
+    # a file written before the attributes existed
+    bare = overview_row(summarise_movement(_kin(n=600), {}))
+    assert bare["off_removed_max"] is None and bare["maze_inside_frac"] is None

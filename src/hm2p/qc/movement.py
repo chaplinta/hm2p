@@ -417,10 +417,27 @@ def _excerpt(d: dict, t: np.ndarray, fps: float, light: np.ndarray) -> dict:
     return ex
 
 
+def off_animal_removed_max(attrs: dict) -> float | None:
+    """Largest per-keypoint fraction of frames removed by the stage 3 off-animal filter.
+
+    None when ``kinematics.h5`` has no ``off_animal_rejected_frac_*`` attribute
+    (written before the filter existed, or the filter was switched off).
+    """
+    vals = [
+        float(v)
+        for k, v in attrs.items()
+        if k.startswith("off_animal_rejected_frac_") and v is not None
+    ]
+    return max(vals) if vals else None
+
+
 def overview_row(s: dict) -> dict:
     """The few numbers shown per session in the cross-session table."""
     agr = s.get("hd_agreement", {})
+    attrs = s.get("attrs") or {}
     return {
+        "maze_inside_frac": attrs.get("maze_inside_frac"),
+        "off_removed_max": off_animal_removed_max(attrs),
         "fps": s["fps"],
         "n_gaps": s["timing"]["n_gaps"],
         "frac_bad_behav": s["frac_bad_behav"],

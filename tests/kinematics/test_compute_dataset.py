@@ -17,7 +17,11 @@ import xarray as xr
 from hm2p.kinematics.compute import (
     apply_orientation_rotation,
     compute_head_direction,
+    compute_maze_coords,
     compute_position_mm,
+    maze_inside_fraction,
+    maze_units,
+    rotation_centre,
     run,
 )
 
@@ -495,6 +499,105 @@ class TestApplyOrientationRotation:
         np.testing.assert_allclose(result.position.values, ds.position.values, atol=1e-10)
 
 
+class TestRotationCentre:
+    def test_centre_is_the_nan_mean_of_all_keypoints(self) -> None:
+        ds = _make_ds(n_frames=4)
+        pos = ds.position.values.copy()
+        pos[:, 0] = 100.0
+        pos[:, 1] = 40.0
+        pos[0, 0, 0, 0] = 500.0
+        pos[1, :, 1, 0] = np.nan
+        ds = ds.assign(position=ds.position.copy(data=pos))
+        cx, cy = rotation_centre(ds)
+        assert cx == pytest.approx(np.nanmean(pos[:, 0])) and cy == pytest.approx(40.0)
+
+    def test_given_centre_is_used_and_stays_fixed(self) -> None:
+        ds = _make_ds(n_frames=3)
+        pos = ds.position.values.copy()
+        pos[:, 0] = 10.0
+        pos[:, 1] = 0.0
+        ds = ds.assign(position=ds.position.copy(data=pos))
+        out = apply_orientation_rotation(ds, 90.0, centre=(0.0, 0.0))
+        # clockwise in the y-up sense: (10, 0) goes to (0, -10)
+        np.testing.assert_allclose(out.position.sel(space="x").values, 0.0, atol=1e-9)
+        np.testing.assert_allclose(out.position.sel(space="y").values, -10.0, atol=1e-9)
+        # default centre: the mean, here the point itself, so nothing moves
+        same = apply_orientation_rotation(ds, 90.0)
+        np.testing.assert_allclose(same.position.values, pos, atol=1e-9)
+
+
+class TestMazeUnits:
+    CORNERS = np.array([[100.0, 50.0], [800.0, 50.0], [800.0, 550.0], [100.0, 550.0]])
+
+    def test_units_are_not_clipped(self) -> None:
+        x_mm = np.array([100.0, 450.0, 800.0, 30.0, 900.0])
+        y_mm = np.array([50.0, 300.0, 550.0, 300.0, 600.0])
+        xm, ym = maze_units(x_mm, y_mm, self.CORNERS, 1.0)
+        np.testing.assert_allclose(xm, [0.0, 3.5, 7.0, -0.7, 8.0], atol=1e-5)
+        np.testing.assert_allclose(ym, [0.0, 2.5, 5.0, 2.5, 5.5], atol=1e-5)
+        assert xm.dtype == np.float32
+        # compute_maze_coords is the same, clipped to the polygon
+        xc, yc = compute_maze_coords(x_mm, y_mm, self.CORNERS, 1.0)
+        assert xc.min() >= 0.0 and xc.max() <= 7.0 and yc.max() <= 5.0
+
+    def test_scale_and_corner_rotation(self) -> None:
+        # corners in px, positions in mm: 0.5 mm per px
+        xm, ym = maze_units(np.array([225.0]), np.array([150.0]), self.CORNERS, 0.5)
+        np.testing.assert_allclose([xm[0], ym[0]], [3.5, 2.5], atol=1e-5)
+        # outline and position turned together give the same maze coordinates
+        rot = np.array([[0.0, -1.0], [1.0, 0.0]])
+        xm, ym = maze_units(*(rot @ np.array([[450.0], [300.0]])), self.CORNERS @ rot.T, 1.0)
+        np.testing.assert_allclose([xm[0], ym[0]], [3.5, 2.5], atol=1e-5)
+
+    def test_keypoints_and_outline_turned_about_one_centre_keep_maze_coordinates(self) -> None:
+        from hm2p.kinematics.compute import _rotate_xy
+
+        rng = np.random.default_rng(0)
+        n = 30
+        pos = np.zeros((n, 2, len(KEYPOINTS), 1))
+        pos[:, 0] = rng.uniform(150, 750, (n, 1, 1))
+        pos[:, 1] = rng.uniform(80, 520, (n, 1, 1))
+        ds = _make_ds(n, pos)
+        centre = rotation_centre(ds)
+        before = maze_units(pos[:, 0, 0, 0], pos[:, 1, 0, 0], self.CORNERS, 1.0)
+        for angle in (0.7, -20.0, 90.0):
+            turned = apply_orientation_rotation(ds, angle, centre).position.values
+            cx, cy = _rotate_xy(self.CORNERS[:, 0], self.CORNERS[:, 1], angle, *centre)
+            after = maze_units(
+                turned[:, 0, 0, 0], turned[:, 1, 0, 0], np.column_stack([cx, cy]), 1.0
+            )
+            np.testing.assert_allclose(after[0], before[0], atol=1e-4)
+            np.testing.assert_allclose(after[1], before[1], atol=1e-4)
+
+    def test_half_turn_with_maze_order_corners_gives_the_standard_maze_frame(self) -> None:
+        """A session turned by 180 degrees: corners in maze order, keypoints turned by run()."""
+        from hm2p.kinematics.compute import _rotate_xy
+
+        # as the video shows it: a point near the top-left of the outline
+        x, y = np.array([170.0]), np.array([100.0])
+        maze_order = self.CORNERS[[2, 3, 0, 1]]
+        # in the standard maze frame that point is near the bottom right
+        xm, ym = maze_units(x, y, maze_order, 1.0)
+        np.testing.assert_allclose([xm[0], ym[0]], [6.3, 4.5], atol=1e-5)
+        # turning point and corners by 180 degrees about one centre changes nothing
+        centre = (431.0, 287.0)
+        xr, yr = _rotate_xy(x, y, 180.0, *centre)
+        cx, cy = _rotate_xy(maze_order[:, 0], maze_order[:, 1], 180.0, *centre)
+        xm2, ym2 = maze_units(xr, yr, np.column_stack([cx, cy]), 1.0)
+        np.testing.assert_allclose([xm2[0], ym2[0]], [6.3, 4.5], atol=1e-4)
+        # and the turned corners are again top-left first
+        assert cx[0] < cx[1] and cy[0] < cy[3]
+
+    def test_inside_fraction(self) -> None:
+        # (0.5, 0.5) and (6.5, 4.5) are in the maze; (3.5, 0.5) is in a gap; (9, 9) is outside
+        x = np.array([0.5, 6.5, 3.5, 9.0, np.nan])
+        y = np.array([0.5, 4.5, 0.5, 9.0, 1.0])
+        assert maze_inside_fraction(x, y) == pytest.approx(0.5)
+        assert maze_inside_fraction(x[:2], y[:2]) == 1.0
+        assert np.isnan(maze_inside_fraction(np.array([np.nan]), np.array([np.nan])))
+        assert np.isnan(maze_inside_fraction(np.array([]), np.array([])))
+
+
 # ---------------------------------------------------------------------------
 # compute_head_direction (dataset-level)
 # ---------------------------------------------------------------------------
@@ -752,6 +855,106 @@ class TestKinematicsRun:
             assert not [k for k in attrs if k.startswith("off_animal_rejected_frac_")]
         finally:
             _remove_mock_movement()
+
+    def test_run_maze_frame_attrs(self, tmp_path: Path) -> None:
+        """The outline, the inside fraction and extra attributes are stored."""
+        from hm2p.io.hdf5 import read_attrs
+
+        ts_h5 = tmp_path / "timestamps.h5"
+        self._write_timestamps(ts_h5, n_cam=200)
+        pose_ds = self._make_pose_ds(200)
+        # the body crosses from (200, 100) to (600, 400): an outline around it
+        corners = np.array([[100.0, 50.0], [800.0, 50.0], [800.0, 550.0], [100.0, 550.0]])
+        kwargs = {
+            "pose_path": tmp_path / "fake_pose.h5",
+            "timestamps_h5": ts_h5,
+            "session_id": "maze_frame_test",
+            "tracker": "dlc",
+            "scale_mm_per_px": 1.0,
+            "bad_behav_intervals": [],
+        }
+
+        self._setup_mocks(pose_ds)
+        try:
+            run(
+                output_path=tmp_path / "a.h5",
+                orientation_deg=0.0,
+                maze_corners_px=corners,
+                extra_attrs={
+                    "sheet_orientation_deg": 90.0,
+                    "maze_roi_source": "raw",
+                    "session_id": "must not replace",
+                },
+                **kwargs,
+            )
+            attrs = read_attrs(tmp_path / "a.h5")
+            np.testing.assert_array_equal(attrs["maze_corners_px"], corners.ravel())
+            assert 0.0 < float(attrs["maze_inside_frac"]) <= 1.0
+            assert float(attrs["sheet_orientation_deg"]) == 90.0
+            assert attrs["maze_roi_source"] == "raw"
+            assert attrs["session_id"] == "maze_frame_test"
+
+            # an outline that is nowhere near the animal: nothing inside
+            run(
+                output_path=tmp_path / "b.h5",
+                orientation_deg=0.0,
+                maze_corners_px=corners + 5000.0,
+                **kwargs,
+            )
+            assert float(read_attrs(tmp_path / "b.h5")["maze_inside_frac"]) == 0.0
+
+            run(
+                output_path=tmp_path / "c.h5",
+                orientation_deg=20.0,
+                maze_corners_px=corners,
+                **kwargs,
+            )
+            # the stored outline is the one that was passed, not the turned one
+            np.testing.assert_array_equal(
+                read_attrs(tmp_path / "c.h5")["maze_corners_px"], corners.ravel()
+            )
+        finally:
+            _remove_mock_movement()
+
+    def test_run_turns_the_camera_centre_with_the_keypoints(self, tmp_path: Path) -> None:
+        """The camera centre is given in the video frame and turned about the same centre."""
+        from unittest.mock import patch
+
+        ts_h5 = tmp_path / "timestamps.h5"
+        self._write_timestamps(ts_h5, n_cam=200)
+        pose_ds = self._make_pose_ds(200)
+        centre = rotation_centre(pose_ds)
+        corners = np.array([[100.0, 50.0], [800.0, 50.0], [800.0, 550.0], [100.0, 550.0]])
+        seen: list[tuple[float, float]] = []
+
+        def fake_correct(ds, camera_center_px, camera_height_mm, bodypart_heights):
+            seen.append(camera_center_px)
+            return ds
+
+        self._setup_mocks(pose_ds)
+        try:
+            with patch("hm2p.kinematics.perspective.correct_dataset_perspective", fake_correct):
+                for angle in (0.0, 180.0):
+                    run(
+                        pose_path=tmp_path / "fake_pose.h5",
+                        timestamps_h5=ts_h5,
+                        session_id="camera_centre_test",
+                        tracker="dlc",
+                        orientation_deg=angle,
+                        scale_mm_per_px=1.0,
+                        maze_corners_px=corners,
+                        bad_behav_intervals=[],
+                        output_path=tmp_path / f"cam{int(angle)}.h5",
+                        camera_center_px=(550.0, 260.0),
+                    )
+        finally:
+            _remove_mock_movement()
+        # two calls per run (filtered and raw pose), the same centre in both
+        assert seen[0] == seen[1] == (550.0, 260.0)
+        assert seen[2] == seen[3]
+        np.testing.assert_allclose(
+            seen[2], (2 * centre[0] - 550.0, 2 * centre[1] - 260.0), atol=1e-6
+        )
 
     def test_run_provenance_attrs_default_unknown(self, tmp_path: Path) -> None:
         """dlc_model_name and dlc_snapshot default to 'unknown' when not provided."""
