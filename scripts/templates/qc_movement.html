@@ -265,6 +265,10 @@ const COLS = [
   { key: "ahv_implausible", label: "|AHV| > 1500 °/s", fmt: v => QC.pct(v, 2), flag: lvl(0.001, 0.01) },
   { key: "head_far_frac", label: "Head > 100 mm from body", fmt: v => QC.pct(v, 2), flag: lvl(0.005, 0.02),
     title: "Stage 3 head position more than 100 mm from stage 3 body position: keypoints off the animal that passed the likelihood cut-off" },
+  { key: "off_removed_max", label: "Removed as off the mouse", fmt: v => v == null ? "–" : QC.pct(v, 1),
+    title: "Stage 3 filter for keypoints off the mouse: largest fraction of frames removed for one keypoint (attribute off_animal_rejected_frac_*). A dash: the file was written before the filter existed. No level agreed." },
+  { key: "maze_inside_frac", label: "Body inside maze", fmt: v => v == null ? "–" : QC.pct(v, 1),
+    title: "Body positions inside the maze polygon before clipping (attribute maze_inside_frac): a check on the maze outline. A dash: the file was written before the attribute existed. No level agreed." },
   devCol("HD vs body axis", "axis_frame", "axis_offset_deg", "Head direction against the body-to-head vector in mm coordinates: frame (direct or mirrored) and offset; flagged when it differs from the majority of sessions"),
   { key: "travel_opposite", label: "HD opposite to travel", fmt: v => QC.pct(v, 1), flag: lvl(0.10, 0.20),
     title: "While the body moves faster than 10 cm/s: frames with head direction more than 135° from the direction of travel" },
@@ -374,7 +378,12 @@ function drawSession(id) {
   QC.kv(document.getElementById("kv-attrs"), [
     ["DLC champion id", a.dlc_champion_id], ["DLC model", a.dlc_model_name], ["snapshot", a.dlc_snapshot], ["tracker", a.tracker],
     ["confidence threshold", a.confidence_threshold], ["gap fill (frames)", a.gap_fill_frames], ["scale (mm/px)", a.scale_mm_per_px],
-    ["orientation (°)", a.orientation_deg], ["active threshold (cm/s)", a.speed_active_threshold_cm_s],
+    ["rotation applied (°)", a.orientation_deg], ["active threshold (cm/s)", a.speed_active_threshold_cm_s],
+    ["off-mouse limit (mm)", a.max_dist_from_centre_mm ?? "not recorded"],
+    ["sheet orientation (°), not applied", a.sheet_orientation_deg ?? "not recorded"],
+    ["video turned by the legacy crop", a.video_turned ?? "not recorded"],
+    ["maze outline from", a.maze_roi_source ?? "not recorded"],
+    ["body inside maze", a.maze_inside_frac == null ? "not recorded" : QC.pct(a.maze_inside_frac, 1)],
   ]);
   const bi = d.bad_intervals_s || [];
   QC.kv(document.getElementById("kv-timing"), [
