@@ -421,6 +421,26 @@ one is reported and the interpolated signal is missing, so that in
 `analysis.h5` the first four from `sync.h5`; a file without them was made
 from kinematics written before these changes.
 
+Frames without head direction in stage 6 (fixed 2026-12-05). The functions
+that bin head direction (`compute_hd_tuning_curve` and with it the shuffle
+test, gain, stability and junction measures; head-direction occupancy;
+noise correlations; the template and population-vector decoders; mutual
+information and synergy; the population-vector correlation) digitised the
+angle and clipped the bin index. `np.digitize` puts NaN after the last
+edge, so a frame without head direction was counted in the last bin (350
+to 360 degrees) with its activity. The files on S3 were made with this
+defect: in the three sessions examined the last bin held 8, 52 and 98 such
+frames beside 318, 335 and 211 frames that belong there. With the stage 3
+rules above it would have held 196, 731 and 766. All these functions now
+leave out frames in which head direction is not finite
+(`hm2p.analysis.tuning.frames_with_hd`), and the per-cell analysis counts
+only such frames towards the minimum of 100 frames for a head-direction
+result. Functions that use head direction without binning it
+(`inout_auroc`, `egocentric`, `maze_memory`, `maze_geometry`,
+`population_maze`, `maze_dynamics`, `topology`, `rastermap_analysis`) were
+not examined; there a NaN propagates into the result and is not counted in
+a bin.
+
 For a trial that writes nothing to S3, `scripts/run_stage5_sync.py` takes
 `--local-out <dir>` (saves `<exp_id>.sync.h5` there) and
 `--kinematics-dir <dir>` (reads the files of

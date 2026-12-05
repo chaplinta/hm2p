@@ -24,6 +24,30 @@ from scipy.ndimage import gaussian_filter, gaussian_filter1d
 # ---------------------------------------------------------------------------
 
 
+def frames_with_hd(hd_deg: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Restrict a frame mask to the frames in which head direction is reported.
+
+    Stage 3 sets head direction to NaN where it is not reported
+    (``hd_reason`` in ``kinematics.h5`` and ``sync.h5``). ``np.digitize``
+    puts NaN after the last bin edge, so a function that bins head direction
+    and clips the index would count those frames in the last bin. Every
+    function that bins head direction applies this mask first.
+
+    Parameters
+    ----------
+    hd_deg : (n_frames,) float
+        Head direction in degrees; NaN where not reported.
+    mask : (n_frames,) bool
+        Frames to include.
+
+    Returns
+    -------
+    (n_frames,) bool
+        ``mask`` and head direction finite.
+    """
+    return np.asarray(mask, dtype=bool) & np.isfinite(np.asarray(hd_deg, dtype=np.float64))
+
+
 def compute_hd_tuning_curve(
     signal: np.ndarray,
     hd_deg: np.ndarray,
@@ -40,7 +64,8 @@ def compute_hd_tuning_curve(
     hd_deg : (n_frames,) float
         Head direction in degrees (may be unwrapped; mod 360 applied internally).
     mask : (n_frames,) bool
-        Valid frames to include (e.g. moving, not bad_behav).
+        Valid frames to include (e.g. moving, not bad_behav). Frames in
+        which head direction is NaN are left out (:func:`frames_with_hd`).
     n_bins : int
         Number of angular bins spanning [0, 360).
     smoothing_sigma_deg : float
@@ -62,6 +87,7 @@ def compute_hd_tuning_curve(
             "signal, hd_deg, and mask must have the same shape; "
             f"got {signal.shape}, {hd_deg.shape}, {mask.shape}"
         )
+    mask = frames_with_hd(hd_deg, mask)
 
     hd_mod = np.mod(hd_deg, 360.0)
 

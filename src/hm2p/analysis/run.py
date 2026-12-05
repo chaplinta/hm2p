@@ -309,6 +309,7 @@ def analyze_cell(
         rate_map_correlation,
         tuning_curve_correlation,
     )
+    from hm2p.analysis.tuning import frames_with_hd
 
     if params is None:
         params = AnalysisParams()
@@ -336,14 +337,20 @@ def analyze_cell(
     moving = (speed >= params.speed_threshold) & active_mask
     moving_light = moving & light_on
     moving_dark = moving & ~light_on
+    # Head-direction analyses use the frames in which head direction is
+    # reported (stage 3 sets it to NaN otherwise); the frame counts below
+    # are counts of those frames.
+    hd_moving = frames_with_hd(hd_deg, moving)
+    hd_moving_light = hd_moving & light_on
+    hd_moving_dark = hd_moving & ~light_on
 
     # --- HD tuning ---
-    if moving.sum() > 100:
-        result.hd_all = _compute_hd_for_condition(signal, hd_deg, moving, params, rng)
-    if moving_light.sum() > 100:
-        result.hd_light = _compute_hd_for_condition(signal, hd_deg, moving_light, params, rng)
-    if moving_dark.sum() > 100:
-        result.hd_dark = _compute_hd_for_condition(signal, hd_deg, moving_dark, params, rng)
+    if hd_moving.sum() > 100:
+        result.hd_all = _compute_hd_for_condition(signal, hd_deg, hd_moving, params, rng)
+    if hd_moving_light.sum() > 100:
+        result.hd_light = _compute_hd_for_condition(signal, hd_deg, hd_moving_light, params, rng)
+    if hd_moving_dark.sum() > 100:
+        result.hd_dark = _compute_hd_for_condition(signal, hd_deg, hd_moving_dark, params, rng)
 
     # --- HD comparison (light vs dark) ---
     if result.hd_light and result.hd_dark:
@@ -357,13 +364,13 @@ def analyze_cell(
         }
 
     # --- Gain modulation (light vs dark peak amplitude) — H-N12 ---
-    if moving.sum() > 100:
+    if hd_moving.sum() > 100:
         from hm2p.analysis.gain import gain_modulation_index
 
         result.gain = gain_modulation_index(
             signal,
             hd_deg,
-            moving,
+            hd_moving,
             light_on,
             n_bins=params.hd_n_bins,
             smoothing_sigma_deg=params.hd_smoothing_sigma_deg,

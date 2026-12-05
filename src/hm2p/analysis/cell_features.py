@@ -512,7 +512,8 @@ def _hd_occupancy(
     hd_deg : (n_frames,) float
         Head direction in degrees.
     mask : (n_frames,) bool
-        Frames to include.
+        Frames to include. Frames in which head direction is NaN are not
+        counted.
     n_bins : int
         Number of bins spanning [0, 360).
 
@@ -521,7 +522,10 @@ def _hd_occupancy(
     (n_bins,) float
         Occupancy in frames.
     """
-    hd_mod = np.mod(np.asarray(hd_deg, dtype=np.float64)[np.asarray(mask, dtype=bool)], 360.0)
+    from hm2p.analysis.tuning import frames_with_hd
+
+    # frames without a head direction are in no bin
+    hd_mod = np.mod(np.asarray(hd_deg, dtype=np.float64)[frames_with_hd(hd_deg, mask)], 360.0)
     edges = np.linspace(0.0, 360.0, n_bins + 1)
     idx = np.clip(np.digitize(hd_mod, edges) - 1, 0, n_bins - 1)
     occupancy = np.zeros(n_bins, dtype=np.float64)

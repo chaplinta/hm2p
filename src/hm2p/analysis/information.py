@@ -76,6 +76,10 @@ def mutual_information_binned(
     float
         Mutual information in bits.
     """
+    from hm2p.analysis.tuning import frames_with_hd
+
+    # frames without a head direction carry no information about it
+    mask = frames_with_hd(hd_deg, mask)
     sig = np.asarray(signal[mask], dtype=np.float64)
     hd = np.mod(np.asarray(hd_deg[mask], dtype=np.float64), 360.0)
 
@@ -190,7 +194,11 @@ def synergy_redundancy(
         n_signal_bins,
     )
 
-    # Joint signal: concatenate bins
+    # Joint signal: concatenate bins (frames with a head direction only, as
+    # in mutual_information_binned)
+    from hm2p.analysis.tuning import frames_with_hd
+
+    mask = frames_with_hd(hd_deg, mask)
     sig_a = signals[cell_a, mask]
     sig_b = signals[cell_b, mask]
     hd = np.mod(hd_deg[mask], 360.0)
