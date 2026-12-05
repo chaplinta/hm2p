@@ -6,11 +6,15 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from hm2p.sync.align import (
     _BOOL_KEYS,
+    _REASON_KEYS,
     _align_mask_to_length,
     resample_bool_to_imaging_rate,
+    resample_reason_to_imaging_rate,
     resample_to_imaging_rate,
 )
 
@@ -235,6 +239,70 @@ class TestResampleBool:
 # ---------------------------------------------------------------------------
 # _BOOL_KEYS constant
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# Reason codes of stage 3
+# ---------------------------------------------------------------------------
+
+
+class TestResampleReason:
+    def test_nearest_code_and_dtype(self):
+        src = np.arange(6, dtype=np.float64)
+        reason = np.array([0, 0, 2, 2, 0, 4], dtype=np.uint8)
+        dst = np.array([0.1, 1.6, 2.4, 3.9, 5.0])
+        out = resample_reason_to_imaging_rate(reason, src, dst)
+        assert out.dtype == np.uint8
+        np.testing.assert_array_equal(out, [0, 2, 2, 0, 4])
+
+    def test_codes_follow_the_resampled_signal(self):
+        src = np.arange(6, dtype=np.float64)
+        value = np.array([1.0, 2.0, np.nan, np.nan, 5.0, 6.0])
+        reason = np.array([0, 0, 3, 3, 0, 0], dtype=np.uint8)
+        # 0.2 and 4.5: between two reported frames; 1.9 and 3.9: nearer to a
+        # missing frame (1.9) or a reported one (3.9), interpolated from a
+        # missing frame either way; 2.5: between two missing frames
+        dst = np.array([0.2, 1.9, 2.5, 3.9, 4.5])
+        resampled = resample_to_imaging_rate(value, src, dst)
+        missing = np.isnan(resampled)
+        np.testing.assert_array_equal(missing, [False, True, True, True, False])
+        out = resample_reason_to_imaging_rate(reason, src, dst, missing)
+        np.testing.assert_array_equal(out, [0, 3, 3, 3, 0])
+        # without the signal the frame at 3.9 would read as reported
+        np.testing.assert_array_equal(
+            resample_reason_to_imaging_rate(reason, src, dst), [0, 3, 3, 0, 0]
+        )
+
+    def test_reported_signal_gets_code_zero(self):
+        src = np.arange(4, dtype=np.float64)
+        reason = np.array([0, 2, 2, 0], dtype=np.uint8)
+        out = resample_reason_to_imaging_rate(
+            reason, src, np.array([1.0, 2.0]), np.array([False, False])
+        )
+        np.testing.assert_array_equal(out, [0, 0])
+
+    @given(seed=st.integers(0, 10_000), n=st.integers(2, 80), t=st.integers(1, 40))
+    @settings(max_examples=60, deadline=None)
+    def test_code_is_nonzero_exactly_where_the_signal_is_missing(self, seed, n, t):
+        rng = np.random.default_rng(seed)
+        src = np.cumsum(rng.uniform(0.01, 0.05, n))
+        dst = np.sort(rng.uniform(src[0] - 0.1, src[-1] + 0.1, t))
+        reason = np.where(rng.random(n) < 0.3, rng.integers(1, 5, n), 0).astype(np.uint8)
+        value = np.where(reason == 0, rng.normal(size=n), np.nan)
+        missing = np.isnan(resample_to_imaging_rate(value, src, dst))
+        out = resample_reason_to_imaging_rate(reason, src, dst, missing)
+        assert out.dtype == np.uint8 and out.shape == (t,)
+        np.testing.assert_array_equal(out != 0, missing)
+        assert set(np.unique(out)) <= set(np.unique(reason)) | {0}
+
+
+def test_reason_keys_name_their_signals():
+    assert _REASON_KEYS == {
+        "hd_reason": "hd_deg",
+        "head_reason": "x_head_mm",
+        "body_reason": "x_body_mm",
+    }
+    assert not set(_REASON_KEYS) & _BOOL_KEYS
 
 
 def test_bool_keys_contains_expected():
@@ -622,6 +690,87 @@ class TestRunPipeline:
         assert attrs["dlc_model_name"] == "hm2p-retrain-tristan-2026-03-20"
         assert attrs["dlc_snapshot"] == "200000"
         assert attrs["tracker"] == "dlc"
+
+    def test_reason_codes_and_stage3_settings_reach_sync(self, tmp_path, ts_h5):
+        """Reason codes stay codes, match the missing frames, and the settings are copied."""
+        from hm2p.io.hdf5 import read_attrs, read_h5, write_h5
+        from hm2p.sync.align import run
+
+        kin_h5, ca_h5, out_h5 = (tmp_path / f for f in ("kinematics.h5", "ca.h5", "sync.h5"))
+        n = 600
+        frame_times = np.linspace(0, 6.0, n, dtype=np.float64)
+        hd = np.linspace(0, 90, n).astype(np.float32)
+        xh = np.linspace(0, 40, n).astype(np.float32)
+        xb = np.linspace(0, 50, n).astype(np.float32)
+        hd_reason = np.zeros(n, dtype=np.uint8)
+        head_reason = np.zeros(n, dtype=np.uint8)
+        body_reason = np.zeros(n, dtype=np.uint8)
+        hd_reason[100:130] = 2
+        hd_reason[300:306] = 3
+        hd_reason[450:456] = 4
+        head_reason[200:240] = 1
+        body_reason[500:510] = 4
+        hd[hd_reason != 0] = np.nan
+        xh[head_reason != 0] = np.nan
+        xb[body_reason != 0] = np.nan
+        write_h5(
+            kin_h5,
+            arrays={
+                "frame_times": frame_times,
+                "hd_deg": hd,
+                "x_mm": xb,
+                "y_mm": xb,
+                "x_body_mm": xb,
+                "x_head_mm": xh,
+                "speed_cm_s": np.ones(n, dtype=np.float32),
+                "ahv_deg_s": np.zeros(n, dtype=np.float32),
+                "active": np.ones(n, dtype=bool),
+                "light_on": np.zeros(n, dtype=bool),
+                "bad_behav": np.zeros(n, dtype=bool),
+                "hd_reason": hd_reason,
+                "head_reason": head_reason,
+                "body_reason": body_reason,
+            },
+            attrs={
+                "session_id": "test",
+                "dlc_champion_id": "champ",
+                "plausibility": "on",
+                "max_dist_from_centre_mm": 100.0,
+                "sheet_orientation_deg": 180.0,
+                "remaining_turn_deg": 180.0,
+                "maze_inside_frac": 0.998,
+            },
+        )
+        _write_synthetic_ca(ca_h5)
+        run(kin_h5, ca_h5, session_id="test", output_path=out_h5, timestamps_h5=ts_h5)
+
+        d = read_h5(out_h5)
+        for key, value_key in _REASON_KEYS.items():
+            assert d[key].dtype == np.uint8 and d[key].shape == d[value_key].shape
+            np.testing.assert_array_equal(d[key] != 0, np.isnan(d[value_key]))
+        assert set(np.unique(d["hd_reason"])) == {0, 2, 3, 4}
+        assert set(np.unique(d["head_reason"])) == {0, 1}
+        assert set(np.unique(d["body_reason"])) == {0, 4}
+        # every imaging frame draws on two camera frames, so the share of
+        # missing frames is a little larger than at camera rate (42 of 600)
+        assert 42 / 600 <= np.mean(d["hd_reason"] != 0) < 0.12
+        attrs = read_attrs(out_h5)
+        assert attrs["plausibility"] == "on"
+        assert float(attrs["max_dist_from_centre_mm"]) == 100.0
+        assert float(attrs["remaining_turn_deg"]) == 180.0
+        assert float(attrs["sheet_orientation_deg"]) == 180.0
+        assert float(attrs["maze_inside_frac"]) == pytest.approx(0.998)
+
+    def test_kinematics_without_reason_codes_still_syncs(self, tmp_path, ts_h5):
+        from hm2p.io.hdf5 import read_attrs, read_h5
+        from hm2p.sync.align import run
+
+        kin_h5, ca_h5, out_h5 = (tmp_path / f for f in ("kinematics.h5", "ca.h5", "sync.h5"))
+        _write_synthetic_kinematics(kin_h5)
+        _write_synthetic_ca(ca_h5)
+        run(kin_h5, ca_h5, session_id="test", output_path=out_h5, timestamps_h5=ts_h5)
+        assert not set(_REASON_KEYS) & set(read_h5(out_h5))
+        assert "plausibility" not in read_attrs(out_h5)
 
     def test_dlc_provenance_missing_from_kin_does_not_raise(self, tmp_path, ts_h5):
         """sync.h5 builds without error when kinematics.h5 lacks provenance attrs."""

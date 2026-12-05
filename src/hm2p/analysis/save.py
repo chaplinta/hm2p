@@ -39,6 +39,18 @@ from hm2p.analysis.run import AnalysisParams, CellResult
 log = logging.getLogger(__name__)
 
 
+# Stage 3 settings that sync.h5 carries from kinematics.h5 and that are
+# copied onto analysis.h5. Their presence shows that the analysis was made
+# from kinematics written after the stage 3 changes of 2026-12-04
+# (off-animal keypoint filter, maze frame, plausibility rules).
+STAGE3_SETTING_KEYS: tuple[str, ...] = (
+    "plausibility",
+    "max_dist_from_centre_mm",
+    "sheet_orientation_deg",
+    "remaining_turn_deg",
+)
+
+
 def save_analysis_results(
     output_path: Path,
     results_by_signal: dict[str, list[CellResult]],
@@ -49,6 +61,7 @@ def save_analysis_results(
     fps: float,
     signal_types_available: list[str],
     dlc_provenance: dict[str, str] | None = None,
+    stage3_settings: dict[str, str | float] | None = None,
 ) -> None:
     """Save analysis results for all signal types to a single HDF5 file.
 
@@ -66,6 +79,9 @@ def save_analysis_results(
             ``sync.h5`` root attrs. Stamped onto ``analysis.h5`` so the
             frontend can detect stale analysis when the DLC champion
             changes. Pass ``None`` to skip stamping (legacy callers).
+        stage3_settings: Values of :data:`STAGE3_SETTING_KEYS` read from the
+            input ``sync.h5`` root attrs; stamped onto ``analysis.h5``.
+            Other keys are ignored.
     """
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -80,6 +96,10 @@ def save_analysis_results(
             for k in ("dlc_model_name", "dlc_snapshot", "dlc_champion_id"):
                 if k in dlc_provenance:
                     f.attrs[k] = dlc_provenance[k]
+        if stage3_settings:
+            for k in STAGE3_SETTING_KEYS:
+                if k in stage3_settings:
+                    f.attrs[k] = stage3_settings[k]
 
         # Store analysis parameters
         pg = f.create_group("params")

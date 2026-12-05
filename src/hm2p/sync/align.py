@@ -88,6 +88,57 @@ def resample_bool_to_imaging_rate(
     return mask[indices]
 
 
+# Per-frame reason codes written by stage 3 (hm2p.kinematics.plausibility:
+# 0 where the value is reported, otherwise why it is not) and the signal each
+# belongs to. They are categories, so they are not interpolated.
+_REASON_KEYS: dict[str, str] = {
+    "hd_reason": "hd_deg",
+    "head_reason": "x_head_mm",
+    "body_reason": "x_body_mm",
+}
+
+
+def resample_reason_to_imaging_rate(
+    reason: np.ndarray,
+    src_times: np.ndarray,
+    dst_times: np.ndarray,
+    value_missing: np.ndarray | None = None,
+) -> np.ndarray:
+    """Resample per-frame reason codes so that they match the resampled signal.
+
+    The code of the nearest camera frame is taken. A signal is interpolated
+    linearly between the two camera frames either side of an imaging frame,
+    so it is missing when either of them is missing, also when the nearer
+    one is reported. With *value_missing* the codes are made consistent with
+    that: an imaging frame whose signal is missing takes the code of the
+    other camera frame when the nearer one is 0, and an imaging frame whose
+    signal is present gets 0.
+
+    Args:
+        reason: (N,) integer codes at camera rate (0 = reported).
+        src_times: (N,) float64 camera timestamps.
+        dst_times: (T,) float64 imaging frame timestamps.
+        value_missing: (T,) bool, True where the resampled signal is NaN.
+            None: nearest-neighbour codes are returned unchanged.
+
+    Returns:
+        (T,) codes with the dtype of *reason*.
+    """
+    reason = np.asarray(reason)
+    idx_right = np.clip(np.searchsorted(src_times, dst_times, side="left"), 0, len(reason) - 1)
+    idx_left = np.clip(idx_right - 1, 0, len(reason) - 1)
+    left_nearer = np.abs(src_times[idx_left] - dst_times) <= np.abs(
+        src_times[idx_right] - dst_times
+    )
+    near = np.where(left_nearer, reason[idx_left], reason[idx_right])
+    if value_missing is None:
+        return near.astype(reason.dtype)
+    far = np.where(left_nearer, reason[idx_right], reason[idx_left])
+    missing = np.asarray(value_missing, dtype=bool)
+    out = np.where(missing, np.where(near != 0, near, far), 0)
+    return out.astype(reason.dtype)
+
+
 # Provenance attributes copied from kinematics.h5 onto sync.h5 (full *or*
 # stub). ``dlc_champion_id`` in particular is required for the staleness
 # contract documented in ``docs/dlc-champion-model.md`` — every derivative
@@ -102,6 +153,14 @@ _KIN_PROVENANCE_KEYS: tuple[str, ...] = (
     "confidence_threshold",
     "orientation_deg",
     "scale_mm_per_px",
+    # Stage 3 settings added on 2026-12-04. Their presence on sync.h5 shows
+    # that it was made from a kinematics.h5 written after the off-animal
+    # keypoint filter, the maze frame fix and the plausibility rules.
+    "max_dist_from_centre_mm",
+    "sheet_orientation_deg",
+    "remaining_turn_deg",
+    "maze_inside_frac",
+    "plausibility",
 )
 
 
@@ -488,7 +547,7 @@ def run(
 
     # Resample kinematics to imaging rate
     for key, arr in kin.items():
-        if key == "frame_times":
+        if key == "frame_times" or key in _REASON_KEYS:
             continue
         if key in _BOOL_KEYS:
             datasets[key] = resample_bool_to_imaging_rate(arr, src_times, dst_times)
@@ -508,6 +567,16 @@ def run(
             datasets[key] = resampled
         else:
             datasets[key] = resample_to_imaging_rate(arr, src_times, dst_times).astype(np.float32)
+
+    # Reason codes of stage 3: nearest camera frame, made consistent with the
+    # resampled signal each belongs to (absent in older kinematics.h5).
+    for key, value_key in _REASON_KEYS.items():
+        if key not in kin:
+            continue
+        value = datasets.get(value_key)
+        datasets[key] = resample_reason_to_imaging_rate(
+            kin[key], src_times, dst_times, None if value is None else ~np.isfinite(value)
+        )
 
     # Copy calcium arrays (already at imaging rate).
     for key, arr in ca.items():

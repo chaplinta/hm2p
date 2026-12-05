@@ -7,6 +7,12 @@ and uploads analysis.h5 to S3.
 
 Usage:
     python scripts/run_stage6_analysis.py [--session EXP_ID] [--n-shuffles 500]
+
+Trial runs (nothing is written to S3):
+    ... --local-out <dir>   saves <dir>/<exp_id>.analysis.h5 instead of uploading
+    ... --sync-dir <dir>    reads <dir>/<exp_id>.sync.h5 (as written by
+                            run_stage5_sync.py --local-out) instead of the
+                            file on S3; only allowed together with --local-out
 """
 
 from __future__ import annotations
@@ -14,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import shutil
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -28,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from s3_utils import s3_upload_with_verify
 
 from hm2p.analysis.run import AnalysisParams, analyze_cell
-from hm2p.analysis.save import save_analysis_results
+from hm2p.analysis.save import STAGE3_SETTING_KEYS, save_analysis_results
 
 logging.basicConfig(
     level=logging.INFO,
@@ -244,13 +251,94 @@ def run_analysis_all_signals(
     return results_by_signal, n_rois, n, fps, signal_types_available
 
 
+def check_trial_args(sync_dir: Path | None, local_out: Path | None) -> None:
+    """Refuse to upload an analysis.h5 made from a sync.h5 that is not the one on S3."""
+    if sync_dir is not None and local_out is None:
+        raise ValueError("--sync-dir needs --local-out: a trial analysis.h5 is never uploaded")
+
+
+def locate_sync(
+    s3, sub: str, ses: str, exp_id: str, tmp: Path, sync_dir: Path | None = None
+) -> Path | None:
+    """Path of the session's sync.h5, or None when there is none.
+
+    Downloaded from S3 into *tmp* by default; with *sync_dir* the local trial
+    file ``<sync_dir>/<exp_id>.sync.h5`` is used where it is (it is only read).
+    """
+    if sync_dir is not None:
+        local = Path(sync_dir) / f"{exp_id}.sync.h5"
+        return local if local.is_file() else None
+    sync_path = tmp / "sync.h5"
+    ok = download_h5(s3, DERIVATIVES_BUCKET, f"sync/{sub}/{ses}/sync.h5", sync_path)
+    return sync_path if ok else None
+
+
+def read_sync_provenance(sync_path: Path) -> tuple[dict[str, str], dict[str, str | float]]:
+    """DLC provenance and stage 3 settings from the root attrs of a sync.h5.
+
+    Returns:
+        ``(dlc_provenance, stage3_settings)``: the first holds
+        ``dlc_model_name``, ``dlc_snapshot`` and ``dlc_champion_id`` as text,
+        the second the keys of ``STAGE3_SETTING_KEYS`` (text or number). Keys
+        that the file does not have are left out.
+    """
+    import h5py
+
+    def _text(v) -> str:
+        return v.decode("utf-8", errors="replace") if isinstance(v, bytes) else str(v)
+
+    dlc: dict[str, str] = {}
+    stage3: dict[str, str | float] = {}
+    with h5py.File(sync_path, "r") as f:
+        for k in ("dlc_model_name", "dlc_snapshot", "dlc_champion_id"):
+            if k in f.attrs:
+                dlc[k] = _text(f.attrs[k])
+        for k in STAGE3_SETTING_KEYS:
+            if k in f.attrs:
+                v = f.attrs[k]
+                stage3[k] = _text(v) if isinstance(v, bytes | str) else float(v)
+    return dlc, stage3
+
+
+def deliver_analysis(
+    s3, out_path: Path, s3_key: str, exp_id: str, local_out: Path | None = None
+) -> None:
+    """Upload analysis.h5 to S3, or with *local_out* save it there and upload nothing."""
+    if local_out is None:
+        # raises RuntimeError on failure, so the session is counted as failed
+        s3_upload_with_verify(s3, out_path, DERIVATIVES_BUCKET, s3_key)
+        log.info("  Uploaded to s3://%s/%s", DERIVATIVES_BUCKET, s3_key)
+        return
+    local_out = Path(local_out)
+    local_out.mkdir(parents=True, exist_ok=True)
+    dest = local_out / f"{exp_id}.analysis.h5"
+    shutil.copyfile(out_path, dest)
+    log.info("  Saved %s (not uploaded)", dest)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Stage 6: Analysis pipeline")
     parser.add_argument("--session", help="Single session exp_id to process")
     parser.add_argument("--n-shuffles", type=int, default=500)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--force", action="store_true", help="Re-run even if analysis.h5 exists")
+    parser.add_argument(
+        "--local-out",
+        type=Path,
+        default=None,
+        help="Save <exp_id>.analysis.h5 files here instead of uploading to S3 (trial runs)",
+    )
+    parser.add_argument(
+        "--sync-dir",
+        type=Path,
+        default=None,
+        help="Read <exp_id>.sync.h5 from this folder instead of S3 (needs --local-out)",
+    )
     args = parser.parse_args()
+    try:
+        check_trial_args(args.sync_dir, args.local_out)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     s3 = boto3.client("s3", region_name=REGION)
 
@@ -276,12 +364,16 @@ def main():
         sub, ses = parse_session_id(exp_id)
         log.info("=== [%d/%d] %s/%s (%s) ===", i, len(experiments), sub, ses, exp_id)
 
-        # Check if already processed
+        # Check if already processed (not for trial runs, which do not write to S3)
         try:
-            resp = s3.list_objects_v2(
-                Bucket=DERIVATIVES_BUCKET,
-                Prefix=f"analysis/{sub}/{ses}/analysis.h5",
-                MaxKeys=1,
+            resp = (
+                s3.list_objects_v2(
+                    Bucket=DERIVATIVES_BUCKET,
+                    Prefix=f"analysis/{sub}/{ses}/analysis.h5",
+                    MaxKeys=1,
+                )
+                if args.local_out is None
+                else {}
             )
             if resp.get("KeyCount", 0) > 0 and not args.session and not getattr(args, 'force', False):
                 log.info("  SKIP: already processed")
@@ -293,11 +385,9 @@ def main():
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)
 
-            # Download sync.h5 (contains aligned neural + behavioural data)
-            sync_path = tmp / "sync.h5"
-
-            ok = download_h5(s3, DERIVATIVES_BUCKET, f"sync/{sub}/{ses}/sync.h5", sync_path)
-            if not ok:
+            # sync.h5 (contains aligned neural + behavioural data)
+            sync_path = locate_sync(s3, sub, ses, exp_id, tmp, args.sync_dir)
+            if sync_path is None:
                 log.warning("  SKIP: no sync.h5 (Stage 5 not done)")
                 skipped.append(exp_id)
                 continue
@@ -305,19 +395,11 @@ def main():
             try:
                 sync = load_h5(sync_path)
 
-                # Forward DLC provenance from sync.h5 root attrs into
-                # analysis.h5 so the frontend's champion check covers
-                # analysis pages too.
-                import h5py as _h5py
-                with _h5py.File(sync_path, "r") as _sf:
-                    dlc_provenance = {}
-                    for _k in ("dlc_model_name", "dlc_snapshot", "dlc_champion_id"):
-                        if _k in _sf.attrs:
-                            _v = _sf.attrs[_k]
-                            dlc_provenance[_k] = (
-                                _v.decode("utf-8", errors="replace")
-                                if isinstance(_v, bytes) else str(_v)
-                            )
+                # Forward DLC provenance and the stage 3 settings from the
+                # sync.h5 root attrs into analysis.h5, so that the champion
+                # check covers analysis pages and the file shows which
+                # kinematics it was made from.
+                dlc_provenance, stage3_settings = read_sync_provenance(sync_path)
 
                 results_by_signal, n_rois, n_frames, fps, avail = run_analysis_all_signals(
                     sync, params,
@@ -340,13 +422,12 @@ def main():
                     fps=fps,
                     signal_types_available=avail,
                     dlc_provenance=dlc_provenance,
+                    stage3_settings=stage3_settings,
                 )
 
-                # Upload to S3 with verify — raises RuntimeError on failure, ensuring
-                # this session goes to failed rather than appearing complete
+                # Upload to S3 with verify (or save locally for a trial run)
                 s3_key = f"analysis/{sub}/{ses}/analysis.h5"
-                s3_upload_with_verify(s3, out_path, DERIVATIVES_BUCKET, s3_key)
-                log.info("  Uploaded to s3://%s/%s", DERIVATIVES_BUCKET, s3_key)
+                deliver_analysis(s3, out_path, s3_key, exp_id, args.local_out)
                 completed.append(exp_id)
 
             except Exception as e:
@@ -365,11 +446,14 @@ def main():
         "updated": datetime.now(timezone.utc).isoformat(),
     }
     progress_json = json.dumps(progress, indent=2)
-    s3.put_object(
-        Bucket=DERIVATIVES_BUCKET,
-        Key="analysis/_progress.json",
-        Body=progress_json.encode(),
-    )
+    # The progress file on S3 describes the files on S3: a dry run or a trial
+    # run that saves locally does not change it.
+    if not args.dry_run and args.local_out is None:
+        s3.put_object(
+            Bucket=DERIVATIVES_BUCKET,
+            Key="analysis/_progress.json",
+            Body=progress_json.encode(),
+        )
 
     log.info("\n=== SUMMARY ===")
     log.info("Completed: %d/%d", len(completed), len(experiments))

@@ -510,7 +510,14 @@ in kinematics.h5 and ca.h5. Attributes are inherited from ca.h5 with `session_id
 
 Root attributes include the DLC provenance triplet copied from kinematics.h5:
 `dlc_model_name`, `dlc_snapshot`, `dlc_champion_id`. See
-[docs/dlc-champion-model.md](docs/dlc-champion-model.md).
+[docs/dlc-champion-model.md](docs/dlc-champion-model.md). The stage 3 settings
+`plausibility`, `max_dist_from_centre_mm`, `sheet_orientation_deg`,
+`remaining_turn_deg` and `maze_inside_frac` are copied as well (absent when
+the kinematics were written before 2026-12-04).
+
+`hd_reason`, `head_reason` and `body_reason` (uint8) are resampled as
+categories, not interpolated: a code is non-zero exactly where `hd_deg`,
+`x_head_mm` or `x_body_mm` is missing at imaging rate.
 
 Key datasets at imaging rate T (all kinematics signals resampled from camera rate N):
 
@@ -543,6 +550,12 @@ Note: `syllable_id` and `syllable_prob` are also resampled and included when
 Stage 3b (MoSeq) has been run.
 
 #### `analysis.h5` (Stage 6 output)
+
+Root attributes: `session_id`, `n_rois`, `n_frames`, `fps`,
+`signal_types_available`, the DLC provenance triplet, and the stage 3
+settings `plausibility`, `max_dist_from_centre_mm`, `sheet_orientation_deg`,
+`remaining_turn_deg` copied from `sync.h5` (absent when the kinematics were
+written before 2026-12-04).
 
 ```text
 /session_id          (str attr)

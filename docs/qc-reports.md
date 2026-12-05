@@ -407,10 +407,27 @@ stay; 1 was missing without the rules.
   smoothed and below the limit. One cause is the body position changing
   when one of its three keypoints is missing in a frame.
 
-Not yet done: stages 5 and 6 on files with these gaps. Stage 5 interpolates
-linearly between camera frames, so an imaging frame next to a missing
-camera frame is missing as well, and it does not yet treat the three reason
-arrays as categories.
+Stages 5 and 6 (prepared 2026-12-04, not yet run on files with these gaps).
+Stage 5 interpolates a signal linearly between the two camera frames either
+side of an imaging frame, so an imaging frame next to a missing camera
+frame is missing as well. The three reason arrays are resampled as
+categories (`hm2p.sync.align.resample_reason_to_imaging_rate`): the code of
+the nearest camera frame, or of the other camera frame where the nearest
+one is reported and the interpolated signal is missing, so that in
+`sync.h5` a code is non-zero exactly where its signal (`hd_deg`,
+`x_head_mm`, `x_body_mm`) is missing. `sync.h5` carries the stage 3 settings
+`plausibility`, `max_dist_from_centre_mm`, `sheet_orientation_deg`,
+`remaining_turn_deg` and `maze_inside_frac` from `kinematics.h5`, and
+`analysis.h5` the first four from `sync.h5`; a file without them was made
+from kinematics written before these changes.
+
+For a trial that writes nothing to S3, `scripts/run_stage5_sync.py` takes
+`--local-out <dir>` (saves `<exp_id>.sync.h5` there) and
+`--kinematics-dir <dir>` (reads the files of
+`run_stage3_kinematics.py --local-out`), and `scripts/run_stage6_analysis.py`
+takes `--local-out <dir>` and `--sync-dir <dir>`. The input options are
+refused without `--local-out`, so a file made from local inputs is never
+uploaded.
 
 The movement page shows the reasons as columns ("HD: no usable estimate",
 "HD: estimates disagree", "HD: jump and back", "HD: over the AHV limit",
