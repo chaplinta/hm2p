@@ -106,7 +106,11 @@ def population_vector_correlation(
     pv_corr : (n_bins, n_bins) float
         Population vector correlation matrix.
     """
+    from hm2p.analysis.tuning import frames_with_hd
+
     n_cells = signals.shape[0]
+    # frames without a head direction are in no bin
+    mask = frames_with_hd(hd_deg, mask)
     hd_mod = np.mod(hd_deg[mask], 360.0)
     bin_edges = np.linspace(0, 360, n_bins + 1)
     bin_idx = np.clip(np.digitize(hd_mod, bin_edges) - 1, 0, n_bins - 1)

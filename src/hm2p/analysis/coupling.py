@@ -271,7 +271,7 @@ def noise_correlations(
     ValueError
         If array shapes are inconsistent.
     """
-    from hm2p.analysis.tuning import compute_hd_tuning_curve
+    from hm2p.analysis.tuning import compute_hd_tuning_curve, frames_with_hd
 
     x = np.asarray(signals, dtype=np.float64)
     if x.ndim != 2:
@@ -284,6 +284,8 @@ def noise_correlations(
             "hd_deg and mask must have shape (n_frames,); "
             f"got {hd.shape}, {m.shape} for n_frames={n_frames}"
         )
+    # a frame without a head direction has no tuning-curve prediction
+    m = frames_with_hd(hd, m)
 
     out = np.full((n_rois, n_rois), np.nan, dtype=np.float64)
     if n_rois < 2 or int(m.sum()) < 3:

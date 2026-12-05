@@ -356,9 +356,13 @@ def template_decode(
     Wilson, M. A. & McNaughton, B. L. 1993. "Dynamics of the hippocampal
         ensemble code for space." Science. doi:10.1126/science.8351520
     """
+    from hm2p.analysis.tuning import frames_with_hd
+
     signals = np.asarray(signals, dtype=np.float64)
     hd_deg = np.asarray(hd_deg, dtype=np.float64)
-    mask = np.asarray(mask, dtype=bool)
+    # frames without a head direction are treated as masked out: they enter
+    # no template bin and have no actual direction to compare with
+    mask = frames_with_hd(hd_deg, mask)
     n_cells, n_frames = signals.shape
 
     bin_edges = np.linspace(0, 360, n_bins + 1)
@@ -457,6 +461,10 @@ def template_decode_cv(
     if rng is None:
         rng = np.random.default_rng()
 
+    from hm2p.analysis.tuning import frames_with_hd
+
+    # frames without a head direction are treated as masked out
+    mask = frames_with_hd(hd_deg, mask)
     valid_idx = np.where(mask)[0]
     n_valid = len(valid_idx)
     # Use contiguous temporal blocks (not random shuffle) to avoid
@@ -626,6 +634,11 @@ def cross_validated_decode(
     if rng is None:
         rng = np.random.default_rng()
 
+    from hm2p.analysis.tuning import frames_with_hd
+
+    # frames without a head direction have no actual direction to compare
+    # the decoded one with, and are treated as masked out
+    mask = frames_with_hd(hd_deg, mask)
     valid_idx = np.where(mask)[0]
     n_valid = len(valid_idx)
 
