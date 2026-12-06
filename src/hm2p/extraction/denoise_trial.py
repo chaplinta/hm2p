@@ -51,15 +51,15 @@ CONTROL_ARM = "control"
 REPOSITORIES: dict[str, tuple[str, str]] = {
     "support": (
         "https://github.com/NICALab/SUPPORT.git",
-        "9fba0f415b35106d7d7b9c0144e72917329f0575",
+        "9fba0f415b35106d7d7b9c0144e72917329f0575",  # pragma: allowlist secret
     ),
     "srdtrans": (
         "https://github.com/cabooster/SRDTrans.git",
-        "e88de278ac1d09ad2b9678a21d565a2258afcd36",
+        "e88de278ac1d09ad2b9678a21d565a2258afcd36",  # pragma: allowlist secret
     ),
     "fast": (
         "https://github.com/FDU-donglab/FAST.git",
-        "6f92663f7a36589507cac57c8d24cfd8adbce7b1",
+        "6f92663f7a36589507cac57c8d24cfd8adbce7b1",  # pragma: allowlist secret
     ),
 }
 """Repository URL and commit of each tool (the heads on 2026-12-06)."""
