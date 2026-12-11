@@ -162,11 +162,12 @@ file.
 
    The SHA-256 values are the same for the copies in the legacy repository, in
    `old-pipeline/cam-calibrations/` and in `sourcedata/calibration/`.
-3. **`experiments.csv` on S3 is out of date.** `sourcedata/metadata/animals.csv` on S3
-   is identical to `metadata/animals.csv` in the repository.
-   `sourcedata/metadata/experiments.csv` on S3 (2,998 bytes, uploaded 2026-03-02)
-   differs from the repository file (3,264 bytes), which has been edited since. The
-   repository file is the reference.
+3. **`experiments.csv` on S3 was out of date (closed 2026-11-28).**
+   `sourcedata/metadata/animals.csv` on S3 is identical to `metadata/animals.csv` in
+   the repository. `sourcedata/metadata/experiments.csv` on S3 (2,998 bytes, uploaded
+   2026-03-02) differed from the repository file (3,264 bytes), which had been edited
+   since. On 2026-11-28 the repository file was uploaded over it; the previous object
+   is kept as an earlier version. The repository file is the reference.
 4. **Data volume.** The figure of about 113 GB in `CLAUDE.md` was an estimate. The
    bucket holds 107.11 GB, of which 98.19 GB is session data.
 5. **Not covered by this audit.** `sourcedata/brains-sorted/` and `sourcedata/zstacks/`

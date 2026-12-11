@@ -407,7 +407,8 @@ stay; 1 was missing without the rules.
   smoothed and below the limit. One cause is the body position changing
   when one of its three keypoints is missing in a frame.
 
-Stages 5 and 6 (prepared 2026-12-04, not yet run on files with these gaps).
+Stages 5 and 6 (prepared 2026-12-04; run on files with these gaps on 2026-12-06, see
+"Re-run of stages 3, 5 and 6").
 Stage 5 interpolates a signal linearly between the two camera frames either
 side of an imaging frame, so an imaging frame next to a missing camera
 frame is missing as well. The three reason arrays are resampled as
@@ -779,6 +780,74 @@ Open points:
 - **Suite2p detection ran with fs = 29.97 Hz** (no timestamps.h5 on EC2);
   ROI sets were not re-detected.
 
+## Re-run of stages 3, 5 and 6 (2026-12-05 and 2026-12-06)
+
+Stages 3, 5 and 6 were run again for all 26 sessions with the stage 3 changes
+described under "Movement metrics" (filter for keypoints off the mouse, maze
+frame, implausible speeds) and the stage 6 change for frames without head
+direction. Stage 3b (syllables) reads the pose files and was not re-run;
+stage 4 does not depend on pose data.
+
+| Step | Date (UTC) | Where | Output |
+| --- | --- | --- | --- |
+| Copy of the previous files | 2026-12-05 | S3, server side | `_backup_2026-12-05/{kinematics,sync,analysis}/`, 173 objects, 3.7 GB, same name, size and ETag as the originals |
+| Stage 3 | 2026-12-05 | local, commit `38dc75b`, locked package versions | 26 `kinematics.h5` |
+| Stage 5 | 2026-12-06 | local, commit `38dc75b` | 26 `sync.h5` |
+| Stage 6 | 2026-12-06 | EC2 `c5.4xlarge`, commit `38dc75b`, 500 shuffles | 26 `analysis.h5` |
+
+The bucket has versioning switched on, so the overwritten objects are also
+kept as previous versions.
+
+Checks after each step (files downloaded again and compared):
+
+- Stage 3: the 26 files equal the files of the local trial of 2026-12-04 in
+  every dataset and attribute.
+- Stage 5: in all 26 files only stage 3 outputs changed; frame times, dF/F,
+  light, `bad_behav`, `bad_frames` and syllable ids are identical to the
+  previous files; the three reason arrays are non-zero exactly where their
+  signal is missing; no frame is above a speed limit. Head direction is
+  missing in a median of 3.6 % of imaging frames (1.2 to 8.2 %).
+- Stage 6: 25 of 26 files have the datasets, ROI count, frame count, signal
+  types and shuffle count of the previous file. For 20220608_16_22_06_1116994
+  the previous file was out of date (42 ROIs and four signal types against 446
+  ROIs and six in the current `ca.h5`). Two sessions equal the local trial
+  output in all 402 datasets and a third in 398, with four p-value arrays
+  differing by at most 0.006.
+
+Change in the analysis over the 25 comparable sessions (6,438 ROIs),
+head-direction and place tuning over all moving frames, shuffle test at 0.05:
+
+| Result | Before | After | In both |
+| --- | --- | --- | --- |
+| Head-direction tuned, dF/F | 732 | 717 | 615 |
+| Head-direction tuned, events | 352 | 361 | 318 |
+| Place tuned, dF/F | 470 | 445 | 264 |
+
+Of the 279 ROIs with a head-direction p-value below 0.01 before, 274 are
+significant after. The lower overlap of place tuning on dF/F has not been
+examined.
+
+Preferred directions shift by about -90 degrees in the seven sessions with
+`orientation = 90`, as expected from the maze frame change. They shift by
++90 degrees in 20211028_11_25_50 and 20220608_15_27_32 and not at all in
+20211029_13_50_08, although all three have `orientation = 180`: the previous
+`kinematics.h5` of the first two recorded `orientation_deg = 90`. Head
+direction at the imaging rate differs by 90 degrees between the previous and
+the new file in those two sessions. The cause of the value 90 in the
+previous run has not been traced.
+
+The tracking, movement and synchronisation pages were built again on
+2026-12-11 from the new files. No check of the tracking page changed (it
+reads the tracker output); its frame viewer keeps the frame images collected
+on 2026-11-05 and draws the stage 3 head position and direction from the new
+`kinematics.h5`. No check of the synchronisation page changed. The annotated
+tracking videos were rendered on 2026-12-02 from the previous stage 3 output.
+The rows for the movement and sync stages in `metadata/qc_signoff.csv` carry
+the new upload times; all were `not_checked`.
+
+To return to the previous files, copy `_backup_2026-12-05/<stage>/` back over
+`<stage>/` for the stage in question and every stage after it.
+
 ## Sign-off sheet
 
 `metadata/qc_signoff.csv` records the outcome of the manual check of each
@@ -890,8 +959,9 @@ frames the filter removed as `off_animal_rejected_frac_<keypoint>`.
 The check "kept but off the mouse" on the tracking page still measures from
 `mouse_center` and does not yet read these attributes; the annotated videos
 do (see "Annotated tracking videos"). Files written before
-this change have no such attribute and were not filtered. A re-run of stage 3
-with the filter invalidates stages 3b, 5 and 6.
+this change have no such attribute and were not filtered. The 26 files on S3
+were written with the filter on 2026-12-05 (see "Re-run of stages 3, 5 and
+6"); stage 3b reads the pose files and was not affected.
 
 The report page is the record of these checks: `docs/qc/qc-tracking.html`
 applies the levels above, lists the sessions worst first and shows the sign-off
