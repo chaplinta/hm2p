@@ -1,7 +1,8 @@
 # Denoiser trial (one session)
 
-Status: code written 2026-12-06; not yet run. The trial is not a pipeline
-stage and changes no stored output.
+Status: code written 2026-12-06; three short runs done (see "Short runs"), the
+last with all three tools working; the full run has not been made. The trial is not a pipeline stage and changes no
+stored output.
 
 ## Question
 
@@ -74,16 +75,56 @@ python scripts/launch_denoise_trial_ec2.py --tag smoke-1 --smoke --dry-run
 
 `--smoke` uses the first 2,000 frames and ten minutes of training per tool.
 
-## Not verified before the first run
+## Short runs
 
-- That Suite2p 1.1.0 keeps the registered binary with `io.delete_bin =
-  False` and runs detection with `run.do_registration = 0`.
-- The command lines of the three tools: they were written from the source at
-  the fixed commits, not run. SUPPORT's `src/test.py` takes no arguments; the
-  run script writes a copy with its fixed settings replaced
-  (`patch_support_test_source`), and refuses if one of them is not found.
-- GPU memory and training time of each tool for a 126 x 192 pixel movie.
-- The package versions in each tool's environment on the instance.
+`--smoke`: the first 2,000 frames, ten minutes of training per tool, and 300
+SRDTrans patches per epoch (SRDTrans saves its weights once per epoch).
+
+**smoke-1, 2026-12-06** (27 min on one `g5.xlarge`). Ran as intended: set-up
+of the instance and the three environments, Suite2p 1.1.0 with
+`io.delete_bin = False` (registered binary kept) and with
+`run.do_registration = 0` on the arms, cropping (142 x 200 pixels for these
+frames, factor 14), FAST training and denoising (18 epochs in ten minutes,
+about 32 s per epoch, 1.7 GB of GPU memory, all 2,000 frames returned),
+detection on the control and FAST arms, upload, self-termination. Failed:
+SUPPORT and SRDTrans stopped at import (`six` and `matplotlib` missing from
+their environments), so their command lines did not run. ROI counts from
+2,000 frames are not comparable with a full session and are not a result.
+
+Changes after smoke-1: `six` added to the SUPPORT environment; `matplotlib`,
+`pyyaml` and a pinned `torchvision` to the SRDTrans environment; an import
+check per tool right after its environment is built, which prints
+`IMPORT CHECK FAILED: <tool>` and lets the run continue; SRDTrans patches per
+epoch as an option of both scripts.
+
+**smoke-2, 2026-12-12** (34 min). All three import checks passed. SRDTrans
+trained (30 epochs of 300 patches in 9 min, about 17 iterations per second)
+and denoised in 23 s, returning all 2,000 frames; FAST as in smoke-1; detection
+ran on the control, SRDTrans and FAST arms. SUPPORT trained (about 39 batches
+per second at batch size 16) but was not applied: the copy of its test script
+was refused because `patch_interval` matched twice, once as the assignment and
+once as a keyword argument at the start of a continuation line
+(`patch_interval=patch_interval)`).
+
+Change after smoke-2: only lines of the form `name = value` are replaced in
+SUPPORT's test script; the unit test now uses the script's real main block.
+
+**smoke-3, 2026-12-12** (35 min). All three tools trained and denoised, and
+detection ran on all four arms. SUPPORT: ten minutes of training (stopped at
+the limit in its eighth epoch), 52 s to denoise 2,000 frames; its output
+lacks the first and last 30 frames as expected, so all arms were cut to
+frames 30 to 1,970. One value of the SUPPORT movie was above the int16 range
+and was limited. Peak GPU memory about 2.1 GB (sampled once a minute).
+
+Rates measured in the short runs, on one A10G: SUPPORT about 39 batches per
+second at batch size 16 (2,910 batches per epoch for 2,000 frames); SRDTrans
+about 17 patches per second; FAST about 32 s per epoch.
+
+## Not verified yet
+
+- Training time of the three tools on a full session (18,000 frames); the
+  short runs trained for ten minutes on 2,000 frames, so their movies and ROI
+  counts say nothing about how the tools compare.
 
 ## Observation on the stored Stage 1 run
 

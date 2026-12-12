@@ -168,6 +168,8 @@ class TestArgs:
             "fast",
         ]
         assert args.indicator == "GCaMP6s" and args.frames == 0 and not args.local_out
+        assert args.srdtrans_train_patches == 6000
+        assert _args("--srdtrans-train-patches", "300").srdtrans_train_patches == 300
         rd.check_args(args)
 
     def test_refusals(self) -> None:

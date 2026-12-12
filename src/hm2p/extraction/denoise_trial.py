@@ -366,7 +366,8 @@ def patch_support_test_source(
 
     That script takes no arguments: the input, the weights, the output and
     the patch sizes are assignments in its main block. Each of those
-    assignments is replaced, keeping its indentation. The blind-spot size
+    assignments (a line of the form ``name = value``) is replaced, keeping
+    its indentation. The blind-spot size
     and network widths are left as the script has them (3, and
     :data:`SUPPORT_UNET_CHANNELS`), which is what
     :func:`support_train_command` trains with.
@@ -386,7 +387,9 @@ def patch_support_test_source(
     }
     out = source
     for name, value in values.items():
-        pattern = re.compile(rf"^(?P<indent>[ \t]*){name}[ \t]*=[^=\n][^\n]*$", re.MULTILINE)
+        # a statement "name = value"; a keyword argument on a continuation line
+        # ("patch_interval=patch_interval)") has no spaces round the sign
+        pattern = re.compile(rf"^(?P<indent>[ \t]*){name} = [^\n]*$", re.MULTILINE)
         found = pattern.findall(out)
         if len(found) != 1:
             raise ValueError(

@@ -54,7 +54,8 @@ SUITE2P_VERSION = "1.1.0"  # the version that produced the stored ROIs
 STATE_FILE = REPO_ROOT / "results" / "denoise-trial" / "instance.json"
 TAG = {"Key": "Project", "Value": "hm2p-denoise-trial"}
 LOG_PREFIX = "denoise-trial/_instance-logs"
-SMOKE = {"frames": 2000, "train_minutes": 10.0, "max_hours": 3}
+SMOKE = {"frames": 2000, "train_minutes": 10.0, "max_hours": 3, "srdtrans_train_patches": 300}
+FULL = {"frames": 0, "train_minutes": 180.0, "max_hours": 12, "srdtrans_train_patches": 6000}
 
 TORCH_CU117 = (
     "--extra-index-url https://download.pytorch.org/whl/cu117 --index-strategy unsafe-best-match"
@@ -64,12 +65,12 @@ TOOL_ENVS: dict[str, tuple[str, str]] = {
     "support": (
         "3.9",
         f'{TORCH_CU117} "torch==1.13.1+cu117" "numpy==1.23.4" "scikit-image==0.19.2" '
-        '"tqdm==4.64.1" "tensorboard==2.10.0" "zarr<3" tifffile',
+        '"tqdm==4.64.1" "tensorboard==2.10.0" "zarr<3" tifffile six',
     ),
     "srdtrans": (
         "3.9",
-        f'{TORCH_CU117} "torch==1.13.1+cu117" "numpy<2" tifffile einops "timm==0.6.13" tqdm '
-        "scikit-image",
+        f'{TORCH_CU117} "torch==1.13.1+cu117" "torchvision==0.14.1+cu117" "numpy<2" tifffile '
+        'einops "timm==0.6.13" tqdm scikit-image matplotlib pyyaml',
     ),
     "fast": (
         "3.9",
@@ -78,6 +79,13 @@ TOOL_ENVS: dict[str, tuple[str, str]] = {
     ),
 }
 REPO_DIRS = {"support": "/opt/SUPPORT", "srdtrans": "/opt/SRDTrans", "fast": "/opt/FAST"}
+IMPORT_CHECKS: dict[str, str] = {
+    # what each tool's training and denoising scripts import, tried once after the
+    # environment is built so that a missing package shows in the first minutes
+    "support": "import src.train, src.test",
+    "srdtrans": "import utils, data_process, sampling; from SRDTrans import SRDTrans",
+    "fast": "import torch, tifffile, skimage, tqdm",
+}
 
 
 def build_user_data(
@@ -87,6 +95,7 @@ def build_user_data(
     frames: int = 0,
     train_minutes: float = 180.0,
     max_hours: int = 12,
+    srdtrans_train_patches: int = 6000,
 ) -> str:
     """Start-up script of the instance. Holds no credentials."""
     prefix = dt.trial_prefix(tag, exp_id)
@@ -101,7 +110,9 @@ def build_user_data(
             f"uv venv -q -p {version} /opt/venv-{m}\n"
             f"uv pip install -q --python /opt/venv-{m}/bin/python {packages}\n"
             f"/opt/venv-{m}/bin/python -c \"import torch; print('{m}: torch', torch.__version__, "
-            f"'cuda', torch.cuda.is_available())\""
+            f"'cuda', torch.cuda.is_available())\"\n"
+            f'(cd {REPO_DIRS[m]} && /opt/venv-{m}/bin/python -c "{IMPORT_CHECKS[m]}") '
+            f'&& echo "{m}: imports ok" || echo "IMPORT CHECK FAILED: {m}"'
         )
         run_args.append(f"--{m}-repo {REPO_DIRS[m]} --{m}-python /opt/venv-{m}/bin/python")
     tools_block = "\n".join(tools)
@@ -157,6 +168,7 @@ def build_user_data(
         /opt/hm2p/bin/python scripts/run_denoise_trial.py \\
             --session {exp_id} --tag {tag} --work /opt/work \\
             --frames {frames} --train-minutes {train_minutes} \\
+            --srdtrans-train-patches {srdtrans_train_patches} \\
             {run_block}
         echo "run_denoise_trial exit status: $?"
 
@@ -175,21 +187,22 @@ def build_user_data(
         tools_block=tools_block,
         frames=int(frames),
         train_minutes=train_minutes,
+        srdtrans_train_patches=int(srdtrans_train_patches),
         run_block=run_block,
         prefix=prefix,
     )
 
 
 def settings_from_args(args: argparse.Namespace) -> dict[str, Any]:
-    """Frames, training time and hard stop: the smoke values unless given."""
-    base = SMOKE if args.smoke else {"frames": 0, "train_minutes": 180.0, "max_hours": 12}
-    return {
-        "frames": base["frames"] if args.frames is None else args.frames,
-        "train_minutes": base["train_minutes"]
-        if args.train_minutes is None
-        else args.train_minutes,
-        "max_hours": base["max_hours"] if args.max_hours is None else args.max_hours,
+    """Frames, training time, hard stop and SRDTrans patches: the smoke values unless given."""
+    base = SMOKE if args.smoke else FULL
+    given = {
+        "frames": args.frames,
+        "train_minutes": args.train_minutes,
+        "max_hours": args.max_hours,
+        "srdtrans_train_patches": args.srdtrans_train_patches,
     }
+    return {k: base[k] if v is None else v for k, v in given.items()}
 
 
 def instance_profile_exists(iam: Any) -> bool:
@@ -310,6 +323,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--frames", type=int, help="first N frames only (0 = all)")
     p.add_argument("--train-minutes", type=float, help="training time limit per tool")
     p.add_argument("--max-hours", type=int, help="hard stop of the instance")
+    p.add_argument(
+        "--srdtrans-train-patches",
+        type=int,
+        help="SRDTrans patches per epoch (one save per epoch)",
+    )
     p.add_argument("--instance-type", default=INSTANCE_TYPE)
     p.add_argument("--branch", default="main", help="hm2p branch to install")
     group = p.add_mutually_exclusive_group()

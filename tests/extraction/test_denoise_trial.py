@@ -1,5 +1,7 @@
 """Tests for the denoiser trial helpers (synthetic data only)."""
 
+# ruff: noqa: E501  (the fixture below copies lines of SUPPORT's test script unchanged)
+
 from __future__ import annotations
 
 import json
@@ -12,22 +14,37 @@ from hypothesis import strategies as st
 
 from hm2p.extraction import denoise_trial as dt
 
-# The main block of SUPPORT's src/test.py at the fixed commit, reduced to the
-# lines the patch touches and their neighbours.
+# The main block of SUPPORT's src/test.py at the fixed commit (lines 56 to 82).
+# The call on the last lines but four has "patch_interval=patch_interval" at the
+# start of a continuation line, which is not an assignment to replace.
 SUPPORT_TEST_SOURCE = """\
-if __name__ == "__main__":
+if __name__ == '__main__':
     ########## Change it with your data ##############
-    data_file = "./data/sample.tif"
+    data_file = "./data/Xiaohan/sample/cropped2-2.tif"
     model_file = "./src/GUI/trained_models/bs1.pth" # "./results/saved_models/mytest/model_0.pth"
-    output_file = "./results/denoised_0.tif"
+    output_file = "./results/xiaohan_denoised_0.tif"
     patch_size = [61, 64, 64]
     patch_interval = [1, 32, 32]
     batch_size = 16    # lower it if memory exceeds.
     bs_size = 3    # modify if you changed bs_size when training.
     bp_mode = False
     ##################################################
-    model = SUPPORT(in_channels=61, mid_channels=[16, 32, 64, 128, 256], bs_size=bs_size)
-    testloader = DataLoader(dataset, batch_size=batch_size, shuffle=False)
+
+    model = SUPPORT(in_channels=61, mid_channels=[16, 32, 64, 128, 256], depth=5,\\
+            blind_conv_channels=64, one_by_one_channels=[32, 16], last_layer_channels=[64, 32, 16], bs_size=bs_size, bp=bp_mode).cuda()
+
+    model.load_state_dict(torch.load(model_file))
+
+    demo_tif = torch.from_numpy(skio.imread(data_file).astype(np.float32)).type(torch.FloatTensor)
+    demo_tif = demo_tif[:, :, :]
+
+    testset = DatasetSUPPORT_test_stitch(demo_tif, patch_size=patch_size,\\
+        patch_interval=patch_interval)
+    testloader = torch.utils.data.DataLoader(testset, batch_size=batch_size)
+    denoised_stack = validate(testloader, model)
+
+    print(denoised_stack.shape)
+    skio.imsave(output_file, denoised_stack[(model.in_channels-1)//2:-(model.in_channels-1)//2, : , :], metadata={'axes': 'TYX'})
 """
 
 
@@ -229,11 +246,12 @@ class TestSupport:
         # untouched: blind-spot size, network widths, use of batch_size
         assert "    bs_size = 3    # modify" in out
         assert "mid_channels=[16, 32, 64, 128, 256]" in out
-        assert "batch_size=batch_size, shuffle=False" in out
-        assert "sample.tif" not in out and "bs1.pth" not in out
-        compile(
-            out.replace("SUPPORT(", "dict(").replace("DataLoader(dataset, ", "dict("), "t", "exec"
-        )
+        assert "DataLoader(testset, batch_size=batch_size)" in out
+        # keyword arguments on continuation lines are not assignments: left alone
+        assert "patch_size=patch_size,\\\n        patch_interval=patch_interval)" in out
+        assert "cropped2-2.tif" not in out and "bs1.pth" not in out
+        assert out.count("\n") == SUPPORT_TEST_SOURCE.count("\n")
+        compile(out, "test_hm2p_trial.py", "exec")
 
     def test_patch_refuses_a_changed_script(self) -> None:
         kwargs = {"data_file": Path("a"), "model_file": Path("b"), "output_file": Path("c")}
