@@ -1,7 +1,8 @@
 # Denoiser trial (one session)
 
-Status: code written 2026-12-06; not yet run. The trial is not a pipeline
-stage and changes no stored output.
+Status: code written 2026-12-06; one short run done (see "Short runs"); the
+full run has not been made. The trial is not a pipeline stage and changes no
+stored output.
 
 ## Question
 
@@ -74,16 +75,36 @@ python scripts/launch_denoise_trial_ec2.py --tag smoke-1 --smoke --dry-run
 
 `--smoke` uses the first 2,000 frames and ten minutes of training per tool.
 
-## Not verified before the first run
+## Short runs
 
-- That Suite2p 1.1.0 keeps the registered binary with `io.delete_bin =
-  False` and runs detection with `run.do_registration = 0`.
-- The command lines of the three tools: they were written from the source at
-  the fixed commits, not run. SUPPORT's `src/test.py` takes no arguments; the
-  run script writes a copy with its fixed settings replaced
+`--smoke`: the first 2,000 frames, ten minutes of training per tool, and 300
+SRDTrans patches per epoch (SRDTrans saves its weights once per epoch).
+
+**smoke-1, 2026-12-06** (27 min on one `g5.xlarge`). Ran as intended: set-up
+of the instance and the three environments, Suite2p 1.1.0 with
+`io.delete_bin = False` (registered binary kept) and with
+`run.do_registration = 0` on the arms, cropping (142 x 200 pixels for these
+frames, factor 14), FAST training and denoising (18 epochs in ten minutes,
+about 32 s per epoch, 1.7 GB of GPU memory, all 2,000 frames returned),
+detection on the control and FAST arms, upload, self-termination. Failed:
+SUPPORT and SRDTrans stopped at import (`six` and `matplotlib` missing from
+their environments), so their command lines did not run. ROI counts from
+2,000 frames are not comparable with a full session and are not a result.
+
+Changes after smoke-1: `six` added to the SUPPORT environment; `matplotlib`,
+`pyyaml` and a pinned `torchvision` to the SRDTrans environment; an import
+check per tool right after its environment is built, which prints
+`IMPORT CHECK FAILED: <tool>` and lets the run continue; SRDTrans patches per
+epoch as an option of both scripts.
+
+## Not verified yet
+
+- The command lines of SUPPORT and SRDTrans: written from the source at the
+  fixed commits, not run. SUPPORT's `src/test.py` takes no arguments; the run
+  script writes a copy with its fixed settings replaced
   (`patch_support_test_source`), and refuses if one of them is not found.
-- GPU memory and training time of each tool for a 126 x 192 pixel movie.
-- The package versions in each tool's environment on the instance.
+- GPU memory and training time of SUPPORT and SRDTrans, and of all three on a
+  full session.
 
 ## Observation on the stored Stage 1 run
 

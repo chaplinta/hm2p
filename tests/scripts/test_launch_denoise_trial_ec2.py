@@ -104,14 +104,40 @@ class TestUserData:
 
 class TestSettings:
     def test_defaults_smoke_and_overrides(self) -> None:
-        assert ld.settings_from_args(_args()) == {
-            "frames": 0,
-            "train_minutes": 180.0,
-            "max_hours": 12,
-        }
+        assert ld.settings_from_args(_args()) == ld.FULL
+        assert ld.FULL == {
+            "frames": 0, "train_minutes": 180.0, "max_hours": 12, "srdtrans_train_patches": 6000,
+        }  # fmt: skip
         assert ld.settings_from_args(_args("--smoke")) == ld.SMOKE
         got = ld.settings_from_args(_args("--smoke", "--frames", "3000", "--max-hours", "2"))
-        assert got == {"frames": 3000, "train_minutes": 10.0, "max_hours": 2}
+        assert got == {
+            "frames": 3000, "train_minutes": 10.0, "max_hours": 2, "srdtrans_train_patches": 300,
+        }  # fmt: skip
+        assert (
+            ld.settings_from_args(_args("--srdtrans-train-patches", "900"))[
+                "srdtrans_train_patches"
+            ]
+            == 900
+        )
+
+
+class TestEnvironments:
+    def test_packages_the_first_run_lacked(self) -> None:
+        assert " six" in ld.TOOL_ENVS["support"][1]
+        for name in ("matplotlib", "pyyaml", "torchvision==0.14.1+cu117"):
+            assert name in ld.TOOL_ENVS["srdtrans"][1]
+
+    def test_import_check_per_tool(self) -> None:
+        assert set(ld.IMPORT_CHECKS) == set(dt.METHODS)
+        text = ld.build_user_data(EXP, "t1", srdtrans_train_patches=300)
+        for m in dt.METHODS:
+            assert (
+                f'(cd {ld.REPO_DIRS[m]} && /opt/venv-{m}/bin/python -c "{ld.IMPORT_CHECKS[m]}")'
+                in text
+            )
+            assert f'echo "IMPORT CHECK FAILED: {m}"' in text
+        assert "--srdtrans-train-patches 300 " in text
+        assert "--srdtrans-train-patches 6000 " in ld.build_user_data(EXP, "t1")
 
 
 class TestLaunch:

@@ -322,7 +322,9 @@ def run_srdtrans(
     shutil.copy2(data, root / "trial" / data.name)
     px, pt = args.srdtrans_patch_x, args.srdtrans_patch_t
     started = time.time()
-    train = dt.srdtrans_train_command(py, root, "trial", args.srdtrans_epochs, px, pt)
+    train = dt.srdtrans_train_command(
+        py, root, "trial", args.srdtrans_epochs, px, pt, train_patches=args.srdtrans_train_patches
+    )
     res = run_logged(train, repo, log, args.train_minutes * 60)
     check_training(res, "SRDTrans training")
     model_dir = newest_run_folder(repo / "pth", "trial_", started)
@@ -440,6 +442,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--srdtrans-epochs", type=int, default=30)
     p.add_argument("--srdtrans-patch-x", type=int, default=96)
     p.add_argument("--srdtrans-patch-t", type=int, default=96)
+    p.add_argument("--srdtrans-train-patches", type=int, default=6000)
     p.add_argument("--fast-epochs", type=int, default=100)
     p.add_argument("--fast-save-every", type=int, default=1)
     p.add_argument("--fast-window", type=int, default=4)
