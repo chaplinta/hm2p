@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 
+from hm2p.extraction import run_suite2p as rs
 from hm2p.extraction.run_suite2p import (
     _deep_update,
     default_ops,
@@ -65,9 +66,12 @@ class TestDefaultSettings:
         assert settings["fs"] == 9.6
 
     def test_tau_default(self):
-        # Default tau is 1.0 s (_INDICATOR_TAU_DEFAULT).
+        # The default profile takes the decay time of the legacy pipeline.
         settings = default_settings()
-        assert settings["tau"] == 1.0
+        assert settings["tau"] == 0.7
+
+    def test_tau_of_the_october_2026_profile(self):
+        assert default_settings(profile="2026-10")["tau"] == 1.0
 
     def test_tau_from_arg(self):
         settings = default_settings(fps=9.6, tau=0.4)
@@ -164,7 +168,7 @@ class TestRunSuite2p:
             patch.dict("sys.modules", {"suite2p": mock_suite2p}),
             pytest.raises(FileNotFoundError, match="joblib"),
         ):
-            run_suite2p(tiff_dir, tmp_path / "out", fps=9.6, anatomical_only=0)
+            run_suite2p(tiff_dir, tmp_path / "out", fps=9.6)
 
     def test_empty_tiff_dir_raises(self, tmp_path):
         tiff_dir = tmp_path / "tiffs"
@@ -210,8 +214,7 @@ class TestRunSuite2p:
 
         with patch.dict("sys.modules", {"suite2p": mock_suite2p}):
             # Pass fps explicitly so the test does not depend on timestamps.h5.
-            # anatomical_only=0 avoids importing cellpose (not under test here).
-            result = run_suite2p(tiff_dir, output_dir, fps=9.6, anatomical_only=0)
+            result = run_suite2p(tiff_dir, output_dir, fps=9.6)
 
         assert result == output_dir / "suite2p"
         assert (result / "plane0" / "F.npy").exists()
@@ -269,10 +272,7 @@ class TestRunSuite2p:
         mock_suite2p.run_s2p = fake_run_s2p
 
         with patch.dict("sys.modules", {"suite2p": mock_suite2p}):
-            # anatomical_only=0 avoids importing cellpose (not under test here).
-            run_suite2p(
-                tiff_dir, output_dir, ops_overrides={"tau": 2.0}, fps=9.6, anatomical_only=0
-            )
+            run_suite2p(tiff_dir, output_dir, ops_overrides={"tau": 2.0}, fps=9.6)
 
         assert captured["settings"]["tau"] == 2.0
         assert captured["settings"]["fs"] == 9.6  # explicit fps preserved
@@ -297,8 +297,7 @@ class TestRunSuite2p:
         mock_suite2p.run_s2p = fake_run_s2p
 
         with patch.dict("sys.modules", {"suite2p": mock_suite2p}):
-            # anatomical_only=0 avoids importing cellpose (not under test here).
-            run_suite2p(tiff_dir, output_dir, fps=9.6, anatomical_only=0)
+            run_suite2p(tiff_dir, output_dir, fps=9.6)
 
         assert str(tiff_dir) in captured["db"]["data_path"]
         assert captured["db"]["save_path0"] == str(output_dir)
@@ -318,8 +317,7 @@ class TestRunSuite2p:
             patch.dict("sys.modules", {"suite2p": mock_suite2p}),
             pytest.raises(RuntimeError, match="plane0"),
         ):
-            # anatomical_only=0 avoids importing cellpose (not under test here).
-            run_suite2p(tiff_dir, output_dir, fps=9.6, anatomical_only=0)
+            run_suite2p(tiff_dir, output_dir, fps=9.6)
 
     def test_missing_output_file_raises_runtime(self, tmp_path):
         tiff_dir = tmp_path / "tiffs"
@@ -342,8 +340,7 @@ class TestRunSuite2p:
             patch.dict("sys.modules", {"suite2p": mock_suite2p}),
             pytest.raises(RuntimeError, match="missing"),
         ):
-            # anatomical_only=0 avoids importing cellpose (not under test here).
-            run_suite2p(tiff_dir, output_dir, fps=9.6, anatomical_only=0)
+            run_suite2p(tiff_dir, output_dir, fps=9.6)
 
     def test_tiff_and_tiff_extension(self, tmp_path):
         tiff_dir = tmp_path / "tiffs"
@@ -362,8 +359,7 @@ class TestRunSuite2p:
         mock_suite2p.run_s2p = fake_run_s2p
 
         with patch.dict("sys.modules", {"suite2p": mock_suite2p}):
-            # anatomical_only=0 avoids importing cellpose (not under test here).
-            result = run_suite2p(tiff_dir, output_dir, fps=9.6, anatomical_only=0)
+            result = run_suite2p(tiff_dir, output_dir, fps=9.6)
         assert result.exists()
 
     def test_custom_fps(self, tmp_path):
@@ -415,8 +411,7 @@ class TestRunSuite2p:
         mock_suite2p.run_s2p = fake_run_s2p
 
         with patch.dict("sys.modules", {"suite2p": mock_suite2p}):
-            # anatomical_only=0 avoids importing cellpose (not under test here).
-            run_suite2p(tiff_dir, output_dir, fps=15.0, anatomical_only=0)
+            run_suite2p(tiff_dir, output_dir, fps=15.0)
 
         assert captured["settings"]["fs"] == 15.0
 
@@ -614,6 +609,7 @@ class TestRunSuite2pWiring:
 
         def fake_run_s2p(db, settings):
             captured["settings"] = settings
+            captured["db"] = db
             s2p_dir = Path(db["save_path0"]) / "suite2p" / "plane0"
             s2p_dir.mkdir(parents=True)
             for name in ("F.npy", "Fneu.npy", "iscell.npy", "stat.npy", "ops.npy"):
@@ -633,8 +629,7 @@ class TestRunSuite2pWiring:
         mock = self._make_mock_suite2p(captured)
 
         with patch.dict("sys.modules", {"suite2p": mock}):
-            # anatomical_only=0 avoids importing cellpose (not under test here).
-            run_suite2p(tiff_dir, tmp_path / "out", timestamps_h5=ts_path, anatomical_only=0)
+            run_suite2p(tiff_dir, tmp_path / "out", timestamps_h5=ts_path)
 
         np.testing.assert_allclose(captured["settings"]["fs"], 9.6, rtol=0.01)
 
@@ -648,10 +643,7 @@ class TestRunSuite2pWiring:
         mock = self._make_mock_suite2p(captured)
 
         with patch.dict("sys.modules", {"suite2p": mock}):
-            # anatomical_only=0 avoids importing cellpose (not under test here).
-            run_suite2p(
-                tiff_dir, tmp_path / "out", fps=15.0, timestamps_h5=ts_path, anatomical_only=0
-            )
+            run_suite2p(tiff_dir, tmp_path / "out", fps=15.0, timestamps_h5=ts_path)
 
         assert captured["settings"]["fs"] == 15.0
 
@@ -662,213 +654,279 @@ class TestRunSuite2pWiring:
         mock = self._make_mock_suite2p(captured)
 
         with patch.dict("sys.modules", {"suite2p": mock}):
-            # anatomical_only=0 avoids importing cellpose (not under test here).
             run_suite2p(
-                tiff_dir, tmp_path / "out", fps=9.6, indicator="GCaMP6f", anatomical_only=0
+                tiff_dir, tmp_path / "out", fps=9.6, indicator="GCaMP6f", profile="2026-10"
             )
 
         assert captured["settings"]["tau"] == pytest.approx(0.4)
 
-    def test_default_indicator_gcamps6s(self, tmp_path):
-        """Default indicator='GCaMP6s' → tau=1.5."""
+    def test_october_2026_profile_defaults_to_gcamp6s(self, tmp_path):
+        """Profile "2026-10" without an indicator: tau 1.5, as in the stored runs."""
         tiff_dir = self._make_tiffs(tmp_path)
         captured: dict = {}
         mock = self._make_mock_suite2p(captured)
 
         with patch.dict("sys.modules", {"suite2p": mock}):
-            # anatomical_only=0 avoids importing cellpose (not under test here).
-            run_suite2p(tiff_dir, tmp_path / "out", fps=9.6, anatomical_only=0)
+            run_suite2p(tiff_dir, tmp_path / "out", fps=9.6, profile="2026-10")
 
-        # GCaMP6s tau=1.5
         assert captured["settings"]["tau"] == pytest.approx(1.5)
+        assert captured["settings"]["registration"]["block_size"] == (96, 96)
+        assert captured["settings"]["extraction"]["min_neuropil_pixels"] == 350
+        assert captured["settings"]["classification"]["use_builtin_classifier"] is True
+        assert "keep_movie_raw" not in captured["db"]
+        assert not (tiff_dir / "bad_frames.npy").exists()
+
+    def test_default_profile_is_the_legacy_one(self, tmp_path):
+        """No profile given: the legacy ops file and overrides, whatever the indicator."""
+        tiff_dir = self._make_tiffs(tmp_path)
+        captured: dict = {}
+        mock = self._make_mock_suite2p(captured)
+
+        with patch.dict("sys.modules", {"suite2p": mock}):
+            run_suite2p(
+                tiff_dir,
+                tmp_path / "out",
+                fps=9.6,
+                indicator="GCaMP6s",
+                bad_frames=[(3, 6), (5, 8)],
+            )
+
+        got = captured["settings"]
+        assert got["tau"] == pytest.approx(0.7)
+        assert got["fs"] == 9.6
+        assert got["run"]["do_deconvolution"] is False and got["io"]["delete_bin"] is True
+        reg = got["registration"]
+        assert reg["block_size"] == (32, 32) and reg["maxregshift"] == 0.3
+        assert reg["two_step_registration"] is True and reg["nimg_init"] == 300
+        assert reg["spatial_taper"] == pytest.approx(3.45)
+        det = got["detection"]
+        assert det["algorithm"] == "sparsery" and det["denoise"] is True
+        assert det["block_size"] == (16, 16) and det["nbins"] == 20000
+        assert det["sparsery_settings"] == {
+            "highpass_neuropil": 25,
+            "spatial_scale": 0,
+            "max_ROIs": 25000,
+        }
+        assert "anatomical_only" not in det and "anatomical_only" not in got
+        assert got["extraction"]["min_neuropil_pixels"] == 100
+        assert captured["db"]["keep_movie_raw"] is True
+        assert got["classification"]["use_builtin_classifier"] is False
+        assert got["classification"]["classifier_path"].endswith("classifier_soma.npy")
+        np.testing.assert_array_equal(np.load(tiff_dir / "bad_frames.npy"), [3, 4, 5, 6, 7])
+
+    def test_overrides_are_applied_after_the_profile(self, tmp_path):
+        tiff_dir = self._make_tiffs(tmp_path)
+        captured: dict = {}
+        mock = self._make_mock_suite2p(captured)
+
+        with patch.dict("sys.modules", {"suite2p": mock}):
+            run_suite2p(
+                tiff_dir,
+                tmp_path / "out",
+                fps=9.6,
+                ops_overrides={"run": {"do_registration": 0}, "io": {"delete_bin": False}},
+            )
+
+        assert captured["settings"]["run"] == {"do_deconvolution": False, "do_registration": 0}
+        assert captured["settings"]["io"]["delete_bin"] is False
+        assert captured["settings"]["registration"]["block_size"] == (32, 32)
+
+    def test_unknown_profile(self, tmp_path):
+        with pytest.raises(ValueError, match="unknown settings profile"):
+            run_suite2p(self._make_tiffs(tmp_path), tmp_path / "out", fps=9.6, profile="new")
+        with pytest.raises(ValueError, match="unknown settings profile"):
+            default_settings(profile="new")
+        with pytest.raises(ValueError, match="unknown settings profile"):
+            rs.profile_db("new")
 
 
 # ---------------------------------------------------------------------------
-# Item 5 — Cellpose 3 anatomical prior (anatomical_only parameter)
+# Legacy ops file -> Suite2p 1.1 settings
 # ---------------------------------------------------------------------------
 
 
-def _anatomical_only(settings: dict) -> int | None:
-    """Read anatomical_only from wherever default_settings stored it.
+class TestLegacyOps:
+    def test_file_and_code_overrides(self):
+        ops = rs.load_legacy_ops()
+        # from the file
+        assert ops["suite2p_version"] == "0.9.2"
+        assert ops["diameter"] == 12 and ops["nimg_init"] == 300 and ops["neucoeff"] == 0.7
+        assert ops["spatial_hp_detect"] == 25 and ops["high_pass"] == 100.0
+        # set by the legacy code on top of the file (the file has 1.0, 0.1, [128, 128], 350)
+        assert ops["tau"] == 0.7 and ops["maxregshift"] == 0.3
+        assert ops["block_size"] == [32, 32] and ops["min_neuropil_pixels"] == 100
+        assert ops["two_step_registration"] is True and ops["keep_movie_raw"] is True
+        assert ops["denoise"] is True and ops["nbinned"] == 20000 and ops["max_iterations"] == 100
 
-    With real Suite2p installed it lives nested under ``detection`` (where
-    Suite2p reads it); the no-Suite2p fallback returns a flat dict with it at
-    the top level. Accept both.
-    """
-    if "anatomical_only" in settings:
-        return settings["anatomical_only"]
-    return settings.get("detection", {}).get("anatomical_only")
+    def test_missing_file(self, tmp_path):
+        with pytest.raises(FileNotFoundError, match="legacy Suite2p ops file"):
+            rs.load_legacy_ops(tmp_path / "none.npy")
+
+    def test_other_file(self, tmp_path):
+        np.save(tmp_path / "ops.npy", {"tau": 2.0, "diameter": 9})
+        ops = rs.load_legacy_ops(tmp_path / "ops.npy")
+        assert ops["diameter"] == 9 and ops["tau"] == 0.7  # the code override wins
+
+    def test_every_key_of_the_file_is_accounted_for(self):
+        """No value of the ops file is dropped without a stated reason."""
+        ops = rs.load_legacy_ops()
+        known = set(rs.LEGACY_MAPPED) | set(rs.LEGACY_NOT_APPLIED) | set(rs.LEGACY_NO_COUNTERPART)
+        assert set(ops) - known == set()
+        assert set(rs.LEGACY_MAPPED) <= set(ops)
+        assert set(rs.LEGACY_MAPPED) & set(rs.LEGACY_NO_COUNTERPART) == set()
+        # every override of the legacy code is either mapped or explained
+        assert set(rs.LEGACY_CODE_OVERRIDES) <= known
 
 
-class TestDefaultSettingsAnatomicalOnly:
-    """Tests that anatomical_only propagates through default_settings."""
+class TestLegacySettings:
+    OPS = {
+        "tau": 0.7, "diameter": 12, "nimg_init": 300, "maxregshift": 0.3, "do_bidiphase": False,
+        "bidiphase": 0.0, "nonrigid": True, "maxregshiftNR": 5.0, "block_size": [32, 32],
+        "smooth_sigma_time": 0.0, "smooth_sigma": 1.15, "th_badframes": 1.0, "snr_thresh": 1.2,
+        "subpixel": 10, "two_step_registration": True, "sparse_mode": True, "denoise": True,
+        "nbinned": 20000, "high_pass": 100.0, "threshold_scaling": 1.0, "max_overlap": 0.75,
+        "spatial_hp_detect": 25, "spatial_scale": 0, "max_iterations": 100, "connected": True,
+        "smooth_masks": True, "preclassify": 0.0, "neucoeff": 0.7, "inner_neuropil_radius": 2,
+        "min_neuropil_pixels": 100, "allow_overlap": False, "keep_movie_raw": True,
+        "spatial_taper": 40.0,
+    }  # fmt: skip
 
-    def test_anatomical_only_default_is_2(self):
-        """Default anatomical_only is 2 (Cellpose seeds + activity refinement)."""
-        settings = default_settings()
-        assert _anatomical_only(settings) == 2
+    def test_mapping(self):
+        settings, db = rs.legacy_settings(self.OPS)
+        assert db == {"keep_movie_raw": True}
+        assert settings["tau"] == 0.7 and settings["diameter"] == [12.0, 12.0]
+        reg = settings["registration"]
+        assert reg["block_size"] == (32, 32) and reg["maxregshiftNR"] == 5
+        assert reg["maxregshift"] == 0.3 and reg["nimg_init"] == 300
+        assert reg["two_step_registration"] is True and reg["nonrigid"] is True
+        # the edge taper is 3 * smooth_sigma as in 0.12 for two-photon data, not the file's 40
+        assert reg["spatial_taper"] == pytest.approx(3.45)
+        det = settings["detection"]
+        assert det["algorithm"] == "sparsery" and det["nbins"] == 20000
+        assert det["highpass_time"] == 100 and isinstance(det["highpass_time"], int)
+        assert det["denoise"] is True and det["block_size"] == (16, 16)
+        assert det["sparsery_settings"]["max_ROIs"] == 25000
+        assert det["sparsery_settings"]["highpass_neuropil"] == 25
+        assert det["sourcery_settings"] == {
+            "connected": True, "max_iterations": 100, "smooth_masks": True,
+        }  # fmt: skip
+        assert settings["extraction"] == {
+            "neuropil_coefficient": 0.7, "inner_neuropil_radius": 2,
+            "min_neuropil_pixels": 100, "allow_overlap": False,
+        }  # fmt: skip
+        assert settings["classification"] == {"preclassify": 0.0}
 
-    def test_anatomical_only_propagates_0(self):
-        """anatomical_only=0 disables Cellpose (activity-only mode)."""
-        settings = default_settings(anatomical_only=0)
-        assert _anatomical_only(settings) == 0
+    def test_variants(self):
+        ops = dict(
+            self.OPS, sparse_mode=False, denoise=False, block_size=[128, 96], max_iterations=20
+        )
+        settings, _ = rs.legacy_settings(ops)
+        assert settings["detection"]["algorithm"] == "sourcery"
+        assert "block_size" not in settings["detection"]
+        assert settings["detection"]["sparsery_settings"]["max_ROIs"] == 5000
+        assert settings["registration"]["block_size"] == (128, 96)
+        on = rs.legacy_settings(dict(ops, denoise=True))[0]
+        assert on["detection"]["block_size"] == (64, 48)
 
-    def test_anatomical_only_propagates_1(self):
-        settings = default_settings(anatomical_only=1)
-        assert _anatomical_only(settings) == 1
+    def test_missing_key(self):
+        ops = dict(self.OPS)
+        del ops["nbinned"]
+        with pytest.raises(KeyError):
+            rs.legacy_settings(ops)
 
-    def test_anatomical_only_propagates_2(self):
-        settings = default_settings(anatomical_only=2)
-        assert _anatomical_only(settings) == 2
+    def test_only_mapped_keys_are_read(self):
+        only = {k: self.OPS[k] for k in rs.LEGACY_MAPPED}
+        assert rs.legacy_settings(only) == rs.legacy_settings(self.OPS)
 
-    def test_anatomical_only_propagates_3(self):
-        settings = default_settings(anatomical_only=3)
-        assert _anatomical_only(settings) == 3
+    def test_profile_db(self):
+        assert rs.profile_db() == {"keep_movie_raw": True}
+        assert rs.profile_db("legacy", dict(self.OPS, keep_movie_raw=False)) == {
+            "keep_movie_raw": False
+        }
+        assert rs.profile_db("2026-10") == {}
 
-    @pytest.mark.skipif(not _suite2p_available, reason="suite2p not installed")
-    def test_anatomical_only_in_detection_block(self):
-        """anatomical_only is stored under the detection sub-dict (suite2p API)."""
-        settings = default_settings(anatomical_only=2)
-        # Must appear in the detection block so Suite2p reads it correctly
-        assert "detection" in settings
-        assert settings["detection"].get("anatomical_only") == 2
-
-    def test_anatomical_only_in_top_level_when_suite2p_absent(self):
-        """Without suite2p, fallback dict carries anatomical_only at top level."""
+    def test_default_settings_without_suite2p(self):
         with patch.dict("sys.modules", {"suite2p": None}):
-            # Import the module afresh to pick up the patched suite2p
-            import importlib
-
-            import hm2p.extraction.run_suite2p as m
-
-            importlib.reload(m)
-            settings = m.default_settings(anatomical_only=3)
-        assert settings.get("anatomical_only") == 3
-        # Reload back to normal
-        import importlib
-
-        import hm2p.extraction.run_suite2p
-
-        importlib.reload(hm2p.extraction.run_suite2p)
+            assert default_settings(fps=9.77) == {"fs": 9.77, "tau": 0.7}
+            assert default_settings(fps=9.77, tau=1.2) == {"fs": 9.77, "tau": 1.2}
+            assert default_settings(fps=9.77, legacy_ops=dict(self.OPS, tau=0.9)) == {
+                "fs": 9.77,
+                "tau": 0.9,
+            }
+            assert default_settings(fps=9.77, profile="2026-10") == {"fs": 9.77, "tau": 1.0}
 
 
-class TestRunSuite2pCellposeCheck:
-    """Tests for the Cellpose pre-flight ImportError in run_suite2p."""
+class TestBadFrames:
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("16840-18000", [(16840, 18000)]),
+            ("12561-14577;", [(12561, 14577)]),
+            ("5-9; 20-30", [(5, 9), (20, 30)]),
+            ("5-9,20-30", [(5, 9), (20, 30)]),
+            ("", []),
+            (None, []),
+            ("?", []),
+            ("  ", []),
+        ],
+    )
+    def test_parse(self, text, expected):
+        assert rs.parse_frame_ranges(text) == expected
 
-    def _make_tiffs(self, tmp_path):
+    @pytest.mark.parametrize("text", ["12", "a-b", "9-5", "5-5", "1-2-3", "-4"])
+    def test_parse_refuses(self, text):
+        with pytest.raises(ValueError):
+            rs.parse_frame_ranges(text)
+
+    def test_write(self, tmp_path):
+        assert rs.write_bad_frames(tmp_path, [(2, 5), (4, 7), (10, 12)]) == 7
+        np.testing.assert_array_equal(
+            np.load(tmp_path / "bad_frames.npy"), [2, 3, 4, 5, 6, 10, 11]
+        )
+        # frames past the end of the movie are dropped
+        assert rs.write_bad_frames(tmp_path, [(8, 12)], n_frames=10) == 2
+        np.testing.assert_array_equal(np.load(tmp_path / "bad_frames.npy"), [8, 9])
+        # nothing bad: an earlier file is removed, none is written
+        assert rs.write_bad_frames(tmp_path, []) == 0
+        assert not (tmp_path / "bad_frames.npy").exists()
+        assert rs.write_bad_frames(tmp_path, [(20, 30)], n_frames=10) == 0
+        assert not (tmp_path / "bad_frames.npy").exists()
+
+
+class TestStage1Record:
+    def test_round_trip(self, tmp_path):
+        path = rs.write_stage1_record(tmp_path, "legacy", 9.77, 0.7, [(3, 6), (10, 12)])
+        assert path.name == rs.STAGE1_RECORD
+        got = rs.read_stage1_record(tmp_path)
+        assert got == {
+            "profile": "legacy",
+            "fs": 9.77,
+            "tau": 0.7,
+            "bad_frame_ranges": [[3, 6], [10, 12]],
+            "legacy_ops_file": "ops_default.npy",
+        }
+
+    def test_other_profile_and_no_bad_frames(self, tmp_path):
+        rs.write_stage1_record(tmp_path, "2026-10", 9.6, 1.5, None)
+        got = rs.read_stage1_record(tmp_path)
+        assert got["profile"] == "2026-10" and got["bad_frame_ranges"] == []
+        assert got["legacy_ops_file"] is None
+
+    def test_outputs_without_a_record_are_the_october_runs(self, tmp_path):
+        assert rs.read_stage1_record(tmp_path) == {
+            "profile": "2026-10",
+            "bad_frame_ranges": [],
+            "legacy_ops_file": None,
+        }
+
+    def test_run_suite2p_writes_the_record(self, tmp_path):
         tiff_dir = tmp_path / "tiffs"
         tiff_dir.mkdir()
         (tiff_dir / "data.tif").write_bytes(b"\x00")
-        return tiff_dir
-
-    def _make_mock_suite2p(self):
-        mock = MagicMock()
-        mock.default_settings.return_value = {
-            "fs": 9.6,
-            "tau": 1.0,
-            "run": {"do_deconvolution": False},
-            "io": {"delete_bin": True},
-            "registration": {
-                "nonrigid": True,
-                "block_size": (96, 96),
-                "batch_size": 100,
-                "maxregshift": 0.15,
-                "smooth_sigma": 1.15,
-                "th_badframes": 1.0,
-                "subpixel": 10,
-            },
-            "detection": {
-                "threshold_scaling": 1.0,
-                "max_overlap": 0.75,
-                "sparsery_settings": {"highpass_neuropil": 25},
-            },
-            "extraction": {
-                "batch_size": 500,
-                "neuropil_extract": True,
-                "neuropil_coefficient": 0.7,
-                "inner_neuropil_radius": 2,
-                "min_neuropil_pixels": 350,
-                "allow_overlap": False,
-            },
-            "classification": {"use_builtin_classifier": True},
-        }
-
-        def fake_run_s2p(db, settings):
-            s2p_dir = Path(db["save_path0"]) / "suite2p" / "plane0"
-            s2p_dir.mkdir(parents=True)
-            for name in ("F.npy", "Fneu.npy", "iscell.npy", "stat.npy", "ops.npy"):
-                np.save(s2p_dir / name, np.zeros(1))
-
-        mock.run_s2p = fake_run_s2p
-        return mock
-
-    def test_anatomical_only_1_raises_if_cellpose_missing(self, tmp_path):
-        """anatomical_only >= 1 must raise ImportError when cellpose is absent."""
-        tiff_dir = self._make_tiffs(tmp_path)
-        mock_s2p = self._make_mock_suite2p()
-
-        with (
-            patch.dict("sys.modules", {"suite2p": mock_s2p, "cellpose": None}),
-            pytest.raises(ImportError, match="cellpose"),
-        ):
-            run_suite2p(tiff_dir, tmp_path / "out", fps=9.6, anatomical_only=1)
-
-    def test_anatomical_only_2_raises_if_cellpose_missing(self, tmp_path):
-        """Default anatomical_only=2 raises ImportError when cellpose absent."""
-        tiff_dir = self._make_tiffs(tmp_path)
-        mock_s2p = self._make_mock_suite2p()
-
-        with (
-            patch.dict("sys.modules", {"suite2p": mock_s2p, "cellpose": None}),
-            pytest.raises(ImportError, match="anatomical_only=2"),
-        ):
-            run_suite2p(tiff_dir, tmp_path / "out", fps=9.6, anatomical_only=2)
-
-    def test_anatomical_only_0_does_not_require_cellpose(self, tmp_path):
-        """anatomical_only=0 (activity-only) must NOT import cellpose."""
-        tiff_dir = self._make_tiffs(tmp_path)
-        mock_s2p = self._make_mock_suite2p()
-
-        # Remove cellpose from sys.modules entirely to simulate absence.
-        with patch.dict("sys.modules", {"suite2p": mock_s2p, "cellpose": None}):
-            # Should not raise — cellpose is not required for anatomical_only=0.
-            result = run_suite2p(tiff_dir, tmp_path / "out", fps=9.6, anatomical_only=0)
-
-        assert result.exists()
-
-    def test_error_message_mentions_install_instructions(self, tmp_path):
-        """ImportError message must reference the install command."""
-        tiff_dir = self._make_tiffs(tmp_path)
-        mock_s2p = self._make_mock_suite2p()
-
-        with (
-            patch.dict("sys.modules", {"suite2p": mock_s2p, "cellpose": None}),
-            pytest.raises(ImportError) as exc_info,
-        ):
-            run_suite2p(tiff_dir, tmp_path / "out", fps=9.6, anatomical_only=1)
-
-        msg = str(exc_info.value)
-        assert "cellpose" in msg.lower()
-        # Should mention how to install
-        assert "pip install" in msg or "install" in msg.lower()
-
-    def test_anatomical_only_wired_into_settings(self, tmp_path):
-        """anatomical_only value is passed through to Suite2p settings dict."""
-        tiff_dir = self._make_tiffs(tmp_path)
-        mock_s2p = self._make_mock_suite2p()
         captured: dict = {}
-
-        original_run_s2p = mock_s2p.run_s2p
-
-        def capturing_run_s2p(db, settings):
-            captured["settings"] = settings
-            return original_run_s2p(db, settings)
-
-        mock_s2p.run_s2p = capturing_run_s2p
-
-        mock_cellpose = MagicMock()
-
-        with patch.dict("sys.modules", {"suite2p": mock_s2p, "cellpose": mock_cellpose}):
-            run_suite2p(tiff_dir, tmp_path / "out", fps=9.6, anatomical_only=2)
-
-        assert captured["settings"].get("detection", {}).get("anatomical_only") == 2
+        mock = TestRunSuite2pWiring()._make_mock_suite2p(captured)
+        with patch.dict("sys.modules", {"suite2p": mock}):
+            out = run_suite2p(tiff_dir, tmp_path / "out", fps=9.6, bad_frames=[(2, 4)])
+        got = rs.read_stage1_record(out / "plane0")
+        assert got["profile"] == "legacy" and got["tau"] == 0.7 and got["fs"] == 9.6
+        assert got["bad_frame_ranges"] == [[2, 4]]

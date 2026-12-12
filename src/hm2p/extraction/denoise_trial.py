@@ -48,6 +48,9 @@ METHODS: tuple[str, ...] = ("support", "srdtrans", "fast")
 CONTROL_ARM = "control"
 """Name of the version of the movie that is not denoised."""
 
+STORED_ARM = "stored"
+"""Name of the Suite2p run on the raw frames with the settings of October 2026."""
+
 REPOSITORIES: dict[str, tuple[str, str]] = {
     "support": (
         "https://github.com/NICALab/SUPPORT.git",

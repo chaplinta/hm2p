@@ -91,7 +91,14 @@ def get_sessions() -> list[dict]:
             animal = parts[-1]
             sub = f"sub-{animal}"
             ses = f"ses-{parts[0]}T{parts[1]}{parts[2]}{parts[3]}"
-            sessions.append({"exp_id": exp_id, "sub": sub, "ses": ses})
+            sessions.append(
+                {
+                    "exp_id": exp_id,
+                    "sub": sub,
+                    "ses": ses,
+                    "bad_2p_frames": row.get("bad_2p_frames", "") or "",
+                }
+            )
     return sessions
 
 
@@ -279,13 +286,15 @@ def build_user_data(
             # Run Suite2p + ROI classifier via run_suite2p()
             print(f'  Running Suite2p + ROI classifier...', flush=True)
             try:
-                from hm2p.extraction.run_suite2p import run_suite2p
+                from hm2p.extraction.run_suite2p import parse_frame_ranges, run_suite2p
 
+                # settings: the legacy ops file and overrides (the default profile);
+                # bad frames from the bad_2p_frames column of experiments.csv
                 suite2p_dir = run_suite2p(
                     tiff_dir=tiff_dir,
                     output_dir=out_dir,
                     timestamps_h5=ts_local,
-                    indicator='GCaMP6s',
+                    bad_frames=parse_frame_ranges(ses.get('bad_2p_frames', '')),
                 )
                 print(f'  Suite2p + classification DONE', flush=True)
             except Exception as e:
@@ -300,7 +309,7 @@ def build_user_data(
             if s2p_out.exists():
                 s3_dest = f's3://{DERIVATIVES_BUCKET}/ca_extraction/{{sub}}/{{ses_id}}/suite2p/'
                 print(f'  Uploading to {{s3_dest}}...', flush=True)
-                subprocess.run(['aws', 's3', 'rm', '--recursive', s3_dest], capture_output=True)
+                # nothing is deleted on S3: files of the same name get a new version
                 ret = subprocess.run([
                     'aws', 's3', 'sync', str(s2p_out), s3_dest,
                 ], capture_output=True, text=True)

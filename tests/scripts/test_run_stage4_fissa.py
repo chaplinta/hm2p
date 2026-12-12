@@ -104,3 +104,89 @@ def test_frame_count_mismatch_raises():
     movie, masks, stored_F = _synthetic_movie_and_masks()
     with pytest.raises(ValueError, match="frames"):
         rsf.validate_movie_alignment(movie[:-1], masks, stored_F)
+
+
+class TestRegenerateRegisteredBinary:
+    """Registration is repeated with the settings of the Stage 1 run (fake Suite2p)."""
+
+    @staticmethod
+    def _fake_suite2p(captured: dict):
+        from unittest.mock import MagicMock
+
+        mock = MagicMock()
+        mock.default_settings.return_value = {
+            "fs": 10.0, "tau": 1.0, "run": {"do_deconvolution": True}, "io": {"delete_bin": True},
+            "registration": {"block_size": (128, 128)}, "detection": {"sparsery_settings": {}},
+            "extraction": {}, "classification": {},
+        }  # fmt: skip
+
+        def run_s2p(db, settings):
+            captured.update(db=db, settings=settings)
+            plane0 = Path(db["save_path0"]) / "suite2p" / "plane0"
+            plane0.mkdir(parents=True)
+            (plane0 / "data.bin").write_bytes(b"\x00")
+
+        mock.run_s2p = run_s2p
+        return mock
+
+    def test_stored_settings_are_used(self, tmp_path):
+        from unittest.mock import patch
+
+        stored = {
+            "fs": 9.0, "tau": 0.7, "run": {"do_registration": 1, "do_detection": True},
+            "io": {"delete_bin": True},
+            "registration": {"block_size": (32, 32), "two_step_registration": True},
+            "classification": {
+                "classifier_path": "/elsewhere/c.npy", "use_builtin_classifier": False,
+            },
+        }  # fmt: skip
+        captured: dict = {}
+        tiffs = tmp_path / "tiffs"
+        tiffs.mkdir()
+        with patch.dict("sys.modules", {"suite2p": self._fake_suite2p(captured)}):
+            plane0 = rsf.regenerate_registered_binary(
+                tiffs, tmp_path / "out", fps=9.77, tau=0.7,
+                stored_settings=stored, stored_db={"keep_movie_raw": True}, bad_frames=[(4, 6)],
+            )  # fmt: skip
+        assert (plane0 / "data.bin").exists()
+        got = captured["settings"]
+        assert got["registration"] == {"block_size": (32, 32), "two_step_registration": True}
+        assert got["fs"] == 9.77 and got["tau"] == 0.7
+        assert got["io"]["delete_bin"] is False
+        assert got["run"]["do_detection"] is False and got["run"]["do_registration"] is True
+        assert got["classification"] == {"classifier_path": None, "use_builtin_classifier": True}
+        assert captured["db"]["keep_movie_raw"] is True
+        np.testing.assert_array_equal(np.load(tiffs / "bad_frames.npy"), [4, 5])
+        # the stored dictionary is not changed
+        assert stored["io"]["delete_bin"] is True and stored["run"]["do_detection"] is True
+
+    def test_without_stored_settings_the_october_profile_is_used(self, tmp_path):
+        from unittest.mock import patch
+
+        captured: dict = {}
+        tiffs = tmp_path / "tiffs"
+        tiffs.mkdir()
+        with patch.dict("sys.modules", {"suite2p": self._fake_suite2p(captured)}):
+            rsf.regenerate_registered_binary(tiffs, tmp_path / "out", fps=9.77, tau=1.5)
+        got = captured["settings"]
+        assert got["registration"]["block_size"] == (96, 96) and got["tau"] == 1.5
+        assert captured["db"]["keep_movie_raw"] is False
+        assert not (tiffs / "bad_frames.npy").exists()
+
+    def test_missing_binary_raises(self, tmp_path):
+        from unittest.mock import MagicMock, patch
+
+        mock = MagicMock()
+        mock.default_settings.return_value = {
+            "run": {}, "io": {}, "registration": {},
+            "detection": {}, "extraction": {}, "classification": {},
+        }  # fmt: skip
+        mock.run_s2p = lambda db, settings: None
+        (tmp_path / "tiffs").mkdir()
+        with (
+            patch.dict("sys.modules", {"suite2p": mock}),
+            pytest.raises(RuntimeError, match="data.bin"),
+        ):
+            rsf.regenerate_registered_binary(
+                tmp_path / "tiffs", tmp_path / "out", fps=9.77, tau=1.5
+            )

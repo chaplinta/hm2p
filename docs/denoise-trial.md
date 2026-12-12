@@ -28,8 +28,8 @@ repository. All three need an NVIDIA GPU.
 
 ## Design
 
-1. Suite2p registers the raw movie with the Stage 1 settings and keeps the
-   registered binary. This run also repeats the stored detection.
+1. Suite2p registers the raw movie with the Stage 1 settings (the legacy ops
+   file and overrides, see `ARCHITECTURE.md`) and keeps the registered binary.
 2. The registered movie is cropped to the region valid in every frame
    (`yrange`, `xrange`), multiplied by a whole-number factor (two tools
    write whole numbers) and written as one TIFF.
@@ -40,9 +40,23 @@ repository. All three need an NVIDIA GPU.
    through the same Suite2p detection, with registration off, and the same
    ROI classifier.
 
-The control arm differs from the stored Stage 1 output (cropped frame,
-scaled intensity, no registration step in the detection run), so arms are
-compared with the control arm, not with the stored ROIs.
+One more Suite2p run on the raw frames, the arm `stored`, uses the settings
+of the runs of October 2026 (profile `"2026-10"`), which produced the ROIs on
+S3. It shows how the ROIs change with the Stage 1 settings alone. Its ROIs are
+in full-frame coordinates and use every frame.
+
+The denoised arms are compared with the control arm, which has the same
+frames, crop, scaling and detection settings.
+
+## Criteria (agreed 2026-12-12)
+
+A tool fails if, against the control arm, any of these holds:
+
+- the peak of the average transient falls by more than 10 %
+  (`shape_change`, peak ratio below 0.9);
+- stripes are visible in what it removed;
+- the median pairwise correlation between ROIs at coarse time bins rises by
+  more than 0.05 (`correlation_shift`).
 
 ## Measures (`hm2p.qc.denoise`)
 
@@ -126,13 +140,12 @@ about 17 patches per second; FAST about 32 s per epoch.
   short runs trained for ten minutes on 2,000 frames, so their movies and ROI
   counts say nothing about how the tools compare.
 
-## Observation on the stored Stage 1 run
+## Stage 1 settings in the short runs
 
-The stored Suite2p settings have `tau = 1.5` (the value for GCaMP6s): the
-Stage 1 launcher passes `indicator="GCaMP6s"` for every session, while the
-animals express GCaMP7f or GCaMP8f. The trial uses the same value so that
-its arms are comparable with the stored run. Whether Stage 1 should be
-re-run with the indicator of each animal is a separate question.
+The three short runs (smoke-1 to smoke-3) used the settings of October 2026
+for registration and detection, because the default had not yet been changed
+to the legacy settings. The full run uses the legacy settings; a short run
+with them comes first.
 
 ## References
 

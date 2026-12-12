@@ -5,39 +5,150 @@ containing F.npy, Fneu.npy, iscell.npy, stat.npy, and ops.npy.
 
 Suite2p 1.0+ API: ``run_s2p(db=..., settings=...)``.
 
+Settings
+--------
+The settings are those of the legacy pipeline: the file
+``sourcedata/trackers/suite2p/ops_default.npy`` plus the values that the
+legacy code set on top of it (``old-pipeline/utils/s2p.py``,
+``create_ops_std``; :data:`LEGACY_CODE_OVERRIDES`). The legacy pipeline ran
+Suite2p 0.12.0 with a flat ``ops`` dictionary; :func:`legacy_settings` maps
+each value to the nested settings of Suite2p 1.1 according to what the value
+did in 0.12.0, not by its name (see that function for the cases where the
+two differ). This is the profile ``"legacy"`` and the default.
+
+The profile ``"2026-10"`` holds the settings of the runs of October 2026
+(Suite2p 1.1.0), which were written by hand and differ from the legacy ones
+in the decay time, the registration block size and shift limit, two-step
+registration, denoising before detection, the number of binned frames and
+the neuropil size. It is kept so that those runs can be repeated.
+
+Detection is activity-based (``sparsery``) in both profiles. Earlier versions
+of this module set ``detection.anatomical_only = 2`` and described a Cellpose
+anatomical prior; Suite2p 1.1 has no such setting (Cellpose is selected with
+``detection.algorithm = "cellpose"``), so that value had no effect and
+Cellpose never ran.
+
 Suite2p is an optional dependency (GPU recommended). Install via:
     pip install suite2p
     # or conda install -c conda-forge suite2p
-
-Architecture note — Cellpose 3 anatomical prior:
-    hm2p single-plane recordings contain both somatic and dendritic ROIs in
-    the same imaging plane; activity-based detection alone cannot reliably
-    distinguish them at the detection stage. The default extraction mode uses
-    Suite2p's ``anatomical_only=2`` setting, which seeds ROI detection from a
-    Cellpose 3 segmentation of the mean/max projection before refining with
-    activity statistics. This biases initial candidates toward compact,
-    round-soma morphologies. Shape-based post-hoc classification in
-    ``extraction/suite2p.py`` then separates retained soma and dendrite ROIs.
-    See ARCHITECTURE.md for the full rationale.
 
 References:
     Pachitariu et al. 2017. "Suite2p: beyond 10,000 neurons with standard
     two-photon microscopy." bioRxiv. doi:10.1101/061507.
     https://github.com/MouseLand/suite2p
-
-    Stringer & Pachitariu 2025. "Cellpose3: one-click image restoration for
-    improved cellular segmentation." Nature Methods.
-    doi:10.1038/s41592-025-02595-5.
-    https://github.com/MouseLand/cellpose
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 log = logging.getLogger(__name__)
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+LEGACY_OPS_FILE = REPO_ROOT / "sourcedata" / "trackers" / "suite2p" / "ops_default.npy"
+LEGACY_CLASSIFIER_FILE = REPO_ROOT / "sourcedata" / "trackers" / "suite2p" / "classifier_soma.npy"
+
+SETTINGS_PROFILES: tuple[str, ...] = ("legacy", "2026-10")
+DEFAULT_PROFILE = "legacy"
+
+# Values the legacy code set on top of ops_default.npy for the soma run
+# (old-pipeline/utils/s2p.py:create_ops_std and old-pipeline/proc/proc_s2p.py).
+# ``fs`` was set per session there and is set per session here as well.
+LEGACY_CODE_OVERRIDES: dict[str, Any] = {
+    "tau": 0.7,  # "GCaMP7f tau is 0.7"
+    "do_bidiphase": False,
+    "preclassify": 0.0,
+    "do_registration": True,
+    "batch_size": 10000,
+    "maxregshift": 0.3,
+    "two_step_registration": True,
+    "keep_movie_raw": True,
+    "reg_tif": True,
+    "nonrigid": True,
+    "block_size": [32, 32],
+    "maxregshiftNR": 5,
+    "sparse_mode": True,
+    "spatial_scale": 0,
+    "denoise": True,
+    "connected": True,
+    "max_overlap": 0.75,
+    "smooth_masks": True,
+    "max_iterations": 100,
+    "nbinned": 20000,
+    "allow_overlap": False,
+    "min_neuropil_pixels": 100,
+    "use_builtin_classifier": False,
+}
+
+# Legacy values that are not carried over, and why.
+LEGACY_NOT_APPLIED: dict[str, str] = {
+    "spatial_taper": "used only for one-photon registration in 0.12 (1Preg); for two-photon "
+    "data the edge taper was 3 * smooth_sigma, which is set instead",
+    "1Preg": "one-photon registration, off",
+    "spatial_hp_reg": "one-photon registration only",
+    "pre_smooth": "one-photon registration only",
+    "batch_size": "frames per registration batch: affects speed and memory, not the result",
+    "reg_tif": "writes registered TIFFs, an extra output that no stage reads",
+    "fs": "set per session from timestamps.h5",
+    "spikedetect": "deconvolution is off; Stage 4 infers spikes",
+    "delete_bin": "set by this module (the binary is deleted unless a caller keeps it)",
+    "use_builtin_classifier": "set together with the classifier file",
+}
+
+# Legacy keys with nothing to set in Suite2p 1.1 for this pipeline: paths and file
+# handling, second channel, multi-plane and one-photon options, deconvolution
+# baseline (deconvolution is off), and keys Suite2p 0.12 did not read for
+# two-photon sparse detection.
+LEGACY_NO_COUNTERPART: tuple[str, ...] = (
+    "align_by_chan", "aspect", "baseline", "bidi_corrected", "bruker", "chan2_thres",
+    "combined", "do_registration", "fast_disk", "force_sktiff", "frames_include",
+    "functional_chan", "h5py", "h5py_key", "look_one_level_down", "mesoscan", "move_bin",
+    "multiplane_parallel", "nchannels", "nplanes", "pad_fft", "prctile_baseline",
+    "reg_tif_chan2", "roidetect", "save_NWB", "save_folder", "save_mat", "save_path0",
+    "sig_baseline", "spatial_hp", "subfolders", "suite2p_version", "win_baseline",
+)  # fmt: skip
+
+# Legacy keys that :func:`legacy_settings` reads.
+LEGACY_MAPPED: tuple[str, ...] = (
+    "tau", "diameter", "nimg_init", "maxregshift", "do_bidiphase", "bidiphase", "nonrigid",
+    "maxregshiftNR", "block_size", "smooth_sigma_time", "smooth_sigma", "th_badframes",
+    "snr_thresh", "subpixel", "two_step_registration", "sparse_mode", "denoise", "nbinned",
+    "high_pass", "threshold_scaling", "max_overlap", "spatial_hp_detect", "spatial_scale",
+    "max_iterations", "connected", "smooth_masks", "preclassify", "neucoeff",
+    "inner_neuropil_radius", "min_neuropil_pixels", "allow_overlap", "keep_movie_raw",
+)  # fmt: skip
+
+# Settings of the runs of October 2026 (profile "2026-10"), as stored in
+# settings.npy of those runs, where they differ from the Suite2p defaults.
+OCTOBER_2026_SETTINGS: dict[str, Any] = {
+    "diameter": [12.0, 12.0],
+    "registration": {
+        "nonrigid": True,
+        "block_size": (96, 96),
+        "batch_size": 100,
+        "maxregshift": 0.15,
+        "smooth_sigma": 1.15,
+        "th_badframes": 1.0,
+        "subpixel": 10,
+    },
+    "detection": {
+        "threshold_scaling": 1.0,
+        "max_overlap": 0.75,
+        "sparsery_settings": {"highpass_neuropil": 25},
+    },
+    "extraction": {
+        "batch_size": 500,
+        "neuropil_extract": True,
+        "neuropil_coefficient": 0.7,
+        "inner_neuropil_radius": 2,
+        "min_neuropil_pixels": 350,
+        "allow_overlap": False,
+    },
+    "classification": {"use_builtin_classifier": True},
+}
 
 # GCaMP indicator → GCaMP decay time constant (seconds).
 # Used to set Suite2p's tau parameter, which affects temporal filtering of
@@ -134,149 +245,310 @@ def fps_from_timestamps(timestamps_h5: Path) -> float:
     return fps
 
 
-def default_settings(
-    fps: float = 9.6,
-    tau: float = _INDICATOR_TAU_DEFAULT,
-    classifier_path: Path | None = None,
-    anatomical_only: int = 2,
-) -> dict[str, Any]:
-    """Return default Suite2p settings for hm2p single-plane GCaMP imaging.
-
-    Starts from Suite2p's built-in defaults and applies hm2p-specific
-    parameters matching the legacy pipeline (``sourcedata/trackers/suite2p/ops_default.npy``):
-    - Single-plane recordings (~9.6 Hz)
-    - Per-session fps and tau — caller should pass values derived from
-      ``fps_from_timestamps()`` and ``tau_for_indicator()``
-    - diameter=12, nonrigid registration, block_size=(96, 96)
-    - Custom soma classifier from ``sourcedata/trackers/suite2p/classifier_soma.npy``
-    - Cellpose 3 anatomical prior (``anatomical_only=2``, default)
-
-    Motion correction parameters are tuned for freely-moving recordings:
-    - ``block_size=(96, 96)`` — smaller blocks for local distortion correction;
-      freely-moving RSP recordings show cranial-window flexure that head-fixed
-      defaults (128×128) cannot resolve
-    - ``maxregshift=0.15`` — relaxed shift limit for the higher translation
-      amplitudes expected from unrestrained movement
-
-    Cellpose 3 anatomical prior (``anatomical_only`` parameter):
-        Suite2p's ``anatomical_only`` setting controls whether Cellpose is used
-        to seed ROI detection from a static image (mean/max projection) before
-        refining with activity statistics. Values:
-
-        - 0: activity-only detection (legacy behaviour; no Cellpose)
-        - 1: Cellpose segmentation only, no activity refinement
-        - 2: Cellpose seeds refined by activity (recommended default)
-        - 3: stricter Cellpose-then-activity with higher activity weighting
-
-        Default 2 is the recommended setting for freely-moving RSP recordings
-        where the imaging plane contains both somatic and dendritic processes.
-        Cellpose 3 must be installed (``pip install cellpose>=3.0``) when
-        ``anatomical_only >= 1``. An ImportError is raised at run time if
-        Cellpose is absent (see ``run_suite2p()``).
+def load_legacy_ops(path: Path | None = None) -> dict[str, Any]:
+    """The legacy ``ops`` dictionary: the file, then the legacy code's overrides.
 
     Args:
-        fps: Imaging frame rate in Hz. Should be derived from timestamps.h5
-            via ``fps_from_timestamps()``. Default 9.6 Hz is typical for
-            single-plane RSP recordings but may differ per session.
-        tau: GCaMP decay time constant (s). Use ``tau_for_indicator()`` to
-            look this up from the ``indicator`` column of experiments.csv.
-        classifier_path: Path to a custom Suite2p classifier .npy file.
-            If None, looks for ``sourcedata/trackers/suite2p/classifier_soma.npy``
-            relative to the repo root. Falls back to Suite2p's builtin classifier.
-        anatomical_only: Cellpose anatomical prior mode (0–3). Default 2.
-            See parameter description above.
+        path: The ops file; ``sourcedata/trackers/suite2p/ops_default.npy`` of
+            the repository when None.
+
+    Raises:
+        FileNotFoundError: if the file does not exist. There is no fallback
+            to other values.
+    """
+    import numpy as np
+
+    path = LEGACY_OPS_FILE if path is None else Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"legacy Suite2p ops file not found: {path}")
+    ops = dict(np.load(path, allow_pickle=True).item())  # noqa: S301 - file of this repository
+    ops.update(LEGACY_CODE_OVERRIDES)
+    return ops
+
+
+def legacy_settings(ops: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Suite2p 1.1 settings and db values equivalent to a legacy ``ops`` dictionary.
+
+    Each value is placed where Suite2p 1.1 reads the quantity that the legacy
+    key controlled in Suite2p 0.12.0. Keys with the same name and meaning are
+    copied. The others:
+
+    - ``nbinned`` -> ``detection.nbins``; ``high_pass`` ->
+      ``detection.highpass_time``; ``spatial_hp_detect`` ->
+      ``detection.sparsery_settings.highpass_neuropil``; ``neucoeff`` ->
+      ``extraction.neuropil_coefficient``.
+    - ``sparse_mode`` True -> ``detection.algorithm = "sparsery"`` (False ->
+      ``"sourcery"``).
+    - ``max_iterations``: sparse detection in 0.12 ran at most ``250 *
+      max_iterations`` iterations, one ROI each ->
+      ``detection.sparsery_settings.max_ROIs``.
+    - ``denoise``: 0.12 denoised the binned movie in blocks of half the
+      registration block size -> ``detection.denoise`` and
+      ``detection.block_size``.
+    - ``spatial_taper`` is not copied: for two-photon data 0.12 tapered the
+      edges with ``3 * smooth_sigma``, which is what
+      ``registration.spatial_taper`` is set to.
+    - ``keep_movie_raw`` is a db value in 1.1; two-step registration needs it.
+
+    Values listed in :data:`LEGACY_NOT_APPLIED` are left out.
 
     Returns:
-        Dict of Suite2p settings suitable for passing to ``suite2p.run_s2p(settings=...)``.
+        ``(settings, db)``: nested overrides for ``default_settings()`` of
+        Suite2p 1.1 and values for its ``db``.
 
-    References:
-        Pachitariu et al. 2017. "Suite2p: beyond 10,000 neurons with standard
-        two-photon microscopy." bioRxiv. doi:10.1101/061507.
-        https://github.com/MouseLand/suite2p
-
-        Stringer & Pachitariu 2025. "Cellpose3: one-click image restoration for
-        improved cellular segmentation." Nature Methods.
-        doi:10.1038/s41592-025-02595-5.
-        https://github.com/MouseLand/cellpose
-
-        Zhang et al. 2023. "Fast and sensitive GCaMP calcium indicators for
-        imaging neural populations." Nature 615:884–891.
-        doi:10.1038/s41586-023-05828-9
+    Raises:
+        KeyError: if a key the mapping needs is absent from ``ops``.
     """
+    block = [int(v) for v in ops["block_size"]]
+    smooth_sigma = float(ops["smooth_sigma"])
+    denoise = bool(ops["denoise"])
+    detection: dict[str, Any] = {
+        "algorithm": "sparsery" if ops["sparse_mode"] else "sourcery",
+        "denoise": denoise,
+        "nbins": int(ops["nbinned"]),
+        "highpass_time": int(ops["high_pass"]),
+        "threshold_scaling": float(ops["threshold_scaling"]),
+        "max_overlap": float(ops["max_overlap"]),
+        "sparsery_settings": {
+            "highpass_neuropil": int(ops["spatial_hp_detect"]),
+            "spatial_scale": int(ops["spatial_scale"]),
+            "max_ROIs": 250 * int(ops["max_iterations"]),
+        },
+        "sourcery_settings": {
+            "connected": bool(ops["connected"]),
+            "max_iterations": int(ops["max_iterations"]),
+            "smooth_masks": bool(ops["smooth_masks"]),
+        },
+    }
+    if denoise:
+        detection["block_size"] = (block[0] // 2, block[1] // 2)
+    settings: dict[str, Any] = {
+        "tau": float(ops["tau"]),
+        "diameter": [float(ops["diameter"]), float(ops["diameter"])],
+        "registration": {
+            "nimg_init": int(ops["nimg_init"]),
+            "maxregshift": float(ops["maxregshift"]),
+            "do_bidiphase": bool(ops["do_bidiphase"]),
+            "bidiphase": float(ops["bidiphase"]),
+            "nonrigid": bool(ops["nonrigid"]),
+            "maxregshiftNR": int(ops["maxregshiftNR"]),
+            "block_size": (block[0], block[1]),
+            "smooth_sigma_time": float(ops["smooth_sigma_time"]),
+            "smooth_sigma": smooth_sigma,
+            "spatial_taper": 3.0 * smooth_sigma,
+            "th_badframes": float(ops["th_badframes"]),
+            "snr_thresh": float(ops["snr_thresh"]),
+            "subpixel": int(ops["subpixel"]),
+            "two_step_registration": bool(ops["two_step_registration"]),
+        },
+        "detection": detection,
+        "classification": {"preclassify": float(ops["preclassify"])},
+        "extraction": {
+            "neuropil_coefficient": float(ops["neucoeff"]),
+            "inner_neuropil_radius": int(ops["inner_neuropil_radius"]),
+            "min_neuropil_pixels": int(ops["min_neuropil_pixels"]),
+            "allow_overlap": bool(ops["allow_overlap"]),
+        },
+    }
+    db = {"keep_movie_raw": bool(ops["keep_movie_raw"])}
+    return settings, db
+
+
+def profile_db(
+    profile: str = DEFAULT_PROFILE, legacy_ops: Mapping[str, Any] | None = None
+) -> dict:
+    """Values for Suite2p's ``db`` that a settings profile needs (beyond the paths)."""
+    _check_profile(profile)
+    if profile == "legacy":
+        return legacy_settings(load_legacy_ops() if legacy_ops is None else legacy_ops)[1]
+    return {}
+
+
+def _check_profile(profile: str) -> None:
+    if profile not in SETTINGS_PROFILES:
+        raise ValueError(f"unknown settings profile {profile!r}; one of {SETTINGS_PROFILES}")
+
+
+def default_settings(
+    fps: float = 9.6,
+    tau: float | None = None,
+    classifier_path: Path | None = None,
+    profile: str = DEFAULT_PROFILE,
+    legacy_ops: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Suite2p settings for hm2p single-plane GCaMP imaging.
+
+    Starts from Suite2p's defaults, switches deconvolution off (Stage 4
+    infers spikes) and deletes the registered binary after the run, then
+    applies a profile:
+
+    - ``"legacy"`` (default): the legacy ops file and the legacy code's
+      overrides, through :func:`legacy_settings`. The decay time is the
+      legacy value (0.7 s) for every session, as in the legacy pipeline. The
+      legacy soma classifier file is used if it is in the repository.
+    - ``"2026-10"``: the settings of the runs of October 2026
+      (:data:`OCTOBER_2026_SETTINGS`), with Suite2p's builtin classifier.
+
+    The ROI classifier of this pipeline replaces Suite2p's cell labels after
+    the run in either case (``run_suite2p``).
+
+    Args:
+        fps: Imaging frame rate in Hz, from ``fps_from_timestamps()``.
+        tau: Decay time in seconds. None takes the profile's value (legacy:
+            from the ops; ``"2026-10"``: 1.0).
+        classifier_path: Suite2p classifier file; None takes the profile's.
+        profile: ``"legacy"`` or ``"2026-10"``.
+        legacy_ops: Legacy ops dictionary to use instead of the file (tests).
+
+    Returns:
+        Settings for ``suite2p.run_s2p(settings=...)``. Without Suite2p
+        installed, only ``fs`` and ``tau``.
+
+    Raises:
+        ValueError: for an unknown profile.
+        FileNotFoundError: if the legacy ops file is needed and absent.
+    """
+    _check_profile(profile)
+    over: dict[str, Any]
+    if profile == "legacy":
+        over = legacy_settings(load_legacy_ops() if legacy_ops is None else legacy_ops)[0]
+        if classifier_path is None and LEGACY_CLASSIFIER_FILE.exists():
+            classifier_path = LEGACY_CLASSIFIER_FILE
+    else:
+        over = {
+            k: (dict(v) if isinstance(v, dict) else v) for k, v in OCTOBER_2026_SETTINGS.items()
+        }
+        over["tau"] = _INDICATOR_TAU_DEFAULT
+    if tau is not None:
+        over["tau"] = float(tau)
+
     try:
         from suite2p import default_settings as s2p_defaults
     except ImportError:
-        return {"fs": fps, "tau": tau, "anatomical_only": anatomical_only}
+        return {"fs": fps, "tau": over["tau"]}
 
     settings = s2p_defaults()
-
-    # Core imaging parameters
     settings["fs"] = fps
-    settings["tau"] = tau
-    settings["diameter"] = [12.0, 12.0]
-
-    # Pipeline control
     settings["run"]["do_deconvolution"] = False  # CASCADE handles spikes in Stage 4
-
-    # IO
     settings["io"]["delete_bin"] = True
+    _deep_update(settings, over)
 
-    # Registration — tuned for freely-moving prep.
-    # RSP cranial-window flexure produces more local distortion than head-fixed
-    # preparations; smaller blocks and a relaxed shift limit improve correction.
-    settings["registration"]["nonrigid"] = True
-    settings["registration"]["block_size"] = (96, 96)
-    settings["registration"]["batch_size"] = 100
-    settings["registration"]["maxregshift"] = 0.15
-    settings["registration"]["smooth_sigma"] = 1.15
-    settings["registration"]["th_badframes"] = 1.0
-    settings["registration"]["subpixel"] = 10
-
-    # Detection (matching legacy)
-    settings["detection"]["threshold_scaling"] = 1.0
-    settings["detection"]["max_overlap"] = 0.75
-    settings["detection"]["sparsery_settings"]["highpass_neuropil"] = 25
-
-    # Cellpose 3 anatomical prior.
-    # anatomical_only=2: Cellpose seeds candidate ROIs from a static image
-    # (mean/max projection), then activity statistics refine them.  This is the
-    # recommended setting for hm2p because the imaging plane contains both
-    # somatic and dendritic processes; an anatomical prior biases initial
-    # detection toward compact soma morphologies without discarding dendritic
-    # ROIs entirely — they remain in the candidate set for shape-based
-    # post-hoc classification in extraction/suite2p.py.
-    # Reference: Stringer & Pachitariu 2025. doi:10.1038/s41592-025-02595-5
-    settings["detection"]["anatomical_only"] = anatomical_only
-
-    # Extraction (matching legacy)
-    settings["extraction"]["batch_size"] = 500
-    settings["extraction"]["neuropil_extract"] = True
-    settings["extraction"]["neuropil_coefficient"] = 0.7
-    settings["extraction"]["inner_neuropil_radius"] = 2
-    settings["extraction"]["min_neuropil_pixels"] = 350
-    settings["extraction"]["allow_overlap"] = False
-
-    # Classification — use custom soma classifier if available
-    if classifier_path is None:
-        candidate = Path("sourcedata/trackers/suite2p/classifier_soma.npy")
-        if candidate.exists():
-            classifier_path = candidate
-
-    if classifier_path is not None and classifier_path.exists():
-        settings["classification"]["classifier_path"] = str(classifier_path.resolve())
+    if classifier_path is not None and Path(classifier_path).exists():
+        settings["classification"]["classifier_path"] = str(Path(classifier_path).resolve())
         settings["classification"]["use_builtin_classifier"] = False
-        log.info("Using custom classifier: %s", classifier_path)
+        log.info("Using Suite2p classifier file: %s", classifier_path)
     else:
         settings["classification"]["use_builtin_classifier"] = True
-        log.info("Using Suite2p builtin classifier (no custom classifier found)")
-
+        log.info("Using Suite2p builtin classifier")
     return settings
 
 
 # Keep backward-compatible alias
-def default_ops(fps: float = 9.6, tau: float = _INDICATOR_TAU_DEFAULT) -> dict[str, Any]:
+def default_ops(fps: float = 9.6, tau: float | None = None) -> dict[str, Any]:
     """Return default ops dict (backward-compatible alias for default_settings)."""
     return default_settings(fps=fps, tau=tau)
+
+
+def parse_frame_ranges(text: str | None) -> list[tuple[int, int]]:
+    """Frame ranges of the ``bad_2p_frames`` column of ``experiments.csv``.
+
+    The column holds ranges ``first-end`` separated by ``;``, where ``end``
+    is one past the last bad frame (``"16840-18000"`` in a session of 18,000
+    frames marks frames 16840 to 17999). An empty cell or ``"?"`` gives no
+    range.
+
+    Raises:
+        ValueError: for text that is not of this form, or a range whose end
+            is not above its start.
+    """
+    out: list[tuple[int, int]] = []
+    for part in (text or "").replace(",", ";").split(";"):
+        part = part.strip()
+        if not part or part == "?":
+            continue
+        pieces = part.split("-")
+        if len(pieces) != 2 or not all(x.strip().isdigit() for x in pieces):
+            raise ValueError(f"not a frame range: {part!r}")
+        a, b = int(pieces[0]), int(pieces[1])
+        if b <= a:
+            raise ValueError(f"empty frame range: {part!r}")
+        out.append((a, b))
+    return out
+
+
+def write_bad_frames(
+    tiff_dir: Path, ranges: Iterable[tuple[int, int]], n_frames: int | None = None
+) -> int:
+    """Write ``bad_frames.npy`` beside the TIFFs for Suite2p; returns the frame count.
+
+    Suite2p reads that file from the data folder and leaves the frames out
+    when it estimates the cropping, makes the second reference image and
+    bins the movie for detection, as the legacy pipeline had it do. Nothing
+    is written, and a file left there is removed, when there is no bad frame.
+
+    Args:
+        tiff_dir: Folder with the session's TIFFs (Suite2p's ``data_path``).
+        ranges: ``(first, end)`` pairs, ``end`` exclusive.
+        n_frames: Frames in the movie when known; indices at or above it are
+            dropped (Suite2p would fail on them).
+    """
+    import numpy as np
+
+    path = Path(tiff_dir) / "bad_frames.npy"
+    parts = [np.arange(a, b) for a, b in ranges]
+    idx = np.unique(np.concatenate(parts)) if parts else np.empty(0, dtype=np.int64)
+    if n_frames is not None:
+        idx = idx[idx < n_frames]
+    if idx.size == 0:
+        path.unlink(missing_ok=True)
+        return 0
+    np.save(path, idx.astype(np.int64))
+    return int(idx.size)
+
+
+STAGE1_RECORD = "hm2p_stage1.json"
+
+
+def write_stage1_record(
+    plane0: Path,
+    profile: str,
+    fps: float,
+    tau: float,
+    bad_frames: Iterable[tuple[int, int]] | None,
+) -> Path:
+    """Write ``hm2p_stage1.json`` beside the Suite2p outputs.
+
+    It records what this module decided for the run and Suite2p does not
+    store in a form that can be given back to it: the settings profile and
+    the bad-frame ranges. Stage 4 reads it when it registers the movie again.
+    """
+    import json
+
+    ranges = [[int(a), int(b)] for a, b in (bad_frames or [])]
+    record = {
+        "profile": profile,
+        "fs": float(fps),
+        "tau": float(tau),
+        "bad_frame_ranges": ranges,
+        "legacy_ops_file": LEGACY_OPS_FILE.name if profile == "legacy" else None,
+    }
+    path = Path(plane0) / STAGE1_RECORD
+    path.write_text(json.dumps(record, indent=2))
+    return path
+
+
+def read_stage1_record(plane0: Path) -> dict[str, Any]:
+    """The record of :func:`write_stage1_record`, or that of the runs before it existed.
+
+    Outputs without the file were made with the profile ``"2026-10"`` and
+    without a bad-frame list.
+    """
+    import json
+
+    path = Path(plane0) / STAGE1_RECORD
+    if not path.exists():
+        return {"profile": "2026-10", "bad_frame_ranges": [], "legacy_ops_file": None}
+    return dict(json.loads(path.read_text()))
 
 
 def _patch_sparsedetect_mode_bug() -> None:
@@ -325,50 +597,45 @@ def run_suite2p(
     ops_overrides: dict[str, Any] | None = None,
     fps: float | None = None,
     timestamps_h5: Path | None = None,
-    indicator: str = "GCaMP6s",
-    anatomical_only: int = 2,
+    indicator: str | None = None,
+    profile: str = DEFAULT_PROFILE,
+    bad_frames: Iterable[tuple[int, int]] | None = None,
 ) -> Path:
     """Run Suite2p on a directory of TIFF stacks.
 
-    The frame rate (``fs``) and GCaMP decay constant (``tau``) are determined
-    per-session from ``timestamps_h5`` and ``indicator`` respectively, so that
-    Suite2p's temporal filters match the actual recording conditions.
-
-    When ``anatomical_only >= 1``, Cellpose 3 is used to seed ROI detection
-    from a static mean/max projection before activity-based refinement.
-    Cellpose must be installed (``pip install cellpose>=3.0``) for this mode.
-    A pre-flight ImportError is raised with install instructions if it is
-    absent, rather than letting Suite2p fail later with a less actionable error.
+    The frame rate comes from ``timestamps_h5`` per session. The other
+    settings come from the profile (see :func:`default_settings`): the legacy
+    ops file and overrides by default.
 
     Args:
         tiff_dir: Directory containing raw TIFF imaging files (*_XYT.tif).
         output_dir: Directory where Suite2p output (plane0/) will be written.
             Suite2p creates its own subdirectories under this path.
-        ops_overrides: Optional dict of Suite2p settings to override defaults.
-            Can contain nested keys matching the Suite2p 1.0 settings structure.
+        ops_overrides: Optional dict of Suite2p settings applied last. Can
+            contain nested keys matching the Suite2p 1.1 settings structure.
         fps: Imaging frame rate (Hz). When ``None`` (default), the rate is
             computed from ``timestamps_h5`` via ``fps_from_timestamps()``.
-            Pass an explicit value only when timestamps.h5 is unavailable.
-        timestamps_h5: Path to the Stage 0 timestamps file. Used to compute
-            ``fps`` per-session when ``fps`` is ``None``. Ignored when ``fps``
-            is supplied explicitly.
-        indicator: GCaMP indicator name (e.g. ``"GCaMP6s"``). Used to look up
-            the Suite2p tau decay constant via ``tau_for_indicator()``.
-            Defaults to ``"GCaMP6s"`` — should be overridden from the
-            ``indicator`` column of experiments.csv for each session.
-        anatomical_only: Cellpose anatomical prior mode (0–3). Passed to
-            ``default_settings(anatomical_only=...)``. Default 2 (Cellpose
-            seeds + activity refinement). 0 = activity-only (legacy).
+        timestamps_h5: Path to the Stage 0 timestamps file. Ignored when
+            ``fps`` is supplied explicitly.
+        indicator: GCaMP indicator name, used only by the profile
+            ``"2026-10"`` to look up the decay time (``"GCaMP6s"`` when
+            None, as in the runs of October 2026). The legacy profile takes
+            the decay time from the legacy ops for every session.
+        profile: Settings profile, ``"legacy"`` (default) or ``"2026-10"``.
+        bad_frames: ``(first, end)`` frame ranges, ``end`` exclusive, from
+            the ``bad_2p_frames`` column (:func:`parse_frame_ranges`). They
+            are written to ``bad_frames.npy`` in ``tiff_dir`` for Suite2p.
+            None leaves the folder as it is.
 
     Returns:
         Path to the suite2p output directory containing plane0/.
 
     Raises:
-        ImportError: If suite2p is not installed, or if ``anatomical_only >= 1``
-            and cellpose is not installed.
+        ImportError: If suite2p is not installed.
         FileNotFoundError: If ``tiff_dir`` does not exist or has no TIFFs.
         RuntimeError: If Suite2p fails during processing.
     """
+    _check_profile(profile)
     if not tiff_dir.exists():
         raise FileNotFoundError(f"TIFF directory not found: {tiff_dir}")
 
@@ -385,39 +652,14 @@ def run_suite2p(
             "See: https://suite2p.readthedocs.io/"
         ) from exc
 
-    # Pre-flight check: Cellpose must be importable when anatomical_only >= 1.
-    # Without this check, Suite2p raises an opaque error deep inside its
-    # detection code, which is harder to diagnose.
-    if anatomical_only >= 1:
-        try:
-            import cellpose  # noqa: F401
-        except ImportError as exc:
-            raise ImportError(
-                f"anatomical_only={anatomical_only} requires Cellpose >= 3.0, "
-                "but cellpose is not installed.\n"
-                "Install via: pip install 'cellpose>=3.0'\n"
-                "See: https://github.com/MouseLand/cellpose\n"
-                "Reference: Stringer & Pachitariu 2025. doi:10.1038/s41592-025-02595-5\n"
-                "To use activity-only detection without Cellpose, pass anatomical_only=0."
-            ) from exc
-
     # Resolve fps from timestamps.h5 when not explicitly supplied.
     if fps is None:
         if timestamps_h5 is None:
             raise ValueError("run_suite2p needs fps or timestamps_h5 (no default frame rate)")
         fps = fps_from_timestamps(timestamps_h5)
 
-    # Resolve tau from indicator name.
-    tau = tau_for_indicator(indicator)
-
-    log.info(
-        "Found %d TIFF file(s) in %s (fps=%.4f Hz, indicator=%s, tau=%.2f s)",
-        len(tiff_files),
-        tiff_dir,
-        fps,
-        indicator,
-        tau,
-    )
+    # The legacy profile carries its own decay time; "2026-10" looks it up.
+    tau = None if profile == "legacy" else tau_for_indicator(indicator or "GCaMP6s")
 
     # Patch Suite2p 1.0 bug: scipy.stats.mode returns an array, not a scalar,
     # causing int() to fail in sparsedetect.sparsery. Fixed upstream in
@@ -425,26 +667,33 @@ def run_suite2p(
     _patch_sparsedetect_mode_bug()
 
     # Build settings (Suite2p 1.0 API)
-    settings = default_settings(fps=fps, tau=tau, anatomical_only=anatomical_only)
+    settings = default_settings(fps=fps, tau=tau, profile=profile)
     if ops_overrides:
         _deep_update(settings, ops_overrides)
 
-    # db dict — input/output paths
+    n_bad = 0
+    bad_ranges = None if bad_frames is None else [(int(a), int(b)) for a, b in bad_frames]
+    if bad_ranges is not None:
+        n_bad = write_bad_frames(tiff_dir, bad_ranges)
+
+    # db dict — input/output paths, and what the profile needs
     db = {
         "data_path": [str(tiff_dir)],
         "save_path0": str(output_dir),
         "nplanes": 1,
         "nchannels": 1,
     }
+    db.update(profile_db(profile))
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
     log.info(
-        "Running Suite2p (fs=%.2f Hz, tau=%.2f s, anatomical_only=%d, %d TIFFs)...",
+        "Running Suite2p (profile=%s, fs=%.4f Hz, tau=%.2f s, %d TIFFs, %d bad frames)...",
+        profile,
         fps,
-        tau,
-        anatomical_only,
+        settings["tau"],
         len(tiff_files),
+        n_bad,
     )
     suite2p.run_s2p(db=db, settings=settings)
 
@@ -462,6 +711,8 @@ def run_suite2p(
     for name in ("F.npy", "Fneu.npy", "iscell.npy", "stat.npy", "ops.npy"):
         if not (plane0 / name).exists():
             raise RuntimeError(f"Suite2p output file missing: {plane0 / name}")
+
+    write_stage1_record(plane0, profile, fps, settings["tau"], bad_ranges)
 
     # Compute max projection from the registered binary while it's still on disk.
     # Suite2p only stores meanImg and meanImgE (enhanced mean), not a true max.

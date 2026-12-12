@@ -36,3 +36,20 @@ def test_user_data_uses_movement_timestamps_and_pinned_suite2p(monkeypatch):
     assert "uv venv -q -p 3.12" in ud and "git clone -q --branch feat/x" in ud
     assert "git+https" not in ud  # git+ installs initialise submodules (broken gitlink in repo)
     assert "_progress_t.json" in ud and "_suite2p_t.log" in ud
+
+
+def test_sessions_carry_the_bad_frame_column():
+    sessions = {s["exp_id"]: s for s in ls.get_sessions()}
+    assert len(sessions) == 26
+    assert sessions["20210920_11_09_37_1114356"]["bad_2p_frames"] == "16840-18000"
+    assert sessions["20211102_15_11_34_1115465"]["bad_2p_frames"] == ""
+
+
+def test_user_data_uses_the_default_profile_bad_frames_and_deletes_nothing():
+    sessions = [dict(SESSIONS[0], bad_2p_frames="5-9")]
+    ud = ls.build_user_data(sessions, use_instance_profile=True)
+    assert "parse_frame_ranges(ses.get('bad_2p_frames', ''))" in ud
+    assert '"bad_2p_frames": "5-9"' in ud
+    # the indicator is no longer fixed to GCaMP6s, and nothing is removed on S3
+    assert "GCaMP6s" not in ud and "indicator" not in ud
+    assert "'rm'" not in ud and "s3 rm" not in ud
