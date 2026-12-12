@@ -730,6 +730,9 @@ class TestRunSuite2pWiring:
         assert captured["settings"]["run"] == {"do_deconvolution": False, "do_registration": 0}
         assert captured["settings"]["io"]["delete_bin"] is False
         assert captured["settings"]["registration"]["block_size"] == (32, 32)
+        # registration is off: the frames must go to the registered binary, so the raw
+        # movie is not kept although the legacy profile asks for it
+        assert captured["db"]["keep_movie_raw"] is False
 
     def test_unknown_profile(self, tmp_path):
         with pytest.raises(ValueError, match="unknown settings profile"):
