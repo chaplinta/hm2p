@@ -684,6 +684,11 @@ def run_suite2p(
         "nchannels": 1,
     }
     db.update(profile_db(profile))
+    if not settings.get("run", {}).get("do_registration", 1):
+        # With keep_movie_raw Suite2p writes the frames to the raw binary and fills the
+        # registered binary during registration. Without registration the registered
+        # binary would stay empty and detection would find nothing.
+        db["keep_movie_raw"] = False
 
     output_dir.mkdir(parents=True, exist_ok=True)
 

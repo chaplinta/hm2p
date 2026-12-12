@@ -134,6 +134,22 @@ Rates measured in the short runs, on one A10G: SUPPORT about 39 batches per
 second at batch size 16 (2,910 batches per epoch for 2,000 frames); SRDTrans
 about 17 patches per second; FAST about 32 s per epoch.
 
+**smoke-4, 2026-12-12** (40 min), the first run with the legacy Stage 1
+settings. Suite2p 1.1.0 ran with them on the raw frames from registration to
+ROI classification: `settings.npy` of that run holds the decay time 0.7 s,
+32 x 32 blocks, shift limit 0.3, two-step registration with the raw binary
+kept, denoising in 16 x 16 blocks, 20,000 bins, at least 100 neuropil pixels
+and the legacy classifier file. On the same 2,000 raw frames it found 238
+ROIs, against 165 with the settings of October 2026 (arm `stored`); 115 are
+the same ROI in both (mask overlap of at least 0.3). The three tools trained
+and denoised. Detection on the four cropped arms failed with "no ROIs were
+found": the arms run with registration off, and with `keep_movie_raw` set
+Suite2p then writes the frames to the raw binary only, so the registered
+binary stayed empty.
+
+Change after smoke-4: `run_suite2p` does not keep the raw movie when
+registration is off.
+
 ## Not verified yet
 
 - Training time of the three tools on a full session (18,000 frames); the
