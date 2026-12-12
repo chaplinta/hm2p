@@ -65,6 +65,9 @@ def regenerate_registered_binary(
     out_dir: Path,
     fps: float,
     tau: float,
+    stored_settings: dict | None = None,
+    stored_db: dict | None = None,
+    bad_frames: list[tuple[int, int]] | None = None,
 ) -> Path:
     """Re-run Suite2p registration only, keeping data.bin, reusing saved params.
 
@@ -84,6 +87,17 @@ def regenerate_registered_binary(
         Imaging frame rate (Hz) — must match the original Stage 1 run.
     tau : float
         GCaMP decay constant (s) — must match the original Stage 1 run.
+    stored_settings : dict, optional
+        ``settings.npy`` of the Stage 1 run. When given, registration uses
+        these settings, whatever profile the run had. Without it the settings
+        of the runs of October 2026 are used (outputs older than
+        ``settings.npy``).
+    stored_db : dict, optional
+        ``db.npy`` of the Stage 1 run; ``keep_movie_raw`` is taken from it
+        (two-step registration needs it).
+    bad_frames : list of (first, end), optional
+        Bad-frame ranges of the Stage 1 run (``hm2p_stage1.json``); they
+        change the second reference image of a two-step registration.
 
     Returns
     -------
@@ -98,21 +112,35 @@ def regenerate_registered_binary(
     """
     import suite2p
 
-    from hm2p.extraction.run_suite2p import default_settings
+    import copy
 
-    settings = default_settings(fps=fps, tau=tau)
+    from hm2p.extraction.run_suite2p import default_settings, write_bad_frames
+
+    if stored_settings is None:
+        settings = default_settings(fps=fps, tau=tau, profile="2026-10")
+    else:
+        settings = copy.deepcopy(stored_settings)
+        settings["fs"], settings["tau"] = fps, tau
     # Keep the registered binary, and skip ROI detection / extraction:
     # we reuse the existing stat.npy so ROIs stay identical.
-    settings["io"]["delete_bin"] = False
+    settings.setdefault("io", {})["delete_bin"] = False
     settings["run"] = settings.get("run", {})
-    settings["run"]["roidetect"] = False
+    settings["run"]["do_detection"] = False  # Suite2p 1.x
+    settings["run"]["roidetect"] = False  # name before 1.0; not read by 1.x
     settings["run"]["do_registration"] = True
+    # no ROI is classified here: do not depend on a classifier file of the Stage 1 machine
+    settings.setdefault("classification", {}).update(
+        classifier_path=None, use_builtin_classifier=True
+    )
 
     db = {
         "data_path": [str(tiff_dir)],
         "save_path0": str(out_dir),
         "nplanes": 1,
+        "keep_movie_raw": bool((stored_db or {}).get("keep_movie_raw", False)),
     }
+    if bad_frames:
+        write_bad_frames(tiff_dir, bad_frames)
     log.info("Re-running Suite2p registration (roidetect=False, keep data.bin)...")
     suite2p.run_s2p(db=db, settings=settings)
 
@@ -338,7 +366,22 @@ def run_session_fissa(  # pragma: no cover - EC2 I/O + subprocess orchestration
     existing_ops = np.load(existing_plane0 / "ops.npy", allow_pickle=True).item()
     fps = float(existing_ops.get("fs", 9.6))
     tau = float(existing_ops.get("tau", 1.0))
-    reg_plane0 = regenerate_registered_binary(tiff_dir, reg_out, fps=fps, tau=tau)
+    from hm2p.extraction.run_suite2p import read_stage1_record
+
+    def _stored(name: str) -> dict | None:
+        path = existing_plane0 / name
+        return np.load(path, allow_pickle=True).item() if path.exists() else None
+
+    record = read_stage1_record(existing_plane0)
+    reg_plane0 = regenerate_registered_binary(
+        tiff_dir,
+        reg_out,
+        fps=fps,
+        tau=tau,
+        stored_settings=_stored("settings.npy"),
+        stored_db=_stored("db.npy"),
+        bad_frames=[(int(a), int(b)) for a, b in record["bad_frame_ranges"]],
+    )
 
     # 3. Geometry gate: the regenerated crop window must match the original.
     reg_ops = np.load(reg_plane0 / "ops.npy", allow_pickle=True).item()

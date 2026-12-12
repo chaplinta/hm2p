@@ -19,6 +19,9 @@ Steps
 4. The movie without denoising ("control") and each denoised movie are cut
    to the frames all of them hold, written as int16 TIFFs and passed through
    the same Suite2p detection and ROI classification.
+   Registration and detection use the Stage 1 settings (the legacy ops file
+   and overrides). One more Suite2p run on the raw frames ("stored") uses the
+   settings of the runs of October 2026, to compare the ROIs of the two.
 5. Movies, Suite2p outputs, logs and ``manifest.json`` are uploaded.
 
 A tool that fails is recorded in the manifest and the others continue.
@@ -239,8 +242,15 @@ def first_frames(raw_dir: Path, out_dir: Path, n_frames: int) -> Path:  # pragma
     return out_dir
 
 
+def fps_of(ts: Path) -> float:  # pragma: no cover
+    """Imaging frame rate from timestamps.h5."""
+    from hm2p.extraction.run_suite2p import fps_from_timestamps
+
+    return fps_from_timestamps(ts)
+
+
 def register(  # pragma: no cover
-    raw_dir: Path, ts: Path, work: Path, indicator: str
+    raw_dir: Path, ts: Path, work: Path, profile: str, bad_frames: list[tuple[int, int]]
 ) -> tuple[np.ndarray, dict[str, Any], float]:
     """Stage 1 Suite2p run that keeps the registered binary; returns the cropped movie."""
     from hm2p.extraction.run_suite2p import fps_from_timestamps, run_suite2p
@@ -251,7 +261,8 @@ def register(  # pragma: no cover
         work / "suite2p" / "registered",
         ops_overrides=dt.registration_overrides(),
         fps=fps,
-        indicator=indicator,
+        profile=profile,
+        bad_frames=bad_frames,
     )
     plane0 = s2p / "plane0"
     ops = np.load(plane0 / "ops.npy", allow_pickle=True).item()
@@ -392,7 +403,7 @@ RUNNERS = {"support": run_support, "srdtrans": run_srdtrans, "fast": run_fast}
 
 
 def detect_arm(  # pragma: no cover
-    arm: str, movie: np.ndarray, work: Path, fps: float, indicator: str, register_again: bool
+    arm: str, movie: np.ndarray, work: Path, fps: float, profile: str, register_again: bool
 ) -> dict[str, Any]:
     """Write one arm as int16 TIFF and run Suite2p detection and classification on it."""
     from hm2p.extraction.run_suite2p import run_suite2p
@@ -410,13 +421,32 @@ def detect_arm(  # pragma: no cover
             work / "suite2p" / arm,
             ops_overrides=dt.arm_overrides(register_again),
             fps=fps,
-            indicator=indicator,
+            profile=profile,
         )
         info["rois"] = roi_counts(s2p / "plane0")
         info["detection"] = "ok"
     except Exception as exc:  # the other arms still run
         info["detection"] = f"failed: {exc}"
     return info
+
+
+def detect_stored(raw_dir: Path, work: Path, fps: float) -> dict[str, Any]:  # pragma: no cover
+    """Suite2p on the raw frames with the settings of the runs of October 2026.
+
+    Registration and detection as in the stored Stage 1 outputs, for a
+    comparison of the ROIs with those of the control arm (legacy settings).
+    Its ROIs are in full-frame coordinates and use every frame; no bad-frame
+    list is given, as in those runs.
+    """
+    from hm2p.extraction.run_suite2p import run_suite2p
+
+    try:
+        s2p = run_suite2p(
+            raw_dir, work / "suite2p" / dt.STORED_ARM, fps=fps, profile="2026-10", bad_frames=[]
+        )
+        return {"rois": roi_counts(s2p / "plane0"), "detection": "ok", "frame": "full"}
+    except Exception as exc:  # the other arms still run
+        return {"detection": f"failed: {exc}"}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -428,7 +458,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--methods", nargs="+", default=list(dt.METHODS), choices=dt.METHODS)
     p.add_argument("--train-minutes", type=float, default=180.0, help="time limit per tool")
     p.add_argument("--apply-minutes", type=float, default=120.0, help="limit for denoising")
-    p.add_argument("--indicator", default="GCaMP6s", help="as in the stored Stage 1 run")
+    p.add_argument(
+        "--profile",
+        default="legacy",
+        choices=("legacy", "2026-10"),
+        help="Stage 1 settings for registration and for detection on the arms",
+    )
+    p.add_argument("--bad-2p-frames", default="", help="bad_2p_frames cell of the session")
+    p.add_argument(
+        "--no-stored-arm",
+        action="store_true",
+        help="skip the Suite2p run with the settings of October 2026",
+    )
     p.add_argument("--register-arms", action="store_true", help="register each arm again")
     p.add_argument("--local-out", action="store_true", help="write nothing to S3")
     p.add_argument("--raw-dir", type=Path, help="folder with the raw TIFF (no S3 read)")
@@ -481,7 +522,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover
         "tag": args.tag,
         "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "frames_requested": args.frames,
-        "indicator": args.indicator,
+        "profile": args.profile,
         "repositories": {m: dt.REPOSITORIES[m] for m in args.methods},
         "methods": {},
         "arms": {},
@@ -496,7 +537,14 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover
     if args.frames:
         raw_dir = first_frames(raw_dir, work / "raw_first_frames", args.frames)
 
-    movie, reg_info, fps = register(raw_dir, ts, work, args.indicator)
+    from hm2p.extraction.run_suite2p import parse_frame_ranges
+
+    bad = parse_frame_ranges(args.bad_2p_frames)
+    if not args.no_stored_arm:
+        # first, so that the bad-frame file of the main run is not yet in the data folder
+        manifest["arms"][dt.STORED_ARM] = detect_stored(raw_dir, work, fps_of(ts))
+        save()
+    movie, reg_info, fps = register(raw_dir, ts, work, args.profile, bad)
     scale = dt.choose_scale(float(movie.max()))
     data = work / "input" / "movie.tif"
     dt.write_tiff(data, dt.to_denoiser_input(movie, scale))
@@ -525,7 +573,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover
     for arm, path in {dt.CONTROL_ARM: data, **outputs}.items():
         arm_movie = dt.trim_to_common(dt.read_tiff(path), dropped[arm], common)
         manifest["arms"][arm] = detect_arm(
-            arm, arm_movie, work, fps, args.indicator, args.register_arms
+            arm, arm_movie, work, fps, args.profile, args.register_arms
         )
         del arm_movie
         save()

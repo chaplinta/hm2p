@@ -149,41 +149,67 @@ are independent of pose data and do not need re-running when pose is updated.
 
 ---
 
-## Architecture Deviation — Cellpose 3 Anatomical Prior (Stage 1)
+## Stage 1 settings (Suite2p)
 
-The Stage 1 extraction uses Cellpose 3 as an anatomical prior for Suite2p ROI
-detection (`anatomical_only=2`). This is a deliberate deviation from a
-purely activity-based detection approach.
+Stage 1 runs Suite2p with the settings of the legacy pipeline: the file
+`sourcedata/trackers/suite2p/ops_default.npy` and the values the legacy code
+set on top of it (`old-pipeline/utils/s2p.py`, `create_ops_std`). The legacy
+pipeline ran Suite2p 0.12.0 with a flat `ops` dictionary; this pipeline runs
+Suite2p 1.1 with nested settings. `hm2p.extraction.run_suite2p.legacy_settings`
+places each value where Suite2p 1.1 reads the quantity that the legacy key
+controlled in 0.12.0. A test checks that every key of the file is either
+mapped or listed with the reason it is not.
 
-**Rationale:** hm2p single-plane recordings contain both somatic and dendritic
-ROIs in the same imaging plane. Activity-based detection (the Suite2p default)
-does not distinguish between them at the detection stage; it discovers any
-fluorescence signal exceeding its threshold, which includes dendritic processes
-that look similar to small somata in activity space. A Cellpose 3 anatomical
-prior seeds ROI candidates from a static mean/max projection image, biasing
-detection toward compact, roughly circular soma morphologies before activity
-statistics refine the candidate set. Post-hoc classification in
-`extraction/soma_classifier.py` (using shape statistics from `stat.npy` plus
-activity features from the dF/F traces) then separates retained soma and
-dendrite ROIs and produces calibrated per-ROI probabilities (`p_soma`,
-`p_dend`, `p_artefact`) stored in `ca.h5`. The current default is a
-provisional rule-based scorer that exactly reproduces the legacy hand-tuned
-thresholds; a logistic-regression replacement can be trained from curated
-labels via `scripts/train_soma_classifier.py` and dropped in at
-`sourcedata/trackers/suite2p/soma_classifier.pkl`. See
-[docs/soma-classifier.md](docs/soma-classifier.md) for details.
+| Quantity | Legacy value | Suite2p 1.1 setting |
+| --- | --- | --- |
+| Decay time | 0.7 s (code; the file has 1.0) | `tau` |
+| Frame rate | per session | `fs`, from `timestamps.h5` |
+| ROI diameter | 12 px | `diameter` |
+| Rigid shift limit | 0.3 of the frame | `registration.maxregshift` |
+| Non-rigid block | 32 x 32 px | `registration.block_size` |
+| Non-rigid shift limit | 5 px | `registration.maxregshiftNR` |
+| Two-step registration | on, raw binary kept | `registration.two_step_registration`, `db.keep_movie_raw` |
+| Reference frames | 300 | `registration.nimg_init` |
+| Edge taper | 3 x `smooth_sigma` (0.12 used `spatial_taper` for one-photon data only) | `registration.spatial_taper` = 3.45 |
+| Detection | sparse mode | `detection.algorithm = "sparsery"` |
+| Denoising before detection | on, blocks of half the registration block | `detection.denoise`, `detection.block_size` = (16, 16) |
+| Binned frames | at most 20,000 | `detection.nbins` |
+| Temporal high-pass | 100 bins | `detection.highpass_time` |
+| Neuropil high-pass | 25 px | `detection.sparsery_settings.highpass_neuropil` |
+| Iterations | 250 x 100 | `detection.sparsery_settings.max_ROIs` = 25,000 |
+| Overlap limit | 0.75 | `detection.max_overlap` |
+| Neuropil | coefficient 0.7, inner radius 2 px, at least 100 px | `extraction.*` |
+| Bad frames | `bad_2p_frames` of `experiments.csv` | `bad_frames.npy` in the data folder |
+| Suite2p classifier | `classifier_soma.npy` | `classification.classifier_path` |
 
-**Mode 2 (default):** Cellpose seeds + activity refinement. This retains the
-benefits of both approaches: anatomical shape guides initial detection, and
-activity statistics filter out low-quality or contaminated candidates.
+Deconvolution is off (Stage 4 infers spikes), and the ROI classifier of this
+pipeline (soma, dendrite, artefact) replaces Suite2p's cell labels after the
+run. The legacy pipeline ran a second pass for dendrites with a second
+classifier; this pipeline classifies the ROIs of one pass.
 
-**Fallback:** Set `suite2p_anatomical_only: 0` in `config/pipeline.yaml` to
-revert to activity-only detection (legacy behaviour). Cellpose is not required
-in this mode.
+Each run writes `hm2p_stage1.json` beside the Suite2p outputs with the
+settings profile and the bad-frame ranges. Stage 4 registers the movie again
+with the stored `settings.npy`, `db.npy` and those ranges.
 
-Reference: Stringer & Pachitariu 2025. "Cellpose3: one-click image restoration
-for improved cellular segmentation." Nature Methods.
-doi:10.1038/s41592-025-02595-5. https://github.com/MouseLand/cellpose
+**The runs of October 2026 did not use these settings.** Their settings were
+written by hand and described as matching the legacy ones: decay time 1.5 s
+(the launcher passed GCaMP6s for every session), block 96 x 96, shift limit
+0.15, one registration step, no denoising, 5,000 binned frames, at least 350
+neuropil pixels, no bad-frame list, Suite2p's builtin classifier. They are
+kept as the profile `"2026-10"`, so that those runs can be repeated; outputs
+without `hm2p_stage1.json` were made with it. This was found on 2026-12-06 and
+the default changed on 2026-12-12. The outputs on S3 are still those of
+October 2026 until Stage 1 is run again.
+
+**No Cellpose prior.** Earlier versions of this document described a Cellpose
+anatomical prior for ROI detection (`anatomical_only = 2`). Suite2p 1.1 has no
+such setting; Cellpose is selected with `detection.algorithm = "cellpose"`.
+The value was stored in the settings and ignored, so detection in the runs of
+October 2026 was activity-based (`sparsery`), as it is now.
+
+Reference: Pachitariu et al. 2017. "Suite2p: beyond 10,000 neurons with
+standard two-photon microscopy." bioRxiv. doi:10.1101/061507.
+https://github.com/MouseLand/suite2p
 
 ---
 
