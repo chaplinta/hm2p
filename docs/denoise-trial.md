@@ -1,7 +1,7 @@
 # Denoiser trial (one session)
 
-Status: code written 2026-12-06; one short run done (see "Short runs"); the
-full run has not been made. The trial is not a pipeline stage and changes no
+Status: code written 2026-12-06; three short runs done (see "Short runs"), the
+last with all three tools working; the full run has not been made. The trial is not a pipeline stage and changes no
 stored output.
 
 ## Question
@@ -109,13 +109,22 @@ once as a keyword argument at the start of a continuation line
 Change after smoke-2: only lines of the form `name = value` are replaced in
 SUPPORT's test script; the unit test now uses the script's real main block.
 
+**smoke-3, 2026-12-12** (35 min). All three tools trained and denoised, and
+detection ran on all four arms. SUPPORT: ten minutes of training (stopped at
+the limit in its eighth epoch), 52 s to denoise 2,000 frames; its output
+lacks the first and last 30 frames as expected, so all arms were cut to
+frames 30 to 1,970. One value of the SUPPORT movie was above the int16 range
+and was limited. Peak GPU memory about 2.1 GB (sampled once a minute).
+
+Rates measured in the short runs, on one A10G: SUPPORT about 39 batches per
+second at batch size 16 (2,910 batches per epoch for 2,000 frames); SRDTrans
+about 17 patches per second; FAST about 32 s per epoch.
+
 ## Not verified yet
 
-- Applying SUPPORT: its `src/test.py` takes no arguments; the run script
-  writes a copy with its fixed settings replaced (`patch_support_test_source`)
-  and refuses if one of them is not found exactly once. Training has run;
-  the patched copy has not.
-- Training time and GPU memory of all three on a full session.
+- Training time of the three tools on a full session (18,000 frames); the
+  short runs trained for ten minutes on 2,000 frames, so their movies and ROI
+  counts say nothing about how the tools compare.
 
 ## Observation on the stored Stage 1 run
 
