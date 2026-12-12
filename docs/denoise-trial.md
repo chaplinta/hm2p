@@ -97,14 +97,25 @@ check per tool right after its environment is built, which prints
 `IMPORT CHECK FAILED: <tool>` and lets the run continue; SRDTrans patches per
 epoch as an option of both scripts.
 
+**smoke-2, 2026-12-12** (34 min). All three import checks passed. SRDTrans
+trained (30 epochs of 300 patches in 9 min, about 17 iterations per second)
+and denoised in 23 s, returning all 2,000 frames; FAST as in smoke-1; detection
+ran on the control, SRDTrans and FAST arms. SUPPORT trained (about 39 batches
+per second at batch size 16) but was not applied: the copy of its test script
+was refused because `patch_interval` matched twice, once as the assignment and
+once as a keyword argument at the start of a continuation line
+(`patch_interval=patch_interval)`).
+
+Change after smoke-2: only lines of the form `name = value` are replaced in
+SUPPORT's test script; the unit test now uses the script's real main block.
+
 ## Not verified yet
 
-- The command lines of SUPPORT and SRDTrans: written from the source at the
-  fixed commits, not run. SUPPORT's `src/test.py` takes no arguments; the run
-  script writes a copy with its fixed settings replaced
-  (`patch_support_test_source`), and refuses if one of them is not found.
-- GPU memory and training time of SUPPORT and SRDTrans, and of all three on a
-  full session.
+- Applying SUPPORT: its `src/test.py` takes no arguments; the run script
+  writes a copy with its fixed settings replaced (`patch_support_test_source`)
+  and refuses if one of them is not found exactly once. Training has run;
+  the patched copy has not.
+- Training time and GPU memory of all three on a full session.
 
 ## Observation on the stored Stage 1 run
 
