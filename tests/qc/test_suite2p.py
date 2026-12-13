@@ -152,3 +152,78 @@ def test_registration_summary_properties(step, at, seed):
     assert s["drift_px"] == pytest.approx(step, abs=0.5)
     if step < LARGE_SHIFT_PX - 3:
         assert s["large_shift_frac"] == 0.0
+
+
+def _transients(rng, n_frames: int, starts, amp: float = 5.0, width: int = 30) -> np.ndarray:
+    x = rng.normal(0, 0.2, n_frames)
+    for s in starts:
+        x[s : s + width] += amp * np.exp(-np.arange(min(width, n_frames - s)) / 10.0)
+    return x
+
+
+def test_preview_traces_subtracts_neuropil_and_scales_to_baseline():
+    from hm2p.qc.suite2p import preview_traces
+
+    rng = np.random.default_rng(0)
+    fneu = 50 + rng.normal(0, 1, (2, 1200))
+    cell = 100 + np.stack([_transients(rng, 1200, [300, 800], amp=40.0) for _ in range(2)])
+    out = preview_traces(cell + 0.7 * fneu, fneu, fps=10.0)
+    assert out["F_corr"].shape == out["dff"].shape == (2, 1200)
+    assert out["F_corr"].dtype == np.float32
+    np.testing.assert_allclose(out["F_corr"], cell, atol=1e-3)
+    # the transient stands out of a baseline near zero
+    assert out["dff"][0, 300:310].max() > 0.2
+    assert abs(np.median(out["dff"][0])) < 0.05
+    empty = preview_traces(np.zeros((0, 10)), np.zeros((0, 10)), fps=10.0)
+    assert empty["dff"].shape == (0, 10)
+
+
+def test_correlated_neighbours_needs_both_closeness_and_similar_traces():
+    from hm2p.qc.suite2p import correlated_neighbours
+
+    rng = np.random.default_rng(1)
+    shared = _transients(rng, 3000, [200, 900, 1700, 2500])
+    other = _transients(rng, 3000, [500, 1300, 2100])
+    traces = np.stack(
+        [
+            shared + rng.normal(0, 0.05, 3000),  # 0
+            shared + rng.normal(0, 0.05, 3000),  # 1: near 0, same trace
+            shared + rng.normal(0, 0.05, 3000),  # 2: same trace, far away
+            other,  # 3: near 0, different trace
+        ]
+    )
+    stat = [{"med": (10, 10)}, {"med": (16, 12)}, {"med": (90, 90)}, {"med": (12, 18)}]
+    pairs = correlated_neighbours(stat, traces, [0, 1, 2, 3], fps=10.0)
+    assert [(p["a"], p["b"]) for p in pairs] == [(0, 1)]
+    assert pairs[0]["corr"] > 0.7 and pairs[0]["dist"] == pytest.approx(6.3, abs=0.1)
+    # only the listed ROIs are compared
+    assert correlated_neighbours(stat, traces, [0, 2, 3], fps=10.0) == []
+    assert correlated_neighbours(stat, traces, [0], fps=10.0) == []
+    assert correlated_neighbours(stat, np.zeros(5), [0, 1], fps=10.0) == []
+
+
+def test_population_synchrony_separates_shared_from_independent_activity():
+    from hm2p.qc.suite2p import population_synchrony
+
+    rng = np.random.default_rng(2)
+    n, t = 12, 6000
+    independent = np.stack([_transients(rng, t, rng.integers(0, t - 40, 6)) for _ in range(n)])
+    lone = population_synchrony(independent, np.arange(n), fps=10.0)
+    assert lone["n_rois"] == n
+    assert lone["n_coactive_events"] == 0 and lone["coactive_s"] == 0
+    assert abs(lone["median_pair_corr"]) < 0.2
+    shared = independent + _transients(rng, t, [1000, 3000, 5000], amp=20.0, width=100)
+    both = population_synchrony(shared, np.arange(n), fps=10.0)
+    assert both["max_coactive_frac"] == 1.0
+    assert both["n_coactive_events"] == 3 and both["coactive_s"] >= 3
+    assert both["median_pair_corr"] > lone["median_pair_corr"]
+
+
+def test_population_synchrony_handles_too_few_or_constant_traces():
+    from hm2p.qc.suite2p import population_synchrony
+
+    assert population_synchrony(np.zeros(4), [0], fps=10.0)["n_rois"] == 0
+    one = population_synchrony(np.random.default_rng(0).normal(size=(1, 100)), [0], fps=10.0)
+    assert one["n_rois"] == 1 and one["max_coactive_frac"] is None
+    flat = population_synchrony(np.ones((3, 100)), [0, 1, 2], fps=10.0)
+    assert flat["median_pair_corr"] is None and flat["coactive_s"] is None

@@ -7,6 +7,15 @@
 <meta name="description" content="Quality of the soma / dendrite / artefact ROI classifier: cross-validated accuracy on manual labels, per-session class counts, confidence, ROI outlines and feature distributions.">
 <!--__CSS__-->
 <!--__QCCSS__-->
+<style>
+.gl-tiles { display: flex; flex-wrap: wrap; gap: 6px; }
+.gl-group { flex-basis: 100%; margin: 8px 0 0; font-weight: 600; }
+.gl-tile { padding: 2px; border: 1px solid var(--line, #ccc); border-radius: 3px; background: var(--surface, #fff); cursor: pointer; font: inherit; color: inherit; line-height: 1.15; }
+.gl-tile:hover, .gl-tile:focus-visible { outline: 2px solid var(--s2, #06c); }
+.gl-tile canvas { display: block; image-rendering: pixelated; }
+.gl-tile span { display: block; font-size: 11px; text-align: left; white-space: nowrap; }
+.gl-tile .gl-pair { color: var(--warn); }
+</style>
 </head>
 <body>
 <div class="page">
@@ -17,6 +26,7 @@
       <li><a href="#sessions">All sessions</a></li>
       <li><a href="#browse">ROI browser</a></li>
       <li><a href="#session">One session</a></li>
+      <li><a href="#gallery">All ROIs of one session</a></li>
       <li><a href="#classifier">Classifier accuracy</a></li>
       <li><a href="#signal">Signal quality</a></li>
       <li><a href="#registration">Registration</a></li>
@@ -37,19 +47,23 @@
 
     <section id="summary">
       <h2>Summary and assessment</h2>
-      <p class="caption">Written 2026-12-02 from this page. It is an assessment, not a sign-off; the per-session status is in the first table.</p>
+      <p class="caption">Written 2026-12-13 from this page, after Stage 1 was re-run for all 26 sessions with the legacy Suite2p settings (the legacy ops file and the legacy code's overrides; Suite2p 1.1.0). Every soma and dendrite ROI of every session was looked at in the section "All ROIs of one session", together with the raster and the registration plot. Stage 4 has not been run on these ROIs: all traces on this page are the preview (F - 0.7 Fneu, rolling baseline). It is an assessment, not a sign-off; the per-session status is in the first table.</p>
       <div class="prose">
-        <p><strong>Question: does Suite2p need to be re-run, or does anything else need doing at this stage?</strong></p>
-        <p><strong>Assessment: no re-run for the data set as a whole.</strong> Frame counts and frame rate agree with the imaging in all 26 sessions (one extra frame in <span class="path">ca.h5</span> for 20221018_10_56_17). Registration is adequate in 21 sessions. What is needed is masking, a decision on two sessions, and curation of the ROI labels.</p>
+        <p><strong>Question: are the new Suite2p outputs usable, and what needs doing before the later stages?</strong></p>
+        <p><strong>Assessment: the run is sound and most soma ROIs are real cells, but the labels need curation before analysis, and six stretches of recording need masking.</strong> All 26 sessions completed with the intended settings; frame counts and frame rates agree with the imaging; the bad-frame lists of 20210920_11_09_37 and 20221018_10_56_17 were applied. Against the runs of October 2026 there are 4,347 ROIs instead of 6,884, with about the same number of soma (477, was 484; 397 are the same ROI), more dendrite (612, was 558) and far fewer artefact ROIs (3,258, was 5,842).</p>
         <ul class="plain">
-          <li><strong>Mask three stretches.</strong> 20220608_15_27_32: the first 10 minutes, where registration is at its limit and Suite2p rejected 10 % of frames. 20210920_11_09_37 from frame 16840 and 20221018_10_56_17 from frame 12561: the image is lost. The last two are listed in <span class="path">bad_2p_frames</span>, but the pipeline does not read that column (see the synchronisation page).</li>
-          <li><strong>Decide on 20210923_15_05_14 and 20210924_16_09_21.</strong> Registration is poor across the session, the match to the reference image falls four- to five-fold, and they have 6 and 4 soma ROIs. A re-run is unlikely to help; they are candidates for exclusion.</li>
-          <li><strong>Dendrite labels are the weak part of the classifier.</strong> Leave-one-session-out F1 is 0.64 for dendrites (criterion 0.70) and 0.87 for somata; a quarter of manually labelled dendrites are predicted artefact. If dendrites are analysed, the labels need manual curation or more training labels. The ROI browser below is for that.</li>
-          <li><strong>Remove duplicates.</strong> 12 sessions have between one and four pairs of soma or dendrite ROIs that share more than half their pixels (22 pairs in all).</li>
-          <li><strong>Only two sessions would justify a Suite2p re-run with other detection settings</strong>, and only if they are wanted: 20211216_14_36_39 (4 soma; note "good dends merged") and 20221010_11_43_35 (3 soma; note "suite2p did not detect properly").</li>
-          <li><strong>Bleaching is a caveat for the spikes stage, not for Suite2p.</strong> Raw fluorescence falls by more than 40 % in five sessions; dF/F is computed against a rolling baseline.</li>
+          <li><strong>Soma with a probability below 0.8 are mostly not cell bodies.</strong> 93 of the 477 soma ROIs (19 %). Those looked at closely are masks in the gaps between cells, stretches of dendrite, or ROIs with flat or noise-only traces (for example 20211102_15_11_34: 8, 22, 25, 31, 37). A cut-off at 0.8 would leave 384 soma.</li>
+          <li><strong>Pieces of soma are labelled dendrite.</strong> Rings and crescents on the edge of a soma carry the dendrite label in at least ten sessions (20211102_15_11_34: 35, 146, 187; 20211028_11_25_50: 27; 20220601_13_53_18: 78; 20220608_15_27_32: 4). In the other direction, straight processes are labelled soma (20210923_15_05_14: 8, 21; 20211203_15_10_27: 13, 16, 17, 47; 20221004_10_42_58: 12, 14, 19, 56; 20220804_11_21_59: 14, 16).</li>
+          <li><strong>One cell detected as several ROIs.</strong> 15 pairs share more than half their pixels, and 37 pairs of neighbours have traces that correlate at 0.7 or more (10 soma with soma, 22 soma with dendrite, 5 dendrite with dendrite). Some soma-dendrite pairs are a soma and its own dendrite, which is correct. The others are a centre and its surround: very bright cells are split into two to four ROIs in 20210823_16_59_50 (0, 25), 20220408_15_01_57 (0, 25, 88; 2, 3), 20220411_16_45_08 (0, 34, 205), 20221004_10_42_58 (3, 18, 97, 88), 20211029_13_50_08 (14, 23, 165; 8, 32), 20210923_15_05_14 (0, 3), 20221115_13_27_42 (1, 46) and 20221010_11_43_35 (1, 2).</li>
+          <li><strong>Very bright, filled cells without transients.</strong> A few saturated cells have traces that are continuously noisy with no clear events (20210823_16_59_50: 0; 20211203_15_10_27: 3, 12, 21; 20220601_13_53_18: 4; 20221003_14_36_54: 20; 20221004_10_42_58: 3). They are candidates for removal.</li>
+          <li><strong>Some real cells are in the artefact class.</strong> 43 soma of the October runs are artefact now and 28 were not found. In 20220531_11_06_13 the artefact ROIs 27, 30 and 44 lie on cells and show transients. The artefact class was looked at in that session only.</li>
+          <li><strong>Sessions with no or few real cell bodies.</strong> 20210924_16_09_21 (none of the 4 soma ROIs is a cell body), 20211028_10_22_38 (none; excluded), 20210923_15_05_14 (about 2), 20221010_11_43_35 (2 neurons in 3 ROIs), 20211216_14_36_39 (5 soma and 6 dendrite ROIs that fire together: probably one or two neurons).</li>
+          <li><strong>Stretches to mask.</strong> Image lost: 20210920_11_09_37 from about 1720 s and 20221018_10_56_17 from about 1290 s (both in the bad-frame lists; the traces still contain these frames, and the second has an artefact in every ROI near 1450 s). Signal degrading: the second half of 20210924_16_09_21, the last third of 20211216_14_36_39, 20221117_13_20_31 after 250 s (excluded session). Shared bands that coincide with dips of the registration correlation: 20221116_14_31_12 near 690-770 s and 1560-1620 s.</li>
+          <li><strong>No seizure-like activity was seen.</strong> No session shows repeated sharp events in all ROIs at once, apart from the cases explained above (one or two neurons in many ROIs; the lost image). A signal shared by all ROIs is present in the three sessions of animal 1117646 (median pair correlation 0.26, 0.15, 0.27) and in 20210920_11_09_37 (0.24). It may be neuropil that the fixed 0.7 coefficient of the preview does not remove; this should be read again after stage 4.</li>
+          <li><strong>Bleaching.</strong> Raw fluorescence falls by 54 % in 20220531_11_06_13, where activity fades after about 1300 s, and by 42 % in 20220411_16_45_08, where activity continues. The falls of 48 % and 44 % in 20210920_11_09_37 and 20210924_16_09_21 are mostly the lost or degrading image.</li>
+          <li><strong>Registration.</strong> Shifts of 10 to 20 px are normal in these recordings. The largest movement: 20210923_15_05_14 (drift of about 40 px, correlation with the reference falling three-fold), 20220608_15_27_32 (first 650 s displaced by 20 to 30 px; no longer rejected as bad frames with the higher shift limit), 20220531_11_06_13 and 20220601_13_53_18 (continuous jitter of about 20 px), 20211203_15_10_27 (slow drift of 25 px).</li>
         </ul>
-        <p><strong>Not covered.</strong> Drift in depth is not measured (Suite2p wrote no z estimate). The ROI maps and registration traces were read for the 12 sessions with a check at problem level, not for the other 14.</p>
+        <p><strong>Not covered.</strong> Movement left after registration is not measured (Suite2p's registration metrics were not computed), and neither is drift in depth. Cells that were not detected, or that are in the artefact class, were not searched for systematically. The labels are those of the ROI classifier trained on the earlier ROIs; its accuracy on the new ROIs has not been measured against manual labels.</p>
       </div>
     </section>
 
@@ -144,6 +158,28 @@
       </div>
     </section>
 
+    <section id="gallery">
+      <h2>All ROIs of one session</h2>
+      <p class="caption">Every ROI of the session selected above as a tile: the image around the ROI (contrast stretched within the tile), its outline, beside it the pixels of the ROI (brighter for a larger pixel weight) with the other ROIs in the tile drawn faintly in the colour of their class, and under them the dF/F trace over the whole session (the range between the smallest and largest value in each column of pixels). The label gives the ROI index, the predicted class (s soma, d dendrite, a artefact) and its probability; "≈" names a nearby ROI with a similar trace (see "Correlated neighbours"). Click a tile to open the ROI in the ROI browser.</p>
+      <div class="chart-block">
+        <div class="chart-head">
+          <div class="seg" role="group" aria-label="Classes shown" id="gl-cls"><button type="button" data-k="soma" aria-pressed="true">Soma</button><button type="button" data-k="dend" aria-pressed="true">Dendrite</button><button type="button" data-k="artefact" aria-pressed="false">Artefact</button></div>
+          <div class="seg" role="group" aria-label="Tile image" id="gl-img"><button type="button" data-k="meanImg" aria-pressed="true">Mean</button><button type="button" data-k="max_proj" aria-pressed="false">Max</button></div>
+          <label class="controls">Field of view (px) <select id="gl-r" aria-label="Tile field of view"><option value="12">25</option><option value="20" selected>41</option><option value="30">61</option></select></label>
+          <label class="controls">Magnification <select id="gl-z" aria-label="Tile magnification"><option value="3" selected>3x</option><option value="4">4x</option><option value="5">5x</option></select></label>
+          <label class="controls"><input type="checkbox" id="gl-outline" checked> Outline</label>
+          <label class="controls"><input type="checkbox" id="gl-mask" checked> Mask panel</label>
+          <span class="stat" id="gl-stat"></span>
+        </div>
+        <div id="gl-tiles" class="gl-tiles"></div>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="rs-title">dF/F of every soma and dendrite ROI over the session</span></div>
+        <div id="plot-rs" class="plot xtall" role="img" aria-labelledby="rs-title"></div>
+        <p class="caption" id="rs-note"></p>
+      </div>
+    </section>
+
     <section id="classifier">
       <h2>Classifier accuracy on manually labelled ROIs</h2>
       <div id="clf-callout"></div>
@@ -203,6 +239,7 @@
 
     <section id="signoff">
       <h2>Sign-off criteria</h2>
+      <p class="caption">Added 2026-12-13, with no level agreed: "Correlated neighbours" (pairs of soma or dendrite ROIs with centres within 20 px whose one-second dF/F means have a correlation coefficient of 0.7 or more; a description of likeness, not a test), and three measures of activity in common (largest share of ROIs above 3 robust SD in one second; seconds with half or more above it; median Spearman correlation over all pairs). They are shown in the first table without flags.</p>
       <p>Agreed 2026-11-29. The status of a session is set by the person who looked at it; the levels on this page say where to look and are not a verdict.</p>
       <div class="table-wrap"><table class="compact"><thead><tr><th>Check</th><th>Warning</th><th>Problem</th></tr></thead><tbody>
         <tr><td>Soma ROIs</td><td>fewer than 10</td><td>fewer than 5</td></tr>
@@ -272,6 +309,7 @@ const lvl = (w, b) => v => (v > b ? "bad" : v > w ? "warn" : null);
 const s2p = s => (s.summary && s.summary.suite2p) || null;
 const s2pReg = (s, k) => { const c = s2p(s); return c && c.registration ? c.registration[k] : null; };
 const s2pFrm = (s, k) => { const c = s2p(s); return c && c.frames ? c.frames[k] : null; };
+const syn = (s, k) => (s.summary && s.summary.synchrony ? s.summary.synchrony[k] : null);
 function qcFailsAny(v, t) { return !!t && QC.isNum(v) && ((QC.isNum(t[0]) && v < t[0]) || (QC.isNum(t[1]) && v > t[1])); }
 function somaFailFrac(s) {
   const d = s.summary;
@@ -301,6 +339,12 @@ const S2P_COLS = [
   { label: "Largest step (px)", get: s => s2pReg(s, "step_px"), fmt: v => QC.fmt(v, 1) },
   { label: "Raw F change", get: s => { const c = s2p(s); return c ? c.raw_f_change : null; }, fmt: v => QC.pct(v, 0), flag: v => (v < -0.4 ? "bad" : v < -0.3 ? "warn" : null) },
   { label: "Overlapping pairs", get: s => { const c = s2p(s); return c ? c.n_overlap_pairs : null; }, fmt: v => (QC.isNum(v) ? String(v) : "—"), flag: v => (v > 0 ? "warn" : null) },
+  // trace-based measures added 2026-12-13; no level is agreed for them, so they carry no flag
+  { label: "Correlated neighbours", get: s => (s.summary && s.summary.neighbours ? s.summary.neighbours.length : null), fmt: v => (QC.isNum(v) ? String(v) : "—"),
+    title: "Pairs of soma or dendrite ROIs with centres within 20 px whose one-second dF/F means correlate at 0.7 or more: candidates for one cell detected as two ROIs" },
+  { label: "Most active together", get: s => syn(s, "max_coactive_frac"), fmt: v => QC.pct(v, 0), title: "Largest share of soma and dendrite ROIs above 3 robust SD in the same second" },
+  { label: "Half or more active (s)", get: s => syn(s, "coactive_s"), fmt: v => QC.fmt(v, 0), title: "Seconds in which at least half of the soma and dendrite ROIs are above 3 robust SD" },
+  { label: "Median pair correlation", get: s => syn(s, "median_pair_corr"), fmt: v => QC.fmt(v, 2), title: "Median Spearman correlation of one-second dF/F means over all pairs of soma and dendrite ROIs" },
 ];
 const colVal = (c, s) => (c.get ? c.get(s) : (s.overview ? s.overview[c.key] : null));
 // every check of one session that is at warning or problem level
@@ -522,6 +566,7 @@ function loadSessionAsset(s) {
     if (QC.state.session !== s.exp_id) return;
     LOW = a;
     if (roiSel !== null && ASSET && !roiTraces(roiSel)) drawTraces(s.summary, roiSel);
+    if (glState.artefact) drawGallery(s.summary);
   });
   else LOW = false;
   if (!key) { assetMsg = "Suite2p images and traces were not collected for this session in this build."; assetNote("No Suite2p image / trace asset for this session in this build (collect it with scripts/make_qc_reports.py --reports rois --refresh); showing the downscaled mean image."); return; }
@@ -533,6 +578,7 @@ function loadSessionAsset(s) {
     updateImgButtons();
     if (roiSel !== null) selectRoi(roiSel); else drawMap(s.summary);
     drawRegistration();
+    drawGallery(s.summary); drawRaster(s.summary);
   }).catch(e => {
     if (QC.state.session !== s.exp_id) return;
     assetMsg = `Session asset not available: ${e.message}`;
@@ -617,8 +663,10 @@ function drawTraces(d, i) {
   const tr = [];
   if (T.F) tr.push(line(T.F, "F", "--s1", "y"));
   if (T.Fneu) tr.push(line(T.Fneu, "Fneu", "--s3", "y"));
-  if (T.F_corr) tr.push(line(T.F_corr, "F_corr (FISSA)", "--s2", "y"));
-  if (T.dff) tr.push(line(T.dff, "dF/F", "--ink", "y2"));
+  const pv = ASSET.trace_source === "preview";
+  if (T.F_corr) tr.push(line(T.F_corr, pv ? "F - 0.7 Fneu (preview)" : "F_corr (FISSA)", "--s2", "y"));
+  if (T.dff) tr.push(line(T.dff, pv ? "dF/F (preview)" : "dF/F", "--ink", "y2"));
+  if (pv) note.textContent += " Stage 4 has not been run on these ROIs: the corrected trace is F - 0.7 Fneu and dF/F uses the rolling baseline of stage 4; the pipeline's own dF/F (FISSA neuropil) and the CASCADE spikes are not shown.";
   if (T.spikes) tr.push(line(T.spikes, "CASCADE spikes / frame", "--s4", "y3"));
   const shapes = (ASSET.dark || []).map(([a, b]) => ({ type: "rect", xref: "x", yref: "paper", x0: a * k / fps, x1: b * k / fps, y0: 0, y1: 1, fillcolor: QC.css("--dark-c"), opacity: 0.12, line: { width: 0 }, layer: "below" }));
   const l = QC.layout({ showlegend: true, shapes, margin: { l: 64, r: 14, t: 30, b: 44 },
@@ -626,6 +674,153 @@ function drawTraces(d, i) {
   l.xaxis.title = QC.axTitle("time (s)"); l.xaxis.anchor = "y3";
   QC.plot(div, tr, l);
 }
+
+/* ---- every ROI of the session as a tile ---- */
+const glState = { soma: true, dend: true, artefact: false };
+let glImgKey = "meanImg", GL_IM = null, GL_IM_KEY = null;
+const GL_ORDER = { 1: 0, 2: 1, 0: 2 };  // soma, dendrite, artefact
+function glPartner(d) {
+  const m = {};
+  (d.neighbours || []).forEach(p => { (m[p.a] = m[p.a] || []).push(p.b); (m[p.b] = m[p.b] || []).push(p.a); });
+  return m;
+}
+function glSpark(ctx, y, x0, y0, w, h, col) {
+  if (!y || !y.length) return;
+  const s = Array.from(y).filter(Number.isFinite).sort((a, b) => a - b);
+  if (!s.length) return;
+  const lo = s[Math.floor(0.01 * (s.length - 1))], hi = s[s.length - 1], span = hi - lo || 1;
+  ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath();
+  for (let px = 0; px < w; px++) {
+    const a = Math.floor(px * y.length / w), b = Math.max(a + 1, Math.floor((px + 1) * y.length / w));
+    let mn = Infinity, mx = -Infinity;
+    for (let k = a; k < b && k < y.length; k++) { const v = y[k]; if (Number.isFinite(v)) { if (v < mn) mn = v; if (v > mx) mx = v; } }
+    if (mn === Infinity) continue;
+    const ya = y0 + h - 1 - (Math.max(mn, lo) - lo) / span * (h - 2), yb = y0 + h - 1 - (mx - lo) / span * (h - 2);
+    ctx.moveTo(x0 + px + 0.5, ya); ctx.lineTo(x0 + px + 0.5, Math.min(yb, ya - 1));
+  }
+  ctx.stroke();
+}
+function glTileTrace(i) {
+  const T = roiTraces(i);
+  if (T && T.dff) return T.dff;
+  if (LOW && LOW.rois) { const j = LOW.rois.indexOf(i); if (j >= 0) { if (!LOWC[i]) LOWC[i] = QC.decodeU8(LOW.dff[j]); return LOWC[i]; } }
+  return null;
+}
+function drawGallery(d) {
+  const host = document.getElementById("gl-tiles"), stat = document.getElementById("gl-stat");
+  if (!d) return;
+  if (!ASSET || !FP) { host.textContent = ASSET === null ? noAsset() : "No footprints."; stat.textContent = ""; return; }
+  const img = ASSET.images ? (ASSET.images[glImgKey] || ASSET.images.meanImg) : null;
+  if (!img) { host.textContent = "No image in the session asset."; return; }
+  const key = ASSET_FOR + "|" + glImgKey;
+  if (!GL_IM || GL_IM_KEY !== key) {
+    const im = new Image();
+    im.onload = () => { GL_IM = im; GL_IM_KEY = key; if (QC.state.session === ASSET_FOR) drawGallery(d); };
+    im.src = "data:image/png;base64," + img.png;
+    return;
+  }
+  document.querySelectorAll("#gl-img button").forEach(b => { b.disabled = !(ASSET.images && ASSET.images[b.dataset.k]); b.setAttribute("aria-pressed", b.dataset.k === glImgKey ? "true" : "false"); });
+  const R = Number(document.getElementById("gl-r").value) || 20, n = 2 * R + 1, Z = Number(document.getElementById("gl-z").value) || 3, W = n * Z, SH = 28;
+  const outline = document.getElementById("gl-outline").checked, partner = glPartner(d);
+  const mask = document.getElementById("gl-mask").checked, TW = mask ? 2 * W + 2 : W;
+  const cen = d.rois.map(r => { const a = FP.start[r.i], b = FP.start[r.i + 1]; let x = 0, y = 0; for (let k = a; k < b; k++) { x += FP.x[k]; y += FP.y[k]; } return b > a ? [x / (b - a), y / (b - a)] : [-1e9, -1e9]; });
+  const ccol = CLS.map(c => QC.css(CCOL[c]));
+  const list = d.rois.filter(r => glState[CLS[r.c]]).sort((a, b) => (GL_ORDER[a.c] - GL_ORDER[b.c]) || (a.i - b.i));
+  stat.textContent = `${list.length} of ${d.rois.length} ROIs shown`;
+  const tmp = document.createElement("canvas"); tmp.width = n; tmp.height = n;
+  const tctx = tmp.getContext("2d", { willReadFrequently: true });
+  const ink = QC.css("--ink"), frag = document.createDocumentFragment();
+  let lastC = null;
+  list.forEach(r => {
+    if (r.c !== lastC) { lastC = r.c; const h = document.createElement("div"); h.className = "gl-group"; h.textContent = `${CNAME[CLS[r.c]]} (${list.filter(q => q.c === r.c).length})`; frag.appendChild(h); }
+    const a = FP.start[r.i], b = FP.start[r.i + 1];
+    let cx = 0, cy = 0;
+    for (let k = a; k < b; k++) { cx += FP.x[k]; cy += FP.y[k]; }
+    cx = b > a ? Math.round(cx / (b - a)) : 0; cy = b > a ? Math.round(cy / (b - a)) : 0;
+    const x0 = cx - R, y0 = cy - R;
+    tctx.fillStyle = "#000"; tctx.fillRect(0, 0, n, n);
+    tctx.drawImage(GL_IM, x0, y0, n, n, 0, 0, n, n);
+    const px = tctx.getImageData(0, 0, n, n), v = [];
+    for (let k = 0; k < px.data.length; k += 4) v.push(px.data[k]);
+    v.sort((p, q) => p - q);
+    const lo = v[Math.floor(0.02 * (v.length - 1))], hi = v[Math.floor(0.998 * (v.length - 1))], span = (hi - lo) || 1;
+    for (let k = 0; k < px.data.length; k += 4) { const g = Math.max(0, Math.min(255, (px.data[k] - lo) / span * 255)); px.data[k] = px.data[k + 1] = px.data[k + 2] = g; }
+    tctx.putImageData(px, 0, 0);
+    const cv = document.createElement("canvas"); cv.width = TW; cv.height = W + SH;
+    const ctx = cv.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(tmp, 0, 0, n, n, 0, 0, W, W);
+    if (outline && r.outline && r.outline.length) {
+      ctx.strokeStyle = QC.css(CCOL[CLS[r.c]]); ctx.lineWidth = 1.5; ctx.beginPath();
+      r.outline.forEach((q, j) => { const X = (q[0] - x0 + 0.5) * Z, Y = (q[1] - y0 + 0.5) * Z; if (j) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); });
+      ctx.closePath(); ctx.stroke();
+    }
+    if (mask) {
+      ctx.fillStyle = "#000"; ctx.fillRect(W + 2, 0, W, W);
+      const paint = (q, strong) => {
+        const qa = FP.start[q.i], qb = FP.start[q.i + 1], col = ccol[q.c];
+        for (let k = qa; k < qb; k++) {
+          const X = FP.x[k] - x0, Y = FP.y[k] - y0;
+          if (X < 0 || X >= n || Y < 0 || Y >= n) continue;
+          ctx.fillStyle = strong ? withAlpha("#ffffff", 0.25 + 0.75 * FP.w[k] / 255) : withAlpha(col, 0.45);
+          ctx.fillRect(W + 2 + X * Z, Y * Z, Z, Z);
+        }
+      };
+      d.rois.forEach(q => { if (q.i !== r.i && Math.abs(cen[q.i][0] - cx) < R + 15 && Math.abs(cen[q.i][1] - cy) < R + 15) paint(q, false); });
+      paint(r, true);
+    }
+    ctx.fillStyle = QC.css("--surface"); ctx.fillRect(0, W, TW, SH);
+    glSpark(ctx, glTileTrace(r.i), 0, W + 1, TW, SH - 2, ink);
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "gl-tile"; btn.dataset.roi = r.i;
+    btn.title = `ROI ${r.i}: ${CNAME[CLS[r.c]]}, P(soma) ${QC.fmt(r.p[1], 2)}, P(dendrite) ${QC.fmt(r.p[2], 2)}, P(artefact) ${QC.fmt(r.p[0], 2)}, ${r.npix} px`;
+    const lab = document.createElement("span");
+    lab.textContent = `${r.i} ${CNAME[CLS[r.c]][0]} ${QC.fmt(r.p[r.c], 2)}`;
+    if (partner[r.i]) { const w = document.createElement("span"); w.className = "gl-pair"; w.textContent = "≈ " + partner[r.i].join(", "); lab.appendChild(w); }
+    btn.appendChild(cv); btn.appendChild(lab);
+    btn.addEventListener("click", () => { selectRoi(r.i); document.getElementById("browse").scrollIntoView(); });
+    frag.appendChild(btn);
+  });
+  host.replaceChildren(frag);
+}
+/* ---- dF/F of every soma and dendrite ROI as one image ---- */
+function drawRaster(d) {
+  const div = document.getElementById("plot-rs"), note = document.getElementById("rs-note");
+  if (!d) return;
+  if (!ASSET || !ASSET.traces || !ASSET.traces.dff) { note.textContent = ""; return QC.empty(div, ASSET ? "No dF/F traces in the session asset." : noAsset()); }
+  const fps = ASSET.fps || 1, k = ASSET.bin || 1, step = Math.max(1, Math.round(fps / k));
+  const ids = ASSET.trace_rois.slice().sort((a, b) => (GL_ORDER[d.rois[a].c] - GL_ORDER[d.rois[b].c]) || (a - b));
+  const z = [], labels = [];
+  let nb = 0, mean = null;
+  ids.forEach(i => {
+    const T = roiTraces(i), y = T && T.dff;
+    if (!y) return;
+    const m = Math.floor(y.length / step), row = new Array(m);
+    for (let j = 0; j < m; j++) { let s = 0; for (let q = 0; q < step; q++) s += y[j * step + q]; row[j] = s / step; }
+    if (!mean) { mean = new Array(m).fill(0); nb = m; }
+    for (let j = 0; j < Math.min(m, nb); j++) mean[j] += row[j];
+    const srt = row.filter(Number.isFinite).sort((p, q) => p - q), med = srt[Math.floor(srt.length / 2)] || 0;
+    const dev = srt.map(v => Math.abs(v - med)).sort((p, q) => p - q), mad = 1.4826 * (dev[Math.floor(dev.length / 2)] || 0) || 1;
+    z.push(row.map(v => (v - med) / mad));
+    labels.push(`${CNAME[CLS[d.rois[i].c]][0]} ${i}`);
+  });
+  if (!z.length) { note.textContent = ""; return QC.empty(div, "No dF/F traces."); }
+  mean = mean.map(v => v / z.length);
+  const t = Array.from({ length: nb }, (_, j) => (j + 0.5) * step * k / fps);
+  const nSoma = ids.filter(i => d.rois[i].c === 1).length;
+  const shapes = (ASSET.dark || []).map(([a, b]) => ({ type: "rect", xref: "x", yref: "y2 domain", x0: a * k / fps, x1: b * k / fps, y0: 0, y1: 1, fillcolor: QC.css("--dark-c"), opacity: 0.12, line: { width: 0 }, layer: "below" }));
+  if (nSoma && nSoma < z.length) shapes.push({ type: "line", xref: "paper", yref: "y", x0: 0, x1: 1, y0: nSoma - 0.5, y1: nSoma - 0.5, line: { width: 1, color: QC.css("--muted") } });
+  const l = QC.layout({ shapes, margin: { l: 64, r: 14, t: 10, b: 44 }, yaxis: { domain: [0, 0.76], autorange: "reversed", showticklabels: false, title: QC.axTitle(`ROI (soma ${nSoma}, then dendrite ${z.length - nSoma})`) }, yaxis2: { domain: [0.8, 1], title: QC.axTitle("mean dF/F") } });
+  l.xaxis.title = QC.axTitle("time (s)");
+  QC.plot(div, [
+    { type: "heatmap", x: t, y: labels.map((_, j) => j), z, zmin: 0, zmax: 12, colorscale: seq(), showscale: true, colorbar: { title: { text: "robust z" }, len: 0.7, y: 0.38, thickness: 10 }, customdata: labels.map(s => new Array(nb).fill(s)), hovertemplate: "%{customdata}: z %{z:.1f} at %{x:.0f} s<extra></extra>" },
+    { type: "scattergl", mode: "lines", x: t, y: mean, yaxis: "y2", line: { width: 1, color: QC.css("--ink") }, hovertemplate: "mean dF/F %{y:.3g} at %{x:.0f} s<extra></extra>" },
+  ], l);
+  note.textContent = `${z.length} ROIs in rows, somata first; one column per second. Each row is the dF/F trace as a robust z-score (median and 1.4826 x median absolute deviation of its one-second means). Top: mean dF/F over the ROIs shown; shaded: lights off. Vertical stripes across most rows are moments when most ROIs rise together.` + (ASSET.trace_source === "preview" ? " dF/F is the preview (F - 0.7 Fneu, rolling baseline)." : "");
+}
+document.querySelectorAll("#gl-cls button").forEach(b => b.addEventListener("click", () => { glState[b.dataset.k] = !glState[b.dataset.k]; b.setAttribute("aria-pressed", glState[b.dataset.k] ? "true" : "false"); const s = get(QC.state.session); if (s && s.summary) drawGallery(s.summary); }));
+document.querySelectorAll("#gl-img button").forEach(b => b.addEventListener("click", () => { glImgKey = b.dataset.k; const s = get(QC.state.session); if (s && s.summary) drawGallery(s.summary); }));
+["gl-r", "gl-z", "gl-outline", "gl-mask"].forEach(id => document.getElementById(id).addEventListener("change", () => { const s = get(QC.state.session); if (s && s.summary) drawGallery(s.summary); }));
 
 function drawQcDist(d) {
   const sel = document.getElementById("sel-qc"), qc = d.roi_qc || {}, th = d.qc_thresholds || {};
@@ -781,6 +976,7 @@ function drawSession(id) {
   if (d.ca_label_mismatch) notes.push(["bad", `${d.ca_label_mismatch} ROI labels in ca.h5 disagree with roi_class.npy; stage 4 may have used a different classification.`]);
   if (d.ca_label_mismatch === null) notes.push(["bad", `ca.h5 has ${d.ca_label_len} ROI labels but roi_class.npy has ${d.n_rois}.`]);
   const rp = d.repro || {};
+  if (d.stage1_only) notes.push(["", "Built from the stage 1 outputs alone. Stage 4 has not been run on these ROIs, so the traces are a preview (F - 0.7 Fneu with the rolling baseline of stage 4), and the stage 4 signal checks and the comparison with ca.h5 are absent."]);
   if (rp.label_source) notes.push(["", `Stored labels from ${rp.label_source}.`]);
   if (QC.isNum(rp.pipeline_fps) && QC.isNum(rp.imaging_fps) && Math.abs(rp.pipeline_fps - rp.imaging_fps) > 0.5)
     notes.push(["bad", `The stored labels were computed with features at ${QC.fmt(rp.pipeline_fps, 2)} Hz (ops.npy), but imaging ran at ${QC.fmt(rp.imaging_fps, 2)} Hz; the classifier was trained on features at the imaging rate.` +
@@ -796,6 +992,8 @@ function drawSession(id) {
     + `<br><strong>At problem level (${bad.length}):</strong> ${bad.length ? bad.join("; ") : "none"}`
     + `<br><strong>At warning level (${wrn.length}):</strong> ${wrn.length ? wrn.join("; ") : "none"}`
     + (prs.length ? `<br><strong>Overlapping ROI pairs:</strong> ${prs.map(p => `ROI ${p.a} and ROI ${p.b} (${QC.pct(p.frac, 0)})`).join("; ")}` : "")
+    + ((d.neighbours || []).length ? `<br><strong>Correlated neighbours (possible parts of one cell):</strong> ${d.neighbours.map(p => `ROI ${p.a} and ROI ${p.b} (${QC.fmt(p.dist, 0)} px apart, r ${QC.fmt(p.corr, 2)})`).join("; ")}` : "")
+    + (d.synchrony && QC.isNum(d.synchrony.max_coactive_frac) ? `<br><strong>Activity in common:</strong> at most ${QC.pct(d.synchrony.max_coactive_frac, 0)} of the ${d.synchrony.n_rois} soma and dendrite ROIs active in the same second; half or more active for ${QC.fmt(d.synchrony.coactive_s, 0)} s in ${d.synchrony.n_coactive_events} periods; median pair correlation ${QC.fmt(d.synchrony.median_pair_corr, 2)}` : "")
     + (k && k.frames ? `<br><strong>Frames:</strong> ops.npy ${QC.esc(String(k.frames.ops_nframes))}, F.npy ${QC.esc(String(k.frames.f_nframes))}, ca.h5 ${QC.esc(String(k.frames.ca_nframes))}; ${QC.fmt(k.frames.duration_min, 1)} min at ${QC.fmt(k.frames.imaging_fps, 2)} Hz` : "")
     + "</p>";
   document.getElementById("sess-callout").innerHTML = verdict + notes.map(([c, t]) => `<p class="callout ${c}">${QC.esc(t)}</p>`).join("");
@@ -822,6 +1020,7 @@ function drawSession(id) {
   roiSel = null;
   if (want) selectRoi(want.i); else { drawMap(d); drawQcDist(d); }
   drawRegistration();
+  drawGallery(d); drawRaster(d);
 }
 let ASSET_FOR = null;
 

@@ -848,6 +848,53 @@ the new upload times; all were `not_checked`.
 To return to the previous files, copy `_backup_2026-12-05/<stage>/` back over
 `<stage>/` for the stage in question and every stage after it.
 
+## Re-run of stage 1 with the legacy Suite2p settings (2026-12-13)
+
+Stage 1 was re-run for all 26 sessions with the settings of the legacy
+pipeline (the legacy ops file and the legacy code's overrides; see
+"Stage 1 settings (Suite2p)" in `ARCHITECTURE.md`), in Suite2p 1.1.0. The
+outputs of the runs of October 2026 under `ca_extraction/` were deleted
+first, and after the run the outputs made from the earlier ROIs
+(`calcium/`, `sync/`, `analysis/` except `illumination.h5`,
+`celltype_programme/`, `sync_report/`). The bucket keeps previous versions,
+so the deleted objects remain as non-current versions.
+
+Counts over the 26 sessions, October 2026 against the re-run: 6,884 and
+4,347 ROIs; 484 and 477 soma; 558 and 612 dendrite; 5,842 and 3,258
+artefact. Of the 484 earlier soma ROIs, 397 are soma again (mask overlap of
+at least 0.3 after removing the displacement between the two runs' mean
+images), 16 are dendrite, 43 artefact and 28 have no counterpart.
+
+The Suite2p page was rebuilt from the stage 1 outputs alone
+(`scripts/make_qc_reports.py --reports rois --rois-stage1-only`). In that
+mode `ca.h5` is not read: the traces are a preview (`F - 0.7 Fneu` with the
+rolling baseline of stage 4, `hm2p.qc.suite2p.preview_traces`), the frame
+times come from `timestamps.h5`, and the stage 4 signal checks are absent.
+The page gained:
+
+- **All ROIs of one session**: every ROI as a tile (image, outline, the
+  pixels of the ROI beside the other ROIs in view, and the dF/F trace), and
+  a raster of the dF/F of all soma and dendrite ROIs with the mean trace.
+- **Correlated neighbours**: pairs of soma or dendrite ROIs with centres
+  within 20 px whose one-second dF/F means have a correlation coefficient of
+  0.7 or more (`correlated_neighbours`). The coefficient describes how alike
+  two traces are and is not used as a test. Such a pair may be one cell
+  detected as two ROIs.
+- **Activity in common**: the largest share of ROIs above 3 robust SD in the
+  same second, the seconds with half or more above it, and the median
+  Spearman correlation over all pairs (`population_synchrony`).
+
+No level is agreed for the new measures. The assessment written from the
+page is in its "Summary and assessment" section.
+
+The spikes page (`docs/qc/qc-spikes.html`) and the three results pages
+(`docs/results-penk-vs-nonpenk.html`, `docs/results-rsp-all-cells.html`,
+`docs/results-rsp-maze-exploration.html`) described outputs of the earlier
+ROIs and were removed; the spikes page is a short notice until stage 4 has
+been run again. The sync page is kept: its checks concern timing and do not
+depend on the ROIs. `metadata/roi_curation.csv` refers to the earlier ROIs
+and does not apply to the new ones.
+
 ## Sign-off sheet
 
 `metadata/qc_signoff.csv` records the outcome of the manual check of each

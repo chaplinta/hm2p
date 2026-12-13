@@ -1201,6 +1201,33 @@ def collect_syllable_media(media: dict[str, dict], metas: dict[str, dict], refre
 
 _MODEL: Any = None
 
+# set from the command line (see main). With stage1_only the Suite2p page is
+# built from the stage 1 outputs alone: ca.h5 is not read (it may not exist yet,
+# or may belong to an earlier Suite2p run with other ROIs).
+ROI_OPTIONS: dict[str, Any] = {"stage1_only": False}
+
+
+def roi_extra_traces(
+    c: Ctx, f: np.ndarray | None, fneu: np.ndarray | None, fps: float
+) -> tuple[dict[str, np.ndarray], np.ndarray | None, str]:
+    """Traces beyond F and Fneu for the Suite2p page, their frame times and their source.
+
+    From ca.h5 (``F_corr``, ``dff``, ``spikes``), or with ``stage1_only`` a
+    preview computed from F and Fneu (:func:`hm2p.qc.suite2p.preview_traces`)
+    with the frame times of ``timestamps.h5``.
+    """
+    if not ROI_OPTIONS["stage1_only"]:
+        got = c.ca(lambda k: k in ROI_ASSET_CA_KEYS)
+        ca_d = got[0] if got is not None else {}
+        extra = {k: ca_d[k] for k in ("F_corr", "dff", "spikes") if ca_d.get(k) is not None}
+        return extra, ca_d.get("frame_times"), "ca.h5"
+    extra = {}
+    if f is not None and fneu is not None and fps > 0:
+        extra = qs2p.preview_traces(f, fneu, fps)
+    ts = read_h5(f"movement/{c.sub}/{c.ses}/timestamps.h5", lambda n: n == "frame_times_imaging")
+    times = ts[0].get("frame_times_imaging") if ts is not None else None
+    return extra, times, "preview"
+
 
 def collect_rois(c: Ctx) -> dict:
     """Classifier QC for one session.
@@ -1229,14 +1256,18 @@ def collect_rois(c: Ctx) -> dict:
     if stat is None:
         raise FileNotFoundError("stat.npy")
     stat = list(stat)
-    if c._ca_bytes is False:  # first use this session: chunked download (see get_large_bytes)
-        c._ca_bytes = get_large_bytes(f"calcium/{c.sub}/{c.ses}/ca.h5")
-    ca = c.ca_labels()
-    if ca is None:
-        # every session has a ca.h5; None means the download failed, and a summary
-        # without it (no roi_qc, no traces) must not be cached as a success
-        raise FileNotFoundError(f"calcium/{c.sub}/{c.ses}/ca.h5 (missing or download failed)")
-    ca_d, ca_attrs = ca
+    stage1_only = bool(ROI_OPTIONS["stage1_only"])
+    if stage1_only:
+        ca_d, ca_attrs = {}, {}
+    else:
+        if c._ca_bytes is False:  # first use this session: chunked download (get_large_bytes)
+            c._ca_bytes = get_large_bytes(f"calcium/{c.sub}/{c.ses}/ca.h5")
+        ca = c.ca_labels()
+        if ca is None:
+            # every session has a ca.h5; None means the download failed, and a summary
+            # without it (no roi_qc, no traces) must not be cached as a success
+            raise FileNotFoundError(f"calcium/{c.sub}/{c.ses}/ca.h5 (missing or download failed)")
+        ca_d, ca_attrs = ca
     roi_qc = {k.split("/", 1)[1]: v for k, v in ca_d.items() if k.startswith("roi_qc/")}
     labels, probs = npy("roi_class.npy"), npy("roi_class_prob.npy")
     ca_types = ca_d.get("roi_types")
@@ -1258,6 +1289,11 @@ def collect_rois(c: Ctx) -> dict:
     imaging_fps = float(ca_attrs.get("fps_imaging", 0) or 0)
     if imaging_fps <= 0 and "frame_times" in ca_d:
         imaging_fps = span_fps(ca_d["frame_times"])
+    fps = imaging_fps or pipeline_fps
+    extra, frame_times, trace_source = roi_extra_traces(c, F, Fneu, fps)
+    if stage1_only and frame_times is not None and len(frame_times) > 1:
+        imaging_fps = span_fps(frame_times)
+        fps = imaging_fps
     feats = recomputed = None
     repro: dict = {
         "pipeline_fps": pipeline_fps,
@@ -1282,7 +1318,9 @@ def collect_rois(c: Ctx) -> dict:
             repro["pipeline_label_changes"] = int((p_pipe.argmax(axis=1) != labels).sum())
         if imaging_fps > 0:
             feats, recomputed = predict(imaging_fps)
-    asset_key = write_roi_asset(c, ops, stat, labels, F, Fneu, imaging_fps or pipeline_fps)
+    asset_key = write_roi_asset(
+        c, ops, stat, labels, F, Fneu, fps, extra=(extra, frame_times, trace_source)
+    )
     s = qroi.summarise_rois(
         labels,
         probs,
@@ -1303,6 +1341,13 @@ def collect_rois(c: Ctx) -> dict:
         ca_nframes=len(ca_d["frame_times"]) if "frame_times" in ca_d else None,
         imaging_fps=imaging_fps or None,
     )
+    s["stage1_only"] = stage1_only
+    s["trace_source"] = trace_source
+    dff = extra.get("dff")
+    cells = np.flatnonzero(np.isin(np.asarray(labels), (1, 2)))  # soma, dendrite
+    if dff is not None and np.ndim(dff) == 2 and len(dff) == len(stat) and fps > 0:
+        s["neighbours"] = qs2p.correlated_neighbours(stat, dff, cells, fps)
+        s["synchrony"] = qs2p.population_synchrony(dff, cells, fps)
     s["asset"] = asset_key
     fields = qra.stat_fields(stat, npy("iscell.npy"))
     s["stat_fields"] = {
@@ -1356,8 +1401,12 @@ def write_roi_asset(
     F: np.ndarray | None,
     Fneu: np.ndarray | None,
     fps: float,
+    extra: tuple[dict[str, np.ndarray], np.ndarray | None, str] | None = None,
 ) -> str | None:
     """Write the lazily loaded Suite2p inspection asset of one session.
+
+    ``extra`` is the result of :func:`roi_extra_traces` when the caller has
+    it already; it is fetched here otherwise.
 
     ``results/qc/assets/rois/<sub>_<ses>.json``: summary images, ROI pixel
     weights, registration offsets and the F / Fneu / F_corr / dF/F / CASCADE
@@ -1370,19 +1419,22 @@ def write_roi_asset(
     if "Ly" not in ops or "Lx" not in ops:
         return None
     n = len(stat)
-    got = c.ca(lambda k: k in ROI_ASSET_CA_KEYS)
-    ca_d = got[0] if got is not None else {}
+    more, frame_times, source = extra if extra is not None else roi_extra_traces(c, F, Fneu, fps)
     traces: dict[str, np.ndarray | None] = {"F": F, "Fneu": Fneu}
     for k in ("F_corr", "dff", "spikes"):
-        traces[k] = ca_d.get(k)
+        traces[k] = more.get(k)
     traces = {k: v for k, v in traces.items() if v is not None and np.ndim(v) == 2 and len(v) == n}
+    n_frames = max((int(v.shape[1]) for v in traces.values()), default=0)
     light = None
     kin = c.kinematics()
-    if kin is not None and "frame_times" in ca_d and "light_on" in kin[0]:
+    if kin is not None and frame_times is not None and "light_on" in kin[0]:
         kt, kl = kin[0]["frame_times"], kin[0]["light_on"].astype(float)
-        light = kl[np.clip(np.searchsorted(kt, ca_d["frame_times"]), 0, kt.size - 1)]
+        # timestamps.h5 can hold one pulse more than the movie has frames
+        ft = np.asarray(frame_times)[:n_frames] if n_frames else np.asarray(frame_times)
+        light = kl[np.clip(np.searchsorted(kt, ft), 0, kt.size - 1)]
     sel = np.flatnonzero(np.isin(np.asarray(labels), (1, 2)))  # soma, dendrite
     asset = qra.session_asset(ops, stat, traces, sel, fps=fps, light_on=light)
+    asset["trace_source"] = source
     key = f"{c.sub}_{c.ses}"
     path = OUT_DIR / "assets" / "rois" / f"{key}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1393,7 +1445,7 @@ def write_roi_asset(
         rest = np.setdiff1d(np.arange(n), sel)
         size = _write_asset("rois_all", key, qra.lowres_traces(traces["dff"], rest, fps))
         log.info("rois_all asset %s: %.2f MB (%d ROIs)", key, size / 1e6, rest.size)
-    del traces, ca_d
+    del traces, more
     return key
 
 
@@ -1564,6 +1616,12 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - S3 entry p
         help="skip the tracking frame viewer (downloads each raw overhead video)",
     )
     ap.add_argument(
+        "--rois-stage1-only",
+        action="store_true",
+        help="build the Suite2p page from the stage 1 outputs alone: ca.h5 is not read, and "
+        "the traces are a preview (F - 0.7 Fneu, rolling baseline)",
+    )
+    ap.add_argument(
         "--local-root",
         default=os.environ.get("HM2P_DERIVATIVES_MIRROR"),
         help="local mirror of the derivatives bucket; objects in it are not fetched from S3",
@@ -1583,6 +1641,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - S3 entry p
         # frame-viewer and grid-movie session fail.
         Path(a.tmp_dir).mkdir(parents=True, exist_ok=True)
     TRACKING_MEDIA.update(frames=not a.no_tracking_frames, tmp_dir=a.tmp_dir)
+    ROI_OPTIONS.update(stage1_only=a.rois_stage1_only)
     SYLLABLE_MEDIA.update(
         enabled=not a.no_syllable_media, clips=not a.no_syllable_clips, tmp_dir=a.tmp_dir
     )
