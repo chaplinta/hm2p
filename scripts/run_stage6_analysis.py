@@ -90,6 +90,21 @@ def load_h5(path: Path) -> dict:
         return _load_group(f)
 
 
+def frames_to_use(sync: dict) -> np.ndarray:
+    """Frames that enter the analysis: not ``bad_behav`` and not ``bad_frames``.
+
+    ``bad_frames`` of sync.h5 is ``bad_behav`` or a bad imaging frame (marked by
+    Suite2p, listed in ``bad_2p_frames``, or with a lost image; stage 1 frame
+    mask). Earlier versions of this script used ``bad_behav`` alone, so bad
+    imaging frames entered the tuning curves.
+    """
+    bad = np.asarray(sync["bad_behav"]).astype(bool)
+    extra = sync.get("bad_frames")
+    if extra is not None and len(extra) == len(bad):
+        bad = bad | np.asarray(extra).astype(bool)
+    return ~bad
+
+
 def run_analysis_all_signals(
     sync: dict,
     params: AnalysisParams,
@@ -152,8 +167,7 @@ def run_analysis_all_signals(
     y_mm = sync["y_mm"]
     speed = sync["speed_cm_s"]
     light_on = sync["light_on"].astype(bool)
-    bad_behav = sync["bad_behav"].astype(bool)
-    active_mask = ~bad_behav
+    active_mask = frames_to_use(sync)
 
     # Maze-registered coordinates for junction/corridor classification (H-N13).
     # sync.h5 is already at imaging rate, so no resampling is needed.

@@ -100,3 +100,16 @@ def test_deliver_analysis(tmp_path: Path) -> None:
     local = tmp_path / "trial" / "analysis"
     rs6.deliver_analysis(s3, out, f"analysis/{SUB}/{SES}/analysis.h5", EXP, local)
     assert s3.uploads == [] and (local / f"{EXP}.analysis.h5").read_bytes() == b"analysis"
+
+
+def test_frames_to_use_leaves_out_bad_behaviour_and_bad_imaging_frames() -> None:
+    bad_behav = np.array([0, 1, 0, 0, 0], dtype=np.uint8)
+    bad_frames = np.array([0, 1, 0, 1, 0], dtype=bool)  # bad_behav or bad imaging
+    use = rs6.frames_to_use({"bad_behav": bad_behav, "bad_frames": bad_frames})
+    np.testing.assert_array_equal(use, [True, False, True, False, True])
+    # sync.h5 without bad_frames, or with another length: bad_behav alone
+    np.testing.assert_array_equal(
+        rs6.frames_to_use({"bad_behav": bad_behav}), ~bad_behav.astype(bool)
+    )
+    short = {"bad_behav": bad_behav, "bad_frames": bad_frames[:3]}
+    np.testing.assert_array_equal(rs6.frames_to_use(short), ~bad_behav.astype(bool))

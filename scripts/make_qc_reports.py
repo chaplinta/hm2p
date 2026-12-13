@@ -17,8 +17,8 @@ spikes         ``calcium/{sub}/{ses}/ca.h5``
 Per-session summaries are cached in ``results/qc/cache/{report}/`` so an
 interrupted run resumes; ``--refresh`` ignores the cache. Nothing is written
 to S3. ``--classifier-reference`` also computes leave-one-session-out
-predictions on the manually labelled legacy sessions in ``/data/s2p``
-(read-only) for the classifier report.
+predictions on the classifier's training table (the legacy labels,
+``sourcedata/trackers/suite2p/roi_classifier_training.csv``) for the report.
 
 Usage
 -----
@@ -61,7 +61,8 @@ from hm2p.qc import sync as qsync  # noqa: E402
 from hm2p.qc import syllable_media as qsm  # noqa: E402
 from hm2p.qc import syllables as qsyl  # noqa: E402
 from hm2p.qc import tracking as qtrk  # noqa: E402
-from hm2p.qc.common import hist, span_fps  # noqa: E402
+from hm2p.extraction import roi_flags as rflags  # noqa: E402
+from hm2p.qc.common import hist, mask_intervals, span_fps  # noqa: E402
 
 log = logging.getLogger("make_qc_reports")
 
@@ -1348,6 +1349,24 @@ def collect_rois(c: Ctx) -> dict:
     if dff is not None and np.ndim(dff) == 2 and len(dff) == len(stat) and fps > 0:
         s["neighbours"] = qs2p.correlated_neighbours(stat, dff, cells, fps)
         s["synchrony"] = qs2p.population_synchrony(dff, cells, fps)
+        if ops.get("Ly") and ops.get("Lx"):
+            # the flags stage 1 writes (hm2p.extraction.roi_flags), recomputed here
+            flags = rflags.compute_roi_flags(
+                stat, labels, probs, dff, fps, (int(ops["Ly"]), int(ops["Lx"]))
+            )
+            s["flags"] = {k: v.astype(int).tolist() for k, v in flags.items()}
+    if F is not None:
+        mask = rflags.frame_mask(ops.get("badframes"), ops.get("corrXY"), F.shape[1], fps)
+        s["frame_mask"] = {
+            "masked_frac": float((mask > 0).mean()) if mask.size else 0.0,
+            "bad_frac": float(((mask & rflags.FRAME_BAD_SUITE2P) > 0).mean()) if mask.size else 0.0,
+            "low_corr_frac": float(((mask & rflags.FRAME_LOW_CORR) > 0).mean()) if mask.size else 0.0,
+            "intervals_s": [[a / fps, b / fps] for a, b in mask_intervals(mask > 0)] if fps > 0 else [],
+        }
+    legacy = npy("hm2p_legacy_label.npy")
+    if legacy is not None and len(legacy) == len(stat):
+        # label of the legacy ROI at this place (-1 none, 0 rejected, 1 soma, 2 dendrite)
+        s["legacy_label"] = np.asarray(legacy).astype(int).tolist()
     s["asset"] = asset_key
     fields = qra.stat_fields(stat, npy("iscell.npy"))
     s["stat_fields"] = {
@@ -1491,9 +1510,12 @@ def classifier_info(with_reference: bool) -> dict:
     out: dict = {"model": meta}
     ref_path = OUT_DIR / "cache" / "rois" / "_reference.json"
     if with_reference:
-        from hm2p.extraction.roi_training_data import load_all_sessions
+        # the committed training table: no access to the legacy Suite2p folder needed
+        from hm2p.extraction.roi_classifier_fit import read_training_table
 
-        X, y, groups = load_all_sessions()
+        X, y, groups = read_training_table(
+            REPO / "sourcedata" / "trackers" / "suite2p" / "roi_classifier_training.csv"
+        )
         ref = qroi.cv_reference(X, y, groups, meta.get("best_params", {}), n_jobs=-1)
         ref_path.parent.mkdir(parents=True, exist_ok=True)
         ref_path.write_text(json.dumps(ref))
@@ -1599,7 +1621,9 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - S3 entry p
     ap.add_argument("--sessions", nargs="+", help="exp_id values (default: all)")
     ap.add_argument("--refresh", action="store_true", help="ignore cached per-session summaries")
     ap.add_argument(
-        "--classifier-reference", action="store_true", help="LOSO CV on /data/s2p manual labels"
+        "--classifier-reference",
+        action="store_true",
+        help="leave-one-session-out CV on the training table (legacy labels)",
     )
     ap.add_argument(
         "--no-syllable-media",
