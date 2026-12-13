@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Launch an EC2 c5.2xlarge instance to run Suite2p + ROI classification on all sessions.
+"""Launch an EC2 instance that runs Stage 1 (Suite2p + ROI classification).
 
-Usage (from devcontainer or any machine with boto3 + AWS credentials):
+Usage (any machine with boto3 and AWS credentials):
     python scripts/launch_suite2p_ec2.py
     python scripts/launch_suite2p_ec2.py --dry-run    # print user-data without launching
     python scripts/launch_suite2p_ec2.py --status      # instance state + SSH info
@@ -9,18 +9,25 @@ Usage (from devcontainer or any machine with boto3 + AWS credentials):
     python scripts/launch_suite2p_ec2.py --terminate   # kill early if needed
 
 The script:
-1. Launches a c5.2xlarge CPU Spot instance (Suite2p does not need GPU)
-2. Installs hm2p from the git repo (includes suite2p, xgboost, scikit-image)
-3. For each session: downloads TIFFs from S3, runs run_suite2p() which
-   does Suite2p extraction + XGBoost ROI classification, uploads results
-4. Self-terminates when complete
+1. Launches one on-demand CPU instance (c5.2xlarge by default) with the
+   instance profile ``hm2p-ec2-role``. Credentials are never written into the
+   instance user data: without the profile the launch stops.
+2. Installs hm2p from a clone of the repository at ``--branch``.
+3. For each session: downloads the TIFFs and ``timestamps.h5`` from S3, runs
+   ``run_suite2p()`` (Suite2p with the default settings profile, then the ROI
+   classifier) and uploads the outputs under ``--out-prefix``. Nothing is
+   deleted on S3; binaries of the movie are not uploaded.
+4. Terminates itself when done, and after ``--max-hours`` at the latest.
+
+``--out-prefix`` other than ``ca_extraction`` is for trial runs; the launch
+stops if such a prefix already holds objects.
 """
 
 from __future__ import annotations
 
 import argparse
-import configparser
 import json
+import re
 import textwrap
 from pathlib import Path
 
@@ -36,17 +43,31 @@ DERIVATIVES_BUCKET = "hm2p-derivatives"
 INSTANCE_PROFILE_NAME = "hm2p-ec2-role"
 CW_LOG_GROUP = "/hm2p/suite2p"
 TAG = {"Key": "Project", "Value": "hm2p-suite2p"}
-STATE_FILE = Path.home() / ".hm2p-suite2p-instance.json"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+STATE_DIR = REPO_ROOT / "results" / "stage1"  # gitignored
+DEFAULT_OUT_PREFIX = "ca_extraction"
+DEFAULT_MAX_HOURS = 12
 GIT_REPO = "https://github.com/chaplinta/hm2p.git"
 GIT_BRANCH = "main"  # override with --branch
 SUITE2P_VERSION = "1.1.0"  # version that produced the stored ROIs; pinned so re-runs differ only in settings
 
 
-def _keys(tag: str) -> tuple[str, str, Path]:
+def check_out_prefix(out_prefix: str) -> str:
+    """The S3 prefix for the outputs, refused unless it is a plain relative prefix."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*", out_prefix):
+        raise SystemExit(f"not a usable S3 prefix: {out_prefix!r}")
+    return out_prefix
+
+
+def _keys(tag: str, out_prefix: str = DEFAULT_OUT_PREFIX) -> tuple[str, str, Path]:
     """Progress key, log key and local state file for a run tag (parallel runs)."""
     sfx = f"_{tag}" if tag else ""
-    return (f"ca_extraction/_progress{sfx}.json", f"ca_extraction/_suite2p{sfx}.log",
-            Path.home() / f".hm2p-suite2p-instance{sfx}.json")
+    return (
+        f"{out_prefix}/_progress{sfx}.json",
+        f"{out_prefix}/_suite2p{sfx}.log",
+        STATE_DIR / f"instance{sfx}.json",
+    )
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -61,20 +82,6 @@ def has_instance_profile() -> bool:
         return len(resp["InstanceProfile"]["Roles"]) > 0
     except Exception:
         return False
-
-
-def get_s3_credentials() -> tuple[str, str, str]:
-    """Read hm2p-agent S3 credentials from ~/.aws/credentials."""
-    creds = configparser.ConfigParser()
-    creds.read(Path.home() / ".aws" / "credentials")
-    for profile in ["hm2p-agent", "default"]:
-        if profile in creds:
-            return (
-                creds[profile]["aws_access_key_id"],
-                creds[profile]["aws_secret_access_key"],
-                REGION,
-            )
-    raise SystemExit("No AWS credentials found in ~/.aws/credentials")
 
 
 def get_sessions() -> list[dict]:
@@ -104,43 +111,29 @@ def get_sessions() -> list[dict]:
 
 def build_user_data(
     sessions: list[dict],
-    use_instance_profile: bool = False,
     branch: str = GIT_BRANCH,
     tag: str = "",
+    out_prefix: str = DEFAULT_OUT_PREFIX,
+    max_hours: int = DEFAULT_MAX_HOURS,
 ) -> str:
-    """Build the cloud-init user-data script."""
-    session_json = json.dumps(sessions)
-    progress_key, log_key, _state = _keys(tag)
+    """Build the cloud-init user-data script.
 
-    # AWS credentials block
-    if use_instance_profile:
-        creds_block = textwrap.dedent(f"""\
-            mkdir -p /root/.aws
-            cat > /root/.aws/config << 'CONF'
-            [default]
-            region = {REGION}
-            output = json
-            CONF
-            sed -i 's/^            //' /root/.aws/config
-            echo "Using IAM instance profile for AWS access"
-        """)
-    else:
-        key_id, secret, region = get_s3_credentials()
-        creds_block = textwrap.dedent(f"""\
-            mkdir -p /root/.aws
-            cat > /root/.aws/credentials << 'CREDS'
-            [default]
-            aws_access_key_id = {key_id}
-            aws_secret_access_key = {secret}
-            CREDS
-            cat > /root/.aws/config << 'CONF'
-            [default]
-            region = {region}
-            output = json
-            CONF
-            sed -i 's/^            //' /root/.aws/credentials /root/.aws/config
-            echo "Using embedded AWS credentials"
-        """)
+    The instance reads S3 through its instance profile; the script holds no
+    credentials.
+    """
+    out_prefix = check_out_prefix(out_prefix)
+    session_json = json.dumps(sessions)
+    progress_key, log_key, _state = _keys(tag, out_prefix)
+
+    creds_block = textwrap.dedent(f"""\
+        mkdir -p /root/.aws
+        cat > /root/.aws/config << 'CONF'
+        [default]
+        region = {REGION}
+        output = json
+        CONF
+        echo "Using IAM instance profile for AWS access"
+    """)
 
     script = textwrap.dedent(f"""\
         #!/bin/bash
@@ -153,6 +146,9 @@ def build_user_data(
             aws s3 cp /var/log/hm2p-suite2p.log s3://{DERIVATIVES_BUCKET}/{log_key} 2>/dev/null || true
         }}
         trap upload_log EXIT
+
+        # hard stop: the instance terminates on shutdown
+        (sleep $(({max_hours} * 3600)); echo "TIMEOUT after {max_hours} h"; upload_log; shutdown -h now) &
 
 {textwrap.indent(creds_block, "        ")}
 
@@ -197,6 +193,8 @@ def build_user_data(
         git clone -q --branch {branch} --depth 1 {GIT_REPO} /opt/hm2p-repo
         # editable: roi_classify finds the model under <repo>/sourcedata/
         uv pip install -q --python /opt/hm2p/bin/python --no-deps -e /opt/hm2p-repo
+        echo "hm2p commit: $(git -C /opt/hm2p-repo log -1 --format='%H %s')"
+        echo "CPUs: $(nproc)"
 
         /opt/hm2p/bin/python -c "import importlib.metadata as m; print('suite2p', m.version('suite2p'))"
         /opt/hm2p/bin/python -c "import xgboost; print(f'xgboost {{xgboost.__version__}}')"
@@ -208,7 +206,7 @@ def build_user_data(
         mkdir -p $WORK
 
         echo "$SESSIONS" | /opt/hm2p/bin/python -c "
-        import json, sys, subprocess, shutil, datetime, gc
+        import json, sys, subprocess, shutil, datetime, gc, time
         from pathlib import Path
 
         sessions = json.load(sys.stdin)
@@ -241,6 +239,7 @@ def build_user_data(
             exp_id = ses['exp_id']
             print(f'\\n=== [{{i}}/{{total}}] {{sub}}/{{ses_id}} ({{exp_id}}) ===', flush=True)
             update_progress(f'Processing {{i}}/{{total}}: {{sub}}/{{ses_id}}')
+            t_session = time.time()
 
             tiff_dir = work / 'input' / sub / ses_id / 'funcimg'
             out_dir = work / 'output' / sub / ses_id
@@ -307,11 +306,13 @@ def build_user_data(
             # Upload results to S3
             s2p_out = out_dir / 'suite2p'
             if s2p_out.exists():
-                s3_dest = f's3://{DERIVATIVES_BUCKET}/ca_extraction/{{sub}}/{{ses_id}}/suite2p/'
+                s3_dest = f's3://{DERIVATIVES_BUCKET}/{out_prefix}/{{sub}}/{{ses_id}}/suite2p/'
                 print(f'  Uploading to {{s3_dest}}...', flush=True)
-                # nothing is deleted on S3: files of the same name get a new version
+                # nothing is deleted on S3: files of the same name get a new version.
+                # Binaries of the movie (registered and raw) are not uploaded.
                 ret = subprocess.run([
                     'aws', 's3', 'sync', str(s2p_out), s3_dest,
+                    '--exclude', '*.bin',
                 ], capture_output=True, text=True)
                 if ret.returncode != 0:
                     print(f'  ERROR uploading: {{ret.stderr}}', flush=True)
@@ -319,6 +320,7 @@ def build_user_data(
                 else:
                     print(f'  Upload DONE', flush=True)
                     completed.append(exp_id)
+                    print(f'  Session took {{(time.time() - t_session) / 60:.1f}} min', flush=True)
             else:
                 print(f'  WARNING: suite2p output dir not found', flush=True)
                 failed.append(exp_id)
@@ -339,7 +341,8 @@ def build_user_data(
 
         echo ""
         echo "=== Suite2p run complete: $(date -u) ==="
-        echo "Shutting down in 60 seconds (cancel with: sudo shutdown -c)"
+        upload_log
+        echo "Shutting down in 60 seconds; the instance terminates on shutdown"
         sleep 60
         shutdown -h now
     """)
@@ -414,30 +417,53 @@ def select_sessions(wanted: list[str] | None) -> list[dict]:
     return sel
 
 
+def prefix_has_objects(s3, out_prefix: str) -> bool:
+    """Whether anything is stored under ``out_prefix/`` in the derivatives bucket."""
+    resp = s3.list_objects_v2(Bucket=DERIVATIVES_BUCKET, Prefix=f"{out_prefix}/", MaxKeys=1)
+    return bool(resp.get("KeyCount", 0))
+
+
+def check_launch(out_prefix: str, profile_present: bool, prefix_in_use: bool) -> None:
+    """Stop a launch that would embed credentials or write into a used trial prefix."""
+    if not profile_present:
+        raise SystemExit(
+            f"instance profile {INSTANCE_PROFILE_NAME!r} not found: not launching "
+            "(credentials are never written into the instance user data)"
+        )
+    if out_prefix != DEFAULT_OUT_PREFIX and prefix_in_use:
+        raise SystemExit(f"s3://{DERIVATIVES_BUCKET}/{out_prefix}/ is not empty: not launching")
+
+
 def launch(args):
-    """Launch the Spot instance."""
+    """Launch the instance."""
     ec2 = boto3.client("ec2", region_name=REGION)
 
     sessions = select_sessions(args.sessions)
     print(f"Will process {len(sessions)} sessions")
 
+    out_prefix = check_out_prefix(args.out_prefix)
+    in_use = out_prefix != DEFAULT_OUT_PREFIX and prefix_has_objects(
+        boto3.client("s3", region_name=REGION), out_prefix
+    )
+    check_launch(out_prefix, has_instance_profile(), in_use)
+    print(f"Using IAM instance profile: {INSTANCE_PROFILE_NAME}")
+    print(f"Outputs go to s3://{DERIVATIVES_BUCKET}/{out_prefix}/")
+
     key_name = ensure_key_pair(ec2)
     sg_id = ensure_security_group(ec2)
 
-    use_profile = args.use_profile or has_instance_profile()
-    if use_profile:
-        print(f"Using IAM instance profile: {INSTANCE_PROFILE_NAME}")
-    else:
-        print("No IAM instance profile — embedding S3 credentials in user-data")
-
     user_data = build_user_data(
-        sessions, use_instance_profile=use_profile, branch=args.branch, tag=args.tag
+        sessions,
+        branch=args.branch,
+        tag=args.tag,
+        out_prefix=out_prefix,
+        max_hours=args.max_hours,
     )
-    state_file = _keys(args.tag)[2]
+    state_file = _keys(args.tag, out_prefix)[2]
 
     launch_kwargs = {
         "ImageId": AMI_ID,
-        "InstanceType": INSTANCE_TYPE,
+        "InstanceType": args.instance_type,
         "KeyName": key_name,
         "SecurityGroupIds": [sg_id],
         "MinCount": 1,
@@ -451,7 +477,9 @@ def launch(args):
             },
         }],
         "UserData": user_data,
-        "InstanceInitiatedShutdownBehavior": "stop",  # stop (not terminate) so we can debug failures
+        # terminate on shutdown: a stopped instance would keep its disk and its cost
+        "InstanceInitiatedShutdownBehavior": "terminate",
+        "IamInstanceProfile": {"Name": INSTANCE_PROFILE_NAME},
         "TagSpecifications": [{
             "ResourceType": "instance",
             "Tags": [
@@ -461,16 +489,16 @@ def launch(args):
         }],
     }
 
-    if use_profile:
-        launch_kwargs["IamInstanceProfile"] = {"Name": INSTANCE_PROFILE_NAME}
-
     resp = ec2.run_instances(**launch_kwargs)
 
     instance_id = resp["Instances"][0]["InstanceId"]
     print(f"\nInstance launched: {instance_id}")
-    print(f"Type: {INSTANCE_TYPE} (~$0.14 USD/hr on-demand)")
+    print(f"Type: {args.instance_type}, on-demand; hard stop after {args.max_hours} h")
 
-    state_file.write_text(json.dumps({"instance_id": instance_id, "region": REGION}))
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    state_file.write_text(
+        json.dumps({"instance_id": instance_id, "region": REGION, "out_prefix": out_prefix})
+    )
 
     print("Waiting for instance to start...", end="", flush=True)
     waiter = ec2.get_waiter("instance_running")
@@ -487,8 +515,8 @@ def launch(args):
 
 
 def status(args):
-    STATE_FILE = _keys(args.tag)[2]  # noqa: N806
     """Check instance status."""
+    STATE_FILE = _keys(args.tag, args.out_prefix)[2]  # noqa: N806
     if not STATE_FILE.exists():
         print("No active instance. Run without --status to launch.")
         return
@@ -518,7 +546,7 @@ def progress(args):
     s3 = boto3.client("s3", region_name=REGION)
     with tempfile.NamedTemporaryFile(suffix=".json") as f:
         try:
-            s3.download_file(DERIVATIVES_BUCKET, _keys(args.tag)[0], f.name)
+            s3.download_file(DERIVATIVES_BUCKET, _keys(args.tag, args.out_prefix)[0], f.name)
             data = json.loads(Path(f.name).read_text())
             print(json.dumps(data, indent=2))
         except Exception as e:
@@ -526,8 +554,8 @@ def progress(args):
 
 
 def terminate(args):
-    STATE_FILE = _keys(args.tag)[2]  # noqa: N806
     """Terminate the instance."""
+    STATE_FILE = _keys(args.tag, args.out_prefix)[2]  # noqa: N806
     if not STATE_FILE.exists():
         print("No active instance.")
         return
@@ -548,10 +576,21 @@ def main():
     group.add_argument("--progress", action="store_true", help="Show S3 progress")
     group.add_argument("--terminate", action="store_true", help="Terminate instance")
     group.add_argument("--dry-run", action="store_true", help="Print user-data without launching")
-    parser.add_argument("--use-profile", action="store_true", help="Force IAM instance profile")
     parser.add_argument("--sessions", nargs="+", metavar="EXP_ID", help="Only these sessions")
     parser.add_argument("--branch", default=GIT_BRANCH, help="git branch to install")
     parser.add_argument("--tag", default="", help="run tag for parallel runs (progress/log/state)")
+    parser.add_argument(
+        "--out-prefix",
+        default=DEFAULT_OUT_PREFIX,
+        help="S3 prefix for the outputs in the derivatives bucket; another prefix is a trial",
+    )
+    parser.add_argument("--instance-type", default=INSTANCE_TYPE)
+    parser.add_argument(
+        "--max-hours",
+        type=int,
+        default=DEFAULT_MAX_HOURS,
+        help="the instance shuts down (and terminates) after this many hours at the latest",
+    )
     args = parser.parse_args()
 
     if args.status:
@@ -561,7 +600,15 @@ def main():
     elif args.terminate:
         terminate(args)
     elif args.dry_run:
-        print(build_user_data(select_sessions(args.sessions), branch=args.branch, tag=args.tag))
+        print(
+            build_user_data(
+                select_sessions(args.sessions),
+                branch=args.branch,
+                tag=args.tag,
+                out_prefix=args.out_prefix,
+                max_hours=args.max_hours,
+            )
+        )
     else:
         launch(args)
 

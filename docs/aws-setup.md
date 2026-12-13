@@ -131,7 +131,7 @@ aws s3api put-bucket-lifecycle-configuration \
 ## 6. EC2 IAM Role + Instance Profile
 
 EC2 instances need an IAM role to access S3 and CloudWatch without embedded credentials.
-The `launch_suite2p_ec2.py` script auto-detects the instance profile and uses it.
+The `launch_suite2p_ec2.py` script requires the instance profile and does not launch without it.
 
 ### What was created
 
@@ -168,27 +168,27 @@ python3 scripts/setup_ec2_iam.py --dry-run
 ### How it works
 
 When `launch_suite2p_ec2.py` runs:
-1. It tries to detect the instance profile via IAM API
-2. If found (or if `--use-profile` is passed), it attaches the profile to the instance
-   and skips embedding credentials in user-data
-3. If not found, it falls back to embedding S3 credentials from `~/.aws/credentials`
+1. It looks up the instance profile through the IAM API.
+2. If the profile exists, it attaches it to the instance. The instance user data holds
+   no credentials.
+3. If the profile is not found, the launch stops. Credentials are never written into
+   the user data. (Until December 2026 the script fell back to embedding the S3
+   credentials of `~/.aws/credentials`; that path was removed.)
 
-The IAM endpoint is blocked from the devcontainer, so use `--use-profile` to force it:
+The instance terminates itself when the run ends, and after `--max-hours` (default 12)
+at the latest. Outputs go to `s3://hm2p-derivatives/ca_extraction/` unless `--out-prefix`
+names another prefix for a trial run; a trial prefix that already holds objects is
+refused. Nothing is deleted on S3.
+
+### Monitoring
+
+The instance copies its log to `<out-prefix>/_suite2p[_<tag>].log` and a progress file to
+`<out-prefix>/_progress[_<tag>].json` in the derivatives bucket:
 
 ```bash
-python scripts/launch_suite2p_ec2.py --use-profile
+python scripts/launch_suite2p_ec2.py --progress
+python scripts/launch_suite2p_ec2.py --status
 ```
-
-### Monitoring with CloudWatch
-
-When the instance profile is used, logs stream to CloudWatch automatically:
-
-```bash
-# From devcontainer
-python scripts/launch_suite2p_ec2.py --logs
-```
-
-Or view in the AWS Console: CloudWatch → Log groups → `/hm2p/suite2p`.
 
 ---
 
