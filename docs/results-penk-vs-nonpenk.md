@@ -6,6 +6,11 @@ every test and the order in which decisions were made, is
 Where numbers differ between this summary and the log, the log is
 authoritative. Figures are produced by `scripts/make_penk_figures.py`.
 
+**2026-12-13: every number on this page predates the re-run of stage 1** with the
+legacy Suite2p settings, which changed the ROIs. The page
+`docs/results-penk-vs-nonpenk.html` named below was removed on that date, with
+the stage 4 to 6 outputs it was built from; nothing here has been recomputed.
+
 **2026-11-06: most numbers below predate the 2026-11 re-run** (head direction
 recomputed, Suite2p re-run at ~9.6 Hz, FISSA for all 26 sessions, CASCADE
 units corrected). They were not recomputed here; the current values are in

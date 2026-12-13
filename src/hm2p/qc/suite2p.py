@@ -250,3 +250,188 @@ def suite2p_checks(
         "n_overlap_pairs": None if pairs is None else len(pairs),
         "raw_f_change": None if f_arr is None else raw_f_change(f_arr, cell),
     }
+
+
+# --- measures on the traces of the accepted ROIs -----------------------------
+
+PREVIEW_NEUROPIL_COEFFICIENT = 0.7  # as Suite2p's default and the "fixed" method of stage 4
+NEIGHBOUR_MAX_DIST_PX = 20.0  # centres closer than this are neighbours
+NEIGHBOUR_MIN_CORR = 0.7  # correlation of one-second means above which two traces agree
+COACTIVE_Z = 3.0  # robust z-score above which an ROI counts as active in a bin
+COACTIVE_FRAC = 0.5  # share of ROIs active together that counts as a population event
+
+
+def preview_traces(
+    f: npt.ArrayLike,
+    fneu: npt.ArrayLike,
+    fps: float,
+    coefficient: float = PREVIEW_NEUROPIL_COEFFICIENT,
+) -> dict[str, np.ndarray]:
+    """Neuropil-corrected fluorescence and dF/F computed from Suite2p's traces alone.
+
+    For looking at a Suite2p run before stage 4 has been run on it:
+    ``F_corr = F - coefficient * Fneu`` and dF/F against the rolling baseline
+    of stage 4 (:func:`hm2p.calcium.dff.compute_baseline`). Stage 4 itself
+    uses FISSA for the neuropil by default, so these traces are a preview and
+    not the pipeline's dF/F.
+
+    Returns
+    -------
+    dict
+        ``{"F_corr", "dff"}``, each ``(n_rois, n_frames)`` float32.
+    """
+    from hm2p.calcium.dff import compute_baseline, compute_dff
+    from hm2p.calcium.neuropil import subtract_fixed_coefficient
+
+    f_arr = np.asarray(f, dtype=np.float32)
+    f_corr = subtract_fixed_coefficient(f_arr, np.asarray(fneu, dtype=np.float32), coefficient)
+    if f_corr.size == 0:
+        return {"F_corr": f_corr, "dff": f_corr.copy()}
+    f0 = compute_baseline(f_corr, fps)
+    return {"F_corr": f_corr.astype(np.float32), "dff": compute_dff(f_corr, f0)}
+
+
+def _one_second_means(traces: np.ndarray, fps: float) -> np.ndarray:
+    k = max(1, round(fps)) if fps and fps > 0 else 1
+    n = (traces.shape[1] // k) * k
+    if n == 0:
+        return traces[:, :0]
+    return traces[:, :n].reshape(traces.shape[0], n // k, k).mean(axis=2)
+
+
+def _rank_correlation(binned: np.ndarray) -> np.ndarray:
+    """Spearman correlation between rows; NaN for rows that are constant or not finite."""
+    from scipy.stats import rankdata
+
+    n = binned.shape[0]
+    out = np.full((n, n), np.nan)
+    if binned.shape[1] < 3:
+        return out
+    usable = np.isfinite(binned).all(axis=1) & (np.ptp(binned, axis=1) > 0)
+    if usable.any():
+        ranks = np.apply_along_axis(rankdata, 1, binned[usable])
+        idx = np.flatnonzero(usable)
+        out[np.ix_(idx, idx)] = np.atleast_2d(np.corrcoef(ranks))
+    return out
+
+
+def correlated_neighbours(
+    stat: list[dict],
+    traces: npt.ArrayLike,
+    rois: npt.ArrayLike,
+    fps: float,
+    max_dist_px: float = NEIGHBOUR_MAX_DIST_PX,
+    min_corr: float = NEIGHBOUR_MIN_CORR,
+) -> list[dict]:
+    """Pairs of nearby ROIs whose traces rise and fall together.
+
+    Two ROIs whose centres (``stat["med"]``) are within *max_dist_px* and
+    whose one-second-mean traces have a correlation coefficient of at least
+    *min_corr* may be parts of one cell (a soma detected as two ROIs, or a
+    soma and its proximal dendrite). The pair is a candidate to look at, not
+    a verdict.
+
+    The coefficient is the product-moment correlation, used here as a
+    description of how alike two traces are and not as a statistical test.
+    A rank correlation is not used: calcium transients are sparse, most bins
+    hold only noise, and their ranks dilute the agreement of the transients.
+
+    Parameters
+    ----------
+    stat
+        Suite2p ``stat`` entries with ``med`` (row, column).
+    traces
+        ``(n_rois, n_frames)`` array, rows in ``stat`` order (dF/F).
+    rois
+        ROI indices to compare (for example soma and dendrite).
+    fps
+        Imaging frame rate (Hz), for the one-second means.
+
+    Returns
+    -------
+    list of dict
+        ``{"a", "b", "dist", "corr"}`` with ``a < b``, highest correlation first.
+    """
+    arr = np.asarray(traces, dtype=np.float64)
+    sel = np.asarray(rois, dtype=np.int64).ravel()
+    sel = sel[sel < min(len(stat), arr.shape[0] if arr.ndim == 2 else 0)]
+    if arr.ndim != 2 or sel.size < 2:
+        return []
+    binned = _one_second_means(arr[sel], fps)
+    corr = np.full((sel.size, sel.size), np.nan)
+    usable = np.isfinite(binned).all(axis=1) & (np.ptp(binned, axis=1) > 0)
+    if binned.shape[1] >= 3 and usable.sum() >= 2:
+        idx = np.flatnonzero(usable)
+        corr[np.ix_(idx, idx)] = np.corrcoef(binned[usable])
+    med = np.array([stat[int(i)].get("med", (np.nan, np.nan)) for i in sel], dtype=np.float64)
+    out = []
+    for p in range(sel.size):
+        for q in range(p + 1, sel.size):
+            dist = float(np.hypot(*(med[p] - med[q])))
+            c = corr[p, q]
+            if np.isfinite(c) and np.isfinite(dist) and dist <= max_dist_px and c >= min_corr:
+                out.append(
+                    {"a": int(sel[p]), "b": int(sel[q]), "dist": fnum(dist, 1), "corr": fnum(c, 3)}
+                )
+    return sorted(out, key=lambda r: -r["corr"])
+
+
+def population_synchrony(
+    traces: npt.ArrayLike,
+    rois: npt.ArrayLike,
+    fps: float,
+    z: float = COACTIVE_Z,
+    frac: float = COACTIVE_FRAC,
+) -> dict:
+    """How far the selected ROIs are active together.
+
+    Each trace is reduced to one-second means and scaled to a robust z-score
+    (median and 1.4826 x median absolute deviation). An ROI is active in a
+    bin when its z-score exceeds *z*. Reported: the largest share of ROIs
+    active in one bin, the seconds in which at least *frac* of the ROIs are
+    active and the number of separate such periods, and the median Spearman
+    correlation over all pairs. Long or frequent periods with most ROIs
+    active, or a high median correlation, point to a shared signal (movement
+    left in the movie, neuropil, or synchronous discharges).
+
+    Returns
+    -------
+    dict
+        ``n_rois``, ``max_coactive_frac``, ``coactive_s``, ``n_coactive_events``,
+        ``median_pair_corr``; values are None when fewer than two usable ROIs.
+    """
+    arr = np.asarray(traces, dtype=np.float64)
+    sel = np.asarray(rois, dtype=np.int64).ravel()
+    empty = {
+        "n_rois": 0,
+        "max_coactive_frac": None,
+        "coactive_s": None,
+        "n_coactive_events": None,
+        "median_pair_corr": None,
+    }
+    if arr.ndim != 2:
+        return empty
+    sel = sel[sel < arr.shape[0]]
+    binned = _one_second_means(arr[sel], fps)
+    if binned.shape[0] < 2 or binned.shape[1] < 3:
+        return dict(empty, n_rois=int(binned.shape[0]))
+    med = np.nanmedian(binned, axis=1, keepdims=True)
+    mad = 1.4826 * np.nanmedian(np.abs(binned - med), axis=1, keepdims=True)
+    usable = (mad[:, 0] > 0) & np.isfinite(binned).all(axis=1)
+    if usable.sum() < 2:
+        return dict(empty, n_rois=int(binned.shape[0]))
+    active = (binned[usable] - med[usable]) / mad[usable] > z
+    share = active.mean(axis=0)
+    high = share >= frac
+    starts = int(np.count_nonzero(high[1:] & ~high[:-1]) + int(high[0]))
+    corr = _rank_correlation(binned[usable])
+    pairs = corr[np.triu_indices_from(corr, k=1)]
+    pairs = pairs[np.isfinite(pairs)]
+    bin_s = max(1, round(fps)) / fps if fps and fps > 0 else 1.0
+    return {
+        "n_rois": int(usable.sum()),
+        "max_coactive_frac": fnum(share.max(), 3),
+        "coactive_s": fnum(high.sum() * bin_s, 1),
+        "n_coactive_events": starts,
+        "median_pair_corr": fnum(np.median(pairs), 3) if pairs.size else None,
+    }

@@ -551,3 +551,88 @@ def test_tracking_consistency_reads_kinematics_provenance_and_dlc_meta(fake_s3, 
     # no kinematics, provenance or meta file: nothing to compare
     empty = mqr.tracking_consistency(mqr.Ctx("sub-none", "ses-none", None), "pose/x.h5", 5)
     assert empty["frames_match"] is None and empty["dlc_frame_size"] is None
+
+
+def test_collect_rois_stage1_only_uses_preview_traces(monkeypatch, tmp_path):
+    """With --rois-stage1-only the page is built without ca.h5."""
+    from hm2p.qc.common import decode_i16
+    from tests.qc.test_rois import _disk
+
+    rng = np.random.default_rng(3)
+    n, T = 3, 600
+    stat = np.array(
+        [dict(_disk(10 + 6 * i, 20, 3), lam=np.ones(29), med=(10 + 6 * i, 20)) for i in range(n)],
+        dtype=object,
+    )
+    event = np.zeros(T)
+    event[200:260] = 60 * np.exp(-np.arange(60) / 15.0)
+    event[420:480] = 60 * np.exp(-np.arange(60) / 15.0)
+    fneu = (50 + rng.normal(0, 1, (n, T))).astype(np.float32)
+    cell = 100 + rng.normal(0, 1, (n, T))
+    cell[0] += event
+    cell[2] += event  # ROIs 0 and 2: 12 px apart, same transients
+    F = (cell + 0.7 * fneu).astype(np.float32)
+    base = "ca_extraction/sub-a/ses-a/suite2p/plane0/"
+    ops = {
+        "Ly": 48,
+        "Lx": 40,
+        "fs": 10.0,
+        "nframes": T,
+        "meanImg": rng.normal(size=(48, 40)),
+        "xoff": rng.integers(-2, 3, T),
+        "yoff": rng.integers(-2, 3, T),
+    }
+    # one pulse more than the movie has frames, as in one real session
+    ts = _h5_bytes({"frame_times_imaging": np.arange(T + 1) / 10.0}, {})
+    kin = _h5_bytes(
+        {"frame_times": np.arange(T * 3) / 30.0, "light_on": np.repeat([1, 0], T * 3 // 2)}, {}
+    )
+    store = {
+        base + "stat.npy": _npy(stat, True),
+        base + "ops.npy": _npy(np.array(ops, dtype=object), True),
+        base + "F.npy": _npy(F),
+        base + "Fneu.npy": _npy(fneu),
+        base + "iscell.npy": _npy(np.array([[1, 0.9], [0, 0.2], [1, 0.7]])),
+        base + "roi_class.npy": _npy(np.array([1, 0, 2], dtype=np.int8)),
+        base + "roi_class_prob.npy": _npy(
+            np.array([[0.1, 0.8, 0.1], [0.9, 0.05, 0.05], [0.1, 0.2, 0.7]])
+        ),
+        "movement/sub-a/ses-a/timestamps.h5": ts,
+        "kinematics/sub-a/ses-a/kinematics.h5": kin,
+        # a ca.h5 of an earlier Suite2p run (other ROI count): must not be read
+        "calcium/sub-a/ses-a/ca.h5": _h5_bytes({"dff": np.zeros((7, T), dtype=np.float32)}, {}),
+    }
+    read: list[str] = []
+
+    def fake_get(key, retries=4):
+        read.append(key)
+        return store.get(key)
+
+    class FakeModel:
+        def predict_proba(self, x):
+            return np.tile([0.2, 0.5, 0.3], (len(x), 1))
+
+    from hm2p.extraction.soma_features import FEATURE_COLUMNS
+
+    monkeypatch.setattr(mqr, "get_bytes", fake_get)
+    monkeypatch.setattr(mqr, "get_large_bytes", fake_get)
+    monkeypatch.setattr(mqr, "OUT_DIR", tmp_path)
+    monkeypatch.setattr(mqr, "_MODEL", (FakeModel(), dict.fromkeys(FEATURE_COLUMNS, 0.0), {}))
+    monkeypatch.setitem(mqr.ROI_OPTIONS, "stage1_only", True)
+    s = mqr.collect_rois(mqr.Ctx("sub-a", "ses-a", None))
+    assert not any(k.startswith("calcium/") for k in read)
+    assert s["stage1_only"] is True and s["trace_source"] == "preview"
+    assert s["repro"]["imaging_fps"] == pytest.approx(10.0)
+    assert s["suite2p"]["frames"]["ca_nframes"] is None
+    assert s["suite2p"]["frames"]["fps_match"] is True
+    assert s["roi_qc"] == {}
+    # soma 0 and dendrite 2 share their transients and are 12 px apart
+    assert [(p["a"], p["b"]) for p in s["neighbours"]] == [(0, 2)]
+    assert s["synchrony"]["n_rois"] == 2 and s["synchrony"]["median_pair_corr"] > 0.5
+    a = json.loads((tmp_path / "assets" / "rois" / "sub-a_ses-a.json").read_text())
+    assert a["trace_source"] == "preview"
+    assert set(a["traces"]) == {"F", "Fneu", "F_corr", "dff"}
+    np.testing.assert_allclose(decode_i16(a["traces"]["F_corr"][0]), cell[0], atol=0.05)
+    assert a["dark"] == [[T // 2, T]]
+    low = json.loads((tmp_path / "assets" / "rois_all" / "sub-a_ses-a.json").read_text())
+    assert low["rois"] == [1]
