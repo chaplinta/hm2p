@@ -213,6 +213,19 @@ def run(
             bad_imaging_frames = bad_mask
         else:
             bad_imaging_frames = np.zeros(n_total_frames, dtype=bool)
+        # Frames stage 1 marked to leave out (hm2p.extraction.roi_flags.frame_mask):
+        # Suite2p's bad frames again, and frames whose image is lost or degraded.
+        from hm2p.extraction.roi_flags import read_frame_mask
+
+        stage1_mask = read_frame_mask(plane_dir)
+        if stage1_mask is not None:
+            n_mask = min(len(stage1_mask), n_total_frames)
+            bad_imaging_frames[:n_mask] |= stage1_mask[:n_mask] > 0
+            log.info(
+                "Stage 1 frame mask: %d of %d frames marked",
+                int((stage1_mask > 0).sum()),
+                len(stage1_mask),
+            )
 
     # --- Load ROI classification ---
     # The XGBoost 3-way classifier (soma/dend/artefact) runs at the end of

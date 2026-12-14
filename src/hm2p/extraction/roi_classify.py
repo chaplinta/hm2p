@@ -1,7 +1,8 @@
 """ROI classification inference — apply trained XGBoost model to Suite2p outputs.
 
-Loads the champion XGBoost model from
-``sourcedata/trackers/suite2p/roi_classifier_xgb.joblib``, extracts the
+Loads the XGBoost model from
+``sourcedata/trackers/suite2p/roi_classifier_xgb.ubj`` (fitted from the
+training table by ``scripts/fit_roi_classifier.py``), extracts the
 26-feature set from a session's Suite2p outputs, and writes classification
 results back into the Suite2p directory.
 
@@ -14,6 +15,9 @@ For each session's ``suite2p/plane0/`` directory:
   Column 1: P(soma) from the classifier.
   This ensures the Suite2p GUI shows only soma as "cells", consistent
   with downstream analysis.
+- ``iscell_suite2p.npy`` — the ``iscell.npy`` Suite2p wrote (the verdict of
+  the Suite2p classifier file given to the run), copied once before the
+  first overwrite so that it is not lost.
 
 - ``roi_class.npy`` — shape ``(n_rois,)``, dtype int8.
   Values: 0 = artefact, 1 = soma, 2 = dendrite.
@@ -52,9 +56,11 @@ log = logging.getLogger(__name__)
 
 # Default paths relative to repo root.
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-MODEL_PATH = _REPO_ROOT / "sourcedata" / "trackers" / "suite2p" / "roi_classifier_xgb.joblib"
+MODEL_PATH = _REPO_ROOT / "sourcedata" / "trackers" / "suite2p" / "roi_classifier_xgb.ubj"
 META_PATH = _REPO_ROOT / "sourcedata" / "trackers" / "suite2p" / "roi_classifier_xgb.json"
 MEDIANS_PATH = _REPO_ROOT / "sourcedata" / "trackers" / "suite2p" / "roi_classifier_medians.npy"
+
+SUITE2P_ISCELL_COPY = "iscell_suite2p.npy"
 
 # Label encoding — must match training script.
 LABEL_NAMES = ("artefact", "soma", "dend")
@@ -69,7 +75,8 @@ def load_model(
     Parameters
     ----------
     model_path : Path or None
-        Path to the joblib model file. Defaults to the repo-relative path.
+        Path to the model file: XGBoost's own format, or a ``.joblib`` pickle
+        (earlier models). Defaults to the repo-relative path.
     medians_path : Path or None
         Path to the NaN-fill medians. Defaults to the repo-relative path.
 
@@ -86,7 +93,12 @@ def load_model(
     if not mp.exists():
         raise FileNotFoundError(f"ROI classifier model not found at {mp}")
 
-    model = joblib.load(mp)
+    if mp.suffix == ".joblib":
+        model = joblib.load(mp)
+    else:
+        from hm2p.extraction.roi_classifier_fit import load_classifier
+
+        model = load_classifier(mp)
     medians = np.load(mdp)
     meta = {}
     if mtp.exists():
@@ -202,6 +214,12 @@ def _write_outputs(
 ) -> None:
     """Write classification outputs to the Suite2p plane directory."""
     n_rois = len(labels)
+
+    # Keep what Suite2p wrote (the verdict of its own classifier file) before the
+    # first overwrite. Once roi_class.npy exists, iscell.npy is this module's.
+    iscell_path, kept = plane_dir / "iscell.npy", plane_dir / SUITE2P_ISCELL_COPY
+    if iscell_path.exists() and not kept.exists() and not (plane_dir / "roi_class.npy").exists():
+        np.save(kept, np.load(iscell_path))
 
     # roi_class.npy — primary output
     np.save(plane_dir / "roi_class.npy", labels)

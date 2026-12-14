@@ -739,6 +739,13 @@ def run_suite2p(
         result["n_artefact"],
     )
 
+    # Flags on the ROIs (doubtful soma, pieces of one cell, units) and the mask of
+    # frames to leave out downstream; labels and ROIs are not changed.
+    from hm2p.extraction.roi_flags import flag_session
+
+    counts = flag_session(plane0, fps=fps)
+    log.info("ROI flags: %s", counts)
+
     log.info("Suite2p complete. Output: %s", suite2p_dir)
     return suite2p_dir
 

@@ -360,6 +360,23 @@ def _write_suite2p_with_ops(
 
 
 class TestBadImagingFrames:
+    def test_stage1_frame_mask_joins_suite2p_bad_frames(self, tmp_path: Path) -> None:
+        """Frames of hm2p_frame_mask.npy are bad imaging frames too."""
+        from hm2p.extraction.roi_flags import FRAME_MASK_FILE
+        from hm2p.io.hdf5 import read_h5
+
+        suite2p_dir = tmp_path / "suite2p"
+        _write_suite2p_with_ops(suite2p_dir, n_rois=8, n_frames=200, bad_frame_indices=[5])
+        mask = np.zeros(200, dtype=np.uint8)
+        mask[150:] = 2  # image lost
+        np.save(suite2p_dir / "plane0" / FRAME_MASK_FILE, mask)
+        ts_h5 = tmp_path / "ts.h5"
+        _write_timestamps(ts_h5, n_frames=200, fps=9.6)
+        out = tmp_path / "ca.h5"
+        run(suite2p_dir, ts_h5, session_id="test", output_path=out)
+        bad = read_h5(out)["bad_imaging_frames"].astype(bool)
+        assert bad[5] and bad[150:].all() and bad.sum() == 51
+
     def test_bad_imaging_frames_present_when_ops_has_badframes(self, tmp_path: Path) -> None:
         """bad_imaging_frames written to ca.h5 when ops.npy has badframes."""
         from hm2p.io.hdf5 import read_h5

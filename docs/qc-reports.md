@@ -895,6 +895,53 @@ been run again. The sync page is kept: its checks concern timing and do not
 depend on the ROIs. `metadata/roi_curation.csv` refers to the earlier ROIs
 and does not apply to the new ones.
 
+## ROI classifier from a saved table; ROI flags and frame mask (2026-12-14)
+
+**Classifier.** The model of June 2026 had been fitted on all 3,762 legacy
+ROIs by a script that read the legacy Suite2p folder, and neither the
+features nor the library versions were kept. The features and labels are now
+a table in the repository
+(`sourcedata/trackers/suite2p/roi_classifier_training.csv`, rebuilt from the
+legacy folder with `scripts/fit_roi_classifier.py --build-table`; its column
+medians equal those stored with the June model), and
+`scripts/fit_roi_classifier.py` fits the model from it: every row, class
+weights, the hyperparameters of the June search, seed 42, one thread. The
+model is stored in XGBoost's own format with the table's checksum and the
+library versions. `--check` refits and compares with the stored model (0 of
+3,762 labels differ). The refit differs from the June model in 15 of the
+3,762 training labels; XGBoost 2.1 to 3.2 give the same refit on the same
+machine, so the difference comes from the machine the June model was fitted
+on, which is not reproducible. Re-applied to the stage 1 outputs of
+2026-12-13, 115 of 4,347 labels change (soma 477 to 466, dendrite 612 to
+620). Stage 1 now also keeps the `iscell.npy` Suite2p wrote, as
+`iscell_suite2p.npy`; the run of 2026-12-13 predates this.
+
+**Legacy runs against the re-run.** All 26 legacy soma runs store the
+settings the re-run used (tau 0.7, block 32 x 32, shift limit 0.3, two-step
+registration, denoise, 20,000 binned frames, 100 iterations, at least 100
+neuropil pixels, the soma classifier file). 4,413 legacy ROIs against 4,347;
+2,946 pairs with a mask overlap of at least 0.3. Of 311 ROIs accepted as
+soma in the legacy curation 308 are found (289 soma, 6 dendrite, 13
+artefact); of 239 accepted as dendrite 213 are found (172 dendrite, 11 soma,
+30 artefact). The legacy runs marked 1 or 2 bad frames (56 in
+20221018_10_56_17): the `bad_2p_frames` list was not in effect there.
+
+**Flags** (`hm2p.extraction.roi_flags`, written by stage 1 as
+`hm2p_roi_flags.npz`; labels and ROIs are not changed): `low_prob` (soma
+probability below 0.8), `low_skew` (soma trace skewness below 1), `part_of`
+(a dendrite or smaller soma ROI lying within 2 px of a soma mask for at least
+half its pixels, with a trace correlation of 0.5 or more or at least half
+its pixels shared), `unit` (ROIs joined by a trace correlation of 0.7 or
+more, or as pieces), `keep` (soma or dendrite without the first three).
+Counts are in the page's summary.
+
+**Frame mask** (`hm2p_frame_mask.npy`): frames Suite2p marked bad (which
+include the `bad_2p_frames` list) and frames whose correlation with the
+reference image, smoothed over 2 s, is below half the session median. Stage
+4 adds them to `bad_imaging_frames` of `ca.h5`, stage 5 already combines
+those with `bad_behav` into `bad_frames` of `sync.h5`, and stage 6 now
+leaves `bad_frames` out (it used `bad_behav` alone).
+
 ## Sign-off sheet
 
 `metadata/qc_signoff.csv` records the outcome of the manual check of each

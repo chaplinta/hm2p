@@ -39,6 +39,11 @@ def _stub_roi_classifier(request, monkeypatch):
         "classify_session",
         lambda plane_dir, fps, **kw: {"n_soma": 0, "n_dend": 0, "n_artefact": 0},
     )
+    import hm2p.extraction.roi_flags as rf
+
+    calls = []
+    monkeypatch.setattr(rf, "flag_session", lambda plane_dir, fps, **kw: calls.append(fps) or {})
+    request.node.flag_calls = calls
 
 
 _suite2p_available = False
@@ -922,7 +927,7 @@ class TestStage1Record:
             "legacy_ops_file": None,
         }
 
-    def test_run_suite2p_writes_the_record(self, tmp_path):
+    def test_run_suite2p_writes_the_record(self, request, tmp_path):
         tiff_dir = tmp_path / "tiffs"
         tiff_dir.mkdir()
         (tiff_dir / "data.tif").write_bytes(b"\x00")
@@ -933,3 +938,5 @@ class TestStage1Record:
         got = rs.read_stage1_record(out / "plane0")
         assert got["profile"] == "legacy" and got["tau"] == 0.7 and got["fs"] == 9.6
         assert got["bad_frame_ranges"] == [[2, 4]]
+        # the ROI flags and frame mask are computed after classification, at the same rate
+        assert request.node.flag_calls == [9.6]
