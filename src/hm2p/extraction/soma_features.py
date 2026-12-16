@@ -7,23 +7,39 @@ consumed by :mod:`hm2p.extraction.soma_classifier`.
 
 Feature set
 -----------
-**Shape features** (from each Suite2p ``stat[i]`` dict):
+**Shape features** (computed here from ``ypix``, ``xpix``, ``lam``, ``med``):
 
-- ``radius`` — equivalent disk radius of the ROI footprint (px)
+- ``radius`` — major radius of a 2D Gaussian fitted to the soma crop (px)
 - ``compact`` — ratio of observed mean radial spread to expected spread
   for a disk of equal area.  1.0 = perfect disk; >1 = less compact.
-- ``aspect_ratio`` — major-axis / minor-axis ratio (>= 1 in practice)
+- ``aspect_ratio`` — ``2 * major / (major + minor)`` of that fit: 1 for a
+  disk, towards 2 for a line
 - ``npix`` — number of pixels in the ROI footprint
-- ``npix_norm`` — Suite2p's pixel-count z-score (after soma crop)
-- ``skew`` — skewness of the neuropil-corrected trace (from Suite2p)
+- ``npix_norm`` — pixels in the soma crop, relative to the median of the
+  first 100 ROIs of the run
+- ``solidity`` — pixels in the soma crop / area of their convex hull
+
+**Trace moments** (computed here from ``F - neucoeff * Fneu``):
+
+- ``skew`` — skewness of the neuropil-corrected trace
 - ``std`` — standard deviation of the neuropil-corrected trace
-- ``solidity`` — area / convex hull area.  Compact somas ~1.0.
 
-**Derived shape features** (computed from ``stat[i]``):
+**Derived shape features**:
 
-- ``soma_crop_fraction`` — ``npix_soma / npix``.
-- ``npix_norm_ratio`` — ``npix_norm / npix_norm_no_crop``.
-- ``overlap_fraction`` — fraction of ROI pixels shared with other ROIs.
+- ``soma_crop_fraction`` — pixels in the soma crop / ``npix``.
+- ``npix_norm_ratio`` — ``npix_norm`` / the same measure without the crop.
+- ``overlap_fraction`` — fraction of ROI pixels shared with other ROIs of
+  the run.
+
+These are recomputed instead of read from ``stat`` because Suite2p changed
+them between versions, and the classifier is trained on runs of version
+0.12 and applied to runs of version 1.1: ``solidity`` is not in the 1.1
+``stat``; the ``overlap`` of 0.12 also counts ROIs that were removed before
+the run ended; ``npix_norm`` is relative to the mean in 0.12 and to the
+median in 1.1, in both cases before ROIs were removed; ``compact`` has a
+lower limit of 1 in 1.1 only. The soma crop is the algorithm of both
+versions (``suite2p/detection/stats.py``).
+
 - ``eccentricity`` — from eigenvalues of the 2D pixel coordinate
   covariance matrix.  0 = circle, approaching 1 = elongated.
 - ``lam_cv`` — coefficient of variation of pixel weights (``lam``).
@@ -112,29 +128,10 @@ FEATURE_COLUMNS: tuple[str, ...] = (
 )
 
 
-_STAT_DEFAULTS: dict[str, float] = {
-    "radius": 5.0,
-    "compact": 1.0,
-    "aspect_ratio": 1.0,
-    "npix": 1,
-    "npix_norm": 1.0,
-    "skew": 0.0,
-    "std": 0.0,
-    "solidity": 1.0,
-    "npix_soma": 1,
-    "npix_norm_no_crop": 1.0,
-}
-
-_STAT_FEATURE_KEYS: tuple[str, ...] = (
-    "radius",
-    "compact",
-    "aspect_ratio",
-    "npix",
-    "npix_norm",
-    "skew",
-    "std",
-    "solidity",
-)
+#: Suite2p normalises ROI sizes by its first 100 ROIs (those of largest variance).
+_NORM_FIRST_N = 100
+#: Length unit (px) of the Gaussian fit; only the 0.01 in ``aspect_ratio`` depends on it.
+_FIT_UNIT_PX = 10.0
 
 
 # ---------------------------------------------------------------------------
@@ -488,6 +485,164 @@ def _lam_cv(stat_entry: dict) -> float:
     return float(np.std(lam) / mean_lam)
 
 
+def _row_skew(traces: np.ndarray) -> np.ndarray:
+    """Skewness of every row; 0 for a constant row."""
+    centred = traces - traces.mean(axis=1, keepdims=True)
+    sd = centred.std(axis=1)
+    m3 = (centred**3).mean(axis=1)
+    out = np.zeros(traces.shape[0])
+    ok = sd > 1e-9 * np.maximum(1.0, np.abs(traces).max(axis=1))
+    out[ok] = m3[ok] / sd[ok] ** 3
+    return out
+
+
+def _soma_crop(
+    ypix: np.ndarray,
+    xpix: np.ndarray,
+    lam: np.ndarray,
+    centre: tuple[float, float] | None = None,
+) -> np.ndarray:
+    """Pixels of an ROI inside the radius where its weight stops growing.
+
+    The algorithm of ``suite2p/detection/stats.py`` (the same in versions
+    0.12 and 1.1): the weight within a growing radius about *centre* is
+    accumulated, and the crop ends where its growth falls below a third of
+    the largest growth. ROIs of 10 pixels or fewer are not cropped. *centre*
+    is Suite2p's ``med`` (the peak at which the ROI was detected); without it
+    the pixel closest to the median position is used, as Suite2p does.
+    """
+    crop = np.ones(ypix.size, dtype=bool)
+    if ypix.size <= 10:
+        return crop
+    if centre is None:
+        k = int(np.hypot(xpix - np.median(xpix), ypix - np.median(ypix)).argmin())
+        centre = (float(ypix[k]), float(xpix[k]))
+    dists = np.hypot(ypix - centre[0], xpix - centre[1])
+    radii = np.arange(0, dists.max(), 1)
+    if radii.size < 2:
+        return crop
+    darea = np.diff([lam[dists < r].sum() for r in radii])
+    threshold = darea.max() / 3
+    radius = radii[-1]
+    above = np.flatnonzero(darea > threshold)
+    if above.size:
+        below = np.flatnonzero(darea[above[0] :] < threshold)
+        if below.size:
+            radius = radii[below[0] + above[0]]
+    inside = dists < radius
+    return inside if inside.any() else crop
+
+
+def _solidity(ypix: np.ndarray, xpix: np.ndarray) -> float:
+    """Number of pixels / area of the convex hull of the pixel centres.
+
+    Slightly above 1 for a filled disk, because the hull runs through the
+    centres of the outer pixels. NaN for 10 pixels or fewer, or for pixels on
+    a line.
+    """
+    from scipy.spatial import ConvexHull, QhullError
+
+    if ypix.size <= 10:
+        return float("nan")
+    try:
+        area = float(ConvexHull(np.column_stack([ypix, xpix])).volume)
+    except QhullError:
+        return float("nan")
+    return float(ypix.size / area) if area > 0 else float("nan")
+
+
+def _compactness(ypix: np.ndarray, xpix: np.ndarray) -> float:
+    """Mean distance from the median pixel position / that of a disk of as many pixels."""
+    n = ypix.size
+    if n < 3:
+        return float("nan")
+    r = int(np.ceil(np.sqrt(n / np.pi))) + 2
+    yy, xx = np.mgrid[-r : r + 1, -r : r + 1]
+    disk = float(np.sort(np.hypot(yy, xx).ravel())[:n].mean())
+    spread = float(np.hypot(ypix - np.median(ypix), xpix - np.median(xpix)).mean())
+    return max(1.0, spread / disk)
+
+
+def _gaussian_radii(ypix: np.ndarray, xpix: np.ndarray, lam: np.ndarray) -> tuple[float, float]:
+    """Major and minor radius (px, two standard deviations) of the weighted pixels."""
+    ok = lam > 0
+    if ok.sum() < 3:
+        return float("nan"), float("nan")
+    w = lam[ok] / lam[ok].sum()
+    yx = np.stack([ypix[ok], xpix[ok]]).astype(np.float64)
+    yx = yx - (w * yx).sum(axis=1, keepdims=True)
+    minor, major = 2.0 * np.sqrt(np.maximum(0.0, np.linalg.eigvalsh((yx * w) @ yx.T)))
+    return float(major), float(minor)
+
+
+def mask_shape_features(stat: list[dict]) -> pd.DataFrame:  # type: ignore[type-arg]
+    """Shape features of every ROI of a run, from ``ypix``, ``xpix``, ``lam`` and ``med``.
+
+    The result does not depend on the Suite2p version that wrote ``stat``
+    (see the module docstring). ROIs without pixels give NaN.
+
+    Parameters
+    ----------
+    stat : list of dict
+        Suite2p ``stat.npy`` contents of one run, in Suite2p's order.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Columns ``radius``, ``compact``, ``aspect_ratio``, ``npix``,
+        ``npix_norm``, ``solidity``, ``soma_crop_fraction``,
+        ``npix_norm_ratio``, ``overlap_fraction``.
+
+    References
+    ----------
+    Pachitariu et al. 2017. "Suite2p: beyond 10,000 neurons with standard
+    two-photon microscopy." bioRxiv. doi:10.1101/061507.
+    https://github.com/MouseLand/suite2p
+    """
+    n = len(stat)
+    cols = ("radius", "compact", "aspect_ratio", "npix", "solidity", "overlap_fraction")
+    out = {c: np.full(n, np.nan) for c in cols}
+    n_soma = np.full(n, np.nan)
+    pix: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+    for i, s in enumerate(stat):
+        y, x = s.get("ypix"), s.get("xpix")
+        if y is not None and x is not None and len(y) > 0:
+            pix[i] = (np.asarray(y, dtype=np.int64), np.asarray(x, dtype=np.int64))
+    if pix:
+        y0 = min(int(y.min()) for y, _ in pix.values())
+        x0 = min(int(x.min()) for _, x in pix.values())
+        y1 = max(int(y.max()) for y, _ in pix.values())
+        x1 = max(int(x.max()) for _, x in pix.values())
+        count = np.zeros((y1 - y0 + 1, x1 - x0 + 1), dtype=np.int64)
+        for y, x in pix.values():
+            count[y - y0, x - x0] += 1  # once per ROI, also if a pixel is listed twice
+    for i, (y, x) in pix.items():
+        lam_raw = stat[i].get("lam")
+        lam = np.ones(y.size) if lam_raw is None else np.asarray(lam_raw, dtype=np.float64)
+        med = stat[i].get("med")
+        centre = None if med is None else (float(med[0]), float(med[1]))
+        crop = _soma_crop(y, x, lam, centre)
+        yc, xc = y[crop], x[crop]
+        major, minor = _gaussian_radii(yc, xc, lam[crop])
+        out["radius"][i] = major
+        out["aspect_ratio"][i] = 2 * major / (0.01 * _FIT_UNIT_PX + major + minor)
+        out["compact"][i] = _compactness(yc, xc)
+        out["npix"][i] = y.size
+        out["solidity"][i] = _solidity(yc, xc)
+        out["overlap_fraction"][i] = float((count[y - y0, x - x0] > 1).mean())
+        n_soma[i] = crop.sum()
+    npix = out["npix"]
+    norm_crop, norm_all = np.full(n, np.nan), np.full(n, np.nan)
+    if np.isfinite(npix[:_NORM_FIRST_N]).any():
+        norm_crop = n_soma / np.nanmedian(n_soma[:_NORM_FIRST_N])
+        norm_all = npix / np.nanmedian(npix[:_NORM_FIRST_N])
+    df = pd.DataFrame(out)
+    df["npix_norm"] = norm_crop
+    df["soma_crop_fraction"] = n_soma / npix
+    df["npix_norm_ratio"] = norm_crop / norm_all
+    return df
+
+
 # ---------------------------------------------------------------------------
 # Main extraction
 # ---------------------------------------------------------------------------
@@ -546,30 +701,19 @@ def extract_soma_features(
     fneu_corr_all = _fneu_corr_batch(dff_f64, Fneu_f64)
     max_pw_corr_all = _max_pairwise_corr_batch(dff_f64)
 
+    shapes = mask_shape_features(stat)
+    std_all = F_corr.std(axis=1)
+    skew_all = _row_skew(F_corr)
+
     rows: list[dict[str, float]] = []
     for i in range(n_rois):
         s = stat[i]
         row: dict[str, float] = {}
 
-        # Shape features (direct from stat)
-        for key in _STAT_FEATURE_KEYS:
-            row[key] = float(s.get(key, _STAT_DEFAULTS[key]))
-
-        # Derived shape features
-        npix = max(int(s.get("npix", _STAT_DEFAULTS["npix"])), 1)
-        npix_soma = int(s.get("npix_soma", _STAT_DEFAULTS["npix_soma"]))
-        row["soma_crop_fraction"] = npix_soma / npix
-
-        npix_norm = float(s.get("npix_norm", _STAT_DEFAULTS["npix_norm"]))
-        npix_norm_no_crop = float(s.get("npix_norm_no_crop", _STAT_DEFAULTS["npix_norm_no_crop"]))
-        denom = max(abs(npix_norm_no_crop), 1e-6)
-        row["npix_norm_ratio"] = npix_norm / denom
-
-        overlap = s.get("overlap", None)
-        if overlap is not None and hasattr(overlap, "__len__") and len(overlap) > 0:
-            row["overlap_fraction"] = float(np.sum(overlap)) / len(overlap)
-        else:
-            row["overlap_fraction"] = 0.0
+        # Shape features from the mask, and trace moments (not read from stat)
+        row.update({str(k): float(v) for k, v in shapes.iloc[i].items()})
+        row["skew"] = float(skew_all[i])
+        row["std"] = float(std_all[i])
 
         row["eccentricity"] = _eccentricity(s)
         row["lam_cv"] = _lam_cv(s)

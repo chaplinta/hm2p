@@ -18,9 +18,11 @@ from hm2p.extraction.soma_features import (
     _peak_to_noise,
     _power_slope,
     _quick_dff,
+    _row_skew,
     _signal_to_background,
     _trace_sparsity,
     extract_soma_features,
+    mask_shape_features,
 )
 
 # ---------------------------------------------------------------------------
@@ -338,14 +340,14 @@ class TestExtractSomaFeatures:
         assert df["peak_to_noise_dff"].isna().all()
         assert df["kurtosis"].isna().all()
 
-    def test_missing_stat_keys_use_defaults(self) -> None:
+    def test_rois_without_pixels_give_nan_shapes(self) -> None:
         stat = [{}, {"radius": 7.0}]
         F = np.random.default_rng(11).uniform(100, 500, size=(2, 200)).astype(np.float32)
         Fneu = np.random.default_rng(12).uniform(50, 200, size=(2, 200)).astype(np.float32)
         df = extract_soma_features(stat, F, Fneu, fps=10.0)
-        assert df.iloc[0]["radius"] == pytest.approx(5.0)
-        assert df.iloc[0]["compact"] == pytest.approx(1.0)
-        assert df.iloc[1]["radius"] == pytest.approx(7.0)
+        for col in ("radius", "compact", "aspect_ratio", "npix", "npix_norm", "solidity"):
+            assert df[col].isna().all()
+        assert np.isfinite(df["skew"]).all()
 
     def test_new_features_present(self) -> None:
         rng = np.random.default_rng(70)
@@ -406,3 +408,88 @@ class TestExtractSomaFeatures:
         df = extract_soma_features(stat, F, Fneu, fps=10.0)
         assert isinstance(df, pd.DataFrame)
         assert df.shape == (n_rois, len(FEATURE_COLUMNS))
+
+
+# ---------------------------------------------------------------------------
+# Shape features from the mask
+# ---------------------------------------------------------------------------
+
+
+def _roi(mask: np.ndarray, y0: int = 0, x0: int = 0, **extra: object) -> dict:
+    y, x = np.nonzero(mask)
+    return {"ypix": y + y0, "xpix": x + x0, "lam": np.ones(y.size, dtype=np.float32), **extra}
+
+
+def _disk(r: int) -> np.ndarray:
+    yy, xx = np.mgrid[-r : r + 1, -r : r + 1]
+    return np.hypot(yy, xx) <= r
+
+
+class TestMaskShapeFeatures:
+    def test_disk_line_and_ring(self) -> None:
+        ring = _disk(8) & ~np.pad(_disk(5), 3)
+        line = np.ones((2, 30), dtype=bool)
+        df = mask_shape_features([_roi(_disk(8)), _roi(line, 40, 0), _roi(ring, 80, 0)])
+        disk, thin, hollow = (df.iloc[i] for i in range(3))
+        assert disk["compact"] == pytest.approx(1.0, abs=0.02)
+        assert disk["aspect_ratio"] == pytest.approx(1.0, abs=0.02)
+        assert 1.0 < disk["solidity"] < 1.2
+        assert thin["aspect_ratio"] > 1.5
+        assert hollow["solidity"] < 0.8 < disk["solidity"]
+        assert hollow["compact"] > 1.2
+
+    def test_does_not_read_suite2p_values(self) -> None:
+        plain = mask_shape_features([_roi(_disk(6))])
+        old = {"solidity": 9.0, "compact": 9.0, "radius": 9.0, "npix_norm": 9.0}
+        old["overlap"] = np.ones(int(_disk(6).sum()), dtype=bool)  # type: ignore[assignment]
+        pd.testing.assert_frame_equal(plain, mask_shape_features([_roi(_disk(6), **old)]))
+
+    def test_overlap_counts_rois_of_the_run(self) -> None:
+        block = np.ones((4, 10), dtype=bool)
+        df = mask_shape_features([_roi(block), _roi(block, 0, 5), _roi(block, 20, 20)])
+        np.testing.assert_allclose(df["overlap_fraction"], [0.5, 0.5, 0.0])
+
+    def test_sizes_are_relative_to_the_median_of_the_first_100(self) -> None:
+        small, big = np.ones((3, 3), dtype=bool), np.ones((3, 6), dtype=bool)
+        stat = [_roi(small, 10 * i) for i in range(100)] + [_roi(big, 1000)]
+        df = mask_shape_features(stat)
+        assert df["npix_norm"].iloc[0] == pytest.approx(1.0)
+        assert df["npix_norm"].iloc[100] > 1.0
+
+    def test_crop_is_centred_on_med(self) -> None:
+        # a bright body with a long dim tail: the crop about the body drops the tail
+        mask = np.zeros((11, 60), dtype=bool)
+        mask[:, :11] = _disk(5)
+        mask[5, 11:] = True
+        roi = _roi(mask, med=[5, 5])
+        roi["lam"] = np.where(roi["xpix"] < 11, 1.0, 0.1)
+        df = mask_shape_features([roi])
+        assert df["soma_crop_fraction"].iloc[0] < 0.75
+        assert df["aspect_ratio"].iloc[0] < 1.2
+
+    def test_small_and_collinear_masks_have_no_solidity(self) -> None:
+        df = mask_shape_features(
+            [_roi(np.ones((2, 2), dtype=bool)), _roi(np.ones((1, 20), dtype=bool), 30)]
+        )
+        assert df["solidity"].isna().all()
+        assert df["npix"].tolist() == [4, 20]
+
+    def test_no_rois_and_no_pixels(self) -> None:
+        assert len(mask_shape_features([])) == 0
+        assert mask_shape_features([{}]).isna().all(axis=None)
+
+    @given(st.integers(2, 12), st.integers(2, 12), st.integers(0, 50), st.integers(0, 50))
+    @settings(max_examples=40, deadline=None)
+    def test_position_does_not_matter(self, h: int, w: int, dy: int, dx: int) -> None:
+        mask = np.ones((h, w), dtype=bool)
+        pd.testing.assert_frame_equal(
+            mask_shape_features([_roi(mask)]), mask_shape_features([_roi(mask, dy, dx)])
+        )
+
+
+def test_row_skew_matches_scipy_and_handles_constant_rows() -> None:
+    from scipy.stats import skew
+
+    x = np.random.default_rng(3).gamma(1.0, size=(4, 500))
+    np.testing.assert_allclose(_row_skew(x), skew(x, axis=1))
+    assert _row_skew(np.full((1, 10), 3.0))[0] == 0.0

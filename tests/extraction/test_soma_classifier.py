@@ -33,7 +33,12 @@ def _features_from_stat(stat: list[dict]) -> pd.DataFrame:
     n = len(stat)
     F = np.full((n, 200), 100.0, dtype=np.float32)
     Fneu = np.full((n, 200), 80.0, dtype=np.float32)
-    return extract_soma_features(stat, F, Fneu, fps=10.0)
+    df = extract_soma_features(stat, F, Fneu, fps=10.0)
+    # The extractor computes shapes from pixel masks; these ROIs have none, so
+    # the shape values under test are put in directly.
+    for key in ("radius", "compact", "aspect_ratio"):
+        df[key] = [float(s.get(key, np.nan)) for s in stat]
+    return df
 
 
 # ---------------------------------------------------------------------------
