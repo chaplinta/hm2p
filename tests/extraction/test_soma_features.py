@@ -18,11 +18,11 @@ from hm2p.extraction.soma_features import (
     _peak_to_noise,
     _power_slope,
     _quick_dff,
-    _row_skew,
     _signal_to_background,
     _trace_sparsity,
     extract_soma_features,
     mask_shape_features,
+    row_skew,
 )
 
 # ---------------------------------------------------------------------------
@@ -491,5 +491,5 @@ def test_row_skew_matches_scipy_and_handles_constant_rows() -> None:
     from scipy.stats import skew
 
     x = np.random.default_rng(3).gamma(1.0, size=(4, 500))
-    np.testing.assert_allclose(_row_skew(x), skew(x, axis=1))
-    assert _row_skew(np.full((1, 10), 3.0))[0] == 0.0
+    np.testing.assert_allclose(row_skew(x), skew(x, axis=1))
+    assert row_skew(np.full((1, 10), 3.0))[0] == 0.0

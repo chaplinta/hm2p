@@ -7,7 +7,7 @@ Suite2p QC page found (``docs/qc-reports.md``, re-run of stage 1):
 - ``low_prob``: soma whose probability is below :data:`SOMA_MIN_PROB`. Most
   such ROIs looked at were not cell bodies.
 - ``low_skew``: soma whose trace has a skewness below :data:`SOMA_MIN_SKEW`
-  (Suite2p's ``skew``). Bright, filled cells without transients are of this
+  over the frames that are not masked. Bright, filled cells without transients are of this
   kind.
 - ``part_of``: the soma an ROI is a piece of: a second detection, a rim or a
   fragment of the same cell body (:func:`pieces_of_soma`). Of two somas that
@@ -58,6 +58,7 @@ PROCESS_MIN_PROB = 0.9
 UNIT_MIN_CORR = 0.7
 LOW_CORR_REL = 0.5
 LOW_CORR_SMOOTH_S = 2.0
+MIN_FRAMES = 100
 
 FLAGS_FILE = "hm2p_roi_flags.npz"
 FRAME_MASK_FILE = "hm2p_frame_mask.npy"
@@ -302,6 +303,21 @@ def frame_mask(
     return out
 
 
+def frames_to_use(
+    ops: dict[str, Any] | None, n_frames: int, fps: float, min_frames: int = MIN_FRAMES
+) -> np.ndarray:
+    """Boolean mask of the frames from which trace statistics are computed.
+
+    The frames :func:`frame_mask` leaves out (marked bad by Suite2p, or the
+    image is lost) can hold jumps hundreds of times larger than any
+    transient, and one of them decides the skewness or kurtosis of a whole
+    trace. All frames are used when fewer than *min_frames* would remain.
+    """
+    ops = ops or {}
+    good = frame_mask(ops.get("badframes"), ops.get("corrXY"), n_frames, fps) == 0
+    return good if good.sum() >= min_frames else np.ones(int(n_frames), dtype=bool)
+
+
 def compute_roi_flags(
     stat: list[dict[str, Any]],
     labels: npt.ArrayLike,
@@ -309,6 +325,7 @@ def compute_roi_flags(
     traces: npt.ArrayLike,
     fps: float,
     shape: tuple[int, int],
+    skew: npt.ArrayLike | None = None,
 ) -> dict[str, np.ndarray]:
     """All ROI flags of one session (see the module docstring).
 
@@ -324,10 +341,14 @@ def compute_roi_flags(
         Imaging frame rate (Hz).
     shape
         ``(Ly, Lx)`` of the frame.
+    skew
+        Skewness of each corrected trace; without it the value in ``stat``,
+        which includes the masked frames, is used.
     """
     lab = np.asarray(labels).astype(np.int64).ravel()
     p = np.asarray(probs, dtype=np.float64).reshape(-1, 3)
-    skew = np.array([s.get("skew", np.nan) for s in stat], dtype=np.float64)
+    if skew is None:
+        skew = [s.get("skew", np.nan) for s in stat]
     low_prob, low_skew = soma_flags(lab, p, skew)
     corr = trace_correlation(traces, fps) if len(stat) else np.zeros((0, 0))
     part = pieces_of_soma(stat, lab, p, corr, shape)
@@ -368,6 +389,7 @@ def flag_session(plane_dir: Path, fps: float, neucoeff: float = 0.7) -> dict[str
         Counts: ``n_keep_soma``, ``n_keep_dend``, ``n_low_prob``,
         ``n_low_skew``, ``n_pieces``, ``n_units``, ``masked_frac``.
     """
+    from hm2p.extraction.soma_features import row_skew
     from hm2p.qc.suite2p import preview_traces
 
     plane_dir = Path(plane_dir)
@@ -378,7 +400,11 @@ def flag_session(plane_dir: Path, fps: float, neucoeff: float = 0.7) -> dict[str
     fneu = np.load(plane_dir / "Fneu.npy")
     ops = np.load(plane_dir / "ops.npy", allow_pickle=True).item()
     dff = preview_traces(f, fneu, fps, neucoeff)["dff"]
-    flags = compute_roi_flags(stat, labels, probs, dff, fps, (int(ops["Ly"]), int(ops["Lx"])))
+    good = frames_to_use(ops, f.shape[1], fps)
+    skew = row_skew((f - neucoeff * fneu)[:, good].astype(np.float64))
+    flags = compute_roi_flags(
+        stat, labels, probs, dff[:, good], fps, (int(ops["Ly"]), int(ops["Lx"])), skew=skew
+    )
     mask = frame_mask(ops.get("badframes"), ops.get("corrXY"), f.shape[1], fps)
     write_flags(plane_dir, flags, mask)
     lab = np.asarray(labels).astype(np.int64)

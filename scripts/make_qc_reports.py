@@ -1244,7 +1244,7 @@ def collect_rois(c: Ctx) -> dict:
     ``classify_session``.
     """
     from hm2p.extraction.roi_classify import load_model
-    from hm2p.extraction.soma_features import FEATURE_COLUMNS, extract_soma_features
+    from hm2p.extraction.soma_features import FEATURE_COLUMNS, extract_soma_features, row_skew
 
     global _MODEL
     base = f"ca_extraction/{c.sub}/{c.ses}/suite2p/plane0/"
@@ -1308,7 +1308,10 @@ def collect_rois(c: Ctx) -> dict:
         fill = pd.Series(medians, index=list(FEATURE_COLUMNS))
 
         def predict(fps: float) -> tuple[pd.DataFrame, np.ndarray]:
-            f = extract_soma_features(stat, F.astype(np.float32), Fneu.astype(np.float32), fps=fps)
+            good = rflags.frames_to_use(ops, F.shape[1], fps)
+            f = extract_soma_features(
+                stat, F[:, good].astype(np.float32), Fneu[:, good].astype(np.float32), fps=fps
+            )
             return f, model.predict_proba(f.fillna(fill).values)
 
         if np.isfinite(pipeline_fps) and pipeline_fps > 0:
@@ -1351,8 +1354,10 @@ def collect_rois(c: Ctx) -> dict:
         s["synchrony"] = qs2p.population_synchrony(dff, cells, fps)
         if ops.get("Ly") and ops.get("Lx"):
             # the flags stage 1 writes (hm2p.extraction.roi_flags), recomputed here
+            good = rflags.frames_to_use(ops, dff.shape[1], fps)
+            skew = None if F is None or Fneu is None else row_skew((F - 0.7 * Fneu)[:, good])
             flags = rflags.compute_roi_flags(
-                stat, labels, probs, dff, fps, (int(ops["Ly"]), int(ops["Lx"]))
+                stat, labels, probs, dff[:, good], fps, (int(ops["Ly"]), int(ops["Lx"])), skew=skew
             )
             s["flags"] = {k: v.astype(int).tolist() for k, v in flags.items()}
     if F is not None:

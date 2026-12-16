@@ -249,3 +249,34 @@ def test_flag_session_writes_files(tmp_path: Path):
     np.testing.assert_array_equal(flags["part_of"], [-1, 0, -1])
     mask = rf.read_frame_mask(tmp_path)
     assert mask is not None and mask[:10].tolist() == [1] * 10 and mask[1300] == rf.FRAME_LOW_CORR
+
+
+def test_frames_to_use_leaves_out_masked_frames():
+    bad = np.zeros(1000, bool)
+    bad[900:] = True
+    good = rf.frames_to_use({"badframes": bad}, 1000, FPS)
+    np.testing.assert_array_equal(good, ~bad)
+    assert rf.frames_to_use(None, 50, FPS).all()
+    # too little left: use everything
+    assert rf.frames_to_use({"badframes": np.ones(1000, bool)}, 1000, FPS).all()
+
+
+def test_masked_jump_does_not_hide_a_trace_without_transients(tmp_path: Path):
+    rng = np.random.default_rng(5)
+    n = 1500
+    f = 100 + rng.normal(0, 1, (2, n))
+    f[:, -5:] += 5000  # a jump in frames marked bad
+    labels = np.array([1, 1], dtype=np.int8)
+    bad = np.zeros(n, bool)
+    bad[-10:] = True
+    stat = np.array([_disk(20, 20, 6), _disk(45, 60, 5)], dtype=object)
+    for s in stat:
+        s["skew"] = 30.0  # what Suite2p stores with the jump included
+    np.save(tmp_path / "stat.npy", stat, allow_pickle=True)
+    np.save(tmp_path / "roi_class.npy", labels)
+    np.save(tmp_path / "roi_class_prob.npy", _probs(labels).astype(np.float32))
+    np.save(tmp_path / "F.npy", f.astype(np.float32))
+    np.save(tmp_path / "Fneu.npy", np.full((2, n), 10, np.float32))
+    ops = {"Ly": SHAPE[0], "Lx": SHAPE[1], "badframes": bad, "corrXY": np.full(n, 0.04)}
+    np.save(tmp_path / "ops.npy", np.array(ops, dtype=object), allow_pickle=True)
+    assert rf.flag_session(tmp_path, FPS)["n_low_skew"] == 2

@@ -5,7 +5,8 @@ same ROI set: ``suite2p_soma`` (``iscell`` = ROIs accepted as soma) and
 ``suite2p_dend`` (``iscell`` = ROIs accepted as dendrites). Labels are
 0 = artefact (accepted in neither), 1 = soma, 2 = dendrite. Features are the
 26 classifier features from :func:`extract_soma_features`, at the frame rate
-stored in the legacy ``ops.npy`` (9.6-9.8 Hz, the true imaging rate).
+stored in the legacy ``ops.npy`` (9.6-9.8 Hz, the true imaging rate), over the
+frames that :func:`hm2p.extraction.roi_flags.frames_to_use` keeps.
 
 Used by ``scripts/train_roi_classifier.py`` and the classification QC report
 (``scripts/make_qc_reports.py``); kept here so the QC report does not need the
@@ -23,6 +24,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from hm2p.extraction.roi_flags import frames_to_use
 from hm2p.extraction.soma_features import extract_soma_features
 
 log = logging.getLogger(__name__)
@@ -65,7 +67,8 @@ def load_session_data(session_dir: Path) -> dict | None:
     ops = np.load(soma_dir / "ops.npy", allow_pickle=True).item()
     fps = float(ops.get("fs", 9.6))
 
-    features = extract_soma_features(stat, F, Fneu, fps=fps)
+    good = frames_to_use(ops, F.shape[1], fps)
+    features = extract_soma_features(stat, F[:, good], Fneu[:, good], fps=fps)
 
     return {
         "session_id": session_dir.name,

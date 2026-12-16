@@ -485,7 +485,7 @@ def _lam_cv(stat_entry: dict) -> float:
     return float(np.std(lam) / mean_lam)
 
 
-def _row_skew(traces: np.ndarray) -> np.ndarray:
+def row_skew(traces: np.ndarray) -> np.ndarray:
     """Skewness of every row; 0 for a constant row."""
     centred = traces - traces.mean(axis=1, keepdims=True)
     sd = centred.std(axis=1)
@@ -703,7 +703,7 @@ def extract_soma_features(
 
     shapes = mask_shape_features(stat)
     std_all = F_corr.std(axis=1)
-    skew_all = _row_skew(F_corr)
+    skew_all = row_skew(F_corr)
 
     rows: list[dict[str, float]] = []
     for i in range(n_rois):
