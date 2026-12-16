@@ -1372,6 +1372,7 @@ def collect_rois(c: Ctx) -> dict:
     if legacy is not None and len(legacy) == len(stat):
         # label of the legacy ROI at this place (-1 none, 0 rejected, 1 soma, 2 dendrite)
         s["legacy_label"] = np.asarray(legacy).astype(int).tolist()
+    s["suggested"] = load_relabel_suggestions().get(c.ses, {})
     s["asset"] = asset_key
     fields = qra.stat_fields(stat, npy("iscell.npy"))
     s["stat_fields"] = {
@@ -1506,6 +1507,23 @@ def syllable_model_info() -> dict:
     out = {"summary": get_json("kinematics/kpms_summary.json")}
     for name in ("pca_variance.json", "fit_info.json", "convergence.json"):
         out[name.removesuffix(".json")] = get_json(f"kinematics/kpms_model/{name}")
+    return out
+
+
+def load_relabel_suggestions(
+    path: Path = REPO / "metadata" / "roi_relabel_suggestions.csv",
+) -> dict[str, dict[str, list[str]]]:
+    """``{session: {roi: [suggested label, confidence, reason]}}`` from the review table.
+
+    The table holds proposals from looking at every ROI. Nothing reads it to
+    change a label.
+    """
+    if not path.exists():
+        return {}
+    out: dict[str, dict[str, list[str]]] = {}
+    for r in pd.read_csv(path, dtype=str, keep_default_na=False).to_dict("records"):
+        day, h, m, sec = r["exp_id"].split("_")[:4]
+        out.setdefault(f"ses-{day}T{h}{m}{sec}", {})[r["roi"]] = [r["suggested"], r["confidence"], r["reason"]]
     return out
 
 

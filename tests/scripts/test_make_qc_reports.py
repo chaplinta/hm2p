@@ -636,3 +636,31 @@ def test_collect_rois_stage1_only_uses_preview_traces(monkeypatch, tmp_path):
     assert a["dark"] == [[T // 2, T]]
     low = json.loads((tmp_path / "assets" / "rois_all" / "sub-a_ses-a.json").read_text())
     assert low["rois"] == [1]
+
+
+def test_load_relabel_suggestions(tmp_path):
+    path = tmp_path / "s.csv"
+    path.write_text(
+        "exp_id,roi,label,suggested,confidence,reason\n"
+        "20210823_16_59_50_1114353,15,dend,artefact,high,blob\n"
+        "20210823_16_59_50_1114353,33,artefact,dend,high,process\n"
+    )
+    assert mqr.load_relabel_suggestions(path) == {
+        "ses-20210823T165950": {
+            "15": ["artefact", "high", "blob"],
+            "33": ["dend", "high", "process"],
+        }
+    }
+    assert mqr.load_relabel_suggestions(tmp_path / "none.csv") == {}
+
+
+def test_relabel_suggestions_table_is_consistent():
+    import pandas as pd
+
+    t = pd.read_csv(mqr.REPO / "metadata" / "roi_relabel_suggestions.csv")
+    exps = pd.read_csv(mqr.REPO / "metadata" / "experiments.csv")
+    assert set(t["exp_id"]) <= set(exps["exp_id"])
+    assert not t.duplicated(["exp_id", "roi"]).any()
+    assert (t["label"] != t["suggested"]).all()
+    assert set(t["label"]) | set(t["suggested"]) <= {"soma", "dend", "artefact"}
+    assert set(t["confidence"]) <= {"high", "medium"}

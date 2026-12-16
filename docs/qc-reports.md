@@ -929,9 +929,7 @@ artefact); of 239 accepted as dendrite 213 are found (172 dendrite, 11 soma,
 **Flags** (`hm2p.extraction.roi_flags`, written by stage 1 as
 `hm2p_roi_flags.npz`; labels and ROIs are not changed): `low_prob` (soma
 probability below 0.8), `low_skew` (soma trace skewness below 1), `part_of`
-(a dendrite or smaller soma ROI lying within 2 px of a soma mask for at least
-half its pixels, with a trace correlation of 0.5 or more or at least half
-its pixels shared), `unit` (ROIs joined by a trace correlation of 0.7 or
+(the soma an ROI is a piece of; rule revised on 2026-12-16, below), `unit` (ROIs joined by a trace correlation of 0.7 or
 more, or as pieces), `keep` (soma or dendrite without the first three).
 Counts are in the page's summary.
 
@@ -941,6 +939,52 @@ reference image, smoothed over 2 s, is below half the session median. Stage
 4 adds them to `bad_imaging_frames` of `ca.h5`, stage 5 already combines
 those with `bad_behav` into `bad_frames` of `sync.h5`, and stage 6 now
 leaves `bad_frames` out (it used `bad_behav` alone).
+
+## Classifier inputs, piece rule and relabel suggestions (2026-12-16)
+
+**Inputs.** The classifier is trained on Suite2p 0.12 runs and applied to
+Suite2p 1.1 runs. Read in the source of both versions
+(`suite2p/detection/stats.py`): `solidity` is not in the 1.1 `stat`, so every
+new ROI got the default 1.0; the 0.12 `overlap` also counts ROIs removed
+before the run ended; `npix_norm` is relative to the mean of the first 100
+ROIs in 0.12 and to the median in 1.1; `compact` has a lower limit of 1 in
+1.1 only. `hm2p.extraction.soma_features.mask_shape_features` now computes
+all shape inputs from `ypix`, `xpix`, `lam` and `med`, and `skew` and `std`
+are computed from the traces. For 1,093 ROIs found in both runs (mask overlap
+0.7 or more) the largest median shift of any input is 0.18 of its
+interquartile range, from 1.39. The skewness of the same ROI differs little
+between versions (0.08).
+
+Trace inputs and flags leave out the frames of `hm2p_frame_mask.npy`
+(`roi_flags.frames_to_use`). In 20221018_10_56_17 one jump in the masked end
+of the recording had given about 30 ROIs a skewness near 100.
+
+The training table was rebuilt from the legacy folder with the same code and
+the model refit with the same hyperparameters. Leave-one-session-out F1:
+artefact 0.962, soma 0.865, dendrite 0.642 (0.964, 0.883, 0.659 with the
+earlier inputs). Change in soma F1, resampling sessions: median -0.017, 95 %
+interval -0.036 to -0.001. Labels of the 2026-12-13 run: 201 of 4,347 change;
+474 soma, 592 dendrite, 3,281 artefact.
+
+**Piece rule** (`roi_flags.pieces_of_soma`). Of two soma ROIs that are one
+cell, the one with the higher soma probability is kept (before: the larger).
+A piece is a rim, a fragment or an edge of a soma by mask overlap, convex
+hulls and trace agreement; a process that leaves or crosses a soma is not.
+The limits were set by looking at the 156 overlapping pairs of the 26
+sessions. 25 ROIs are pieces, 390 soma and 579 dendrite are kept (36, 349 and
+601 before).
+
+**Joining ROIs.** Suite2p joins ROIs only by hand in its GUI (suggestions at
+a trace correlation of 0.8 and a mean pixel distance of 100 px). In 29 pairs
+taken for one cell, joining the masks gave one compact body in 7 (solidity
+0.8 or more, at most 1.5 times the size of the kept soma, trace correlation
+0.5 or more). Shared pixels are left out of both Suite2p traces (median 45 %
+of the kept soma); stage 4 uses whole masks, so the kept soma has them again.
+
+**Relabel suggestions** (`metadata/roi_relabel_suggestions.csv`). All 4,347
+ROIs were looked at as image crops with outline and trace. 295 carry a
+suggestion with a confidence and a reason. No label has been changed and no
+code applies the table. One reader, with the legacy label visible.
 
 ## Sign-off sheet
 

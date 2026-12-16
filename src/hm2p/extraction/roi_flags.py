@@ -213,9 +213,9 @@ def pieces_of_soma(
                 best_r, best = r, i
         out[j] = best
     # a piece of a piece belongs to the top soma; probabilities only rise, so this ends
-    for k in range(len(stat)):
-        while out[k] >= 0 and out[out[k]] >= 0:
-            out[k] = out[out[k]]
+    for n in range(len(stat)):
+        while out[n] >= 0 and out[out[n]] >= 0:
+            out[n] = out[out[n]]
     return out
 
 
