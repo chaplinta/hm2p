@@ -118,6 +118,25 @@ def realign(frames: np.ndarray, offsets: tuple[float, float], first_frame: int =
     return np.asarray(out.astype(x.dtype))
 
 
+def read_tiff_pages(path: Path) -> np.ndarray:
+    """All pages of a TIFF as ``(n, Ly, Lx)``.
+
+    The microscope writes every frame as a page without saying that the pages
+    belong together, and ``tifffile.imread`` then returns the first one only.
+    """
+    import tifffile
+
+    with tifffile.TiffFile(path) as tif:
+        n = len(tif.pages)
+        first = tif.pages[0].asarray()
+        if n < 2 or first.ndim != 2:
+            raise ValueError(f"{path}: expected a movie, got {n} page(s) of shape {first.shape}")
+        out = np.empty((n, *first.shape), dtype=first.dtype)
+        for i, page in enumerate(tif.pages):
+            out[i] = page.asarray()
+    return out
+
+
 def realign_tiff(src: Path, dst: Path, chunk: int = 500) -> dict[str, float]:
     """Write *src* with its scan lines realigned to *dst*; *src* is only read.
 
@@ -132,9 +151,7 @@ def realign_tiff(src: Path, dst: Path, chunk: int = 500) -> dict[str, float]:
     src, dst = Path(src), Path(dst)
     if src.resolve() == dst.resolve():
         raise ValueError("the realigned movie must not replace the raw one")
-    movie = tifffile.imread(src)
-    if movie.ndim != 3:
-        raise ValueError(f"{src}: expected a movie, got shape {movie.shape}")
+    movie = read_tiff_pages(src)
     offsets = measure_offsets(movie)
     dst.parent.mkdir(parents=True, exist_ok=True)
     out = np.empty(movie.shape, dtype=movie.dtype.newbyteorder("="))

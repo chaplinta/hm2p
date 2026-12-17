@@ -97,3 +97,17 @@ def test_realign_tiff(tmp_path: Path):
     tifffile.imwrite(tmp_path / "one.tif", movie[0])
     with pytest.raises(ValueError, match="expected a movie"):
         sl.realign_tiff(tmp_path / "one.tif", dst)
+
+
+def test_every_page_of_a_file_without_a_series_is_read(tmp_path: Path):
+    """Pages written one by one, as by the microscope: imread gives the first only."""
+    tifffile = pytest.importorskip("tifffile")
+    movie = _movie(1.0, 1.0, n=6)
+    path = tmp_path / "pages.tif"
+    with tifffile.TiffWriter(path, byteorder=">") as tif:
+        for i, frame in enumerate(movie):
+            tif.write(frame, contiguous=False, metadata=None, software=f"frame {i}")
+    got = sl.read_tiff_pages(path)
+    np.testing.assert_array_equal(got, movie)
+    sl.realign_tiff(path, tmp_path / "fixed.tif")
+    assert len(tifffile.TiffFile(tmp_path / "fixed.tif").pages) == len(movie)
