@@ -982,9 +982,15 @@ taken for one cell, joining the masks gave one compact body in 7 (solidity
 of the kept soma); stage 4 uses whole masks, so the kept soma has them again.
 
 **Relabel suggestions** (`metadata/roi_relabel_suggestions.csv`). All 4,347
-ROIs were looked at as image crops with outline and trace. 295 carry a
+ROIs were looked at as image crops with outline and trace. 277 carry a
 suggestion with a confidence and a reason. No label has been changed and no
 code applies the table. One reader, with the legacy label visible.
+
+Rule (2026-12-17): a round bright spot with clear transients is a dendrite,
+because a dendrite that crosses the single imaging plane looks like this. It
+does not cover dim patches, noise traces or the edge of a bright cell. 35
+earlier suggestions of "artefact" were withdrawn under it, and 17 ROIs of the
+artefact class were added as "dendrite".
 
 ## Sign-off sheet
 
