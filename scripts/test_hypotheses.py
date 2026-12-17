@@ -28,6 +28,7 @@ from scipy import stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+from hm2p.analysis.cells import counted_cells
 from hm2p.analysis.mixed_stats import (
     confound_check,
     fdr_correct,
@@ -145,6 +146,11 @@ def load_all_analysis(
             if n_rois == 0:
                 continue
 
+            if sync_f is not None and "roi_types" in sync_f:
+                counted = counted_cells(
+                    sync_f["roi_types"][:],
+                    sync_f["roi_keep"][:] if "roi_keep" in sync_f else None,
+                )
             for roi in range(n_rois):
                 row: dict = {
                     "exp_id": exp_id,
@@ -165,8 +171,10 @@ def load_all_analysis(
                 # ROI type (from sync.h5 if available)
                 if sync_f is not None and "roi_types" in sync_f:
                     row["roi_type"] = int(sync_f["roi_types"][roi])
+                    row["counts"] = bool(counted[roi])
                 else:
                     row["roi_type"] = 0
+                    row["counts"] = True
 
                 # Activity metrics
                 act = grp.get("activity")
@@ -448,7 +456,7 @@ def run_hypotheses(
     confound_cols = ["snr", "peak_dff", "baseline_std", "bleaching_slope"]
 
     # Filter to soma only for cell-level tests
-    soma = cell_df[cell_df["roi_type"] == 0].copy()
+    soma = cell_df[(cell_df["roi_type"] == 0) & cell_df["counts"]].copy()
     log.info("Testing on %d soma ROIs (%d total ROIs)", len(soma), len(cell_df))
 
     # Prepare session_df with derived metric for H4.5
@@ -656,7 +664,7 @@ def generate_report(
     lines.append("# Hypothesis Test Report")
     lines.append("")
     lines.append(f"**Signal:** {cell_df['signal'].iloc[0] if 'signal' in cell_df.columns and len(cell_df) > 0 else 'dff'}")
-    n_soma = len(cell_df[cell_df['roi_type'] == 0]) if len(cell_df) > 0 else 0
+    n_soma = int(((cell_df['roi_type'] == 0) & cell_df['counts']).sum()) if len(cell_df) > 0 else 0
     lines.append(f"**Cells:** {n_soma} soma ROIs from "
                  f"{cell_df['animal_id'].nunique() if len(cell_df) > 0 else 0} animals "
                  f"({cell_df['exp_id'].nunique() if len(cell_df) > 0 else 0} sessions)")

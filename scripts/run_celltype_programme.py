@@ -36,6 +36,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+from hm2p.analysis.cells import counted_cells  # noqa: E402
 from hm2p.analysis.mixed_stats import (  # noqa: E402
     equipment_matched_subset,
     fdr_correct,
@@ -64,6 +65,7 @@ SYNC_KEYS = [
     "x_maze",
     "y_maze",
     "roi_types",
+    "roi_keep",
     "syllable_id",
     "event_masks",
     "spikes",
@@ -185,8 +187,8 @@ def read_session_arrays(f: h5py.File, soma_only: bool = True) -> dict[str, Any] 
     """Read the sync.h5 datasets used by the programme into a dict.
 
     Returns None when a required dataset is absent or the sync failed.
-    Row selection restricts ``dff``/``event_masks``/``spikes`` to soma ROIs
-    when *soma_only* is set and ``roi_types`` is present.
+    Row selection restricts ``dff``/``event_masks``/``spikes`` to the soma ROIs
+    that count as cells (``hm2p.analysis.cells``) when *soma_only* is set and ``roi_types`` is present.
     """
     required = ["dff", "hd_deg", "speed_cm_s", "light_on", "active", "bad_behav"]
     if any(k not in f for k in required):
@@ -236,8 +238,8 @@ def read_session_arrays(f: h5py.File, soma_only: bool = True) -> dict[str, Any] 
     out["fps"] = float(f.attrs.get("fps_imaging", 9.6))
     out["roi_idx"] = np.arange(out["dff"].shape[0])
     if soma_only and "roi_types" in out:
-        keep = out["roi_types"] == SOMA
-        for k in ("dff", "event_masks", "spikes", "F_raw", "roi_types", "roi_idx"):
+        keep = counted_cells(out["roi_types"], out.get("roi_keep"), types=(SOMA,))
+        for k in ("dff", "event_masks", "spikes", "F_raw", "roi_types", "roi_keep", "roi_idx"):
             if k in out:
                 out[k] = out[k][keep]
     if out["dff"].shape[0] == 0:

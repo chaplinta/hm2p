@@ -66,6 +66,7 @@ from statsmodels.stats.multitest import multipletests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+from hm2p.analysis.cells import counted_cells  # noqa: E402
 from hm2p.analysis.information import skaggs_info_rate  # noqa: E402
 from hm2p.analysis.matched_tuning import (  # noqa: E402
     match_indices_1d,
@@ -173,7 +174,8 @@ def load_session_arrays(sync_f: h5py.File, signal: str) -> dict | None:
             return None
 
     roi_types = sync_f["roi_types"][:]
-    soma_idx = np.where(roi_types == 0)[0]
+    keep = sync_f["roi_keep"][:] if "roi_keep" in sync_f else None
+    soma_idx = np.flatnonzero(counted_cells(roi_types, keep))
     if soma_idx.size == 0:
         return None
 

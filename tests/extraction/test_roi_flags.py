@@ -213,7 +213,9 @@ def test_compute_roi_flags_and_keep():
     )
     f = rf.compute_roi_flags(stat, labels, probs, traces, FPS, SHAPE)
     assert set(f) == {"low_prob", "low_skew", "part_of", "unit", "unit_primary", "keep"}
-    np.testing.assert_array_equal(f["keep"], [True, False, False, False, True, False])
+    # the soma without transients (2) is a cell; the ring (1) and the doubtful soma (3) are not
+    assert f["low_skew"][2]
+    np.testing.assert_array_equal(f["keep"], [True, False, True, False, True, False])
     assert f["part_of"][1] == 0 and f["unit"][0] == f["unit"][1] and f["unit"][5] == -1
     empty = rf.compute_roi_flags([], [], np.zeros((0, 3)), np.zeros((0, 100)), FPS, SHAPE)
     assert all(len(v) == 0 for v in empty.values())
@@ -280,3 +282,18 @@ def test_masked_jump_does_not_hide_a_trace_without_transients(tmp_path: Path):
     ops = {"Ly": SHAPE[0], "Lx": SHAPE[1], "badframes": bad, "corrXY": np.full(n, 0.04)}
     np.save(tmp_path / "ops.npy", np.array(ops, dtype=object), allow_pickle=True)
     assert rf.flag_session(tmp_path, FPS)["n_low_skew"] == 2
+
+
+def test_keep_rois_and_read_keep(tmp_path: Path):
+    labels = np.array([1, 1, 1, 2, 2, 0])
+    low = np.array([False, True, False, False, False, False])
+    part = np.array([-1, -1, 0, -1, 0, -1])
+    want = [True, False, False, True, False, False]
+    np.testing.assert_array_equal(rf.keep_rois(labels, low, part), want)
+    with pytest.raises(ValueError, match="lengths differ"):
+        rf.keep_rois(labels, low[:-1], part)
+    assert rf.read_keep(tmp_path) is None
+    np.save(tmp_path / "roi_class.npy", labels)
+    # a file written under the earlier rule: its own "keep" is not used
+    np.savez(tmp_path / rf.FLAGS_FILE, low_prob=low, part_of=part, keep=np.zeros(6, bool))
+    np.testing.assert_array_equal(rf.read_keep(tmp_path), want)

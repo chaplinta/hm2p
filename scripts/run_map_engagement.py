@@ -40,6 +40,7 @@ from scipy import stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+from hm2p.analysis.cells import counted_cells  # noqa: E402
 from hm2p.analysis.map_engagement import consistency_debiased, extract_visit_vectors  # noqa: E402
 from hm2p.maze.discretize import discretize_position_fast  # noqa: E402
 from hm2p.maze.topology import build_rose_maze  # noqa: E402
@@ -94,7 +95,8 @@ def session_consistency(sync_f, signal_name, k_visits, n_boot, rng):
         if r not in sync_f:
             return None
     roi_types = sync_f["roi_types"][:]
-    soma = np.where(roi_types == 0)[0]
+    keep = sync_f["roi_keep"][:] if "roi_keep" in sync_f else None
+    soma = np.flatnonzero(counted_cells(roi_types, keep))
     if soma.size < MIN_SOMA:
         return None
     sig = sync_f[signal_name][:][soma].astype(np.float64)  # (n_soma, n_frames)

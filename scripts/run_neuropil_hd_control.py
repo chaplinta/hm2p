@@ -39,6 +39,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import mannwhitneyu, wilcoxon
 
+from hm2p.analysis.cells import counted_cells
 from hm2p.analysis.significance import hd_tuning_significance
 from hm2p.analysis.tuning import compute_hd_tuning_curve, mean_vector_length
 from hm2p.calcium.dff import compute_baseline, compute_dff
@@ -110,11 +111,12 @@ def process_session(s3, sub: str, ses: str, rng) -> dict:
         light = f["light_on"][:].astype(bool)
         bad = f["bad_behav"][:].astype(bool) if "bad_behav" in f else np.zeros_like(light)
         roi_types = f["roi_types"][:]
+        roi_keep = f["roi_keep"][:] if "roi_keep" in f else None
         fneu = f["Fneu_raw"][:].astype(np.float32)
         soma_dff = f["dff"][:].astype(np.float32)  # FISSA-corrected somatic
         snr = f["roi_qc/snr_event"][:] if "roi_qc/snr_event" in f else None
 
-    soma_idx = np.where(roi_types == 0)[0]
+    soma_idx = np.flatnonzero(counted_cells(roi_types, roi_keep))
     n_soma = len(soma_idx)
     if n_soma == 0:
         return {"sub": sub, "ses": ses, "n_soma": 0}

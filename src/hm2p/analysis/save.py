@@ -62,6 +62,7 @@ def save_analysis_results(
     signal_types_available: list[str],
     dlc_provenance: dict[str, str] | None = None,
     stage3_settings: dict[str, str | float] | None = None,
+    roi_info: dict[str, np.ndarray] | None = None,
 ) -> None:
     """Save analysis results for all signal types to a single HDF5 file.
 
@@ -82,6 +83,10 @@ def save_analysis_results(
         stage3_settings: Values of :data:`STAGE3_SETTING_KEYS` read from the
             input ``sync.h5`` root attrs; stamped onto ``analysis.h5``.
             Other keys are ignored.
+        roi_info: ``roi_types`` and ``roi_keep`` of the input ``sync.h5``, one
+            value per ROI, stored at the root of the file. Results are stored
+            for every ROI; ``hm2p.analysis.cells.counted_cells`` says which
+            of them count as cells.
     """
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -100,6 +105,11 @@ def save_analysis_results(
             for k in STAGE3_SETTING_KEYS:
                 if k in stage3_settings:
                     f.attrs[k] = stage3_settings[k]
+
+        for name, values in (roi_info or {}).items():
+            if len(values) != n_rois:
+                raise ValueError(f"{name} has length {len(values)}, expected {n_rois}")
+            f.create_dataset(name, data=values)
 
         # Store analysis parameters
         pg = f.create_group("params")
