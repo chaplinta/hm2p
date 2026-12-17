@@ -1,9 +1,8 @@
-"""Tests for ``scripts/run_stage4_fissa.py`` — FISSA reprocessing helpers.
+"""Tests for ``scripts/run_stage4_fissa.py`` (synthetic movies only).
 
-Covers the pure alignment-validation function that gates the FISSA reprocessing
-path: it must report a high rank correlation when the regenerated movie is
-aligned to the existing ROI masks, and a low one when the movie is spatially
-shifted relative to the masks (the failure mode the gate must catch).
+Stage 4 makes the registered movie again. The checks here decide whether it is
+the movie the ROIs were found on: they must accept an identical one and reject
+one that is moved by a pixel, also if only in one corner.
 """
 
 from __future__ import annotations
@@ -13,180 +12,118 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
 
 import run_stage4_fissa as rsf  # noqa: E402
 
+LY, LX, N_FRAMES = 24, 30, 120
 
-def _synthetic_movie_and_masks(
-    n_frames: int = 60,
-    ly: int = 16,
-    lx: int = 16,
-    n_rois: int = 4,
-    seed: int = 0,
-) -> tuple[np.ndarray, list[np.ndarray], np.ndarray]:
-    """Build a movie whose ROI pixels follow distinct per-ROI time courses.
 
-    Each ROI is a small square with its own random temporal signal added on top
-    of a shared background, so the mean over an ROI's mask tracks that ROI's
-    signal. ``stored_F`` is computed as the mask-mean over the same movie, i.e.
-    the ideal aligned re-extraction.
-    """
+def _roi(cy: int, cx: int, rng: np.random.Generator, shared: int = 0) -> dict:
+    yy, xx = np.mgrid[cy - 2 : cy + 3, cx - 2 : cx + 3]
+    overlap = np.zeros(yy.size, dtype=bool)
+    overlap[:shared] = True
+    return {
+        "ypix": yy.ravel(),
+        "xpix": xx.ravel(),
+        "lam": rng.uniform(0.2, 1.0, yy.size).astype(np.float32),
+        "overlap": overlap,
+    }
+
+
+def _data(seed: int = 0) -> tuple[np.ndarray, list[dict], np.ndarray]:
+    """Movie, ROIs and the traces Suite2p would store for them."""
     rng = np.random.default_rng(seed)
-    background = rng.normal(100.0, 1.0, size=(n_frames, ly, lx))
-    masks: list[np.ndarray] = []
-    movie = background.copy()
-    # Place ROIs on a grid so they do not overlap.
-    centres = [(4, 4), (4, 11), (11, 4), (11, 11)][:n_rois]
-    for cy, cx in centres:
-        mask = np.zeros((ly, lx), dtype=bool)
-        mask[cy - 1 : cy + 2, cx - 1 : cx + 2] = True
-        signal = rng.normal(0.0, 20.0, size=n_frames)
-        movie[:, mask] += signal[:, None]
-        masks.append(mask)
-
-    stored_F = np.stack([movie[:, m].mean(axis=1) for m in masks], axis=0)
-    return movie, masks, stored_F
+    movie = rng.integers(50, 150, size=(N_FRAMES, LY, LX)).astype(np.int16)
+    stat = [_roi(5, 5, rng), _roi(5, 22, rng, shared=6), _roi(17, 5, rng), _roi(17, 22, rng)]
+    f = np.zeros((len(stat), N_FRAMES), dtype=np.float32)
+    for i, s in enumerate(stat):
+        own = ~s["overlap"]
+        lam = s["lam"][own] / s["lam"][own].sum()
+        f[i] = movie[:, s["ypix"][own], s["xpix"][own]] @ lam
+    return movie, stat, f
 
 
-def test_aligned_movie_reports_high_correlation():
-    movie, masks, stored_F = _synthetic_movie_and_masks()
-    report = rsf.validate_movie_alignment(movie, masks, stored_F)
-    assert report["n_rois"] == len(masks)
-    assert report["n_evaluated"] == len(masks)
-    # Mask-mean re-extraction of the same movie reproduces stored_F exactly.
-    assert report["median_spearman"] > 0.99
-    assert report["min_spearman"] > 0.99
+def _ops(movie: np.ndarray) -> dict:
+    rng = np.random.default_rng(1)
+    return {
+        "yoff": rng.integers(-5, 5, N_FRAMES),
+        "xoff": rng.integers(-5, 5, N_FRAMES),
+        "yoff1": rng.normal(size=(N_FRAMES, 6)).astype(np.float32),
+        "xoff1": rng.normal(size=(N_FRAMES, 6)).astype(np.float32),
+        "meanImg": movie.mean(axis=0).astype(np.float32),
+        "yrange": [1, LY - 1],
+        "xrange": [2, LX - 2],
+    }
 
 
-def test_shifted_movie_reports_low_correlation():
-    movie, masks, stored_F = _synthetic_movie_and_masks()
-    # Roll the movie spatially so masks no longer cover their ROI pixels.
-    shifted = np.roll(movie, shift=5, axis=2)
-    report = rsf.validate_movie_alignment(shifted, masks, stored_F)
-    # The gate (threshold 0.9) must reject this.
-    assert report["median_spearman"] < 0.9
+def test_identical_movie_is_accepted():
+    movie, stat, f = _data()
+    report = rsf.alignment_report(movie, stat, f, _ops(movie), _ops(movie))
+    assert report["ok"] and report["reasons"] == []
+    assert report["n_evaluated"] == report["n_rois"] == 4
+    assert report["max_shift_diff_px"] == 0 and report["max_trace_error_sd"] < 1e-5
 
 
-def test_empty_mask_is_skipped_not_evaluated():
-    movie, masks, stored_F = _synthetic_movie_and_masks()
-    masks[0] = np.zeros_like(masks[0])  # ROI with no pixels
-    report = rsf.validate_movie_alignment(movie, masks, stored_F)
-    assert report["n_rois"] == len(masks)
-    assert report["n_evaluated"] == len(masks) - 1
+def test_movie_moved_in_one_corner_is_rejected():
+    movie, stat, f = _data()
+    moved = movie.copy()
+    moved[:, :12, :12] = np.roll(movie, 1, axis=2)[:, :12, :12]
+    err = rsf.trace_error(moved, stat, f)
+    assert err[0] > rsf.MAX_TRACE_ERROR_SD and (err[1:] < 1e-5).all()
+    # the registration records can agree while the pixels do not
+    report = rsf.alignment_report(moved, stat, f, _ops(movie), _ops(movie))
+    assert not report["ok"] and "1 ROI(s)" in report["reasons"][0]
 
 
-def test_constant_trace_is_skipped():
-    movie, masks, stored_F = _synthetic_movie_and_masks()
-    # Make ROI 1's stored trace constant -> spearman undefined -> skipped.
-    stored_F[1, :] = 7.0
-    report = rsf.validate_movie_alignment(movie, masks, stored_F)
-    assert report["n_evaluated"] == len(masks) - 1
+def test_differences_in_the_registration_are_reported():
+    movie, stat, f = _data()
+    old, new = _ops(movie), _ops(movie)
+    new["yoff1"] = new["yoff1"] + 0.5
+    new["yrange"] = [2, LY - 1]
+    new["meanImg"] = new["meanImg"] * 1.01
+    del new["xoff"]
+    report = rsf.alignment_report(movie, stat, f, old, new)
+    text = " | ".join(report["reasons"])
+    assert not report["ok"] and report["missing"] == ["xoff"]
+    for part in (
+        "not comparable: xoff",
+        "valid region",
+        "shifts differ by up to 0.5",
+        "mean image",
+    ):
+        assert part in text
+    new["meanImg"] = new["meanImg"][:-1]
+    assert "meanImg" in rsf.compare_registration(old, new)["missing"]
 
 
-def test_all_masks_empty_returns_nan_report():
-    movie, masks, stored_F = _synthetic_movie_and_masks()
-    masks = [np.zeros_like(m) for m in masks]
-    report = rsf.validate_movie_alignment(movie, masks, stored_F)
-    assert report["n_evaluated"] == 0
-    assert np.isnan(report["median_spearman"])
-    assert np.isnan(report["min_spearman"])
+def test_rois_that_cannot_be_compared_are_left_out():
+    movie, stat, f = _data()
+    stat[1]["overlap"][:] = True  # no pixel of its own
+    f[2] = 7.0  # constant stored trace
+    err = rsf.trace_error(movie, stat, f)
+    assert np.isnan(err[1]) and np.isnan(err[2]) and np.isfinite(err[[0, 3]]).all()
+    f[:] = 7.0
+    report = rsf.alignment_report(movie, stat, f, _ops(movie), _ops(movie))
+    assert not report["ok"] and "no ROI could be compared" in report["reasons"]
+    assert rsf.extract_like_suite2p(movie, []).shape == (0, N_FRAMES)
 
 
-def test_roi_count_mismatch_raises():
-    movie, masks, stored_F = _synthetic_movie_and_masks()
+def test_counts_must_match():
+    movie, stat, f = _data()
     with pytest.raises(ValueError, match="ROIs"):
-        rsf.validate_movie_alignment(movie, masks[:-1], stored_F)
-
-
-def test_frame_count_mismatch_raises():
-    movie, masks, stored_F = _synthetic_movie_and_masks()
+        rsf.trace_error(movie, stat[:-1], f)
     with pytest.raises(ValueError, match="frames"):
-        rsf.validate_movie_alignment(movie[:-1], masks, stored_F)
+        rsf.trace_error(movie[:-1], stat, f)
 
 
-class TestRegenerateRegisteredBinary:
-    """Registration is repeated with the settings of the Stage 1 run (fake Suite2p)."""
-
-    @staticmethod
-    def _fake_suite2p(captured: dict):
-        from unittest.mock import MagicMock
-
-        mock = MagicMock()
-        mock.default_settings.return_value = {
-            "fs": 10.0, "tau": 1.0, "run": {"do_deconvolution": True}, "io": {"delete_bin": True},
-            "registration": {"block_size": (128, 128)}, "detection": {"sparsery_settings": {}},
-            "extraction": {}, "classification": {},
-        }  # fmt: skip
-
-        def run_s2p(db, settings):
-            captured.update(db=db, settings=settings)
-            plane0 = Path(db["save_path0"]) / "suite2p" / "plane0"
-            plane0.mkdir(parents=True)
-            (plane0 / "data.bin").write_bytes(b"\x00")
-
-        mock.run_s2p = run_s2p
-        return mock
-
-    def test_stored_settings_are_used(self, tmp_path):
-        from unittest.mock import patch
-
-        stored = {
-            "fs": 9.0, "tau": 0.7, "run": {"do_registration": 1, "do_detection": True},
-            "io": {"delete_bin": True},
-            "registration": {"block_size": (32, 32), "two_step_registration": True},
-            "classification": {
-                "classifier_path": "/elsewhere/c.npy", "use_builtin_classifier": False,
-            },
-        }  # fmt: skip
-        captured: dict = {}
-        tiffs = tmp_path / "tiffs"
-        tiffs.mkdir()
-        with patch.dict("sys.modules", {"suite2p": self._fake_suite2p(captured)}):
-            plane0 = rsf.regenerate_registered_binary(
-                tiffs, tmp_path / "out", fps=9.77, tau=0.7,
-                stored_settings=stored, stored_db={"keep_movie_raw": True}, bad_frames=[(4, 6)],
-            )  # fmt: skip
-        assert (plane0 / "data.bin").exists()
-        got = captured["settings"]
-        assert got["registration"] == {"block_size": (32, 32), "two_step_registration": True}
-        assert got["fs"] == 9.77 and got["tau"] == 0.7
-        assert got["io"]["delete_bin"] is False
-        assert got["run"]["do_detection"] is False and got["run"]["do_registration"] is True
-        assert got["classification"] == {"classifier_path": None, "use_builtin_classifier": True}
-        assert captured["db"]["keep_movie_raw"] is True
-        np.testing.assert_array_equal(np.load(tiffs / "bad_frames.npy"), [4, 5])
-        # the stored dictionary is not changed
-        assert stored["io"]["delete_bin"] is True and stored["run"]["do_detection"] is True
-
-    def test_without_stored_settings_the_october_profile_is_used(self, tmp_path):
-        from unittest.mock import patch
-
-        captured: dict = {}
-        tiffs = tmp_path / "tiffs"
-        tiffs.mkdir()
-        with patch.dict("sys.modules", {"suite2p": self._fake_suite2p(captured)}):
-            rsf.regenerate_registered_binary(tiffs, tmp_path / "out", fps=9.77, tau=1.5)
-        got = captured["settings"]
-        assert got["registration"]["block_size"] == (96, 96) and got["tau"] == 1.5
-        assert captured["db"]["keep_movie_raw"] is False
-        assert not (tiffs / "bad_frames.npy").exists()
-
-    def test_missing_binary_raises(self, tmp_path):
-        from unittest.mock import MagicMock, patch
-
-        mock = MagicMock()
-        mock.default_settings.return_value = {
-            "run": {}, "io": {}, "registration": {},
-            "detection": {}, "extraction": {}, "classification": {},
-        }  # fmt: skip
-        mock.run_s2p = lambda db, settings: None
-        (tmp_path / "tiffs").mkdir()
-        with (
-            patch.dict("sys.modules", {"suite2p": mock}),
-            pytest.raises(RuntimeError, match="data.bin"),
-        ):
-            rsf.regenerate_registered_binary(
-                tmp_path / "tiffs", tmp_path / "out", fps=9.77, tau=1.5
-            )
+@given(st.integers(1, 200))
+@settings(max_examples=15, deadline=None)
+def test_chunk_size_does_not_matter(chunk):
+    movie, stat, _ = _data(3)
+    np.testing.assert_allclose(
+        rsf.extract_like_suite2p(movie, stat, chunk=chunk), rsf.extract_like_suite2p(movie, stat)
+    )

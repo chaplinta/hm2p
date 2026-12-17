@@ -34,9 +34,17 @@ def test_user_data_contents() -> None:
     assert "--overwrite" in lce.build_user_data(overwrite=True)
 
 
-def test_user_data_creds_block_position() -> None:
-    ud = lce.build_user_data(creds_block="echo CREDS\n")
-    assert ud.index("echo CREDS") < ud.index("apt-get update")
+def test_user_data_holds_no_credentials_and_always_shuts_down() -> None:
+    import inspect
+
+    ud = lce.build_user_data()
+    assert "aws_secret_access_key" not in ud and "credentials" not in ud
+    assert "trap " in ud and "shutdown -h now' EXIT" in ud
+    source = inspect.getsource(lce)
+    assert (
+        "get_s3_credentials" not in source
+        and 'InstanceInitiatedShutdownBehavior="terminate"' in source
+    )
 
 
 def test_user_data_is_valid_bash(tmp_path: Path) -> None:

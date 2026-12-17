@@ -57,6 +57,12 @@ REGION = "ap-southeast-2"
 RAWDATA_BUCKET = "hm2p-rawdata"
 DERIVATIVES_BUCKET = "hm2p-derivatives"
 
+# A regenerated movie is accepted only within these limits. Repeats of a
+# registration were identical, so they allow for rounding and nothing else.
+MAX_SHIFT_DIFF_PX = 0.1
+MAX_MEAN_IMAGE_DIFF = 0.001
+MAX_TRACE_ERROR_SD = 0.01
+
 log = logging.getLogger("run_stage4_fissa")
 
 
@@ -73,9 +79,8 @@ def regenerate_registered_binary(
 
     Runs Suite2p with ROI detection disabled and ``delete_bin=False`` so the
     motion-corrected movie (``data.bin``) is produced at the cropped registration
-    window. Registration is deterministic given identical TIFFs and parameters,
-    so the regenerated movie matches the run that produced the existing
-    ``stat.npy`` ROIs.
+    window. Registration is repeatable given identical TIFFs, parameters, Suite2p
+    version and machine type; :func:`alignment_report` checks that it was.
 
     Parameters
     ----------
@@ -203,92 +208,164 @@ def build_masks_for_session(existing_plane0: Path) -> list[np.ndarray]:
     return full_masks
 
 
-def validate_movie_alignment(
-    movie: np.ndarray,
-    cropped_masks: list[np.ndarray],
-    stored_F: np.ndarray,
-) -> dict:
-    """Check that the regenerated movie aligns with the existing ROIs.
+def compare_registration(stored_ops: dict, new_ops: dict) -> dict:
+    """Largest differences between two registrations of the same recording.
 
-    The FISSA reprocessing path depends on the re-registered movie reproducing
-    the pixel grid of the Stage 1 registration that produced ``stat.npy``. If
-    registration is deterministic, re-extracting each ROI's raw fluorescence
-    (mean over its mask pixels) from the regenerated movie reproduces the stored
-    Suite2p ``F.npy`` trace up to a near-perfect rank correlation. A low
-    correlation means the movie and the masks no longer share a pixel grid, so
-    the resulting FISSA traces would be meaningless — the caller must abort.
-
-    The comparison uses Spearman rank correlation per ROI. Suite2p's ``F.npy`` is
-    a ``lam``-weighted mean over the ROI footprint whereas this re-extraction is
-    an unweighted mean over the boolean mask, so even a perfectly aligned movie
-    does not give correlation exactly 1.0; aligned ROIs sit close to 1.0 and
-    misaligned ROIs collapse toward 0.
-
-    Parameters
-    ----------
-    movie : np.ndarray
-        ``(n_frames, crop_ly, crop_lx)`` regenerated registered movie.
-    cropped_masks : list of np.ndarray
-        Per-ROI ``(crop_ly, crop_lx)`` boolean masks aligned to ``movie`` (output
-        of :func:`crop_masks_to_window`), in the same order as ``stored_F`` rows.
-    stored_F : np.ndarray
-        ``(n_rois, n_frames)`` Suite2p ``F.npy`` from the existing Stage 1 output.
+    Registration with the same movie, settings, Suite2p version and machine
+    type is repeatable to the last digit (checked 2026-12-17 on two sessions
+    registered twice on separate instances: shifts, mean image and traces are
+    identical).
 
     Returns
     -------
     dict
-        ``median_spearman`` and ``min_spearman`` over ROIs with at least one mask
-        pixel and non-constant traces, ``n_rois``, ``n_evaluated`` (ROIs that
-        yielded a finite correlation), and ``per_roi`` (the finite correlations).
+        ``max_shift_diff_px`` (over the whole-frame and the block shifts of
+        every frame), ``max_mean_image_diff`` (relative to the mean of the
+        stored mean image), ``same_window`` (valid region equal) and
+        ``missing`` (fields absent from either run or of another shape).
+    """
+    missing, shift = [], 0.0
+    for key in ("yoff", "xoff", "yoff1", "xoff1"):
+        old, new = stored_ops.get(key), new_ops.get(key)
+        if old is None or new is None or np.shape(old) != np.shape(new):
+            missing.append(key)
+            continue
+        diff = np.abs(np.asarray(old, dtype=np.float64) - np.asarray(new, dtype=np.float64))
+        shift = max(shift, float(diff.max()) if diff.size else 0.0)
+    old, new = stored_ops.get("meanImg"), new_ops.get("meanImg")
+    image = float("nan")
+    if old is None or new is None or np.shape(old) != np.shape(new):
+        missing.append("meanImg")
+    else:
+        old = np.asarray(old, dtype=np.float64)
+        scale = abs(float(old.mean())) or 1.0
+        image = float(np.abs(old - np.asarray(new, dtype=np.float64)).max()) / scale
+    same = all(
+        stored_ops.get(k) is not None
+        and new_ops.get(k) is not None
+        and list(stored_ops[k]) == list(new_ops[k])
+        for k in ("yrange", "xrange")
+    )
+    return {
+        "max_shift_diff_px": shift,
+        "max_mean_image_diff": image,
+        "same_window": same,
+        "missing": missing,
+    }
+
+
+def extract_like_suite2p(movie: np.ndarray, stat: list[dict], chunk: int = 500) -> np.ndarray:
+    """Suite2p's ``F`` for these ROIs from a registered movie.
+
+    The mean over the pixels an ROI does not share with another, weighted by
+    ``lam`` (``suite2p/extraction`` of version 1.1). ROIs without such pixels
+    give NaN.
+
+    Parameters
+    ----------
+    movie : np.ndarray
+        ``(n_frames, Ly, Lx)`` registered movie (a memmap is read in chunks).
+    stat : list of dict
+        Suite2p ``stat.npy`` entries with ``ypix``, ``xpix``, ``lam``, ``overlap``.
+    """
+    from scipy.sparse import csr_matrix
+
+    n_frames, ly, lx = movie.shape
+    rows, cols, weights = [], [], []
+    empty = np.zeros(len(stat), dtype=bool)
+    for i, s in enumerate(stat):
+        own = ~np.asarray(s["overlap"], dtype=bool)
+        lam = np.asarray(s["lam"], dtype=np.float64)[own]
+        if lam.size == 0 or lam.sum() <= 0:
+            empty[i] = True
+            continue
+        pixel = np.asarray(s["ypix"])[own].astype(np.int64) * lx + np.asarray(s["xpix"])[own]
+        rows.append(np.full(lam.size, i))
+        cols.append(pixel)
+        weights.append(lam / lam.sum())
+    out = np.full((len(stat), n_frames), np.nan)
+    if not rows:
+        return out
+    w = csr_matrix(
+        (np.concatenate(weights), (np.concatenate(rows), np.concatenate(cols))),
+        shape=(len(stat), ly * lx),
+    )
+    for start in range(0, n_frames, chunk):
+        block = np.asarray(movie[start : start + chunk], dtype=np.float64)
+        out[:, start : start + chunk] = w @ block.reshape(block.shape[0], -1).T
+    out[empty] = np.nan
+    return out
+
+
+def trace_error(movie: np.ndarray, stat: list[dict], stored_F: np.ndarray) -> np.ndarray:
+    """Largest deviation of every ROI's re-extracted trace from the stored one.
+
+    In units of the stored trace's standard deviation; NaN for ROIs that cannot
+    be compared (no pixel of their own, or a constant stored trace).
 
     Raises
     ------
     ValueError
-        If the ROI counts or frame counts of ``cropped_masks``, ``movie`` and
-        ``stored_F`` do not match.
+        If the ROI or frame counts differ.
     """
-    from scipy.stats import spearmanr
-
-    n_rois = len(cropped_masks)
-    if stored_F.shape[0] != n_rois:
-        raise ValueError(
-            f"stored_F has {stored_F.shape[0]} ROIs but {n_rois} masks given"
-        )
+    if stored_F.shape[0] != len(stat):
+        raise ValueError(f"stored_F has {stored_F.shape[0]} ROIs but stat has {len(stat)}")
     if movie.shape[0] != stored_F.shape[1]:
-        raise ValueError(
-            f"movie has {movie.shape[0]} frames but stored_F has {stored_F.shape[1]}"
-        )
+        raise ValueError(f"movie has {movie.shape[0]} frames but stored_F has {stored_F.shape[1]}")
+    stored = np.asarray(stored_F, dtype=np.float64)
+    diff = np.abs(extract_like_suite2p(movie, stat) - stored).max(axis=1)
+    sd = stored.std(axis=1)
+    out = np.full(len(stat), np.nan)
+    ok = sd > 0
+    out[ok] = diff[ok] / sd[ok]
+    return out
 
-    correlations: list[float] = []
-    for i, mask in enumerate(cropped_masks):
-        if not mask.any():
-            continue
-        # Mean over mask pixels per frame -> (n_frames,) re-extracted trace.
-        reextracted = movie[:, mask].mean(axis=1).astype(np.float64)
-        stored = np.asarray(stored_F[i], dtype=np.float64)
-        if reextracted.std() == 0 or stored.std() == 0:
-            continue
-        rho, _ = spearmanr(reextracted, stored)
-        if np.isfinite(rho):
-            correlations.append(float(rho))
 
-    if not correlations:
-        return {
-            "median_spearman": float("nan"),
-            "min_spearman": float("nan"),
-            "n_rois": n_rois,
-            "n_evaluated": 0,
-            "per_roi": [],
-        }
+def alignment_report(
+    movie: np.ndarray,
+    stat: list[dict],
+    stored_F: np.ndarray,
+    stored_ops: dict,
+    new_ops: dict,
+) -> dict:
+    """Whether the regenerated movie is the one the ROIs were found on.
 
-    arr = np.asarray(correlations)
-    return {
-        "median_spearman": float(np.median(arr)),
-        "min_spearman": float(arr.min()),
-        "n_rois": n_rois,
-        "n_evaluated": int(arr.size),
-        "per_roi": correlations,
-    }
+    Every ROI has to reproduce its stored trace, not only the typical one: a
+    movie that differs in one corner gives wrong traces for the ROIs there and
+    a good median.
+
+    Returns
+    -------
+    dict
+        The entries of :func:`compare_registration`, ``max_trace_error_sd``,
+        ``n_rois``, ``n_evaluated``, ``ok`` and ``reasons``.
+    """
+    out = compare_registration(stored_ops, new_ops)
+    reasons = []
+    if out["missing"]:
+        reasons.append(f"not comparable: {', '.join(out['missing'])}")
+    if not out["same_window"]:
+        reasons.append("valid region (yrange, xrange) differs")
+    if out["max_shift_diff_px"] > MAX_SHIFT_DIFF_PX:
+        reasons.append(f"shifts differ by up to {out['max_shift_diff_px']:.3g} px")
+    if out["max_mean_image_diff"] > MAX_MEAN_IMAGE_DIFF:
+        reasons.append(f"mean image differs by up to {out['max_mean_image_diff']:.3g} of its mean")
+    err = trace_error(movie, stat, stored_F)
+    seen = np.isfinite(err)
+    worst = float(err[seen].max()) if seen.any() else float("nan")
+    if not seen.any():
+        reasons.append("no ROI could be compared")
+    elif worst > MAX_TRACE_ERROR_SD:
+        n_bad = int((err[seen] > MAX_TRACE_ERROR_SD).sum())
+        reasons.append(f"{n_bad} ROI(s) do not reproduce their trace (worst {worst:.3g} SD)")
+    out.update(
+        max_trace_error_sd=worst,
+        n_rois=len(stat),
+        n_evaluated=int(seen.sum()),
+        ok=not reasons,
+        reasons=reasons,
+    )
+    return out
 
 
 def run_session_fissa(  # pragma: no cover - EC2 I/O + subprocess orchestration
@@ -298,7 +375,7 @@ def run_session_fissa(  # pragma: no cover - EC2 I/O + subprocess orchestration
     fissa_python: str,
     *,
     validate_only: bool = False,
-    alignment_threshold: float = 0.9,
+    out_prefix: str = "calcium",
 ) -> dict:
     """Reprocess one session's ca.h5 with FISSA neuropil subtraction.
 
@@ -322,16 +399,16 @@ def run_session_fissa(  # pragma: no cover - EC2 I/O + subprocess orchestration
         If True, stop after the alignment check and return the report without
         running FISSA, the pipeline, or any upload. Used for the single-session
         validation gate before the full batch.
-    alignment_threshold : float
-        Minimum acceptable ``median_spearman`` from
-        :func:`validate_movie_alignment`. Below this the session is rejected and
-        no ca.h5 is written.
+    out_prefix : str
+        Prefix in the derivatives bucket under which ca.h5 is written. Another
+        value than ``calcium`` is for trial runs.
 
     Returns
     -------
     dict
         ``{"sub", "ses", "status", "alignment": <report>}`` where ``status`` is
-        one of ``"validated"`` (validate_only), ``"done"``, or ``"rejected"``.
+        one of ``"validated"`` (validate_only), ``"done"``, or ``"rejected"`` (see
+        :func:`alignment_report`; no ca.h5 is written).
     """
     import subprocess
 
@@ -383,28 +460,17 @@ def run_session_fissa(  # pragma: no cover - EC2 I/O + subprocess orchestration
         bad_frames=[(int(a), int(b)) for a, b in record["bad_frame_ranges"]],
     )
 
-    # 3. Geometry gate: the regenerated crop window must match the original.
-    reg_ops = np.load(reg_plane0 / "ops.npy", allow_pickle=True).item()
-    for key in ("yrange", "xrange"):
-        if list(existing_ops.get(key, [])) != list(reg_ops.get(key, [])):
-            return {
-                "sub": sub, "ses": ses, "status": "rejected",
-                "alignment": {"reason": f"{key} mismatch "
-                              f"{existing_ops.get(key)} != {reg_ops.get(key)}"},
-            }
-
-    # 4-5. Build full-frame masks and load the regenerated movie (full frame).
+    # 3-5. Build full-frame masks and load the regenerated movie (full frame).
     masks = build_masks_for_session(existing_plane0)
     movie = load_registered_movie_for_session(reg_plane0)
 
-    # 6. Alignment validation against the stored F.npy.
+    # 6. The movie must be the one the ROIs were found on, for every ROI.
+    reg_ops = np.load(reg_plane0 / "ops.npy", allow_pickle=True).item()
+    stat = list(np.load(existing_plane0 / "stat.npy", allow_pickle=True))
     stored_F = np.load(existing_plane0 / "F.npy")
-    report = validate_movie_alignment(movie, masks, stored_F)
-    log.info("alignment median_spearman=%.4f (min=%.4f, n=%d/%d)",
-             report["median_spearman"], report["min_spearman"],
-             report["n_evaluated"], report["n_rois"])
-
-    if not (report["median_spearman"] >= alignment_threshold):
+    report = alignment_report(movie, stat, stored_F, existing_ops, reg_ops)
+    log.info("alignment: %s", report)
+    if not report["ok"]:
         return {"sub": sub, "ses": ses, "status": "rejected", "alignment": report}
     if validate_only:
         return {"sub": sub, "ses": ses, "status": "validated", "alignment": report}
@@ -451,7 +517,7 @@ def run_session_fissa(  # pragma: no cover - EC2 I/O + subprocess orchestration
     )
 
     # 10. Upload the regenerated ca.h5.
-    _s3_cp(ca_h5, f"s3://{DERIVATIVES_BUCKET}/calcium/{sub}/{ses}/ca.h5")
+    _s3_cp(ca_h5, f"s3://{DERIVATIVES_BUCKET}/{out_prefix}/{sub}/{ses}/ca.h5")
     return {"sub": sub, "ses": ses, "status": "done", "alignment": report}
 
 
@@ -485,7 +551,8 @@ def main() -> None:  # pragma: no cover - thin CLI wrapper
     parser.add_argument("--work-dir", default="/tmp/hm2p-fissa")
     parser.add_argument("--validate-only", action="store_true",
                         help="Stop after the alignment check; write no ca.h5")
-    parser.add_argument("--alignment-threshold", type=float, default=0.9)
+    parser.add_argument("--out-prefix", default="calcium",
+                        help="prefix in the derivatives bucket for ca.h5")
     args = parser.parse_args()
 
     if not args.session:
@@ -500,13 +567,11 @@ def main() -> None:  # pragma: no cover - thin CLI wrapper
         work_dir=Path(args.work_dir),
         fissa_python=args.fissa_python,
         validate_only=args.validate_only,
-        alignment_threshold=args.alignment_threshold,
+        out_prefix=args.out_prefix,
     )
     import json
 
-    print(json.dumps({k: v for k, v in result.items() if k != "alignment"
-                      } | {"alignment": {k: v for k, v in result["alignment"].items()
-                                         if k != "per_roi"}}, indent=2))
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":  # pragma: no cover

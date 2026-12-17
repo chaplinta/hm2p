@@ -48,7 +48,7 @@ LOG_KEY = "calcium/_cascade.log"
 DEFAULT_MODEL = "Global_EXC_10Hz_smoothing200ms"
 GIT_REPO = "https://github.com/chaplinta/hm2p.git"
 CASCADE_REPO = "https://github.com/HelmchenLabSoftware/Cascade.git"
-STATE_FILE = Path.home() / ".hm2p-cascade-run-instance.json"
+STATE_FILE = Path(__file__).resolve().parent.parent / "results" / "stage4" / "instance_cascade.json"
 TAG = {"Key": "Project", "Value": "hm2p-cascade"}
 MAX_HOURS = 3
 
@@ -58,7 +58,6 @@ def build_user_data(
     bucket: str = DERIVATIVES_BUCKET,
     chunk: int = 64,
     git_branch: str = "main",
-    creds_block: str = "",
     overwrite: bool = False,
 ) -> str:
     """Cloud-init script: build env, fetch models + repo, run all sessions, shut down."""
@@ -70,7 +69,8 @@ def build_user_data(
         echo "=== hm2p CASCADE run === $(date -u)"
         export AWS_DEFAULT_REGION={REGION}
         export HOME=/root
-{textwrap.indent(creds_block, "        ")}
+        # any exit, also an early one, ends in a shutdown (the instance terminates)
+        trap 'aws s3 cp /var/log/hm2p-cascade.log "s3://{bucket}/{LOG_KEY}" || true; shutdown -h now' EXIT
         # hard timeout: never run longer than {MAX_HOURS} h
         ( sleep {MAX_HOURS * 3600}; echo "hard timeout"; shutdown -h now ) &
 
@@ -122,7 +122,6 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 
 def launch(args: argparse.Namespace) -> str:  # pragma: no cover - network
     import boto3
-    from botocore.exceptions import ClientError
 
     ec2 = boto3.client("ec2", region_name=REGION)
     kwargs = dict(
@@ -143,21 +142,11 @@ def launch(args: argparse.Namespace) -> str:  # pragma: no cover - network
             {"ResourceType": "instance", "Tags": [TAG, {"Key": "Name", "Value": "hm2p-cascade"}]}
         ],
     )
-    try:
-        resp = ec2.run_instances(
-            UserData=build_user_data(**kwargs), IamInstanceProfile={"Name": IAM_PROFILE}, **common
-        )
-    except ClientError as exc:
-        print(f"instance profile attach failed ({exc}); embedding S3 credentials instead")
-        from ec2_utils import build_creds_block, get_s3_credentials
-
-        key_id, secret, region = get_s3_credentials()
-        resp = ec2.run_instances(
-            UserData=build_user_data(
-                creds_block=build_creds_block(key_id, secret, region), **kwargs
-            ),
-            **common,
-        )
+    # credentials are never written into the user data: without the profile the call fails
+    resp = ec2.run_instances(
+        UserData=build_user_data(**kwargs), IamInstanceProfile={"Name": IAM_PROFILE}, **common
+    )
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     instance_id = resp["Instances"][0]["InstanceId"]
     STATE_FILE.write_text(json.dumps({"instance_id": instance_id, "region": REGION}))
     print(f"launched {instance_id} ({args.instance_type}, self-terminating)")
