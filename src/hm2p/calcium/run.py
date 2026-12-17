@@ -456,6 +456,18 @@ def run(
         "iscell": iscell_arr,
     }
 
+    # ROIs that count as cells in the analysis (not a second outline or piece of
+    # a soma, not a doubtful soma). Every ROI is processed; stage 5 copies this on.
+    from hm2p.extraction.roi_flags import read_keep
+
+    keep = read_keep(plane_dir)
+    if keep is None:
+        log.warning("no ROI flags in %s: ca.h5 is written without roi_keep", plane_dir)
+    elif len(keep) != len(roi_type_arr):
+        raise ValueError(f"ROI flags for {len(keep)} ROIs, but {len(roi_type_arr)} ROIs")
+    else:
+        datasets["roi_keep"] = keep
+
     # Persist Suite2p's bad-frame mask (frames that failed motion-correction
     # quality threshold during registration).  Length == number of imaging
     # frames.  Downstream (Stage 5 sync) ORs this with bad_behav to produce

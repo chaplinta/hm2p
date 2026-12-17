@@ -287,6 +287,7 @@ def validate_ca_h5(arrays: dict[str, np.ndarray]) -> None:
     Optional keys validated when present:
       spikes              float32  2D  same shape as dff (CASCADE expected spikes/frame)
       roi_types           uint8    1D  length n_rois (0=soma, 1=dend, 2=artefact)
+      roi_keep            bool     1D  length n_rois (counts as a cell in the analysis)
       iscell              bool     1D  length n_rois (Suite2p classifier
                                        acceptance flag; orthogonal to roi_types)
       roi_qc/roi_index    int32    1D  length n_rois
@@ -341,6 +342,13 @@ def validate_ca_h5(arrays: dict[str, np.ndarray]) -> None:
         _check_ndim(spikes, 2, "spikes", ctx)
         if spikes.shape != dff.shape:
             _schema_error(f"{ctx}: 'spikes' shape {spikes.shape} != 'dff' shape {dff.shape}")
+
+    # roi_keep: optional bool, the ROIs that count as cells (analysis/cells.py)
+    if "roi_keep" in arrays:
+        _check_dtype(arrays["roi_keep"], np.dtype("bool"), "roi_keep", ctx)
+        _check_ndim(arrays["roi_keep"], 1, "roi_keep", ctx)
+        if len(arrays["roi_keep"]) != n_rois:
+            _schema_error(f"{ctx}: 'roi_keep' length {len(arrays['roi_keep'])} != n_rois {n_rois}")
 
     # roi_types: optional uint8 (0=soma, 1=dend, 2=artefact). Length must
     # match n_rois. ``iscell`` is a separate boolean — both are 1D arrays

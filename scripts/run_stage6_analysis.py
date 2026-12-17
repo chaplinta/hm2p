@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from s3_utils import s3_upload_with_verify
 
+from hm2p.analysis.cells import counted_cells
 from hm2p.analysis.run import AnalysisParams, analyze_cell
 from hm2p.analysis.save import STAGE3_SETTING_KEYS, save_analysis_results
 
@@ -253,13 +254,18 @@ def run_analysis_all_signals(
             )
             cell_results.append(r)
         results_by_signal[signal_type] = cell_results
+        counted = (
+            counted_cells(sync["roi_types"], sync.get("roi_keep"))
+            if "roi_types" in sync
+            else np.ones(n_rois, dtype=bool)
+        )
         n_sig = sum(
-            1 for r in cell_results
-            if r.hd_all and r.hd_all.get("significant", False)
+            1 for r, c in zip(cell_results, counted)
+            if c and r.hd_all and r.hd_all.get("significant", False)
         )
         log.info(
-            "  %s: %d/%d significantly HD-tuned",
-            signal_type, n_sig, n_rois,
+            "  %s: %d/%d counted soma significantly HD-tuned",
+            signal_type, n_sig, int(counted.sum()),
         )
 
     return results_by_signal, n_rois, n, fps, signal_types_available
@@ -437,6 +443,7 @@ def main():
                     signal_types_available=avail,
                     dlc_provenance=dlc_provenance,
                     stage3_settings=stage3_settings,
+                    roi_info={k: sync[k] for k in ("roi_types", "roi_keep") if k in sync},
                 )
 
                 # Upload to S3 with verify (or save locally for a trial run)

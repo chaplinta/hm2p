@@ -463,3 +463,18 @@ def test_read_session_arrays_trims_position_channels(tmp_path: Path) -> None:
     assert arr is not None
     assert arr["x_head_mm"].shape == (200,) and arr["x_head_mm"].dtype == np.float64
     assert arr["x_maze"].shape == (200,)
+
+
+def test_read_session_arrays_leaves_out_duplicates_and_doubtful_somas(tmp_path: Path) -> None:
+    p = tmp_path / "sync.h5"
+    _write_sync(p)
+    with h5py.File(p, "r+") as f:
+        f.create_dataset("roi_keep", data=np.array([False, True, True, False]))
+        want = f["dff"][1]
+    with h5py.File(p, "r") as f:
+        arr = rcp.read_session_arrays(f, soma_only=True)
+        everything = rcp.read_session_arrays(f, soma_only=False)
+    assert arr is not None and everything is not None
+    assert arr["roi_idx"].tolist() == [1] and arr["roi_keep"].tolist() == [True]
+    np.testing.assert_array_equal(arr["dff"], want[None])
+    assert everything["dff"].shape[0] == 4

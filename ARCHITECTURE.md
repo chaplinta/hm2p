@@ -517,6 +517,7 @@ Attributes: `session_id`, `fps_imaging`
 /bad_frames          (T,) bool    — PMT dropout / bad frame mask
 /roi_ids             (R,) int32   — ROI indices (matches Suite2p / CaImAn indexing)
 /roi_types           (R,) uint8   — 0=soma, 1=dend, 2=artefact
+/roi_keep            (R,) bool    — counts as a cell in the analysis (analysis/cells.py)
 /dff                 (R, T) float32 — dF/F0 per ROI per frame
 /spikes              (R, T) float32 — CASCADE spike rate, spikes/s (written by Stage 4b)
 /event_masks         (R, T) float32 — Voigts & Harnett binary event mask
@@ -570,6 +571,7 @@ Key datasets at imaging rate T (all kinematics signals resampled from camera rat
 /deconv              (R, T) float32 — Suite2p deconvolved spikes, copied from ca.h5
 /deconv_norm         (R, T) float32 — normalised deconv, copied from ca.h5
 /roi_types           (R,) uint8   — 0=soma, 1=dend, 2=artefact
+/roi_keep            (R,) bool    — counts as a cell in the analysis (analysis/cells.py)
 ```
 
 Note: `syllable_id` and `syllable_prob` are also resampled and included when
@@ -588,6 +590,7 @@ written before 2026-12-04).
 /signal_type         (str attr) — "dff", "deconv", or "events"
 /roi_ids             (R,) int32   — ROI indices
 /roi_types           (R,) uint8   — 0=soma, 1=dend, 2=artefact
+/roi_keep            (R,) bool    — counts as a cell in the analysis (analysis/cells.py)
 /tuning_curves       (R, B) float32 — HD tuning curve per ROI (B angular bins)
 /pd                  (R,) float32 — preferred direction, degrees
 /mvl                 (R,) float32 — mean vector length

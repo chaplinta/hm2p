@@ -207,6 +207,30 @@ class TestCalciumRun:
         run(suite2p_dir, ts_h5, session_id="test", output_path=out)
         assert out.exists()
 
+    def test_roi_keep_follows_the_stage1_flags(self, tmp_path: Path, caplog) -> None:
+        """ca.h5 says which ROIs count as cells; without flags it has no roi_keep."""
+        from hm2p.io.hdf5 import read_h5, validate_ca_h5
+
+        suite2p_dir = tmp_path / "suite2p"
+        _write_suite2p_plane0(suite2p_dir, n_rois=4, n_cells=4, n_frames=200)
+        ts_h5 = tmp_path / "timestamps.h5"
+        _write_timestamps(ts_h5, n_frames=200)
+        out = tmp_path / "ca.h5"
+        run(suite2p_dir, ts_h5, session_id="test", output_path=out)
+        assert "roi_keep" not in read_h5(out) and "without roi_keep" in caplog.text
+
+        flags = suite2p_dir / "plane0" / "hm2p_roi_flags.npz"
+        low = np.array([False, True, False, False])
+        np.savez(flags, low_prob=low, part_of=np.array([-1, -1, 0, -1]))
+        run(suite2p_dir, ts_h5, session_id="test", output_path=out)
+        ca = read_h5(out)
+        assert ca["roi_keep"].tolist() == [True, False, False, True]
+        assert ca["dff"].shape[0] == 4  # every ROI is still processed
+        validate_ca_h5(ca)
+        ca["roi_keep"] = ca["roi_keep"][:3]
+        with pytest.raises(Exception, match="roi_keep"):
+            validate_ca_h5(ca)
+
     def test_dff_shape(self, tmp_path: Path) -> None:
         """dff in ca.h5 has shape (n_cells, n_imaging_frames)."""
         from hm2p.io.hdf5 import read_h5

@@ -78,6 +78,8 @@ def _download_h5(key: str):
 
 def load_cells(signal: str = SIGNAL) -> pd.DataFrame:
     """Build per-soma-cell DataFrame with HD metrics + animal/celltype labels."""
+    from hm2p.analysis.cells import counted_cells
+
     base = Path(__file__).resolve().parent.parent / "metadata"
     animals = pd.read_csv(base / "animals.csv")
     animals["animal_id"] = animals["animal_id"].astype(str)
@@ -105,8 +107,10 @@ def load_cells(signal: str = SIGNAL) -> pd.DataFrame:
         grp = f[signal]
         n = grp["hd/all/mvl"].shape[0] if "hd/all/mvl" in grp else 0
         roi_types = sync["roi_types"][:] if (sync is not None and "roi_types" in sync) else np.zeros(n)
+        keep = sync["roi_keep"][:] if (sync is not None and "roi_keep" in sync) else None
+        counts = counted_cells(roi_types, keep)
         for roi in range(n):
-            if int(roi_types[roi]) != 0:  # soma only
+            if not counts[roi]:  # soma that count as cells
                 continue
             rec = {"animal_id": animal_id, "celltype": celltype}
             rec["hd_all_mvl"] = float(grp["hd/all/mvl"][roi])

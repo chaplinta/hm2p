@@ -17,10 +17,12 @@ Suite2p QC page found (``docs/qc-reports.md``, re-run of stage 1):
   one-second means of at least :data:`UNIT_MIN_CORR`), or that are joined by
   ``part_of``, share a unit number. They are probably one neuron and are not
   independent samples. ``unit_primary`` marks one ROI per unit.
-- ``keep``: soma or dendrite ROIs that are not ``low_prob``, ``low_skew`` or a
-  piece of a soma. Units do not enter ``keep``: nearby cells can share a
-  unit through a common contaminating signal, so whether to count one ROI
-  per unit is left to the analysis.
+- ``keep``: soma or dendrite ROIs that are not ``low_prob`` and not a piece of
+  a soma (:func:`keep_rois`): the ROIs that count as cells in the analysis.
+  ``low_skew`` does not enter (decided 2026-12-17): a cell without transients
+  is a cell, and leaving it out would raise the fraction of tuned cells.
+  Units do not enter either: nearby cells can share a unit through a common
+  contaminating signal, so whether to count one ROI per unit is undecided.
 
 The frame mask marks frames to leave out of later stages: frames Suite2p
 marked bad (which include the ``bad_2p_frames`` list given to stage 1) and
@@ -318,6 +320,34 @@ def frames_to_use(
     return good if good.sum() >= min_frames else np.ones(int(n_frames), dtype=bool)
 
 
+def keep_rois(
+    labels: npt.ArrayLike, low_prob: npt.ArrayLike, part_of: npt.ArrayLike
+) -> np.ndarray:
+    """ROIs that count as cells: soma or dendrite, not doubtful, not a piece of a soma.
+
+    *labels* are the codes of ``roi_class.npy`` (0 artefact, 1 soma, 2 dendrite).
+    """
+    lab = np.asarray(labels).astype(np.int64).ravel()
+    low = np.asarray(low_prob).astype(bool).ravel()
+    part = np.asarray(part_of).astype(np.int64).ravel()
+    if not lab.size == low.size == part.size:
+        raise ValueError(f"lengths differ: {lab.size}, {low.size}, {part.size}")
+    return ((lab == SOMA) | (lab == DEND)) & ~low & (part < 0)
+
+
+def read_keep(plane_dir: Path) -> np.ndarray | None:
+    """:func:`keep_rois` of a Suite2p folder, or None without :data:`FLAGS_FILE`.
+
+    Worked out from the single flags, not read from the stored ``keep``, so
+    that files written under an earlier rule give the present one.
+    """
+    path = Path(plane_dir) / FLAGS_FILE
+    if not path.exists():
+        return None
+    with np.load(path) as f:
+        return keep_rois(np.load(Path(plane_dir) / "roi_class.npy"), f["low_prob"], f["part_of"])
+
+
 def compute_roi_flags(
     stat: list[dict[str, Any]],
     labels: npt.ArrayLike,
@@ -353,8 +383,7 @@ def compute_roi_flags(
     corr = trace_correlation(traces, fps) if len(stat) else np.zeros((0, 0))
     part = pieces_of_soma(stat, lab, p, corr, shape)
     unit, primary = units(lab, corr, part, p)
-    cell = (lab == SOMA) | (lab == DEND)
-    keep = cell & ~low_prob & ~low_skew & (part < 0)
+    keep = keep_rois(lab, low_prob, part)
     return {
         "low_prob": low_prob,
         "low_skew": low_skew,

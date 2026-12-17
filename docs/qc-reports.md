@@ -930,7 +930,8 @@ artefact); of 239 accepted as dendrite 213 are found (172 dendrite, 11 soma,
 `hm2p_roi_flags.npz`; labels and ROIs are not changed): `low_prob` (soma
 probability below 0.8), `low_skew` (soma trace skewness below 1), `part_of`
 (the soma an ROI is a piece of; rule revised on 2026-12-16, below), `unit` (ROIs joined by a trace correlation of 0.7 or
-more, or as pieces), `keep` (soma or dendrite without the first three).
+more, or as pieces), `keep` (soma or dendrite that count as cells; rule changed on
+2026-12-17, below).
 Counts are in the page's summary.
 
 **Frame mask** (`hm2p_frame_mask.npy`): frames Suite2p marked bad (which
@@ -1007,9 +1008,22 @@ alone:
 
 The reference in the first four rows is the reviewed labels. Labels of the run
 of 2026-12-13 with this classifier: 421 soma, 584 dendrite, 3,342 artefact
-(215 of the 277 changes followed, 20 other labels changed); 381 soma and 578
-dendrite are kept by the flags. These ROIs are in the training data, so their
+(215 of the 277 changes followed, 20 other labels changed); 397 soma and 578
+dendrite count as cells (next paragraph). These ROIs are in the training data, so their
 probabilities are optimistic and the low-probability flag marks only 11.
+
+**Which ROIs count as cells (2026-12-17).** In counts, comparisons and
+population analyses an ROI counts if it is a soma or dendrite, is not a second
+outline or piece of a soma (19 ROIs), and is not a soma with a probability
+below 0.8 (11 ROIs). Soma without transients (16 ROIs) count: they are cells,
+and leaving them out would raise the fraction of tuned cells. Every ROI goes
+through stages 4 and 5 and has results in `analysis.h5`.
+
+Stage 4 writes the rule's result as `roi_keep` into `ca.h5`
+(`roi_flags.read_keep`), stage 5 copies it into `sync.h5`, stage 6 stores it
+with `roi_types` at the root of `analysis.h5`. Analysis scripts select cells
+with `hm2p.analysis.cells.counted_cells`. Several ROIs of one neuron (`unit`)
+are still counted separately, and the Streamlit pages do not use `roi_keep`.
 
 ## Sign-off sheet
 

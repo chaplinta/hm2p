@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import h5py
 import numpy as np
 import pytest
 
@@ -280,3 +281,21 @@ class TestSaveLoad:
         )
         with h5py.File(out, "r") as f:
             assert "plausibility" not in f.attrs
+
+
+def test_roi_info_is_stored_at_the_root(tmp_path: Path):
+    import pytest
+
+    kwargs = dict(session_id="s", n_rois=3, n_frames=10, fps=9.8, signal_types_available=["dff"])
+    results = {"dff": [_make_cell_result(i) for i in range(3)]}
+    info = {"roi_types": np.array([0, 1, 2], np.uint8), "roi_keep": np.array([True, False, False])}
+    out = tmp_path / "a.h5"
+    save_analysis_results(out, results, AnalysisParams(), roi_info=info, **kwargs)
+    with h5py.File(out) as f:
+        assert f["roi_keep"][:].tolist() == [True, False, False]
+        assert f["roi_types"][:].tolist() == [0, 1, 2]
+    assert set(load_analysis_results(out)) == {"meta", "params", "dff"}
+    with pytest.raises(ValueError, match="roi_keep has length 2"):
+        save_analysis_results(
+            out, results, AnalysisParams(), roi_info={"roi_keep": np.ones(2, bool)}, **kwargs
+        )
