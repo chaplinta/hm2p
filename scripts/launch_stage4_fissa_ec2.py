@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Launch an EC2 instance to reprocess Stage 4 ca.h5 with FISSA neuropil subtraction.
 
-Background
-----------
-The 26 ca.h5 currently on S3 are not uniform: some sessions used true FISSA
-(Keemink et al. 2018) neuropil decontamination, the rest used the fixed-0.7
-coefficient. That processing-version difference is confounded with cell type, so
-this script reprocesses the fixed-0.7 sessions with FISSA to make the dataset
-uniform (see docs / project notes).
+Writes one ca.h5 per session: FISSA neuropil subtraction (Keemink et al. 2018),
+dF/F0, events and ROI measures. The registered movie is not kept by Stage 1, so
+it is made again from the raw TIFFs and compared with the stored registration;
+a session whose movie differs is rejected (``run_stage4_fissa.alignment_report``).
+
+The instance reads and writes S3 through its instance profile; a launch without
+the profile stops, and no credentials are put into the user data. It terminates
+itself when done, and after ``--max-hours`` at the latest. Nothing is deleted on
+S3. Suite2p has the version of Stage 1 and the instance the type of Stage 1,
+because the registration has to repeat exactly.
 
 FISSA pins ``scikit-learn < 1.2`` whereas the ROI classifier needs
 ``scikit-learn >= 1.4``; the two cannot coexist in one environment. The instance
@@ -24,12 +27,11 @@ session loop.
 
 Recommended workflow
 --------------------
-1. ``--session SUB SES --validate-only`` — single-session alignment validation:
-   re-registers one session, checks that the regenerated movie reproduces the
-   stored F.npy (Spearman), writes NO ca.h5. Confirms registration determinism
-   before committing to the batch.
-2. ``--session SUB SES`` — full single-session reprocess (writes one ca.h5).
-3. ``--all-fixed`` — batch: every session whose ca.h5 is not already FISSA.
+1. ``--sessions EXP_ID ... --validate-only``: makes the movie again and compares it
+   with Stage 1; writes no ca.h5.
+2. ``--sessions EXP_ID ... --out-prefix calcium_trial/NAME``: a trial beside the
+   real outputs (the launch stops if the prefix is in use).
+3. ``--all-fixed``: every session whose ca.h5 is missing or not made with FISSA.
 
 Usage:
     python scripts/launch_stage4_fissa_ec2.py --session sub-XXXX ses-YYYY --validate-only
@@ -44,12 +46,21 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import configparser
 import json
+import sys
 import textwrap
 from pathlib import Path
 
 import boto3
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from launch_suite2p_ec2 import (  # noqa: E402
+    SUITE2P_VERSION,
+    check_out_prefix,
+    has_instance_profile,
+    prefix_has_objects,
+)
 
 REGION = "ap-southeast-2"
 INSTANCE_TYPE = "c5.2xlarge"  # 8 vCPU, 16 GB RAM — Suite2p re-registration + FISSA, CPU only
@@ -60,45 +71,26 @@ RAWDATA_BUCKET = "hm2p-rawdata"
 DERIVATIVES_BUCKET = "hm2p-derivatives"
 INSTANCE_PROFILE_NAME = "hm2p-ec2-role"
 TAG = {"Key": "Project", "Value": "hm2p-fissa"}
-STATE_FILE = Path.home() / ".hm2p-fissa-instance.json"
+STATE_DIR = Path(__file__).resolve().parent.parent / "results" / "stage4"  # gitignored
+DEFAULT_OUT_PREFIX = "calcium"
+DEFAULT_MAX_HOURS = 12
 GIT_REPO = "https://github.com/chaplinta/hm2p.git"
 GIT_BRANCH = "main"  # override with --branch
-PROGRESS_KEY = "calcium/_fissa_progress.json"  # per-run: _keys(tag)
 
 
-def _keys(tag: str) -> tuple[str, str, Path]:
+def _keys(tag: str, out_prefix: str = DEFAULT_OUT_PREFIX) -> tuple[str, str, Path]:
     """Progress key, log key and local state file for a run tag (parallel runs)."""
     sfx = f"_{tag}" if tag else ""
-    return (f"calcium/_fissa_progress{sfx}.json", f"calcium/_fissa{sfx}.log",
-            Path.home() / f".hm2p-fissa-instance{sfx}.json")
+    return (
+        f"{out_prefix}/_fissa_progress{sfx}.json",
+        f"{out_prefix}/_fissa{sfx}.log",
+        STATE_DIR / f"instance_fissa{sfx}.json",
+    )
+
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def has_instance_profile() -> bool:
-    """Check if the hm2p EC2 instance profile exists."""
-    try:
-        iam = boto3.client("iam")
-        resp = iam.get_instance_profile(InstanceProfileName=INSTANCE_PROFILE_NAME)
-        return len(resp["InstanceProfile"]["Roles"]) > 0
-    except Exception:
-        return False
-
-
-def get_s3_credentials() -> tuple[str, str, str]:
-    """Read hm2p-agent S3 credentials from ~/.aws/credentials."""
-    creds = configparser.ConfigParser()
-    creds.read(Path.home() / ".aws" / "credentials")
-    for profile in ["hm2p-agent", "default"]:
-        if profile in creds:
-            return (
-                creds[profile]["aws_access_key_id"],
-                creds[profile]["aws_secret_access_key"],
-                REGION,
-            )
-    raise SystemExit("No AWS credentials found in ~/.aws/credentials")
 
 
 def get_sessions() -> list[dict]:
@@ -119,66 +111,35 @@ def get_sessions() -> list[dict]:
     return sessions
 
 
-def build_creds_block(use_instance_profile: bool) -> str:
-    """Build the AWS-credentials portion of the user-data script."""
-    if use_instance_profile:
-        return textwrap.dedent(f"""\
-            mkdir -p /root/.aws
-            cat > /root/.aws/config << 'CONF'
-            [default]
-            region = {REGION}
-            output = json
-            CONF
-            sed -i 's/^            //' /root/.aws/config
-            echo "Using IAM instance profile for AWS access"
-        """)
-    key_id, secret, region = get_s3_credentials()
-    return textwrap.dedent(f"""\
-        mkdir -p /root/.aws
-        cat > /root/.aws/credentials << 'CREDS'
-        [default]
-        aws_access_key_id = {key_id}
-        aws_secret_access_key = {secret}
-        CREDS
-        cat > /root/.aws/config << 'CONF'
-        [default]
-        region = {region}
-        output = json
-        CONF
-        sed -i 's/^            //' /root/.aws/credentials /root/.aws/config
-        echo "Using embedded AWS credentials"
-    """)
-
-
 def build_user_data(
     sessions: list[dict],
     *,
-    use_instance_profile: bool = False,
     validate_only: bool = False,
     all_fixed: bool = False,
-    alignment_threshold: float = 0.9,
     branch: str = GIT_BRANCH,
     tag: str = "",
+    out_prefix: str = DEFAULT_OUT_PREFIX,
+    max_hours: int = DEFAULT_MAX_HOURS,
 ) -> str:
-    """Build the cloud-init user-data script.
+    """Build the cloud-init user-data script; it holds no credentials.
 
     Parameters
     ----------
     sessions : list of dict
         Sessions to process (``sub``/``ses``/``exp_id``). For ``--all-fixed`` this
         is the full list; the on-instance loop skips any already on FISSA.
-    use_instance_profile : bool
-        Use the IAM instance profile instead of embedded credentials.
     validate_only : bool
         Pass ``--validate-only`` to the driver (alignment check, no ca.h5 write).
     all_fixed : bool
         If True, the loop reprocesses every session not already on FISSA. If
         False, it processes exactly the sessions passed.
-    alignment_threshold : float
-        Minimum median Spearman accepted by the driver's alignment gate.
+    out_prefix : str
+        Prefix in the derivatives bucket for ca.h5, the log and the progress file.
+    max_hours : int
+        The instance terminates after this time whatever it is doing.
     """
-    creds_block = build_creds_block(use_instance_profile)
-    progress_key, log_key, _state = _keys(tag)
+    out_prefix = check_out_prefix(out_prefix)
+    progress_key, log_key, _state = _keys(tag, out_prefix)
     session_json = json.dumps(sessions)
     skip_existing = "1" if all_fixed else "0"
 
@@ -194,7 +155,10 @@ def build_user_data(
         }}
         trap upload_log EXIT
 
-{textwrap.indent(creds_block, "        ")}
+        # hard stop: the instance terminates on shutdown
+        (sleep $(({max_hours} * 3600)); echo "TIMEOUT after {max_hours} h"; upload_log; shutdown -h now) &
+
+        export AWS_DEFAULT_REGION={REGION}
 
         export DEBIAN_FRONTEND=noninteractive
         echo "Waiting for dpkg lock..."
@@ -203,14 +167,15 @@ def build_user_data(
         apt-get install -y -qq python3-pip python3-venv awscli git libhdf5-dev pkg-config
 
         # --- Clone repo (need scripts/, not just the installed package) ---
-        git clone --branch {branch} --depth 1 {GIT_REPO} /opt/hm2p-repo
+        git clone -q --branch {branch} --depth 1 {GIT_REPO} /opt/hm2p-repo
+        echo "hm2p commit: $(git -C /opt/hm2p-repo log -1 --format='%H %s')"
 
         # --- Main env: suite2p re-registration + ROI classifier + dF/F0 + ca.h5 ---
         curl -LsSf https://astral.sh/uv/install.sh | sh
         export PATH="/root/.local/bin:$PATH"
         uv venv -q -p 3.12 /opt/hm2p
         uv pip install -q --python /opt/hm2p/bin/python \\
-            suite2p xgboost scikit-image "scikit-learn>=1.4" joblib \\
+            "suite2p=={SUITE2P_VERSION}" xgboost scikit-image "scikit-learn>=1.4" joblib \\
             numpy scipy pandas h5py tqdm structlog rich typer \\
             roiextractors pandera boto3
         uv pip install -q --python /opt/hm2p/bin/python --no-deps -e /opt/hm2p-repo  # plain clone (no submodules); editable so sourcedata/ models resolve
@@ -233,7 +198,7 @@ def build_user_data(
         mkdir -p $WORK
 
         echo "$SESSIONS" | /opt/hm2p/bin/python -c "
-        import json, sys, subprocess, datetime, tempfile
+        import json, sys, shutil, subprocess, datetime, tempfile, time
         from pathlib import Path
 
         sessions = json.load(sys.stdin)
@@ -245,7 +210,7 @@ def build_user_data(
         def already_fissa(sub, ses):
             # Inspect the current ca.h5 neuropil_method attribute on S3.
             import h5py
-            url = f's3://{DERIVATIVES_BUCKET}/calcium/{{sub}}/{{ses}}/ca.h5'
+            url = f's3://{DERIVATIVES_BUCKET}/{out_prefix}/{{sub}}/{{ses}}/ca.h5'
             with tempfile.TemporaryDirectory() as td:
                 local = Path(td) / 'ca.h5'
                 r = subprocess.run(['aws','s3','cp',url,str(local)], capture_output=True)
@@ -281,17 +246,16 @@ def build_user_data(
             if skip_existing and already_fissa(sub, ses):
                 print('  SKIP: ca.h5 already on FISSA', flush=True)
                 skipped.append(exp); continue
+            t0 = time.time()
             try:
                 res = run_session_fissa(
                     sub, ses, work_dir=work,
                     fissa_python='/opt/fissa/bin/python',
                     validate_only={'True' if validate_only else 'False'},
-                    alignment_threshold={alignment_threshold},
+                    out_prefix='{out_prefix}',
                 )
-                al = res.get('alignment', {{}})
-                st = res['status']
-                ms = al.get('median_spearman')
-                print(f'  status={{st}} median_spearman={{ms}}', flush=True)
+                st, al = res['status'], res['alignment']
+                print(f'  status={{st}} alignment={{json.dumps(al)}}', flush=True)
                 if res['status'] in ('done','validated'):
                     done.append(exp)
                 elif res['status'] == 'rejected':
@@ -300,6 +264,9 @@ def build_user_data(
                 import traceback; traceback.print_exc()
                 print(f'  ERROR: {{e}}', flush=True)
                 failed.append(exp)
+            print(f'  Session took {{(time.time() - t0) / 60:.1f}} min', flush=True)
+            # movie copies of about 5 GB per session
+            shutil.rmtree(work / sub / ses, ignore_errors=True)
 
         print(f'\\n=== COMPLETE: done={{len(done)}} rejected={{len(rejected)}} '
               f'skipped={{len(skipped)}} failed={{len(failed)}} ===', flush=True)
@@ -310,7 +277,7 @@ def build_user_data(
         # Upload the log explicitly here (synchronously) — relying on the EXIT
         # trap alone races the shutdown and can leave a stale log on S3.
         upload_log
-        echo "Shutting down in 60 seconds (cancel with: sudo shutdown -c)"
+        echo "Shutting down in 60 seconds; the instance terminates on shutdown"
         sleep 60
         shutdown -h now
     """)
@@ -383,30 +350,44 @@ def resolve_sessions(args) -> list[dict]:
     raise SystemExit("Provide --session SUB SES, --sessions EXP_ID ... or --all-fixed")
 
 
+def check_launch(out_prefix: str, profile_present: bool, prefix_in_use: bool) -> None:
+    """Stop a launch without the instance profile or into a used trial prefix."""
+    if not profile_present:
+        raise SystemExit(
+            f"instance profile {INSTANCE_PROFILE_NAME!r} not found: not launching "
+            "(credentials are never written into the instance user data)"
+        )
+    if out_prefix != DEFAULT_OUT_PREFIX and prefix_in_use:
+        raise SystemExit(f"s3://{DERIVATIVES_BUCKET}/{out_prefix}/ is not empty: not launching")
+
+
 def launch(args):
-    """Launch the Spot/on-demand instance."""
+    """Launch the on-demand instance."""
     ec2 = boto3.client("ec2", region_name=REGION)
     sessions = resolve_sessions(args)
     print(f"Will process {len(sessions)} session(s)"
           + (" (validate-only)" if args.validate_only else ""))
 
+    out_prefix = check_out_prefix(args.out_prefix)
+    in_use = out_prefix != DEFAULT_OUT_PREFIX and prefix_has_objects(
+        boto3.client("s3", region_name=REGION), out_prefix
+    )
+    check_launch(out_prefix, has_instance_profile(), in_use)
+    print(f"Outputs go to s3://{DERIVATIVES_BUCKET}/{out_prefix}/")
+
     key_name = ensure_key_pair(ec2)
     sg_id = ensure_security_group(ec2)
 
-    use_profile = args.use_profile or has_instance_profile()
-    print("Using IAM instance profile" if use_profile
-          else "Embedding S3 credentials in user-data")
-
     user_data = build_user_data(
         sessions,
-        use_instance_profile=use_profile,
         validate_only=args.validate_only,
         all_fixed=args.all_fixed,
-        alignment_threshold=args.alignment_threshold,
         branch=args.branch,
         tag=args.tag,
+        out_prefix=out_prefix,
+        max_hours=args.max_hours,
     )
-    _pk, _lk, state_file = _keys(args.tag)
+    state_file = _keys(args.tag)[2]
 
     launch_kwargs = {
         "ImageId": AMI_ID,
@@ -420,20 +401,19 @@ def launch(args):
             "Ebs": {"VolumeSize": 200, "VolumeType": "gp3", "DeleteOnTermination": True},
         }],
         "UserData": user_data,
-        "InstanceInitiatedShutdownBehavior": "stop",  # stop so failures can be debugged
+        "InstanceInitiatedShutdownBehavior": "terminate",
+        "IamInstanceProfile": {"Name": INSTANCE_PROFILE_NAME},
         "TagSpecifications": [{
             "ResourceType": "instance",
             "Tags": [TAG, {"Key": "Name", "Value": f"hm2p-fissa-run{('-' + args.tag) if args.tag else ''}"}],
         }],
     }
-    if use_profile:
-        launch_kwargs["IamInstanceProfile"] = {"Name": INSTANCE_PROFILE_NAME}
-
     resp = ec2.run_instances(**launch_kwargs)
     instance_id = resp["Instances"][0]["InstanceId"]
     print(f"\nInstance launched: {instance_id}")
-    print(f"Type: {INSTANCE_TYPE} (~$0.34 USD/hr on-demand [~$0.52 AUD])")
+    print(f"Type: {INSTANCE_TYPE} (on-demand, self-terminating, at most {args.max_hours} h)")
 
+    state_file.parent.mkdir(parents=True, exist_ok=True)
     state_file.write_text(json.dumps({"instance_id": instance_id, "region": REGION}))
 
     print("Waiting for instance to start...", end="", flush=True)
@@ -475,7 +455,7 @@ def progress(args):
     s3 = boto3.client("s3", region_name=REGION)
     with tempfile.NamedTemporaryFile(suffix=".json") as f:
         try:
-            s3.download_file(DERIVATIVES_BUCKET, _keys(args.tag)[0], f.name)
+            s3.download_file(DERIVATIVES_BUCKET, _keys(args.tag, args.out_prefix)[0], f.name)
             print(json.dumps(json.loads(Path(f.name).read_text()), indent=2))
         except Exception as e:
             print(f"No progress file found: {e}")
@@ -513,9 +493,10 @@ def main():
     parser.add_argument("--tag", default="", help="run tag for parallel runs (progress/log/state)")
     parser.add_argument("--validate-only", action="store_true",
                         help="Alignment check only; write no ca.h5")
-    parser.add_argument("--alignment-threshold", type=float, default=0.9)
-    parser.add_argument("--use-profile", action="store_true",
-                        help="Force IAM instance profile")
+    parser.add_argument("--out-prefix", default=DEFAULT_OUT_PREFIX,
+                        help="prefix in the derivatives bucket (a trial prefix must be empty)")
+    parser.add_argument("--max-hours", type=int, default=DEFAULT_MAX_HOURS,
+                        help="the instance terminates after this time at the latest")
     args = parser.parse_args()
 
     if args.status:
@@ -531,7 +512,8 @@ def main():
             tag=args.tag,
             validate_only=args.validate_only,
             all_fixed=args.all_fixed,
-            alignment_threshold=args.alignment_threshold,
+            out_prefix=args.out_prefix,
+            max_hours=args.max_hours,
         ))
     else:
         launch(args)

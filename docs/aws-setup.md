@@ -131,7 +131,8 @@ aws s3api put-bucket-lifecycle-configuration \
 ## 6. EC2 IAM Role + Instance Profile
 
 EC2 instances need an IAM role to access S3 and CloudWatch without embedded credentials.
-The `launch_suite2p_ec2.py` script requires the instance profile and does not launch without it.
+The `launch_suite2p_ec2.py`, `launch_stage4_fissa_ec2.py` and `launch_cascade_ec2.py` scripts require the
+instance profile and do not launch without it.
 
 ### What was created
 
@@ -189,6 +190,35 @@ The instance copies its log to `<out-prefix>/_suite2p[_<tag>].log` and a progres
 python scripts/launch_suite2p_ec2.py --progress
 python scripts/launch_suite2p_ec2.py --status
 ```
+
+### Stage 4 (FISSA traces, then CASCADE)
+
+Stage 1 corrects the movie for motion, finds the ROIs on it and does not keep
+it (1.3 GB per session). Stage 4 needs the movie again for the neuropil
+subtraction, so it repeats the registration from the raw TIFFs with the stored
+settings, the Suite2p version of Stage 1 and the same instance type. Two
+sessions registered twice on separate instances gave identical shifts, mean
+images and traces.
+
+Each session is checked before any trace is written
+(`run_stage4_fissa.alignment_report`): the shifts of every frame (limit
+0.1 px), the mean image (0.1 %) and the trace of **every** ROI, extracted from
+the new movie the way Suite2p does it (0.01 standard deviations). A session
+outside a limit is rejected and the reason is in the log.
+
+```bash
+# make the movie again and compare it; writes no ca.h5
+python scripts/launch_stage4_fissa_ec2.py --sessions <exp_id> --validate-only
+# trial beside the real outputs (stops if the prefix is in use)
+python scripts/launch_stage4_fissa_ec2.py --sessions <exp_id> <exp_id> --out-prefix calcium_trial/<name> --tag trial
+# every session without a FISSA ca.h5
+python scripts/launch_stage4_fissa_ec2.py --all-fixed
+# spikes, after the traces
+python scripts/launch_cascade_ec2.py
+```
+
+Both instances terminate on shutdown, when done and after a time limit. The
+local state files are in `results/stage4/` (gitignored).
 
 ---
 
