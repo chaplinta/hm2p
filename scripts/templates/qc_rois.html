@@ -15,7 +15,6 @@
 .gl-tile canvas { display: block; image-rendering: pixelated; }
 .gl-tile span { display: block; font-size: 11px; text-align: left; white-space: nowrap; }
 .gl-tile .gl-pair { color: var(--warn); }
-.gl-tile .gl-sug { display: block; width: 0; min-width: 100%; color: var(--warn); font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -48,17 +47,17 @@
 
     <section id="summary">
       <h2>Summary and assessment</h2>
-      <p class="caption">Rewritten 2026-12-16, after the classifier's inputs and the ROI flags were corrected. All 4,347 ROIs of the 26 sessions were looked at as image crops with their outline and dF/F trace, the artefact class included. Stage 4 has not been run on these ROIs: all traces on this page are the preview (F - 0.7 Fneu, rolling baseline). It is an assessment, not a sign-off; the per-session status is in the first table.</p>
+      <p class="caption">Rewritten 2026-12-17, after the classifier's inputs and the ROI flags were corrected and the reviewed labels were added to its training data. All 4,347 ROIs of the 26 sessions were looked at as image crops with their outline and dF/F trace, the artefact class included. Stage 4 has not been run on these ROIs: all traces on this page are the preview (F - 0.7 Fneu, rolling baseline). It is an assessment, not a sign-off; the per-session status is in the first table.</p>
       <div class="prose">
         <p><strong>Question: are the Suite2p outputs usable, and what needs doing before the later stages?</strong></p>
-        <p><strong>Assessment: the run is sound and the kept soma ROIs are mostly real cells. The dendrite class is the weak part, and the suggested relabels need a decision before stage 4.</strong> There are 474 soma (390 kept by the flags), 592 dendrite (579 kept) and 3,281 artefact ROIs. The review proposes another label for 277 ROIs; none has been changed. If all were taken there would be 410 soma, 513 dendrite and 3,424 artefact ROIs. Tick "Only ROIs with a suggested relabel" in the section "All ROIs of one session" to see them.</p>
+        <p><strong>Assessment: the run is sound and the kept soma ROIs are mostly real cells. The labels are ready for stage 4.</strong> There are 421 soma (381 kept by the flags), 584 dendrite (578 kept) and 3,342 artefact ROIs. All labels come from the classifier, which now also learns from the review of all 4,347 ROIs. Dendrite remains the less certain class.</p>
         <ul class="plain">
           <li><strong>Classifier inputs corrected.</strong> The classifier is trained on legacy runs (Suite2p 0.12) and applied to runs of Suite2p 1.1, and three inputs did not mean the same in both: solidity was missing (every new ROI got 1.0), overlap also counted removed ROIs in the old version, and ROI size was normalised differently. They are now computed from the masks. For the 1,093 ROIs found in both runs the largest median shift of any input is 0.18 of its interquartile range (1.39 before). Frames masked as bad are now left out of the trace inputs; before that, one jump at the end of 20221018_10_56_17 decided the labels of several ROIs.</li>
-          <li><strong>Accuracy on the legacy labels.</strong> Leave-one-session-out F1 is 0.87 for soma and 0.64 for dendrite (0.88 and 0.66 with the earlier inputs; the fall for soma is small, 95 % interval over sessions -0.036 to -0.001). Accuracy on the new ROIs has not been measured against independent labels.</li>
-          <li><strong>Dendrite labels.</strong> 139 of the 592 are proposed as artefact: dim round patches, edges of bright cells, halos. Round bright spots with clear transients count as dendrites, since a dendrite that crosses the imaging plane looks like this (rule set on 2026-12-17; the legacy curation had accepted some and rejected others). 21 such spots in the artefact class are proposed as dendrite, with 31 other processes.</li>
-          <li><strong>Soma labels.</strong> 66 of the 474 are proposed as artefact (most already carry a flag) and 9 as dendrite. 10 ROIs in the artefact class and one labelled dendrite look like cell bodies (for example 20211102_15_11_34: 24, 35; 20221116_14_31_12: 62; 20210924_16_09_21: 4).</li>
-          <li><strong>One cell detected more than once.</strong> 25 ROIs are second outlines, rims or fragments of a soma. Of two outlines the more probable soma is now kept; before, the larger one was, which lost good cells in five sessions. Processes that cross or leave a soma are no longer counted as pieces. In the pairs looked at, the kept soma had lost a median of 45 % of its pixels from its Suite2p trace, because shared pixels are left out of both. Stage 4 uses whole masks, so leaving the duplicates out there restores them. Joining the two masks gave one compact cell body in 7 of 29 pairs only.</li>
-          <li><strong>Against the legacy curation.</strong> 293 of the 311 ROIs accepted as soma are soma here, 5 dendrite, 10 artefact and 3 were not found. 181 soma are at places with no accepted soma (123 rejected there, 15 accepted as dendrite, 43 not detected); the flags mark 64 of them and 20 accepted ones. In 20210920_11_09_37, 20220608_15_27_32 and 20221018_10_56_17 many of the additional soma ROIs are clear cell bodies.</li>
+          <li><strong>Reviewed labels as training data.</strong> The classifier is trained on the legacy curation (3,762 ROIs) and on the reviewed labels of this run (4,347 ROIs). The rows are examples; no ROI is looked up by its number, so another Suite2p run is labelled in the same way. Test on other ROIs of the same sessions (the run of October 2026, 1,307 ROIs that are the same cell): F1 against the reviewed labels rises from 0.91 to 0.92 for soma, 0.69 to 0.76 for dendrite and 0.86 to 0.89 for artefact; each 95 % interval over animals excludes zero. Test on animals left out of the training: soma 0.89 to 0.91 and dendrite 0.75 to 0.76, with intervals that include zero.</li>
+          <li><strong>Dendrite labels.</strong> The review found 139 of 592 dendrite labels to be dim round patches, edges of bright cells or halos, and 52 artefact ROIs to be dendrites. Round bright spots with clear transients count as dendrites, since a dendrite that crosses the imaging plane looks like this (rule set on 2026-12-17). Of the 277 labels the review would change, the classifier now gives 215; the other 62 are mostly patches it still calls dendrite.</li>
+          <li><strong>Probabilities on this page are optimistic.</strong> The ROIs shown are now part of the training data, so the classifier is surer of them than it would be of new ones. The low-probability flag marks 11 soma here (69 before) and says little for this run.</li>
+          <li><strong>One cell detected more than once.</strong> 19 ROIs are second outlines, rims or fragments of a soma. Of two outlines the more probable soma is kept; before, the larger one was, which lost good cells in five sessions. Processes that cross or leave a soma are not counted as pieces. In the pairs looked at, the kept soma had lost a median of 45 % of its pixels from its Suite2p trace, because shared pixels are left out of both. Stage 4 uses whole masks, so leaving the duplicates out there restores them. Joining the two masks gave one compact cell body in 7 of 29 pairs only.</li>
+          <li><strong>Against the legacy curation.</strong> 297 of the 311 ROIs accepted as soma are soma here, 5 dendrite, 6 artefact and 3 were not found. 124 soma are at places with no accepted soma (86 rejected there, 6 accepted as dendrite, 32 not detected). In 20210920_11_09_37, 20220608_15_27_32 and 20221018_10_56_17 many of them are clear cell bodies.</li>
           <li><strong>Sessions with no or few cell bodies.</strong> 20211028_10_22_38 (none; every trace follows one fluctuation of the whole field; excluded), 20210924_16_09_21 (at most one or two), 20210923_15_05_14 (two), 20221010_11_43_35 (two neurons), 20211216_14_36_39 (bright cells without transients and one or two active neurons).</li>
           <li><strong>Light from saturated cells.</strong> In 20210823_16_59_50, 20211203_15_10_27, 20221003_14_36_54 and 20221004_10_42_58 several ROIs around a saturated cell carry that cell's trace. Neighbouring ROIs there are not independent.</li>
           <li><strong>Scan-line pattern.</strong> 20220411_16_45_08, 20221004_10_42_58 and 20211216_14_36_39 have ROIs made of horizontal stripes, the pattern left when alternate scan lines are displaced against each other. All but one are in the artefact class. The size of the displacement has not been measured.</li>
@@ -67,7 +66,7 @@
           <li><strong>Bleaching.</strong> Raw fluorescence falls by 54 % in 20220531_11_06_13, where activity fades after about 1300 s, and by 42 % in 20220411_16_45_08, where activity continues. The falls of 48 % and 44 % in 20210920_11_09_37 and 20210924_16_09_21 are mostly the lost or degrading image.</li>
           <li><strong>Registration.</strong> Shifts of 10 to 20 px are normal in these recordings. The largest movement: 20210923_15_05_14 (drift of about 40 px, correlation with the reference falling three-fold), 20220608_15_27_32 (first 650 s displaced by 20 to 30 px; no longer rejected as bad frames with the higher shift limit), 20220531_11_06_13 and 20220601_13_53_18 (continuous jitter of about 20 px), 20211203_15_10_27 (slow drift of 25 px).</li>
         </ul>
-        <p><strong>Not covered.</strong> The review was done by one reader with the legacy label visible beside each ROI, so agreement with the legacy curation is not independent evidence. Movement left after registration and drift in depth are not measured. Cells that Suite2p did not detect were not searched for.</p>
+        <p><strong>Not covered.</strong> The review was done by one reader (Claude) with the legacy label and the classifier's label visible beside each ROI. The reviewed labels are therefore not independent of either, and the tests above measure agreement with them, not with a second observer. Movement left after registration and drift in depth are not measured. Cells that Suite2p did not detect were not searched for.</p>
       </div>
     </section>
 
@@ -168,7 +167,6 @@
       <div class="chart-block">
         <div class="chart-head">
           <div class="seg" role="group" aria-label="Classes shown" id="gl-cls"><button type="button" data-k="soma" aria-pressed="true">Soma</button><button type="button" data-k="dend" aria-pressed="true">Dendrite</button><button type="button" data-k="artefact" aria-pressed="false">Artefact</button></div>
-          <label><input type="checkbox" id="gl-sug"> Only ROIs with a suggested relabel</label>
           <div class="seg" role="group" aria-label="Tile image" id="gl-img"><button type="button" data-k="meanImg" aria-pressed="true">Mean</button><button type="button" data-k="max_proj" aria-pressed="false">Max</button></div>
           <label class="controls">Field of view (px) <select id="gl-r" aria-label="Tile field of view"><option value="12">25</option><option value="20" selected>41</option><option value="30">61</option></select></label>
           <label class="controls">Magnification <select id="gl-z" aria-label="Tile magnification"><option value="3" selected>3x</option><option value="4">4x</option><option value="5">5x</option></select></label>
@@ -236,7 +234,7 @@
     <section id="reading">
       <h2>How to read this</h2>
       <ul class="plain">
-        <li>The reference accuracy is computed by refitting the classifier once per held-out legacy session with the champion's training recipe (same hyper-parameters, softmax objective, balanced class weights; missing features filled with training-fold medians) (stricter than the single random 80/20 split behind the stored test F1, which shares sessions between training and test). It is computed from the legacy Suite2p runs with manual soma and dendrite labels in /data/s2p.</li>
+        <li>The reference accuracy is computed by refitting the classifier once per held-out legacy session with the champion's training recipe (same hyper-parameters, softmax objective, balanced class weights; missing features filled with training-fold medians) (stricter than the single random 80/20 split behind the stored test F1, which shares sessions between training and test). It is computed from the two training tables (legacy runs with the legacy labels, run of 2026-12-13 with the reviewed labels); both runs of a session are held out together.</li>
         <li>Acceptance criteria in docs/soma-classifier.md: macro F1 ≥ 0.85, every class F1 ≥ 0.7, and fewer than 5 % of true artefacts labelled soma.</li>
         <li>Manual labels mark only the cells a person accepted; everything else is "artefact", so some real but dim cells are counted as artefacts in the reference.</li>
       </ul>
@@ -354,7 +352,6 @@ const S2P_COLS = [
   { label: "Soma P < 0.8", get: s => nFlag(s, (f, r, i) => f.low_prob[i]), fmt: v => (QC.isNum(v) ? String(v) : "—") },
   { label: "Soma, no transients", get: s => nFlag(s, (f, r, i) => f.low_skew[i]), fmt: v => (QC.isNum(v) ? String(v) : "—"), title: "Soma ROIs whose trace skewness (Suite2p skew) is below 1" },
   { label: "Pieces of a soma", get: s => nFlag(s, (f, r, i) => f.part_of[i] >= 0), fmt: v => (QC.isNum(v) ? String(v) : "—"), title: "ROIs that lie on a soma and follow its trace, or share at least half their pixels with it" },
-  { label: "Suggested relabels", get: s => (s.summary && s.summary.suggested ? Object.keys(s.summary.suggested).length : null), fmt: v => (QC.isNum(v) ? String(v) : "—"), title: "ROIs for which the review of 2026-12-16 proposes another label; no label has been changed" },
   { label: "Units", get: s => { const f = flagsOfS(s); return f ? Math.max(-1, ...f.unit) + 1 : null; }, fmt: v => (QC.isNum(v) ? String(v) : "—"), title: "Groups of soma and dendrite ROIs whose traces correlate at 0.7 or more, or that are joined as pieces: probably one neuron each" },
   { label: "Soma not accepted in legacy", get: s => nLegacy(s, 1), fmt: v => (QC.isNum(v) ? String(v) : "—"), title: "Soma ROIs here whose place holds no ROI accepted as soma in the legacy Suite2p curation (rejected there, accepted as dendrite, or not detected)" },
   { label: "Dendrite not accepted in legacy", get: s => nLegacy(s, 2), fmt: v => (QC.isNum(v) ? String(v) : "—") },
@@ -745,8 +742,7 @@ function drawGallery(d) {
   const mask = document.getElementById("gl-mask").checked, TW = mask ? 2 * W + 2 : W;
   const cen = d.rois.map(r => { const a = FP.start[r.i], b = FP.start[r.i + 1]; let x = 0, y = 0; for (let k = a; k < b; k++) { x += FP.x[k]; y += FP.y[k]; } return b > a ? [x / (b - a), y / (b - a)] : [-1e9, -1e9]; });
   const ccol = CLS.map(c => QC.css(CCOL[c]));
-  const sug = d.suggested || {}, onlySug = document.getElementById("gl-sug").checked;
-  const list = d.rois.filter(r => (onlySug ? sug[r.i] : glState[CLS[r.c]])).sort((a, b) => (GL_ORDER[a.c] - GL_ORDER[b.c]) || (a.i - b.i));
+  const list = d.rois.filter(r => glState[CLS[r.c]]).sort((a, b) => (GL_ORDER[a.c] - GL_ORDER[b.c]) || (a.i - b.i));
   stat.textContent = `${list.length} of ${d.rois.length} ROIs shown`;
   const tmp = document.createElement("canvas"); tmp.width = n; tmp.height = n;
   const tctx = tmp.getContext("2d", { willReadFrequently: true });
@@ -807,8 +803,7 @@ function drawGallery(d) {
     }
     if (bits.length) { const w = document.createElement("span"); w.className = "gl-pair"; w.textContent = bits.join(" · "); lab.appendChild(w); }
     if (d.legacy_label) { const w = document.createElement("span"); w.className = d.legacy_label[r.i] === r.c ? "" : "gl-pair"; w.textContent = "legacy: " + LEG[d.legacy_label[r.i]]; lab.appendChild(w); }
-    if (sug[r.i]) { const w = document.createElement("span"); w.className = "gl-sug"; w.textContent = `suggest ${CNAME[sug[r.i][0]].toLowerCase()} (${sug[r.i][1]}): ${sug[r.i][2]}`; lab.appendChild(w); }
-    if (!onlySug && d.flags && r.c !== 0 && !d.flags.keep[r.i]) btn.style.opacity = "0.62";
+    if (d.flags && r.c !== 0 && !d.flags.keep[r.i]) btn.style.opacity = "0.62";
     btn.appendChild(cv); btn.appendChild(lab);
     btn.addEventListener("click", () => { selectRoi(r.i); document.getElementById("browse").scrollIntoView(); });
     frag.appendChild(btn);
@@ -853,7 +848,7 @@ function drawRaster(d) {
 }
 document.querySelectorAll("#gl-cls button").forEach(b => b.addEventListener("click", () => { glState[b.dataset.k] = !glState[b.dataset.k]; b.setAttribute("aria-pressed", glState[b.dataset.k] ? "true" : "false"); const s = get(QC.state.session); if (s && s.summary) drawGallery(s.summary); }));
 document.querySelectorAll("#gl-img button").forEach(b => b.addEventListener("click", () => { glImgKey = b.dataset.k; const s = get(QC.state.session); if (s && s.summary) drawGallery(s.summary); }));
-["gl-r", "gl-z", "gl-outline", "gl-mask", "gl-sug"].forEach(id => document.getElementById(id).addEventListener("change", () => { const s = get(QC.state.session); if (s && s.summary) drawGallery(s.summary); }));
+["gl-r", "gl-z", "gl-outline", "gl-mask"].forEach(id => document.getElementById(id).addEventListener("change", () => { const s = get(QC.state.session); if (s && s.summary) drawGallery(s.summary); }));
 
 function drawQcDist(d) {
   const sel = document.getElementById("sel-qc"), qc = d.roi_qc || {}, th = d.qc_thresholds || {};

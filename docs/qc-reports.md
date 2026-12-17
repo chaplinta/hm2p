@@ -981,16 +981,35 @@ taken for one cell, joining the masks gave one compact body in 7 (solidity
 0.5 or more). Shared pixels are left out of both Suite2p traces (median 45 %
 of the kept soma); stage 4 uses whole masks, so the kept soma has them again.
 
-**Relabel suggestions** (`metadata/roi_relabel_suggestions.csv`). All 4,347
-ROIs were looked at as image crops with outline and trace. 277 carry a
-suggestion with a confidence and a reason. No label has been changed and no
-code applies the table. One reader, with the legacy label visible.
+**Review of all ROIs.** All 4,347 ROIs were looked at as image crops with
+outline and trace; the review would change 277 labels (139 dendrite to
+artefact, 66 soma to artefact, 52 artefact to dendrite, 10 artefact to soma,
+9 soma to dendrite, 1 dendrite to soma). One reader (Claude), with the legacy
+label and the classifier's label visible. Rule (2026-12-17): a round bright
+spot with clear transients is a dendrite, because a dendrite that crosses the
+single imaging plane looks like this. Dim patches, noise traces and the edge
+of a bright cell are not covered by it.
 
-Rule (2026-12-17): a round bright spot with clear transients is a dendrite,
-because a dendrite that crosses the single imaging plane looks like this. It
-does not cover dim patches, noise traces or the edge of a bright cell. 35
-earlier suggestions of "artefact" were withdrawn under it, and 17 ROIs of the
-artefact class were added as "dendrite".
+**Reviewed labels as training data (2026-12-17).** The reviewed labels are not
+stored as corrections of ROI numbers, because another Suite2p run gives other
+ROIs. Their features and labels are a second training table
+(`roi_classifier_training_reviewed.csv`), and the classifier is fitted on both
+tables (8,109 rows). Compared with the classifier fitted on the legacy table
+alone:
+
+| Test | soma F1 | dendrite F1 | artefact F1 |
+| --- | --- | --- | --- |
+| Other ROIs, same sessions (run of October 2026, 1,307 ROIs that are the same cell) | 0.907 to 0.919 | 0.690 to 0.764 | 0.859 to 0.887 |
+| change, 95 % interval over animals | 0.002 to 0.023 | 0.040 to 0.105 | 0.017 to 0.040 |
+| Animals left out of the training, this run | 0.886 to 0.907 | 0.749 to 0.764 | 0.950 to 0.953 |
+| change, 95 % interval over animals | -0.001 to 0.045 | -0.005 to 0.032 | -0.001 to 0.006 |
+| Animals left out of the training, legacy labels | 0.856 to 0.875 | 0.620 to 0.652 | 0.961 to 0.961 |
+
+The reference in the first four rows is the reviewed labels. Labels of the run
+of 2026-12-13 with this classifier: 421 soma, 584 dendrite, 3,342 artefact
+(215 of the 277 changes followed, 20 other labels changed); 381 soma and 578
+dendrite are kept by the flags. These ROIs are in the training data, so their
+probabilities are optimistic and the low-probability flag marks only 11.
 
 ## Sign-off sheet
 

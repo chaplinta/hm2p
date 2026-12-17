@@ -116,7 +116,7 @@ class TestLoadModel:
         model, medians = fit.fit_classifier(x, y, params={"n_estimators": 5, "max_depth": 2})
         fit.save_classifier(model, medians, tmp_path, y)
         native, med, meta = load_model(tmp_path / fit.MODEL_FILE, tmp_path / fit.MEDIANS_FILE)
-        assert meta["version"] == "2.0" and len(med) == x.shape[1]
+        assert meta["version"] == "3.0" and len(med) == x.shape[1]
         np.testing.assert_allclose(native.predict_proba(x.values), model.predict_proba(x.values))
         joblib.dump(model, tmp_path / "old.joblib")
         pickled, _, _ = load_model(tmp_path / "old.joblib", tmp_path / fit.MEDIANS_FILE)

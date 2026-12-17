@@ -1,12 +1,20 @@
 """Fit the ROI classifier (soma / dendrite / artefact) from its training table.
 
-The training data are the ROIs of the legacy Suite2p runs with the labels of
-the legacy curation: an ROI accepted in the soma run is soma, one accepted in
-the dendrite run is dendrite, the others are artefact
-(:mod:`hm2p.extraction.roi_training_data`). The 26 features of every ROI and
-its label are kept as a table in the repository
-(``sourcedata/trackers/suite2p/roi_classifier_training.csv``), so the model
-can be fitted again without the legacy files.
+The training data are two tables of 26 features and a label per ROI in
+``sourcedata/trackers/suite2p/``, so the model can be fitted again without the
+Suite2p files:
+
+- ``roi_classifier_training.csv``: the ROIs of the legacy Suite2p runs with
+  the labels of the legacy curation: an ROI accepted in the soma run is soma,
+  one accepted in the dendrite run is dendrite, the others are artefact
+  (:mod:`hm2p.extraction.roi_training_data`).
+- ``roi_classifier_training_reviewed.csv``: the 4,347 ROIs of the Suite2p run
+  of 2026-12-13 with the labels of the review of 2026-12-16, in which every
+  ROI was looked at.
+
+The rows are examples to learn from. No ROI is looked up by its number when a
+run is classified, so a new Suite2p run, with other ROIs, is labelled by the
+same model in the same way.
 
 The fit is the one that produced the model of June 2026
 (``scripts/save_champion_model.py`` of that time): every row of the table,
@@ -29,6 +37,7 @@ from __future__ import annotations
 import hashlib
 import json
 import platform
+from collections.abc import Sequence
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
@@ -42,6 +51,7 @@ FIT_SEED = 42
 N_CLASSES = 3
 LABEL_NAMES = ("artefact", "soma", "dend")
 TABLE_KEYS = ("session", "roi", "label")
+TABLE_FILES = ("roi_classifier_training.csv", "roi_classifier_training_reviewed.csv")
 MODEL_FILE = "roi_classifier_xgb.ubj"
 META_FILE = "roi_classifier_xgb.json"
 MEDIANS_FILE = "roi_classifier_medians.npy"
@@ -106,6 +116,18 @@ def read_training_table(path: Path) -> tuple[pd.DataFrame, np.ndarray, np.ndarra
     if not np.isin(labels, np.arange(N_CLASSES)).all():
         raise ValueError(f"training table {path} has labels outside 0..{N_CLASSES - 1}")
     return table[list(FEATURE_COLUMNS)], labels, table["session"].to_numpy()
+
+
+def read_training_tables(paths: Sequence[Path]) -> tuple[pd.DataFrame, np.ndarray, np.ndarray]:
+    """Several training tables one below the other (see :func:`read_training_table`)."""
+    parts = [read_training_table(p) for p in paths]
+    if not parts:
+        raise ValueError("no training table given")
+    return (
+        pd.concat([p[0] for p in parts], ignore_index=True),
+        np.concatenate([p[1] for p in parts]),
+        np.concatenate([p[2] for p in parts]),
+    )
 
 
 def file_sha256(path: Path) -> str:
@@ -210,7 +232,7 @@ def save_classifier(
     medians: np.ndarray,
     out_dir: Path,
     labels: np.ndarray,
-    table_path: Path | None = None,
+    table_paths: Sequence[Path] = (),
     params: dict[str, Any] | None = None,
     seed: int = FIT_SEED,
     extra: dict[str, Any] | None = None,
@@ -221,11 +243,11 @@ def save_classifier(
     labels = np.asarray(labels, dtype=np.int64)
     counts = np.bincount(labels, minlength=N_CLASSES)
     model.save_model(out_dir / MODEL_FILE)
-    if table_path is not None:
-        write_checksum(table_path)
+    for table in table_paths:
+        write_checksum(table)
     np.save(out_dir / MEDIANS_FILE, np.asarray(medians, dtype=np.float64))
     meta: dict[str, Any] = {
-        "version": "2.0",
+        "version": "3.0",
         "model_type": "XGBClassifier",
         "model_file": MODEL_FILE,
         "n_features": len(FEATURE_COLUMNS),
@@ -236,16 +258,13 @@ def save_classifier(
         "class_counts": {name: int(counts[i]) for i, name in enumerate(LABEL_NAMES)},
         "best_params": dict(BEST_PARAMS if params is None else params),
         "fit": {
-            "rows": "all rows of the training table",
+            "rows": "all rows of the training tables",
             "sample_weights": "n_rows / (3 * rows of the class)",
             "seed": int(seed),
             "threads": 1,
         },
-        "training_table": None if table_path is None else Path(table_path).name,
-        # the checksum itself is in a file beside the table (write_checksum)
-        "training_table_checksum_file": None
-        if table_path is None
-        else Path(table_path).name + CHECKSUM_SUFFIX,
+        # the checksum of each table is in a file beside it (write_checksum)
+        "training_tables": [Path(t).name for t in table_paths],
         "library_versions": library_versions(),
         **SEARCH_SCORES,
     }
