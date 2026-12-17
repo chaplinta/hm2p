@@ -50,6 +50,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
+from hm2p.extraction.roi_flags import frames_to_use
 from hm2p.extraction.soma_features import FEATURE_COLUMNS, extract_soma_features
 
 log = logging.getLogger(__name__)
@@ -172,7 +173,11 @@ def classify_session(
     model, medians, meta = load_model(model_path, medians_path)
 
     # Extract features
-    features = extract_soma_features(stat, F, Fneu, fps=fps, neucoeff=neucoeff)
+    # Frames that later stages leave out must not decide a label either
+    ops_path = plane_dir / "ops.npy"
+    ops = np.load(ops_path, allow_pickle=True).item() if ops_path.exists() else None
+    good = frames_to_use(ops, F.shape[1], fps)
+    features = extract_soma_features(stat, F[:, good], Fneu[:, good], fps=fps, neucoeff=neucoeff)
 
     # Fill NaN with training medians
     medians_series = pd.Series(medians, index=list(FEATURE_COLUMNS))

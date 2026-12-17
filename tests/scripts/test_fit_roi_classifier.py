@@ -71,3 +71,19 @@ def test_build_table_reads_the_legacy_loader(tmp_path, monkeypatch):
     x2, y2, s2 = fit.read_training_table(tmp_path / "t.csv")
     np.testing.assert_array_equal(y2, y)
     assert list(s2) == ["s1", "s1", "s2", "s2"]
+
+
+def test_two_tables_are_fitted_together(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(fit, "BEST_PARAMS", SMALL)
+    tables = [str(_table(tmp_path / "one.csv")), str(_table(tmp_path / "two.csv"))]
+    model_dir = str(tmp_path / "m")
+    assert script.main(["--table", *tables, "--model-dir", model_dir]) == 0
+    assert script.main(["--table", *tables, "--model-dir", model_dir, "--check"]) == 0
+    assert "on 180 rows: 0 labels differ" in capsys.readouterr().out
+
+
+def test_committed_tables_have_their_checksums():
+    for table in script.TABLES:
+        assert fit.checksum_matches(table) is True
+        _, y, sessions = fit.read_training_table(table)
+        assert set(np.unique(y)) == {0, 1, 2} and len(set(sessions)) > 20

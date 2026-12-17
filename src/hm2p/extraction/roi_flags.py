@@ -7,15 +7,12 @@ Suite2p QC page found (``docs/qc-reports.md``, re-run of stage 1):
 - ``low_prob``: soma whose probability is below :data:`SOMA_MIN_PROB`. Most
   such ROIs looked at were not cell bodies.
 - ``low_skew``: soma whose trace has a skewness below :data:`SOMA_MIN_SKEW`
-  (Suite2p's ``skew``). Bright, filled cells without transients are of this
+  over the frames that are not masked. Bright, filled cells without transients are of this
   kind.
-- ``part_of``: the soma an ROI is a piece of. A dendrite ROI, or a smaller
-  soma ROI, that lies mostly within :data:`PIECE_DILATE_PX` pixels of a soma
-  mask and whose trace follows that soma's is a ring, a crescent or a second
-  detection of the same cell body. An ROI that shares at least
-  :data:`PIECE_MIN_SHARED` of its own pixels with a soma is a piece of it
-  whatever the traces do: Suite2p leaves shared pixels out of both traces, so
-  the traces of two heavily overlapping ROIs need not agree.
+- ``part_of``: the soma an ROI is a piece of: a second detection, a rim or a
+  fragment of the same cell body (:func:`pieces_of_soma`). Of two somas that
+  are one cell, the one with the higher soma probability is kept, whatever
+  their sizes. Processes that leave or cross a soma are not pieces of it.
 - ``unit``: ROIs whose traces rise and fall together (correlation of
   one-second means of at least :data:`UNIT_MIN_CORR`), or that are joined by
   ``part_of``, share a unit number. They are probably one neuron and are not
@@ -49,12 +46,19 @@ import numpy.typing as npt
 SOMA_MIN_PROB = 0.8
 SOMA_MIN_SKEW = 1.0
 PIECE_DILATE_PX = 2
-PIECE_MIN_INSIDE = 0.5
+PIECE_MIN_OVERLAP = 0.15
 PIECE_MIN_CORR = 0.5
 PIECE_MIN_SHARED = 0.5
+PIECE_MIN_INSIDE = 0.7
+PIECE_MIN_ROUND = 0.8
+PIECE_MIN_NEAR = 0.4
+PIECE_EDGE_NEAR = 0.5
+PIECE_EDGE_CORR = 0.7
+PROCESS_MIN_PROB = 0.9
 UNIT_MIN_CORR = 0.7
 LOW_CORR_REL = 0.5
 LOW_CORR_SMOOTH_S = 2.0
+MIN_FRAMES = 100
 
 FLAGS_FILE = "hm2p_roi_flags.npz"
 FRAME_MASK_FILE = "hm2p_frame_mask.npy"
@@ -110,64 +114,108 @@ def _dilated(mask: np.ndarray, px: int) -> np.ndarray:
     return binary_dilation(mask, iterations=px) if px > 0 else mask
 
 
+def _hull(mask: np.ndarray) -> np.ndarray:
+    """The convex hull of a mask as a mask; the mask itself if it has no area."""
+    from skimage.morphology import convex_hull_image
+
+    y, x = np.nonzero(mask)
+    if y.size < 3 or np.ptp(y) == 0 or np.ptp(x) == 0:
+        return mask
+    box = (slice(y.min(), y.max() + 1), slice(x.min(), x.max() + 1))
+    out = np.zeros_like(mask)
+    out[box] = convex_hull_image(mask[box])
+    return out | mask
+
+
+def _is_piece(
+    a: dict[str, np.ndarray], b: dict[str, np.ndarray], r: float, a_dend: bool, p_dend: float
+) -> bool:
+    """Whether ROI *a* is a piece of soma *b* (masks ``own``, ``grown``, ``hull``)."""
+    na, nb = int(a["own"].sum()), int(b["own"].sum())
+    if na == 0 or nb == 0:
+        return False
+    both = int((a["own"] & b["own"]).sum()) / min(na, nb)
+    r = r if np.isfinite(r) else -1.0
+    if r < PIECE_MIN_CORR and both < PIECE_MIN_SHARED:
+        return False  # neither the traces nor the pixels say it is one cell
+    near_a = int((a["own"] & b["grown"]).sum()) / na
+    a_in_b = int((a["own"] & b["hull"]).sum()) / na
+    b_in_a = int((b["own"] & a["hull"]).sum()) / nb
+    if a_dend:
+        if near_a < PIECE_MIN_NEAR:
+            return False  # most of it lies away from the soma: a process
+        if b_in_a >= PIECE_MIN_ROUND:
+            return True  # a rim round the soma
+        if p_dend >= PROCESS_MIN_PROB or both < PIECE_MIN_OVERLAP:
+            return False
+        return a_in_b >= PIECE_MIN_INSIDE or (near_a >= PIECE_EDGE_NEAR and r >= PIECE_EDGE_CORR)
+    if both < PIECE_MIN_OVERLAP:
+        return False
+    near = max(near_a, int((b["own"] & a["grown"]).sum()) / nb)
+    return max(a_in_b, b_in_a) >= PIECE_MIN_INSIDE or (
+        near >= PIECE_EDGE_NEAR and r >= PIECE_EDGE_CORR
+    )
+
+
 def pieces_of_soma(
     stat: list[dict[str, Any]],
     labels: npt.ArrayLike,
+    probs: npt.ArrayLike,
     corr: np.ndarray,
     shape: tuple[int, int],
-    dilate_px: int = PIECE_DILATE_PX,
-    min_inside: float = PIECE_MIN_INSIDE,
-    min_corr: float = PIECE_MIN_CORR,
-    min_shared: float = PIECE_MIN_SHARED,
 ) -> np.ndarray:
     """For every ROI, the index of the soma it is a piece of, or -1.
 
-    A dendrite ROI is a piece of a soma when at least *min_inside* of its
-    pixels lie within *dilate_px* of that soma's mask and either the two
-    traces correlate at *min_corr* or more, or at least *min_shared* of its
-    pixels are pixels of the soma. A soma ROI is a piece of a larger soma
-    under the same rule. The soma with the largest share of the pixels wins.
+    Two ROIs are taken for one cell body only if their traces correlate at
+    :data:`PIECE_MIN_CORR` or more, or the smaller shares at least
+    :data:`PIECE_MIN_SHARED` of its pixels with the other: Suite2p leaves
+    shared pixels out of both traces, so the traces of two heavily
+    overlapping ROIs need not agree. In addition:
+
+    - Two somas: the masks overlap (at least :data:`PIECE_MIN_OVERLAP` of the
+      smaller), and one lies within the convex hull of the other
+      (:data:`PIECE_MIN_INSIDE` of its pixels) or within
+      :data:`PIECE_DILATE_PX` px of it (:data:`PIECE_EDGE_NEAR`) with traces
+      that correlate at :data:`PIECE_EDGE_CORR` or more. The one with the
+      lower soma probability is the piece.
+    - A dendrite and a soma: at least :data:`PIECE_MIN_NEAR` of the dendrite
+      lies on or within :data:`PIECE_DILATE_PX` px of the soma, and either
+      its hull contains the soma (:data:`PIECE_MIN_ROUND`; a rim), or it is a
+      fragment or an edge by the measures used for somas. A dendrite with a
+      dendrite probability of :data:`PROCESS_MIN_PROB` or more is only
+      counted as a piece if it is a rim.
+
+    Of several somas, the one whose trace agrees best is chosen. The limits
+    were set by looking at the 156 overlapping pairs of the 26 sessions
+    (2026-12-16).
     """
     lab = np.asarray(labels).astype(np.int64).ravel()
-    n = len(stat)
-    out = np.full(n, -1, dtype=np.int64)
-    soma = np.flatnonzero(lab == SOMA)
-    if soma.size == 0:
-        return out
-    ly, lx = shape
-    soma_ids = [int(v) for v in soma]
-    grown: dict[int, np.ndarray] = {}
-    own: dict[int, np.ndarray] = {}
-    npix: dict[int, int] = {}
-    for i in soma_ids:
-        m = np.zeros((ly, lx), dtype=bool)
-        y, x = np.asarray(stat[i]["ypix"]), np.asarray(stat[i]["xpix"])
-        m[np.clip(y, 0, ly - 1), np.clip(x, 0, lx - 1)] = True
-        own[i], grown[i], npix[i] = m, _dilated(m, dilate_px), int(y.size)
-    for j in np.flatnonzero((lab == SOMA) | (lab == DEND)):
-        y = np.clip(np.asarray(stat[j]["ypix"]), 0, ly - 1)
-        x = np.clip(np.asarray(stat[j]["xpix"]), 0, lx - 1)
-        if y.size == 0:
-            continue
-        best_frac, best = 0.0, -1
-        for i in soma_ids:
-            if i == j or (lab[j] == SOMA and npix[i] < y.size):
-                continue  # a soma can only be a piece of a soma at least as large
-            if lab[j] == SOMA and npix[i] == y.size and i > j:
-                continue  # equal size: the lower index is the whole
-            frac = float(grown[i][y, x].mean())
-            c = corr[j, i]
-            follows = np.isfinite(c) and c >= min_corr
-            shared = float(own[i][y, x].mean()) >= min_shared
-            if frac >= min_inside and (follows or shared) and frac > best_frac:
-                best_frac, best = frac, i
+    p = np.asarray(probs, dtype=np.float64).reshape(-1, 3)
+    out = np.full(len(stat), -1, dtype=np.int64)
+    masks: dict[int, dict[str, np.ndarray]] = {}
+    for k in np.flatnonzero((lab == SOMA) | (lab == DEND)):
+        m = np.zeros(shape, dtype=bool)
+        y = np.clip(np.asarray(stat[k]["ypix"], dtype=np.int64), 0, shape[0] - 1)
+        x = np.clip(np.asarray(stat[k]["xpix"], dtype=np.int64), 0, shape[1] - 1)
+        m[y, x] = True
+        masks[int(k)] = {"own": m, "grown": _dilated(m, PIECE_DILATE_PX), "hull": _hull(m)}
+    for j, mine in masks.items():
+        best_r, best = -np.inf, -1
+        for i, soma in masks.items():
+            if i == j or lab[i] != SOMA:
+                continue
+            # of two somas the better one is the whole; equal: the lower index
+            if lab[j] == SOMA and (p[j, SOMA], -j) > (p[i, SOMA], -i):
+                continue
+            r = float(corr[j, i]) if np.isfinite(corr[j, i]) else -1.0
+            is_dend = bool(lab[j] == DEND)
+            if r > best_r and _is_piece(mine, soma, r, is_dend, float(p[j, DEND])):
+                best_r, best = r, i
         out[j] = best
-    # a piece of a piece belongs to the top soma
-    for k in range(n):
-        seen: set[int] = {k}
-        while out[k] >= 0 and out[out[k]] >= 0 and int(out[out[k]]) not in seen:
-            seen.add(int(out[k]))
-            out[k] = out[out[k]]
+    # a piece of a piece belongs to the top soma; probabilities only rise, so this ends
+    for n in range(len(stat)):
+        while out[n] >= 0 and out[out[n]] >= 0:
+            out[n] = out[out[n]]
     return out
 
 
@@ -255,6 +303,21 @@ def frame_mask(
     return out
 
 
+def frames_to_use(
+    ops: dict[str, Any] | None, n_frames: int, fps: float, min_frames: int = MIN_FRAMES
+) -> np.ndarray:
+    """Boolean mask of the frames from which trace statistics are computed.
+
+    The frames :func:`frame_mask` leaves out (marked bad by Suite2p, or the
+    image is lost) can hold jumps hundreds of times larger than any
+    transient, and one of them decides the skewness or kurtosis of a whole
+    trace. All frames are used when fewer than *min_frames* would remain.
+    """
+    ops = ops or {}
+    good = frame_mask(ops.get("badframes"), ops.get("corrXY"), n_frames, fps) == 0
+    return good if good.sum() >= min_frames else np.ones(int(n_frames), dtype=bool)
+
+
 def compute_roi_flags(
     stat: list[dict[str, Any]],
     labels: npt.ArrayLike,
@@ -262,6 +325,7 @@ def compute_roi_flags(
     traces: npt.ArrayLike,
     fps: float,
     shape: tuple[int, int],
+    skew: npt.ArrayLike | None = None,
 ) -> dict[str, np.ndarray]:
     """All ROI flags of one session (see the module docstring).
 
@@ -277,13 +341,17 @@ def compute_roi_flags(
         Imaging frame rate (Hz).
     shape
         ``(Ly, Lx)`` of the frame.
+    skew
+        Skewness of each corrected trace; without it the value in ``stat``,
+        which includes the masked frames, is used.
     """
     lab = np.asarray(labels).astype(np.int64).ravel()
     p = np.asarray(probs, dtype=np.float64).reshape(-1, 3)
-    skew = np.array([s.get("skew", np.nan) for s in stat], dtype=np.float64)
+    if skew is None:
+        skew = [s.get("skew", np.nan) for s in stat]
     low_prob, low_skew = soma_flags(lab, p, skew)
     corr = trace_correlation(traces, fps) if len(stat) else np.zeros((0, 0))
-    part = pieces_of_soma(stat, lab, corr, shape)
+    part = pieces_of_soma(stat, lab, p, corr, shape)
     unit, primary = units(lab, corr, part, p)
     cell = (lab == SOMA) | (lab == DEND)
     keep = cell & ~low_prob & ~low_skew & (part < 0)
@@ -321,6 +389,7 @@ def flag_session(plane_dir: Path, fps: float, neucoeff: float = 0.7) -> dict[str
         Counts: ``n_keep_soma``, ``n_keep_dend``, ``n_low_prob``,
         ``n_low_skew``, ``n_pieces``, ``n_units``, ``masked_frac``.
     """
+    from hm2p.extraction.soma_features import row_skew
     from hm2p.qc.suite2p import preview_traces
 
     plane_dir = Path(plane_dir)
@@ -331,7 +400,11 @@ def flag_session(plane_dir: Path, fps: float, neucoeff: float = 0.7) -> dict[str
     fneu = np.load(plane_dir / "Fneu.npy")
     ops = np.load(plane_dir / "ops.npy", allow_pickle=True).item()
     dff = preview_traces(f, fneu, fps, neucoeff)["dff"]
-    flags = compute_roi_flags(stat, labels, probs, dff, fps, (int(ops["Ly"]), int(ops["Lx"])))
+    good = frames_to_use(ops, f.shape[1], fps)
+    skew = row_skew((f - neucoeff * fneu)[:, good].astype(np.float64))
+    flags = compute_roi_flags(
+        stat, labels, probs, dff[:, good], fps, (int(ops["Ly"]), int(ops["Lx"])), skew=skew
+    )
     mask = frame_mask(ops.get("badframes"), ops.get("corrXY"), f.shape[1], fps)
     write_flags(plane_dir, flags, mask)
     lab = np.asarray(labels).astype(np.int64)

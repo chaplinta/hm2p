@@ -78,13 +78,61 @@ def test_pieces_of_soma_ring_crescent_duplicate_and_bystanders():
         [cell + noise(), cell + noise(), other, cell + noise(), other + noise(), noise()]
     )
     corr = rf.trace_correlation(traces, FPS)
-    part = rf.pieces_of_soma(stat, labels, corr, SHAPE)
+    probs = _probs(labels)
+    probs[0, 1] = 0.95
+    part = rf.pieces_of_soma(stat, labels, probs, corr, SHAPE)
     # ring follows the soma; the small soma shares its pixels with soma 0
     np.testing.assert_array_equal(part, [-1, 0, -1, -1, 0, -1])
-    # without the shared-pixel rule the small soma with another trace is not a piece
-    assert rf.pieces_of_soma(stat, labels, corr, SHAPE, min_shared=1.1)[4] == -1
     # no soma, no pieces
-    assert (rf.pieces_of_soma(stat, np.array([2, 2, 2, 2, 2, 0]), corr, SHAPE) == -1).all()
+    assert (rf.pieces_of_soma(stat, np.array([2, 2, 2, 2, 2, 0]), probs, corr, SHAPE) == -1).all()
+    # a missing correlation is no agreement: only the shared pixels count
+    nan = np.full_like(corr, np.nan)
+    np.testing.assert_array_equal(
+        rf.pieces_of_soma(stat, labels, probs, nan, SHAPE), [-1, -1, -1, -1, 0, -1]
+    )
+
+
+def test_of_two_somas_the_more_probable_one_is_kept():
+    stat = [_disk(30, 30, 12), _disk(30, 30, 6), _disk(30, 30, 6)]
+    corr = np.ones((3, 3))
+    labels = np.array([1, 1, 0])
+    probs = _probs(labels)
+    probs[0, 1], probs[1, 1] = 0.55, 0.96  # the halo is larger but the less likely soma
+    np.testing.assert_array_equal(rf.pieces_of_soma(stat, labels, probs, corr, SHAPE), [1, -1, -1])
+    probs[1, 1] = 0.55  # equal: the lower index is kept
+    np.testing.assert_array_equal(rf.pieces_of_soma(stat, labels, probs, corr, SHAPE), [-1, 0, -1])
+    # a chain ends at the most probable soma
+    labels[2] = 1
+    probs[:, 1] = [0.5, 0.7, 0.9]
+    np.testing.assert_array_equal(rf.pieces_of_soma(stat, labels, probs, corr, SHAPE), [2, 2, -1])
+
+
+def test_processes_and_edges_of_a_soma():
+    def line(y0: int, y1: int, x0: int, x1: int) -> dict:
+        yy, xx = np.mgrid[y0:y1, x0:x1]
+        return {"ypix": yy.ravel(), "xpix": xx.ravel(), "skew": 5.0}
+
+    soma = _disk(30, 30, 8)
+    crossing = line(29, 32, 20, 41)  # thin, mostly on the soma
+    leaving = line(29, 32, 34, 75)  # starts on the soma and runs away from it
+    edge = line(24, 37, 36, 40)  # a band along the edge, half on the soma
+    neighbour = _disk(30, 43, 6)  # another cell, touching
+
+    def part(roi: dict, p_dend: float, r: float = 0.8, label: int = 2) -> int:
+        lab = np.array([1, label])
+        probs = np.array([[0.05, 0.95, 0.0], [1 - p_dend, 0.0, p_dend]])
+        if label == 1:
+            probs[1] = [0.2, 0.8, 0.0]
+        c = np.array([[1.0, r], [r, 1.0]])
+        return int(rf.pieces_of_soma([soma, roi], lab, probs, c, SHAPE)[1])
+
+    assert part(crossing, 0.96) == -1  # a likely dendrite that crosses the soma
+    assert part(crossing, 0.50) == 0  # the same mask, not clearly a dendrite
+    assert part(leaving, 0.50) == -1
+    assert part(edge, 0.50) == 0
+    assert part(edge, 0.50, r=0.1) == -1
+    assert part(neighbour, 0.0, label=1) == -1
+    assert part({"ypix": np.array([], int), "xpix": np.array([], int)}, 0.5) == -1
 
 
 def test_units_join_correlated_rois_and_pieces():
@@ -201,3 +249,34 @@ def test_flag_session_writes_files(tmp_path: Path):
     np.testing.assert_array_equal(flags["part_of"], [-1, 0, -1])
     mask = rf.read_frame_mask(tmp_path)
     assert mask is not None and mask[:10].tolist() == [1] * 10 and mask[1300] == rf.FRAME_LOW_CORR
+
+
+def test_frames_to_use_leaves_out_masked_frames():
+    bad = np.zeros(1000, bool)
+    bad[900:] = True
+    good = rf.frames_to_use({"badframes": bad}, 1000, FPS)
+    np.testing.assert_array_equal(good, ~bad)
+    assert rf.frames_to_use(None, 50, FPS).all()
+    # too little left: use everything
+    assert rf.frames_to_use({"badframes": np.ones(1000, bool)}, 1000, FPS).all()
+
+
+def test_masked_jump_does_not_hide_a_trace_without_transients(tmp_path: Path):
+    rng = np.random.default_rng(5)
+    n = 1500
+    f = 100 + rng.normal(0, 1, (2, n))
+    f[:, -5:] += 5000  # a jump in frames marked bad
+    labels = np.array([1, 1], dtype=np.int8)
+    bad = np.zeros(n, bool)
+    bad[-10:] = True
+    stat = np.array([_disk(20, 20, 6), _disk(45, 60, 5)], dtype=object)
+    for s in stat:
+        s["skew"] = 30.0  # what Suite2p stores with the jump included
+    np.save(tmp_path / "stat.npy", stat, allow_pickle=True)
+    np.save(tmp_path / "roi_class.npy", labels)
+    np.save(tmp_path / "roi_class_prob.npy", _probs(labels).astype(np.float32))
+    np.save(tmp_path / "F.npy", f.astype(np.float32))
+    np.save(tmp_path / "Fneu.npy", np.full((2, n), 10, np.float32))
+    ops = {"Ly": SHAPE[0], "Lx": SHAPE[1], "badframes": bad, "corrXY": np.full(n, 0.04)}
+    np.save(tmp_path / "ops.npy", np.array(ops, dtype=object), allow_pickle=True)
+    assert rf.flag_session(tmp_path, FPS)["n_low_skew"] == 2

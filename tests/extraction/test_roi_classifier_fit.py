@@ -108,13 +108,13 @@ def test_save_and_load_classifier(tmp_path: Path):
     table = fit.write_training_table(x, y, sessions, tmp_path / "table.csv")
     model, medians = fit.fit_classifier(x, y, params=SMALL)
     meta = fit.save_classifier(
-        model, medians, tmp_path / "out", y, table_path=table, params=SMALL, extra={"note": "x"}
+        model, medians, tmp_path / "out", y, table_paths=[table], params=SMALL, extra={"note": "x"}
     )
     out = tmp_path / "out"
     assert json.loads((out / fit.META_FILE).read_text()) == meta
     assert meta["n_training_rois"] == len(y) and meta["note"] == "x"
     assert meta["class_counts"] == {"artefact": 60, "soma": 20, "dend": 10}
-    assert meta["training_table_checksum_file"] == "table.csv.sha256"
+    assert meta["training_tables"] == ["table.csv"]
     assert (tmp_path / "table.csv.sha256").read_text() == f"{fit.file_sha256(table)}  table.csv\n"
     assert fit.checksum_matches(table) is True
     table.write_text(table.read_text() + "\n")

@@ -1,5 +1,5 @@
 {
-  "version": "2.0",
+  "version": "3.0",
   "model_type": "XGBClassifier",
   "model_file": "roi_classifier_xgb.ubj",
   "n_features": 26,
@@ -41,11 +41,11 @@
     "soma": 1,
     "dend": 2
   },
-  "n_training_rois": 3762,
+  "n_training_rois": 8109,
   "class_counts": {
-    "artefact": 3212,
-    "soma": 311,
-    "dend": 239
+    "artefact": 6636,
+    "soma": 721,
+    "dend": 752
   },
   "best_params": {
     "n_estimators": 245,
@@ -59,13 +59,15 @@
     "reg_lambda": 7.7e-08
   },
   "fit": {
-    "rows": "all rows of the training table",
+    "rows": "all rows of the training tables",
     "sample_weights": "n_rows / (3 * rows of the class)",
     "seed": 42,
     "threads": 1
   },
-  "training_table": "roi_classifier_training.csv",
-  "training_table_checksum_file": "roi_classifier_training.csv.sha256",
+  "training_tables": [
+    "roi_classifier_training.csv",
+    "roi_classifier_training_reviewed.csv"
+  ],
   "library_versions": {
     "python": "3.12.11",
     "platform": "macOS-15.8-arm64-arm-64bit",
