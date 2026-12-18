@@ -1,6 +1,6 @@
 exp_index,exp_id,implant_date,zstack_id,fibre,lens,orientation,maze_session_num,bad_2p_frames,bad_behav_times,primary_exp,exclude,recording_duration_min,Notes
 1,20210823_16_59_50_1114353,2/8/2021,20210823_16_39_11_1114353,SFB,f4mm,0,2,,11:10-11:30;13:20-21:00;22:30-24:40;27:00-end,1,0,31.2,Good
-2,20210920_11_09_37_1114356,16/9/2021,20210916_17_21_17_1114356,SFB,f4mm,0,3,16840-18000,?,0,0,30.8,Not many good cells
+2,20210920_11_09_37_1114356,16/9/2021,20210916_17_21_17_1114356,SFB,f4mm,0,3,16840-18000,?,1,0,30.8,Not many good cells
 3,20210923_15_05_14_1114356,,,SFB,f4mm,0,,,?,0,0,31.1,"High 2p zoom. Can see a few spines, not good though"
 4,20210924_16_09_21_1114356,,,SFB,f4mm,0,,,?,0,0,31.1,"High 2p zoom. Can see a few spines, not good though"
 5,20211028_10_22_38_1114356,,,SFB,f4mm,0,,,?,0,1,30.8,"Fluctuating traces, delete?"
