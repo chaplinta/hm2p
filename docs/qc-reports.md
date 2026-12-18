@@ -1025,6 +1025,67 @@ with `roi_types` at the root of `analysis.h5`. Analysis scripts select cells
 with `hm2p.analysis.cells.counted_cells`. Several ROIs of one neuron (`unit`)
 are still counted separately, and the Streamlit pages do not use `roi_keep`.
 
+## Scan-line offset and its correction (2026-12-17)
+
+The microscope scans lines in both directions (`x.bidirectional = TRUE` in all
+26 sessions). In the raw frames the lines scanned one way lie to the side of
+the lines scanned the other way. Measured on 480 raw frames per session
+(cross-correlation of each row with the mean of its two neighbours,
+`hm2p.extraction.scan_lines.line_offset`):
+
+| Recordings | Sessions | Offset, median (range) |
+| --- | --- | --- |
+| 2021 (10 Penk+) | 10 | 0.31 px (0.10 to 0.76) |
+| 2022 (8 Penk+, 8 Penk⁻CamKII+) | 16 | 1.30 px (1.00 to 1.55), opposite sign |
+
+- Rows scanned in the same direction (two rows apart) give an offset of 0 in
+  every session.
+- In the six sessions with `y.bidirectional = TRUE` (20211102, 20220408,
+  20221018, 20221115, 20221116, 20221117) the sign alternates from frame to
+  frame, and in no other session.
+- The delay value stored with each recording is 1437 in all 26 sessions. The
+  offset changes by about 1.6 px between the last session of 2021
+  (2021-12-16) and the first of 2022 (2022-04-08). The cause of the change is
+  not known.
+- Neither the legacy Suite2p runs nor the runs of 2026 corrected the offset
+  (`do_bidiphase` off). All Penk⁻CamKII+ sessions are from 2022, so the size
+  of the offset differs between the two cell types.
+
+**Correction.** `hm2p.extraction.scan_lines.realign_tiff` measures one offset
+per recording for frames of even number and one for frames of odd number,
+moves odd and even rows towards each other by half the offset each (Fourier
+shift) and writes a copy of the movie; the raw file is only read. Stage 1
+runs Suite2p on the copy when `run_suite2p(..., align_scan_lines=True)`
+(`launch_suite2p_ec2.py --align-scan-lines`), removes the copy and records the
+offsets in `hm2p_stage1.json`. Stage 4 repeats the realignment from that
+record before it registers the movie again. The option is off by default.
+
+**Not corrected.** The offset is not the same across the width of the image:
+in the middle third it differs from the mean of the outer thirds by a median
+of 0.72 px in 2021 and 0.69 px in 2022. One shift per recording removes the
+difference between the years and leaves this part, about 0.5 px in the middle
+of the image by calculation from these numbers (not measured on corrected
+frames). A shift that varies across the width was not added (decision of
+2026-12-18).
+
+**Trial on two sessions** (`ca_extraction_trial/lines-2/`, Stage 1 with and
+without the correction, same settings):
+
+| | 20220411_16_45_08 | 20221115_13_27_42 |
+| --- | --- | --- |
+| Offset before, even / odd frames | -1.39 / -1.39 px | -1.52 / +1.53 px |
+| Offset after | 0.01 px or less | 0.01 px or less |
+| Mean image sharpness | +19 % | +16 % |
+| Trace correlation, ROIs with the same label (median) | 0.990 | 0.979 |
+| Signal-to-noise, same ROIs | +3.2 % | +4.0 % |
+| Soma, classifier fitted without these two animals | 31 → 34 | 31 → 31 |
+| Dendrite, same classifier | 49 → 51 | 20 → 25 |
+
+Of the 31 soma of each uncorrected run, 29 are soma in the corrected run. With
+the stored classifier the dendrite counts rise more (50 → 61, 31 → 37); that
+classifier was trained on the ROIs of the uncorrected runs of these sessions,
+so the comparison with it favours those runs' labels.
+
 ## Sign-off sheet
 
 `metadata/qc_signoff.csv` records the outcome of the manual check of each
