@@ -1086,6 +1086,40 @@ the stored classifier the dendrite counts rise more (50 → 61, 31 → 37); that
 classifier was trained on the ROIs of the uncorrected runs of these sessions,
 so the comparison with it favours those runs' labels.
 
+**All 26 sessions (2026-12-18).** Stage 1 was run again for every session with
+`--align-scan-lines` from commit `5b8487f` (one c5.2xlarge instance, 1 h 36 min,
+about 3.6 min per session; 26 completed, none failed). The outputs replaced
+those of 2026-12-13 under `ca_extraction/` as new versions; the earlier
+versions remain stored. Each session's `hm2p_stage1.json` records the measured
+offsets and the offset left after the correction.
+
+| | Previous run | This run |
+| --- | --- | --- |
+| ROIs | 4,347 | 4,561 |
+| Soma (counted in the analysis) | 421 (397) | 444 (401) |
+| Dendrite (counted) | 584 (578) | 671 (660) |
+| Artefact | 3,342 | 3,446 |
+
+- Offsets measured on the whole recording: 0.12 to 0.82 px in the sessions of
+  2021, 1.10 to 1.59 px in those of 2022, alternating in sign by frame in six
+  sessions. Offset left after the correction: 0.01 px or less in every session.
+- Of the 421 soma of the previous run, 401 are soma again, 7 dendrite, 10
+  artefact and 3 were not found (masks aligned by the displacement of the mean
+  images, overlap of 0.3 or more).
+- Registration: session drift differs by at most 1.0 px; the fraction of bad
+  frames is unchanged. The correlation with the reference image rises in
+  all 16 sessions of 2022 (1 to 9 %, median 6 %) and by 1 % or less in 2021.
+- Dendrite labels rise by 7 % in the sessions of 2021 and by 22 % in those of
+  2022. The 43 soma and 172 dendrite ROIs at places with another label or no ROI
+  in the previous run were looked at as image crops by one reader: about a
+  quarter of those soma look like cell bodies (23 of the 43 are below P 0.8 and
+  are not counted), and roughly half of those dendrites are elongated
+  processes. The classifier was not refitted; its reviewed training labels
+  describe the ROIs of the previous run.
+- Frame masks and ROI flags are written by Stage 1. `hm2p_legacy_label.npy` was
+  matched again to the new ROIs: of the 311 legacy soma, 295 are soma, 6
+  dendrite, 8 artefact and 2 were not found.
+
 ## Sign-off sheet
 
 `metadata/qc_signoff.csv` records the outcome of the manual check of each
