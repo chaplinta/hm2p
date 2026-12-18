@@ -4,9 +4,11 @@
     python scripts/fit_roi_classifier.py --check         # refit and compare with the stored model
     python scripts/fit_roi_classifier.py --build-table /data/s2p   # rebuild the table first
 
-Two tables in ``sourcedata/trackers/suite2p/`` hold 26 features and a label per
-ROI: ``roi_classifier_training.csv`` (legacy Suite2p runs, legacy labels) and
-``roi_classifier_training_reviewed.csv`` (run of 2026-12-13, reviewed labels).
+Three tables in ``sourcedata/trackers/suite2p/`` hold 26 features and a label
+per ROI: ``roi_classifier_training.csv`` (legacy Suite2p runs, legacy labels),
+``roi_classifier_training_reviewed.csv`` (run of 2026-12-13, reviewed labels)
+and ``roi_classifier_training_reviewed_2026-12-18.csv`` (run of 2026-12-18,
+reviewed labels).
 ``--build-table`` recomputes the first from the legacy folder (read-only);
 without it the committed tables are used and no Suite2p files are needed.
 

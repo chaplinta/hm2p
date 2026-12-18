@@ -41,11 +41,11 @@
     "soma": 1,
     "dend": 2
   },
-  "n_training_rois": 8109,
+  "n_training_rois": 12670,
   "class_counts": {
-    "artefact": 6636,
-    "soma": 721,
-    "dend": 752
+    "artefact": 10248,
+    "soma": 1133,
+    "dend": 1289
   },
   "best_params": {
     "n_estimators": 245,
@@ -66,7 +66,8 @@
   },
   "training_tables": [
     "roi_classifier_training.csv",
-    "roi_classifier_training_reviewed.csv"
+    "roi_classifier_training_reviewed.csv",
+    "roi_classifier_training_reviewed_2026-12-18.csv"
   ],
   "library_versions": {
     "python": "3.12.11",
