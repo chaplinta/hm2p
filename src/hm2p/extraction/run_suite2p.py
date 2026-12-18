@@ -41,6 +41,7 @@ References:
 from __future__ import annotations
 
 import logging
+import shutil
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -515,12 +516,14 @@ def write_stage1_record(
     fps: float,
     tau: float,
     bad_frames: Iterable[tuple[int, int]] | None,
+    scan_line_offsets: dict[str, float] | None = None,
 ) -> Path:
     """Write ``hm2p_stage1.json`` beside the Suite2p outputs.
 
     It records what this module decided for the run and Suite2p does not
-    store in a form that can be given back to it: the settings profile and
-    the bad-frame ranges. Stage 4 reads it when it registers the movie again.
+    store in a form that can be given back to it: the settings profile, the
+    bad-frame ranges and the scan-line offsets (None: lines not realigned).
+    Stage 4 reads it when it registers the movie again.
     """
     import json
 
@@ -530,6 +533,7 @@ def write_stage1_record(
         "fs": float(fps),
         "tau": float(tau),
         "bad_frame_ranges": ranges,
+        "scan_line_offsets": scan_line_offsets,
         "legacy_ops_file": LEGACY_OPS_FILE.name if profile == "legacy" else None,
     }
     path = Path(plane0) / STAGE1_RECORD
@@ -600,6 +604,7 @@ def run_suite2p(
     indicator: str | None = None,
     profile: str = DEFAULT_PROFILE,
     bad_frames: Iterable[tuple[int, int]] | None = None,
+    align_scan_lines: bool = False,
 ) -> Path:
     """Run Suite2p on a directory of TIFF stacks.
 
@@ -626,6 +631,10 @@ def run_suite2p(
             the ``bad_2p_frames`` column (:func:`parse_frame_ranges`). They
             are written to ``bad_frames.npy`` in ``tiff_dir`` for Suite2p.
             None leaves the folder as it is.
+        align_scan_lines: Bring alternate scan lines back into line before
+            Suite2p reads the movie (:mod:`hm2p.extraction.scan_lines`). The
+            realigned copy is written under ``output_dir`` and removed after
+            the run; the raw files are not changed.
 
     Returns:
         Path to the suite2p output directory containing plane0/.
@@ -671,6 +680,17 @@ def run_suite2p(
     if ops_overrides:
         _deep_update(settings, ops_overrides)
 
+    line_offsets = None
+    raw_copy = output_dir / "scan_lines"
+    if align_scan_lines:
+        from hm2p.extraction.scan_lines import realign_tiff
+
+        if len(tiff_files) != 1:
+            # frame numbers, and with them the scan direction, run through one file
+            raise ValueError(f"align_scan_lines needs one TIFF, found {len(tiff_files)}")
+        line_offsets = realign_tiff(tiff_files[0], raw_copy / tiff_files[0].name)
+        tiff_dir = raw_copy
+
     n_bad = 0
     bad_ranges = None if bad_frames is None else [(int(a), int(b)) for a, b in bad_frames]
     if bad_ranges is not None:
@@ -701,6 +721,8 @@ def run_suite2p(
         n_bad,
     )
     suite2p.run_s2p(db=db, settings=settings)
+    if align_scan_lines:
+        shutil.rmtree(raw_copy, ignore_errors=True)
 
     # Suite2p writes output to save_path0/suite2p/plane0/
     suite2p_dir = output_dir / "suite2p"
@@ -717,7 +739,7 @@ def run_suite2p(
         if not (plane0 / name).exists():
             raise RuntimeError(f"Suite2p output file missing: {plane0 / name}")
 
-    write_stage1_record(plane0, profile, fps, settings["tau"], bad_ranges)
+    write_stage1_record(plane0, profile, fps, settings["tau"], bad_ranges, line_offsets)
 
     # Compute max projection from the registered binary while it's still on disk.
     # Suite2p only stores meanImg and meanImgE (enhanced mean), not a true max.

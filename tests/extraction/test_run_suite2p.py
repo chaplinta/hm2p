@@ -911,6 +911,7 @@ class TestStage1Record:
             "fs": 9.77,
             "tau": 0.7,
             "bad_frame_ranges": [[3, 6], [10, 12]],
+            "scan_line_offsets": None,
             "legacy_ops_file": "ops_default.npy",
         }
 
@@ -940,3 +941,42 @@ class TestStage1Record:
         assert got["bad_frame_ranges"] == [[2, 4]]
         # the ROI flags and frame mask are computed after classification, at the same rate
         assert request.node.flag_calls == [9.6]
+
+
+class TestAlignScanLines:
+    def test_suite2p_reads_a_realigned_copy_and_the_offsets_are_recorded(self, tmp_path):
+        tifffile = pytest.importorskip("tifffile")
+        tiff_dir = tmp_path / "tiffs"
+        tiff_dir.mkdir()
+        rng = np.random.default_rng(0)
+        raw = rng.integers(100, 900, size=(8, 40, 50)).astype(np.uint16)
+        tifffile.imwrite(tiff_dir / "data.tif", raw)
+        captured: dict = {}
+        mock = TestRunSuite2pWiring()._make_mock_suite2p(captured)
+        with patch.dict("sys.modules", {"suite2p": mock}):
+            out = run_suite2p(
+                tiff_dir, tmp_path / "out", fps=9.6, bad_frames=[(2, 4)], align_scan_lines=True
+            )
+        record = rs.read_stage1_record(out / "plane0")
+        assert set(record["scan_line_offsets"]) == {
+            "offset_even_frames",
+            "offset_odd_frames",
+            "left_even_frames",
+            "left_odd_frames",
+        }
+        # Suite2p got the copy, which is gone afterwards; the raw folder is as it was
+        assert captured["db"]["data_path"] == [str(tmp_path / "out" / "scan_lines")]
+        assert not (tmp_path / "out" / "scan_lines").exists()
+        assert [p.name for p in tiff_dir.iterdir()] == ["data.tif"]
+        np.testing.assert_array_equal(tifffile.imread(tiff_dir / "data.tif"), raw)
+
+    def test_more_than_one_tiff_is_refused(self, tmp_path):
+        tiff_dir = tmp_path / "tiffs"
+        tiff_dir.mkdir()
+        for name in ("a.tif", "b.tif"):
+            (tiff_dir / name).write_bytes(b"0")
+        with (
+            patch.dict("sys.modules", {"suite2p": MagicMock()}),
+            pytest.raises(ValueError, match="one TIFF"),
+        ):
+            run_suite2p(tiff_dir, tmp_path / "out", fps=9.6, align_scan_lines=True)

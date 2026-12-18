@@ -191,6 +191,13 @@ Each run writes `hm2p_stage1.json` beside the Suite2p outputs with the
 settings profile and the bad-frame ranges. Stage 4 registers the movie again
 with the stored `settings.npy`, `db.npy` and those ranges.
 
+**Scan lines (optional).** With `align_scan_lines=True` Stage 1 first writes a
+copy of the raw movie in which alternate scan lines are brought into line
+(`hm2p.extraction.scan_lines`), runs Suite2p on the copy and records the
+measured offsets in `hm2p_stage1.json`; Stage 4 repeats the step from that
+record. Off by default. See "Scan-line offset and its correction" in
+`docs/qc-reports.md`.
+
 **The runs of October 2026 did not use these settings.** Their settings were
 written by hand and described as matching the legacy ones: decay time 1.5 s
 (the launcher passed GCaMP6s for every session), block 96 x 96, shift limit

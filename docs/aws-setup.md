@@ -179,7 +179,8 @@ When `launch_suite2p_ec2.py` runs:
 The instance terminates itself when the run ends, and after `--max-hours` (default 12)
 at the latest. Outputs go to `s3://hm2p-derivatives/ca_extraction/` unless `--out-prefix`
 names another prefix for a trial run; a trial prefix that already holds objects is
-refused. Nothing is deleted on S3.
+refused. Nothing is deleted on S3. `--align-scan-lines` runs Suite2p on a copy of
+each movie with alternate scan lines brought into line (see `docs/qc-reports.md`).
 
 ### Monitoring
 

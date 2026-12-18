@@ -115,6 +115,7 @@ def build_user_data(
     tag: str = "",
     out_prefix: str = DEFAULT_OUT_PREFIX,
     max_hours: int = DEFAULT_MAX_HOURS,
+    align_scan_lines: bool = False,
 ) -> str:
     """Build the cloud-init user-data script.
 
@@ -294,6 +295,7 @@ def build_user_data(
                     output_dir=out_dir,
                     timestamps_h5=ts_local,
                     bad_frames=parse_frame_ranges(ses.get('bad_2p_frames', '')),
+                    align_scan_lines={align_scan_lines},
                 )
                 print(f'  Suite2p + classification DONE', flush=True)
             except Exception as e:
@@ -458,6 +460,7 @@ def launch(args):
         tag=args.tag,
         out_prefix=out_prefix,
         max_hours=args.max_hours,
+        align_scan_lines=args.align_scan_lines,
     )
     state_file = _keys(args.tag, out_prefix)[2]
 
@@ -591,6 +594,11 @@ def main():
         default=DEFAULT_MAX_HOURS,
         help="the instance shuts down (and terminates) after this many hours at the latest",
     )
+    parser.add_argument(
+        "--align-scan-lines",
+        action="store_true",
+        help="bring alternate scan lines back into line before Suite2p (hm2p.extraction.scan_lines)",
+    )
     args = parser.parse_args()
 
     if args.status:
@@ -607,6 +615,7 @@ def main():
                 tag=args.tag,
                 out_prefix=args.out_prefix,
                 max_hours=args.max_hours,
+                align_scan_lines=args.align_scan_lines,
             )
         )
     else:

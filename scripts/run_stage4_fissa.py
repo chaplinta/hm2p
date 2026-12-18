@@ -450,6 +450,15 @@ def run_session_fissa(  # pragma: no cover - EC2 I/O + subprocess orchestration
         return np.load(path, allow_pickle=True).item() if path.exists() else None
 
     record = read_stage1_record(existing_plane0)
+    if record.get("scan_line_offsets"):
+        # Stage 1 realigned the scan lines before registration: do the same
+        from hm2p.extraction.scan_lines import realign_tiff
+
+        tiffs = sorted(tiff_dir.glob("*.tif")) + sorted(tiff_dir.glob("*.tiff"))
+        aligned = sess_dir / "scan_lines"
+        for path in tiffs:
+            realign_tiff(path, aligned / path.name)
+        tiff_dir = aligned
     reg_plane0 = regenerate_registered_binary(
         tiff_dir,
         reg_out,

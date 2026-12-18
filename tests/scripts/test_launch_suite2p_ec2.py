@@ -161,6 +161,7 @@ def _args(**over) -> argparse.Namespace:
         "max_hours": 12,
     }
     base.update(over)
+    base.setdefault("align_scan_lines", False)
     return argparse.Namespace(**base)
 
 
@@ -206,3 +207,9 @@ def test_launch_stops_when_a_trial_prefix_is_in_use(monkeypatch, tmp_path):
     # the default prefix holds the stored outputs and is written to in place
     ls.launch(_args())
     assert ec2.run_kwargs is not None
+
+
+def test_align_scan_lines_is_off_unless_asked():
+    sessions = [{"exp_id": "e", "sub": "sub-1", "ses": "ses-1", "bad_2p_frames": ""}]
+    assert "align_scan_lines=False" in ls.build_user_data(sessions)
+    assert "align_scan_lines=True" in ls.build_user_data(sessions, align_scan_lines=True)
