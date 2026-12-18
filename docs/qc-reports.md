@@ -1120,6 +1120,54 @@ offsets and the offset left after the correction.
   matched again to the new ROIs: of the 311 legacy soma, 295 are soma, 6
   dendrite, 8 artefact and 2 were not found.
 
+## Review of the run of 2026-12-18 and second refit of the classifier (2026-12-18)
+
+The ROIs of the Stage 1 run with the scan-line correction were given reviewed
+labels, and the classifier was fitted again with them as a third training
+table (`sourcedata/trackers/suite2p/roi_classifier_training_reviewed_2026-12-18.csv`,
+4,561 rows; 12,670 rows over the three tables).
+
+**How the labels were set.**
+
+| ROIs | Label |
+| --- | --- |
+| 3,195 the same structure as an ROI of the run of 2026-12-13 (mask overlap of 0.5 or more after removing the displacement of the mean images, and correlation of the one-second traces of 0.9 or more; or the same place and the label artefact in both), classifier label equal to that ROI's reviewed label | reviewed label of that ROI; not looked at again |
+| 226 the same structure, classifier label different from the reviewed label | looked at; reviewed label kept in 221, changed in 5 |
+| 109 soma or dendrite labels with no counterpart | looked at |
+| 1,031 artefact labels with no counterpart | looked at; 19 are dendrites and 4 soma |
+
+Reviewed labels: 412 soma, 537 dendrite, 3,612 artefact. The review used the
+rules of 2026-12-16 and 2026-12-17 (a round bright spot with clear transients
+is a dendrite; dim patches, rims of bright cells and sprawling outlines are
+artefact). It was done by one reader with the classifier's label and, where
+there was one, the earlier reviewed label visible.
+
+**Classifier of 2026-12-17 on this run** (not trained on these ROIs, but on
+the ROIs of the same sessions in the run of 2026-12-13), against the reviewed
+labels: F1 0.93 soma, 0.80 dendrite, 0.96 artefact; 671 dendrite labels where
+the review gives 537.
+
+**Effect of the third table.**
+
+- Animals left out of every table in turn (16 folds), scored on the left-out
+  animal's ROIs of this run: soma F1 0.893 without and 0.892 with the third
+  table, dendrite 0.740 and 0.741, artefact 0.948 and 0.947. The 95 % intervals
+  of the changes over animals include zero (soma -0.016 to 0.015, dendrite
+  -0.019 to 0.025). The third table does not improve the classifier on animals
+  it has not seen.
+- On this run, now part of the training data, the refitted classifier agrees
+  with the review for 4,444 of 4,561 ROIs. The 117 that differ are ROIs the
+  review calls artefact: 102 are labelled dendrite and 15 soma.
+
+**Labels of the run after the refit:** 427 soma (405 counted in the analysis),
+639 dendrite (634 counted), 3,495 artefact. 179 of 4,561 labels changed. The
+label and flag files under `ca_extraction/` were replaced as new versions on
+2026-12-18; the frame masks did not change.
+
+**Seen in the review.** Six ROIs of 20211216_14_36_39 are made of horizontal
+stripes although the line offset of that session is 0.01 px after the
+correction; all are in the artefact class.
+
 ## Sign-off sheet
 
 `metadata/qc_signoff.csv` records the outcome of the manual check of each

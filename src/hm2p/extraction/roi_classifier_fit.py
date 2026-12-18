@@ -1,6 +1,6 @@
 """Fit the ROI classifier (soma / dendrite / artefact) from its training table.
 
-The training data are two tables of 26 features and a label per ROI in
+The training data are three tables of 26 features and a label per ROI in
 ``sourcedata/trackers/suite2p/``, so the model can be fitted again without the
 Suite2p files:
 
@@ -11,6 +11,11 @@ Suite2p files:
 - ``roi_classifier_training_reviewed.csv``: the 4,347 ROIs of the Suite2p run
   of 2026-12-13 with the labels of the review of 2026-12-16, in which every
   ROI was looked at.
+- ``roi_classifier_training_reviewed_2026-12-18.csv``: the 4,561 ROIs of the
+  Suite2p run of 2026-12-18 (scan lines brought into line first). An ROI that
+  is the same structure as one of the run of 2026-12-13 (mask overlap of 0.5
+  or more and trace correlation of 0.9 or more) has that ROI's reviewed
+  label; the other 1,366 ROIs were looked at on 2026-12-18.
 
 The rows are examples to learn from. No ROI is looked up by its number when a
 run is classified, so a new Suite2p run, with other ROIs, is labelled by the
@@ -51,7 +56,11 @@ FIT_SEED = 42
 N_CLASSES = 3
 LABEL_NAMES = ("artefact", "soma", "dend")
 TABLE_KEYS = ("session", "roi", "label")
-TABLE_FILES = ("roi_classifier_training.csv", "roi_classifier_training_reviewed.csv")
+TABLE_FILES = (
+    "roi_classifier_training.csv",
+    "roi_classifier_training_reviewed.csv",
+    "roi_classifier_training_reviewed_2026-12-18.csv",
+)
 MODEL_FILE = "roi_classifier_xgb.ubj"
 META_FILE = "roi_classifier_xgb.json"
 MEDIANS_FILE = "roi_classifier_medians.npy"
