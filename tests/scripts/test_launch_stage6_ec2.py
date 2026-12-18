@@ -35,9 +35,23 @@ def test_user_data_contents() -> None:
     assert "shutdown -h now" in ud
 
 
-def test_user_data_creds_block_position() -> None:
-    ud = ls6.build_user_data(["A_1"], creds_block="echo CREDS\n")
-    assert ud.index("echo CREDS") < ud.index("apt-get update")
+def test_user_data_holds_no_credentials() -> None:
+    ud = ls6.build_user_data(["A_1"])
+    assert "AWS_ACCESS_KEY_ID" not in ud and "AWS_SECRET_ACCESS_KEY" not in ud
+    assert "aws configure" not in ud
+
+
+def test_launch_has_no_credentials_fallback() -> None:
+    import inspect
+
+    source = inspect.getsource(ls6)
+    assert "get_s3_credentials" not in source and "build_creds_block" not in source
+    assert "creds_block" not in inspect.signature(ls6.build_user_data).parameters
+
+
+def test_state_file_is_inside_the_repository() -> None:
+    repo = Path(ls6.__file__).resolve().parent.parent
+    assert repo in ls6.STATE_FILE.parents
 
 
 def test_user_data_is_valid_bash(tmp_path: Path) -> None:

@@ -42,7 +42,7 @@ AMI_ID = "ami-0df4b2961410d4cff"  # Ubuntu 22.04 LTS amd64 (ap-southeast-2)
 DONE_KEY = "analysis/_stage6_done.json"
 LOG_PREFIX = "analysis/_stage6_logs"
 GIT_REPO = "https://github.com/chaplinta/hm2p.git"
-STATE_FILE = Path.home() / ".hm2p-stage6-instance.json"
+STATE_FILE = Path(__file__).resolve().parent.parent / "results" / "stage6" / "instance_stage6.json"
 TAG = {"Key": "Project", "Value": "hm2p-stage6"}
 MAX_HOURS = 8
 RUNTIME_DEPS = "boto3 numpy scipy pandas h5py scikit-learn pyyaml xarray pydantic structlog"
@@ -61,9 +61,12 @@ def build_user_data(
     n_shuffles: int = 500,
     git_branch: str = "main",
     bucket: str = DERIVATIVES_BUCKET,
-    creds_block: str = "",
 ) -> str:
-    """Cloud-init script: env, repo, parallel Stage 6, logs, marker, shutdown."""
+    """Cloud-init script: env, repo, parallel Stage 6, logs, marker, shutdown.
+
+    The script holds no credentials: the instance reads and writes S3 through
+    its instance profile.
+    """
     ids = " ".join(exp_ids)
     return textwrap.dedent(f"""\
         #!/bin/bash
@@ -72,7 +75,6 @@ def build_user_data(
         echo "=== hm2p Stage 6 (parallel={parallel}) === $(date -u)"
         export AWS_DEFAULT_REGION={REGION}
         export HOME=/root
-{textwrap.indent(creds_block, "        ")}
         ( sleep {MAX_HOURS * 3600}; echo "hard timeout"; shutdown -h now ) &
 
         apt-get update -qq && apt-get install -y -qq git curl awscli > /dev/null
@@ -135,7 +137,6 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 
 def launch(args: argparse.Namespace) -> str:  # pragma: no cover - network
     import boto3
-    from botocore.exceptions import ClientError
 
     ec2 = boto3.client("ec2", region_name=REGION)
     ids = args.sessions or session_ids()
@@ -155,24 +156,14 @@ def launch(args: argparse.Namespace) -> str:  # pragma: no cover - network
             {"ResourceType": "instance", "Tags": [TAG, {"Key": "Name", "Value": "hm2p-stage6"}]}
         ],
     )
-    try:
-        resp = ec2.run_instances(
-            UserData=build_user_data(ids, **kwargs),
-            IamInstanceProfile={"Name": IAM_PROFILE},
-            **common,
-        )
-    except ClientError as exc:
-        print(f"instance profile attach failed ({exc}); embedding S3 credentials instead")
-        from ec2_utils import build_creds_block, get_s3_credentials
-
-        key_id, secret, region = get_s3_credentials()
-        resp = ec2.run_instances(
-            UserData=build_user_data(
-                ids, creds_block=build_creds_block(key_id, secret, region), **kwargs
-            ),
-            **common,
-        )
+    # credentials are never written into the user data: without the profile the call fails
+    resp = ec2.run_instances(
+        UserData=build_user_data(ids, **kwargs),
+        IamInstanceProfile={"Name": IAM_PROFILE},
+        **common,
+    )
     instance_id = resp["Instances"][0]["InstanceId"]
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     STATE_FILE.write_text(json.dumps({"instance_id": instance_id, "region": REGION}))
     print(f"launched {instance_id} ({args.instance_type}, {len(ids)} sessions, self-terminating)")
     return instance_id
