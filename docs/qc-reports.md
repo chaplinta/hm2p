@@ -40,6 +40,17 @@ an object missing from the mirror counts as absent.
 and embeds the rows of the page's stage, so recording a sign-off needs a
 rebuild of the page but not a new collection.
 
+The session flags a page shows (`exclude`, `primary_exp`, `Notes`) are sheet
+entries too. The build reads them from `metadata/experiments.csv` each time
+and replaces the values stored with the collected data, so a change of a flag
+needs a rebuild only. For a page whose collected data file is no longer on
+disk, `--from-pages` takes the data from the built page in `docs/qc/` and
+writes the page again with the current flags and sign-off rows; the measured
+values on such a page are those of its last collection. All six pages were
+rebuilt this way on 2026-12-19 after the flag changes of sessions
+20210920_11_09_37 and 20221117_13_20_31 and the new notes of the three
+sessions once noted as camera sync problems.
+
 Code: per-session summaries in `src/hm2p/qc/` (pure functions, unit-tested);
 templates in `scripts/templates/qc_*.html` with shared helpers in
 `qc_common.css` / `qc_common.js`.
