@@ -44,6 +44,12 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from hm2p.constants import SPEED_ACTIVE_THRESHOLD
+from hm2p.kinematics.movement_states import (
+    STATE_NAMES,
+    MovementStateParams,
+    movement_states,
+    state_fractions,
+)
 from hm2p.kinematics.plausibility import (
     DEFAULT_LIMITS,
     REASON_EXCURSION,
@@ -2092,6 +2098,7 @@ def run(
     dlc_snapshot: str = "unknown",
     dlc_champion_id: str = "unknown",
     extra_attrs: dict[str, object] | None = None,
+    movement_state_params: MovementStateParams | None = None,
     plausibility: PlausibilityLimits | None = DEFAULT_LIMITS,
 ) -> None:
     """End-to-end Stage 3: pose file → kinematics.h5.
@@ -2379,6 +2386,18 @@ def run(
     # Active/inactive state — based on body (locomotion) speed.
     active = (speed_body_cm_s >= speed_active_threshold).astype(bool)
 
+    # Movement state (still / on the spot / travelling) from smoothed head
+    # speed and net displacement. ``active`` above follows frame-by-frame
+    # speed and changes every few frames; it is kept for older readers.
+    move = movement_states(
+        x_body_mm,
+        y_body_mm,
+        x_head_mm,
+        y_head_mm,
+        frame_times,
+        movement_state_params or MovementStateParams(),
+    )
+
     # Light epoch and bad behaviour
     light_on_times = ts.get("light_on_times", np.empty(0, dtype=np.float64))
     light_off_times = ts.get("light_off_times", np.empty(0, dtype=np.float64))
@@ -2415,6 +2434,12 @@ def run(
         "ahv_deg_s": ahv_deg_s,
         # Movement state and experimental flags
         "active": active,
+        # hm2p.kinematics.movement_states: 0 still, 1 on the spot,
+        # 2 travelling, 255 unknown; and the measures the state is based on
+        "move_state": move["move_state"],
+        "speed_head_smooth_cm_s": move["speed_head_smooth_cm_s"],
+        "speed_body_smooth_cm_s": move["speed_body_smooth_cm_s"],
+        "net_displacement_cm": move["net_displacement_cm"],
         "light_on": light_on,
         "bad_behav": bad_behav,
         # Why head direction, head position and body position are not
@@ -2459,6 +2484,11 @@ def run(
         for kp_name in _PIPELINE_KEYPOINTS:
             if kp_name in rejected_frac:
                 attrs[f"off_animal_rejected_frac_{kp_name}"] = float(rejected_frac[kp_name])
+    for name, value in vars(movement_state_params or MovementStateParams()).items():
+        attrs[f"move_state_{name}"] = float(value)
+    attrs["move_state_codes"] = ", ".join(f"{c} {n}" for c, n in STATE_NAMES.items())
+    for name, frac in state_fractions(move["move_state"]).items():
+        attrs[f"move_state_frac_{name}"] = frac
     attrs["plausibility"] = "off" if limits is None else "on"
     if limits is not None:
         for name, value in vars(limits).items():

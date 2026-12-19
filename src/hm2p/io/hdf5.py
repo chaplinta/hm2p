@@ -245,6 +245,9 @@ def validate_kinematics_h5(arrays: dict[str, np.ndarray]) -> None:
       light_on     bool     1D
       bad_behav    bool     1D
 
+    Optional key validated when present (files written before 2026-12-19 lack it):
+      move_state   uint8    1D  0 still, 1 on the spot, 2 travelling, 255 unknown
+
     All 1D arrays must have the same length as frame_times.
 
     Raises:
@@ -275,6 +278,14 @@ def validate_kinematics_h5(arrays: dict[str, np.ndarray]) -> None:
             _schema_error(f"{ctx}: '{key}' must be bool, got {arr.dtype}")
         _check_ndim(arr, 1, key, ctx)
         _check_length(arr, T, key, ctx)
+
+    if "move_state" in arrays:
+        state = arrays["move_state"]
+        _check_dtype(state, np.dtype("uint8"), "move_state", ctx)
+        _check_ndim(state, 1, "move_state", ctx)
+        _check_length(state, T, "move_state", ctx)
+        if not np.isin(state, (0, 1, 2, 255)).all():
+            _schema_error(f"{ctx}: 'move_state' holds codes other than 0, 1, 2, 255")
 
 
 def validate_ca_h5(arrays: dict[str, np.ndarray]) -> None:

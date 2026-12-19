@@ -1168,6 +1168,73 @@ label and flag files under `ca_extraction/` were replaced as new versions on
 stripes although the line offset of that session is 0.01 px after the
 correction; all are in the artefact class.
 
+## Movement states (2026-12-19)
+
+**Why.** The speed stored by stage 3 is the gradient of a position that has
+passed only a 3-point median filter. At about 33 camera frames per second,
+tracking jitter of 1 to 2 mm per frame is 3 to 6 cm/s of speed, so the stored
+`active` flag (speed at or above a threshold) changes state about 7,000 times
+per session at camera rate, and a fixed cut-off on that speed (stage 6 uses
+2.5 cm/s) classes many frames in which the animal moves its head or turns as
+not moving. `movement` 0.18.0 has no bout or state detector.
+
+**Rule.** `hm2p.kinematics.movement_states` gives each camera frame one of
+three states from two measures, both taken from positions smoothed with a
+Savitzky-Golay filter (0.33 s, order 2) and differentiated against the frame
+times (frame intervals alternate between 0.03 and 0.04 s):
+
+| State | Definition | Code in `move_state` |
+| --- | --- | --- |
+| still | head speed below 1.5 cm/s | 0 |
+| on the spot | not still; body positions 1 s before and 1 s after the frame less than 1.5 cm apart | 1 |
+| travelling | not still; those positions 1.5 cm or more apart | 2 |
+| unknown | head or body position missing for more than 0.5 s within the windows used | 255 |
+
+Runs of one state shorter than 0.5 s join the state before them. The limits
+are in `config/pipeline.yaml` (`movement_state`) and are stored as attributes
+of `kinematics.h5` with the share of frames in each state. `kinematics.h5`
+also holds the two smoothed speeds and the net displacement
+(`speed_head_smooth_cm_s`, `speed_body_smooth_cm_s`, `net_displacement_cm`).
+Stage 5 carries `move_state` to imaging rate as the code of the nearest camera
+frame. `speed_cm_s` and `active` are unchanged. Stage 6 does not read the
+state; it still selects frames by the 2.5 cm/s cut-off.
+
+**How the limits were chosen.** 57 clips of 3 s from four sessions (both
+fibres, both cell types) were labelled by eye in halves of 1.5 s as still,
+head or posture movement, turning on the spot, or travelling, before any
+model output was looked at: 108 labelled half-clips (46 still, 16 head or
+posture, 12 turning, 34 travelling). A half-clip counts as agreeing when the
+state of most of its frames equals its label, with head or posture movement
+and turning both counted as on the spot.
+
+| Method | Agreement |
+| --- | --- |
+| Rule above, default limits | 85 of 107 (79 %) |
+| Rule, displacement window 1 s | 69 to 73 % over the limits tried |
+| Gaussian hidden Markov model, three states, same measures at 10 Hz | 68 % |
+
+The limits were chosen on the same clips, so 79 % is not a held-out figure.
+Agreement is 76 to 79 % for still limits of 1.0 to 1.75 cm/s and travel limits
+of 1.25 to 2.0 cm. By label: still 37 of the 45 scored, head or posture 8 of 16 (6 called
+still), turning 7 of 12, travelling 33 of 34. The rule does not separate head
+movement from turning, and neither did the hidden Markov model. The fixed
+cut-off of stage 6 applied to the stored speed classes 29 of the 62 half-clips
+in which the animal is not still as not moving.
+
+**On the four sessions** (stage 3 files of 2026-12-05, frames outside
+`bad_behav`): still 6 to 39 % of frames, on the spot 18 to 21 %, travelling
+36 to 74 %, unknown 0.2 to 8.7 %; 469 to 754 changes of state per session,
+median run 1.5 to 1.7 s. Mean inferred spike rate of the counted soma (run of 2026-12-18), as a
+ratio to the session mean: still 0.29 to 0.62, on the spot 0.90 to 1.14,
+travelling 1.05 to 1.68.
+
+**Limits.** The boundary between on the spot and travelling is located to
+about 1 s, because net displacement is measured over 2 s; the boundary
+between still and not still follows head speed and is located to about the
+smoothing window. One labeller, four sessions. The stored files on S3 do not
+contain the state until stage 3 is run again; stages 5 and 6 follow a stage 3
+run.
+
 ## Sign-off sheet
 
 `metadata/qc_signoff.csv` records the outcome of the manual check of each
@@ -1314,4 +1381,5 @@ pose file:
 - Voigts J, Harnett MT. 2020. "Somatic and dendritic encoding of spatial variables in retrosplenial cortex differs during 2D navigation." Neuron 105:237–245. doi:10.1016/j.neuron.2019.10.016.
 - Zong W, Obenhaus HA, Skytøen ER, et al. 2022. "Large-scale two-photon calcium imaging in freely moving mice." Cell 185:1240–1256. doi:10.1016/j.cell.2022.02.017.
 - Rupprecht P, Carta S, Hoffmann A, et al. 2021. "A database and deep learning toolbox for noise-optimized, generalized spike inference from calcium imaging." Nature Neuroscience 24:1324–1337. doi:10.1038/s41593-021-00895-5. https://github.com/HelmchenLabSoftware/Cascade
+- Savitzky A, Golay MJE. 1964. "Smoothing and differentiation of data by simplified least squares procedures." Analytical Chemistry 36:1627–1639. doi:10.1021/ac60214a047. Implementation: `scipy.signal.savgol_filter`.
 - Mukamel EA, Nimmerjahn A, Schnitzer MJ. 2009. "Automated analysis of cellular signals from large-scale calcium imaging data." Neuron 63:747–760. doi:10.1016/j.neuron.2009.08.009.

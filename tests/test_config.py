@@ -85,6 +85,28 @@ class TestPipelineConfigDefaults:
             with pytest.raises(ValidationError):
                 PipelineConfig(pose_plausibility=bad)
 
+    def test_movement_state(self, tmp_path: Path) -> None:
+        from dataclasses import asdict, replace
+
+        from hm2p.kinematics.movement_states import DEFAULT_PARAMS
+
+        cfg = PipelineConfig()
+        assert cfg.movement_state == asdict(DEFAULT_PARAMS)
+        assert cfg.movement_state_params() == DEFAULT_PARAMS
+        # limits that are not named keep their default; null means the defaults
+        part = PipelineConfig(movement_state={"min_duration_s": 1})
+        assert part.movement_state_params() == replace(DEFAULT_PARAMS, min_duration_s=1.0)
+        assert PipelineConfig(movement_state=None).movement_state_params() == DEFAULT_PARAMS
+        for bad in ({"no_such_limit": 1}, {"min_duration_s": 0}, {"smooth_polyorder": 1.5}, 3):
+            with pytest.raises(ValidationError):
+                PipelineConfig(movement_state=bad)
+        # the limits listed in config/pipeline.yaml are the defaults of the code
+        repo_yaml = Path(__file__).resolve().parent.parent / "config" / "pipeline.yaml"
+        assert load_config(repo_yaml).movement_state_params() == DEFAULT_PARAMS
+        yaml_path = tmp_path / "pipeline.yaml"
+        yaml_path.write_text("movement_state:\n  travel_displacement_cm: 3.0\n")
+        assert load_config(yaml_path).movement_state_params().travel_displacement_cm == 3.0
+
     def test_pose_plausibility_in_pipeline_yaml(self, tmp_path: Path) -> None:
         from hm2p.kinematics.plausibility import DEFAULT_LIMITS
 

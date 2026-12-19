@@ -457,6 +457,9 @@ S3 path: `kinematics/{sub}/{ses}/kinematics.h5`
 Attributes stored on the root group:
 - `session_id`, `tracker`, `confidence_threshold`, `gap_fill_frames`,
   `scale_mm_per_px`, `orientation_deg`, `speed_active_threshold_cm_s`
+- `move_state_*`: the limits of the movement-state rule, the meaning of the
+  codes (`move_state_codes`) and the share of frames in each state
+  (`move_state_frac_still` etc.)
 - `orientation_deg` is the rotation stage 3 applied (the part of the sheet
   orientation the tracked video does not already have, plus the tilt of the
   maze); `sheet_orientation_deg`, `remaining_turn_deg`, `video_turned`,
@@ -498,7 +501,11 @@ Attributes stored on the root group:
 /x_maze              (N,) float32 — body x position, maze units (0–7)
 /y_maze              (N,) float32 — body y position, maze units (0–5)
 /ahv_deg_s           (N,) float32 — angular head velocity, deg/s
-/active              (N,) bool    — movement state (binary; speed > threshold)
+/active              (N,) bool    — frame-by-frame speed at or above the threshold (changes every few frames)
+/move_state          (N,) uint8   — 0 still, 1 on the spot, 2 travelling, 255 unknown (hm2p.kinematics.movement_states)
+/speed_head_smooth_cm_s (N,) float32 — head speed after a Savitzky-Golay filter on position, cm/s
+/speed_body_smooth_cm_s (N,) float32 — body speed after the same filter, cm/s
+/net_displacement_cm (N,) float32 — distance between body positions 1 s before and after the frame, cm
 /light_on            (N,) bool    — overhead light state (1 min on / 1 min off cycle)
 /bad_behav           (N,) bool    — head-mount stuck artefact mask
 /x_mm                (N,) float32 — alias for x_body_mm (backward compat)
@@ -566,7 +573,8 @@ Key datasets at imaging rate T (all kinematics signals resampled from camera rat
 /speed_cm_s          (T,) float32 — body speed, cm/s (alias for speed_body_cm_s)
 /x_maze              (T,) float32 — body x in maze units
 /y_maze              (T,) float32 — body y in maze units
-/active              (T,) bool    — movement state (nearest-neighbour resampled)
+/active              (T,) bool    — frame-by-frame speed flag (nearest-neighbour resampled)
+/move_state          (T,) uint8   — movement state code of the nearest camera frame
 /light_on            (T,) bool    — overhead light state (nearest-neighbour resampled)
 /bad_behav           (T,) bool    — head-mount stuck mask (nearest-neighbour resampled)
 /bp_{kp}_x_maze      (T,) float32 — per-bodypart x in maze coords
