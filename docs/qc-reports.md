@@ -1276,9 +1276,18 @@ travelling 1.05 to 1.68.
 **Limits.** The boundary between on the spot and travelling is located to
 about 1 s, because net displacement is measured over 2 s; the boundary
 between still and not still follows head speed and is located to about the
-smoothing window. One labeller, four sessions. The stored files on S3 do not
-contain the state until stage 3 is run again; stages 5 and 6 follow a stage 3
-run.
+smoothing window. One labeller, four sessions. Stage 6 does not read the state.
+
+**All 26 sessions.** Stages 3 and 5 were run again on 2026-12-19, so
+`kinematics.h5` and `sync.h5` on S3 hold the state. Every dataset and
+attribute those files held before is unchanged; stage 6 was not run again.
+Over sessions (frames outside `bad_behav`): still median 29 % of frames (6 to
+69), on the spot 15 % (10 to 28), travelling 52 % (12 to 80), unknown 1.2 %
+(0 to 12.8); a median of 529 changes of state per session against 6,880 of
+the stored flag. Mean inferred spike rate of the counted soma as a ratio to
+the session mean, in the 25 sessions that have counted soma: still median
+0.44 (0.14 to 0.71), on the spot 1.01 (0.69 to 1.57), travelling 1.37 (1.05
+to 2.26).
 
 ## Sign-off sheet
 
