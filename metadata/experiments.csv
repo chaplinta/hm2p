@@ -24,4 +24,4 @@ exp_index,exp_id,implant_date,zstack_id,fibre,lens,orientation,maze_session_num,
 23,20221018_10_56_17_1117788,17/10/2022,20221017_14_28_09_1117788,TFB,f6mm,90,,12561-14577;,3:55-4:22;15:00-15:14;21:30-end,1,0,25.0,Short recording (camera stopped early). Tether gets gradually more restrictive
 24,20221115_13_27_42_1118213,9/11/2022,20221109_14_50_24_1118213,TFB,f6mm,90,1,,,1,0,30.8,
 25,20221116_14_31_12_1118320,14/11/2022,20221114_14_54_39_1118320,TFB,f6mm,90,2,,,1,0,30.8,
-26,20221117_13_20_31_1118317,14/11/2022,20221114_15_38_58_1118317,TFB,f6mm,90,1,,,1,1,30.8,"Quite a bad 2p recording. Mouse stays on one side of maze, may be tethering issue."
+26,20221117_13_20_31_1118317,14/11/2022,20221114_15_38_58_1118317,TFB,f6mm,90,1,,,0,1,30.8,"Quite a bad 2p recording. Mouse stays on one side of maze, may be tethering issue."
