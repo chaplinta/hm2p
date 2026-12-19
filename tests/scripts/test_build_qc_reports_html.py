@@ -18,8 +18,11 @@ from build_qc_reports_html import (  # noqa: E402
     asset_key,
     build_assets,
     build_page,
+    data_from_page,
     json_safe,
+    load_session_flags,
     page_template,
+    refresh_session_flags,
 )
 
 from tests.qc.report_fixtures import DOCS  # noqa: E402
@@ -191,3 +194,69 @@ def test_tracking_page_reads_signoff_and_consistency():
     html = build_page("tracking", data, "test-build", "/* plotly */")
     for needle in ("QC.signoffChip", "tbl-jumps", "tbl-off", "tbl-cons", "Sign-off criteria"):
         assert needle in html
+
+
+def _sheet(tmp_path, rows):
+    path = tmp_path / "experiments.csv"
+    lines = ["exp_id,primary_exp,exclude,Notes"] + [",".join(r) for r in rows]
+    path.write_text("\r\n".join(lines))  # the sheet has CRLF line endings
+    return path
+
+
+def test_load_session_flags(tmp_path):
+    path = _sheet(
+        tmp_path,
+        [("a", "1", "0", '"first, with a comma"'), ("b", "0", "1", ""), ("", "1", "1", "x")],
+    )
+    flags = load_session_flags(path)
+    assert flags == {
+        "a": {"exclude": False, "primary": True, "notes": "first, with a comma"},
+        "b": {"exclude": True, "primary": False, "notes": None},
+    }
+    assert load_session_flags(tmp_path / "absent.csv") == {}
+
+
+def test_refresh_session_flags_updates_listed_sessions_only(tmp_path):
+    flags = load_session_flags(
+        _sheet(tmp_path, [("a", "0", "1", "now excluded"), ("b", "1", "0", "")])
+    )
+    data = {
+        "sessions": [
+            {
+                "exp_id": "a",
+                "exclude": False,
+                "primary": True,
+                "notes": "old",
+                "summary": {"n": 1},
+            },
+            {"exp_id": "b", "exclude": False, "primary": True, "notes": None},
+            {"exp_id": "c", "exclude": True, "primary": False, "notes": "not in the sheet"},
+        ]
+    }
+    assert refresh_session_flags(data, flags) == 1  # b is unchanged, c is not listed
+    a, b, c = data["sessions"]
+    assert (a["exclude"], a["primary"], a["notes"]) == (True, False, "now excluded")
+    assert a["summary"] == {"n": 1}
+    assert (b["exclude"], b["primary"], b["notes"]) == (False, True, None)
+    assert c["notes"] == "not in the sheet"
+    assert refresh_session_flags({}, flags) == 0
+
+
+@pytest.mark.parametrize("name", REPORTS)
+def test_data_from_page_returns_what_was_built(name):
+    data = {
+        "report": name,
+        "sessions": [
+            {"exp_id": "a", "notes": "ends a tag </script> and has NaN; x = {1}", "v": [1.5, None]}
+        ],
+        "signoff": {},
+    }
+    html = build_page(name, data, "build-label", "/* plotly */")
+    assert data_from_page(html) == data
+
+
+def test_data_from_page_rejects_a_page_without_data():
+    with pytest.raises(ValueError):
+        data_from_page("<html><body>no data</body></html>")
+    with pytest.raises(ValueError):
+        data_from_page("<script>const DATA = [1, 2];</script>")

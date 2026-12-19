@@ -44,6 +44,7 @@ DATA_DIR = REPO / "results" / "qc" / "data"
 OUT_DIR = REPO / "docs" / "qc"
 REPORTS = ("tracking", "movement", "syllables", "rois", "spikes", "sync")
 SIGNOFF = REPO / "metadata" / "qc_signoff.csv"
+SESSION_SHEET = REPO / "metadata" / "experiments.csv"
 # report page -> stage name in the sign-off sheet
 SIGNOFF_STAGE = {
     "tracking": "tracking",
@@ -77,6 +78,68 @@ def load_signoff(path: Path, stage: str) -> dict[str, dict[str, str]]:
                     "notes": row.get("notes") or "",
                 }
     return out
+
+
+def load_session_flags(path: Path) -> dict[str, dict[str, Any]]:
+    """``exclude``, ``primary`` and ``notes`` of each session in experiments.csv, by ``exp_id``.
+
+    Returns an empty dict when the sheet does not exist.
+    """
+    if not path.exists():
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    with open(path, newline="") as fh:
+        for row in csv.DictReader(fh):
+            exp_id = (row.get("exp_id") or "").strip()
+            if not exp_id:
+                continue
+            notes = (row.get("Notes") or "").strip()
+            out[exp_id] = {
+                "exclude": (row.get("exclude") or "").strip() == "1",
+                "primary": (row.get("primary_exp") or "").strip() == "1",
+                "notes": notes or None,
+            }
+    return out
+
+
+def refresh_session_flags(data: dict, flags: dict[str, dict[str, Any]]) -> int:
+    """Replace the session flags stored in report data with those of the sheet.
+
+    The collector stores ``exclude``, ``primary`` and ``notes`` with each
+    session. They are sheet entries, not measurements, so the page shows the
+    sheet as it is when the page is built. Sessions the sheet does not list
+    are left as they are.
+
+    Returns the number of sessions in which a flag changed.
+    """
+    changed = 0
+    for session in data.get("sessions", []):
+        new = flags.get(session.get("exp_id", ""))
+        if new is None:
+            continue
+        if any(session.get(k) != v for k, v in new.items()):
+            changed += 1
+        session.update(new)
+    return changed
+
+
+def data_from_page(html: str) -> dict:
+    """The data embedded in a built report page.
+
+    Used to rebuild a page whose collected data file is no longer on disk,
+    for instance after a change to the session flags or the sign-off sheet.
+
+    Raises:
+        ValueError: If the page has no embedded data.
+    """
+    lead = "const DATA = "  # precedes the data placeholder in every template
+    start = html.find(lead)
+    if start < 0:
+        raise ValueError("page has no embedded data")
+    data, _ = json.JSONDecoder().raw_decode(html, start + len(lead))
+    if not isinstance(data, dict):
+        raise ValueError("page has no embedded data")
+    return data
 
 
 def page_template(name: str, templates: Path = TEMPLATES) -> str:
@@ -158,18 +221,36 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - file I/O e
     ap.add_argument("--data-dir", type=Path, default=DATA_DIR)
     ap.add_argument("--out-dir", type=Path, default=OUT_DIR)
     ap.add_argument("--signoff", type=Path, default=SIGNOFF, help="sign-off sheet (CSV)")
+    ap.add_argument(
+        "--session-sheet", type=Path, default=SESSION_SHEET, help="experiments.csv (session flags)"
+    )
+    ap.add_argument(
+        "--from-pages",
+        action="store_true",
+        help="for a report without a collected data file, rebuild from the data in its built page",
+    )
     args = ap.parse_args(argv)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     plotly = plotly_js()
     build = build_label()
+    flags = load_session_flags(args.session_sheet)
     for name in args.reports:
         src = args.data_dir / f"{name}.json"
-        if not src.exists():
+        page = args.out_dir / f"qc-{name}.html"
+        if src.exists():
+            data = json.loads(src.read_text())
+        elif args.from_pages and page.exists():
+            data = data_from_page(page.read_text())
+            print(f"{name}: data taken from {page}")
+        else:
             print(f"skip {name}: {src} not found (run scripts/make_qc_reports.py)")
             continue
-        data = json.loads(src.read_text())
-        # read at build time, so a sign-off does not need the data re-collected
+        # read at build time, so a sign-off or a change of a session flag does
+        # not need the data re-collected
         data["signoff"] = load_signoff(args.signoff, SIGNOFF_STAGE[name])
+        n_flags = refresh_session_flags(data, flags)
+        if n_flags:
+            print(f"  {name}: session flags updated from the sheet in {n_flags} sessions")
         html = build_page(name, data, build, plotly)
         out = args.out_dir / f"qc-{name}.html"
         out.write_text(html)
