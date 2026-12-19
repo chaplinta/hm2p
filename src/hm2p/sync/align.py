@@ -33,7 +33,7 @@ log = logging.getLogger(__name__)
 _BOOL_KEYS: frozenset[str] = frozenset({"light_on", "bad_behav", "active"})
 
 # Keys that are categorical integers (use nearest-neighbour, keep dtype)
-_CATEGORICAL_KEYS: frozenset[str] = frozenset({"syllable_id"})
+_CATEGORICAL_KEYS: frozenset[str] = frozenset({"syllable_id", "move_state"})
 
 
 def resample_to_imaging_rate(

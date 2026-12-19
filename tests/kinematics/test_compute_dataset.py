@@ -1007,6 +1007,56 @@ class TestKinematicsRun:
         assert float(a_on["body_reason_frac_speed"]) == pytest.approx(gone.mean())
         assert float(a_on["hd_reason_frac_ok"]) == 1.0
 
+    def test_run_writes_movement_state(self, tmp_path: Path) -> None:
+        """The movement state, its measures and its limits are stored."""
+        from hm2p.io.hdf5 import read_attrs, read_h5
+        from hm2p.kinematics.movement_states import STATE_NAMES, MovementStateParams
+
+        ts_h5 = tmp_path / "timestamps.h5"
+        self._write_timestamps(ts_h5, n_cam=300)
+        pose_ds = self._make_pose_ds(300)
+        corners = np.array([[100.0, 50.0], [800.0, 50.0], [800.0, 550.0], [100.0, 550.0]])
+        kwargs = {
+            "pose_path": tmp_path / "fake_pose.h5",
+            "timestamps_h5": ts_h5,
+            "session_id": "movement_state_test",
+            "tracker": "dlc",
+            "orientation_deg": 0.0,
+            "scale_mm_per_px": 1.0,
+            "maze_corners_px": corners,
+            "bad_behav_intervals": [],
+        }
+        self._setup_mocks(pose_ds)
+        try:
+            run(output_path=tmp_path / "default.h5", **kwargs)
+            run(
+                output_path=tmp_path / "strict.h5",
+                movement_state_params=MovementStateParams(still_head_speed_cm_s=1e6),
+                **kwargs,
+            )
+        finally:
+            _remove_mock_movement()
+
+        d, a = read_h5(tmp_path / "default.h5"), read_attrs(tmp_path / "default.h5")
+        assert d["move_state"].shape == (300,) and d["move_state"].dtype == np.uint8
+        assert set(np.unique(d["move_state"])) <= set(STATE_NAMES)
+        for key in ("speed_head_smooth_cm_s", "speed_body_smooth_cm_s", "net_displacement_cm"):
+            assert d[key].shape == (300,) and d[key].dtype == np.float32
+        assert float(a["move_state_still_head_speed_cm_s"]) == 1.5
+        assert float(a["move_state_travel_displacement_cm"]) == 1.5
+        assert "0 still" in str(a["move_state_codes"]) and "255 unknown" in str(
+            a["move_state_codes"]
+        )
+        fracs = [float(a[f"move_state_frac_{name}"]) for name in STATE_NAMES.values()]
+        assert sum(fracs) == pytest.approx(1.0)
+        # the stored frame-by-frame flag is unchanged by this
+        assert d["active"].dtype == bool
+
+        strict = read_h5(tmp_path / "strict.h5")
+        known = strict["move_state"] != 255
+        assert (strict["move_state"][known] == 0).all()
+        assert float(read_attrs(tmp_path / "strict.h5")["move_state_still_head_speed_cm_s"]) == 1e6
+
     def test_run_provenance_attrs_default_unknown(self, tmp_path: Path) -> None:
         """dlc_model_name and dlc_snapshot default to 'unknown' when not provided."""
         from hm2p.io.hdf5 import read_attrs

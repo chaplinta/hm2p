@@ -14,7 +14,17 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 if TYPE_CHECKING:
+    from hm2p.kinematics.movement_states import MovementStateParams
     from hm2p.kinematics.plausibility import PlausibilityLimits
+
+
+def _default_movement_state() -> dict[str, float | int]:
+    """Limits of the stage 3 movement-state rule as a plain mapping."""
+    from dataclasses import asdict
+
+    from hm2p.kinematics.movement_states import DEFAULT_PARAMS
+
+    return asdict(DEFAULT_PARAMS)
 
 
 def _default_plausibility() -> dict[str, float | int | bool]:
@@ -152,6 +162,33 @@ class PipelineConfig(BaseSettings):
         from hm2p.kinematics.plausibility import limits_from_mapping
 
         return limits_from_mapping(self.pose_plausibility)
+
+    movement_state: dict[str, float | int] = Field(
+        default_factory=_default_movement_state,
+        description=(
+            "Limits of the stage 3 movement-state rule: still, on the spot, "
+            "travelling (fields of "
+            "hm2p.kinematics.movement_states.MovementStateParams). Limits that "
+            "are not named keep their default."
+        ),
+    )
+
+    @field_validator("movement_state", mode="before")
+    @classmethod
+    def _check_movement_state(cls, v: object) -> dict[str, float | int]:
+        from dataclasses import asdict
+
+        from hm2p.kinematics.movement_states import params_from_mapping
+
+        if v is not None and not isinstance(v, dict):
+            raise ValueError("movement_state must be a mapping of limit names to values")
+        return asdict(params_from_mapping(v))
+
+    def movement_state_params(self) -> MovementStateParams:
+        """Limits of the stage 3 movement-state rule."""
+        from hm2p.kinematics.movement_states import params_from_mapping
+
+        return params_from_mapping(self.movement_state)
 
     speed_active_threshold_cm_s: float = Field(
         default=2.0,

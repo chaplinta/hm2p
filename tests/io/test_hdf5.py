@@ -198,6 +198,25 @@ class TestValidateKinematicsH5:
         """Valid kinematics.h5 dict raises no error."""
         validate_kinematics_h5(_valid_kinematics())
 
+    def test_move_state_is_checked_when_present(self) -> None:
+        from pandera.errors import SchemaError
+
+        arrays = _valid_kinematics()
+        n = len(arrays["frame_times"])
+        state = np.zeros(n, dtype=np.uint8)
+        state[: n // 2] = 2
+        state[-1] = 255
+        arrays["move_state"] = state
+        validate_kinematics_h5(arrays)
+        for bad, match in (
+            (state.astype(np.int16), "uint8"),
+            (state[:-1], "move_state"),
+            (np.full(n, 7, dtype=np.uint8), "codes"),
+        ):
+            arrays["move_state"] = bad
+            with pytest.raises(SchemaError, match=match):
+                validate_kinematics_h5(arrays)
+
     def test_missing_hd_deg_raises(self) -> None:
         from pandera.errors import SchemaError
 
