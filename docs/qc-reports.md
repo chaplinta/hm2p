@@ -1168,6 +1168,51 @@ label and flag files under `ca_extraction/` were replaced as new versions on
 stripes although the line offset of that session is 0.01 px after the
 correction; all are in the artefact class.
 
+## Stages 4, 5 and 6 on the run of 2026-12-18
+
+After the Stage 1 run with the scan-line correction and the second refit of the
+classifier, the later stages were run again for all 26 sessions on 2026-12-18.
+`calcium/`, `sync/` and `analysis/` on S3 had been empty since 2026-12-13 (apart
+from the 26 `illumination.h5` files), so nothing was overwritten.
+
+| Stage | Where | Time | Result |
+| --- | --- | --- | --- |
+| 4, FISSA | one c5.2xlarge, commit `6b8c696` | 6 h 16 min (median 13.9 min per session) | 26 done, none rejected or failed |
+| 4, CASCADE | one c5.4xlarge, commit `e244713` | 27 min | 26 done |
+| 5, sync | local, commit `e244713` | about 20 min | 26 done, all `OK_WITH_WARNINGS` |
+| 6, analysis | one c5.4xlarge, 13 sessions at a time, commit `db1aab9` | 2 h 30 min | 26 done |
+
+Checks made on the downloaded files:
+
+- **Stage 4.** The repeated motion correction equals that of Stage 1 in every
+  session (shift and mean-image difference 0; largest trace error 1.2e-5 SD over
+  all 4,561 ROIs), including the realignment of the scan lines. Labels,
+  `roi_keep`, raw F, frame counts and the frame mask equal the Stage 1 files;
+  dF/F is finite; `spikes` has the shape of dF/F, is finite and not negative.
+  Session-median spike rate of counted soma: 0.03 to 0.24 Hz (median 0.12).
+  In 20221018_10_56_17 `frame_times` has one entry more than the traces (one
+  imaging pulse more than TIFF frames); Stage 5 trims it.
+- **Neuropil method.** FISSA is used as it is (decision of 2026-12-18). The
+  99th percentile of dF/F is 0.30 to 0.34 of its value with a fixed coefficient
+  of 0.7 in soma and 0.20 in dendrites, by a factor that differs between ROIs,
+  so dF/F amplitudes and spike rates are not comparable between cells in
+  absolute terms. The factor does not differ between cell types or fibres.
+- **Stage 5.** Frame times and every behaviour signal are identical to the run
+  of 2026-12-06. dF/F, spikes, `roi_types` and `roi_keep` equal the Stage 4
+  files. `bad_frames` is a bad-behaviour frame or a bad imaging frame. The three
+  sessions once noted as camera sync problems carry the same single warning as
+  the others.
+- **Stage 6.** ROI and frame counts, six signal types, `roi_types` and
+  `roi_keep` equal to the sync files; no missing tuning strength in counted
+  ROIs.
+
+The spikes and sync pages were rebuilt from these files on 2026-12-19. The
+upload times in `metadata/qc_signoff.csv` were not updated.
+
+The stored movement flag `active` (body speed at or above the Stage 3
+threshold, frame by frame) changes a median of 1,650 times per session. It is
+not a description of movement bouts.
+
 ## Sign-off sheet
 
 `metadata/qc_signoff.csv` records the outcome of the manual check of each
