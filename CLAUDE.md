@@ -212,7 +212,7 @@ Primary (required for all sessions):
 - **Position** — x/y in mm (body centroid + scale calibration)
 - **Speed** — cm/s, smoothed
 - **Angular head velocity (AHV)** — deg/s
-- **Movement state** — binary active/inactive
+- **Movement state** — `move_state`: still / on the spot / travelling (`hm2p.kinematics.movement_states`); the binary `active` flag from frame-by-frame speed is kept for older readers
 
 Optional Stage 3b outputs (exploratory — deferred until Stages 0–5 complete):
 

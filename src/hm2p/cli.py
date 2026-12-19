@@ -158,6 +158,7 @@ def kinematics(
         gap_fill_frames=cfg.pose_gap_fill_frames,
         max_dist_from_centre_mm=cfg.pose_max_dist_from_centre_mm,
         plausibility=cfg.plausibility_limits(),
+        movement_state_params=cfg.movement_state_params(),
         speed_active_threshold=cfg.speed_active_threshold_cm_s,
     )
     typer.echo(f"[OK] {session} — kinematics.h5 written to {out_path}")

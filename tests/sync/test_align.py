@@ -305,6 +305,13 @@ def test_reason_keys_name_their_signals():
     assert not set(_REASON_KEYS) & _BOOL_KEYS
 
 
+def test_movement_state_is_resampled_as_a_category():
+    """``move_state`` keeps its codes and dtype: nearest camera frame, no interpolation."""
+    from hm2p.sync.align import _CATEGORICAL_KEYS
+
+    assert "move_state" in _CATEGORICAL_KEYS and "move_state" not in _BOOL_KEYS
+
+
 def test_bool_keys_contains_expected():
     assert "light_on" in _BOOL_KEYS
     assert "bad_behav" in _BOOL_KEYS
@@ -760,6 +767,47 @@ class TestRunPipeline:
         assert float(attrs["remaining_turn_deg"]) == 180.0
         assert float(attrs["sheet_orientation_deg"]) == 180.0
         assert float(attrs["maze_inside_frac"]) == pytest.approx(0.998)
+
+    def test_movement_state_reaches_sync_as_codes(self, tmp_path, ts_h5):
+        """Stage 5 carries ``move_state`` as uint8 codes taken from the nearest camera frame."""
+        from hm2p.io.hdf5 import read_h5, write_h5
+        from hm2p.sync.align import run
+
+        kin_h5, ca_h5, out_h5 = (tmp_path / f for f in ("kinematics.h5", "ca.h5", "sync.h5"))
+        n = 600
+        frame_times = np.linspace(0, 6.0, n, dtype=np.float64)
+        state = np.zeros(n, dtype=np.uint8)
+        state[200:400] = 2
+        state[400:450] = 255
+        state[450:] = 1
+        ramp = np.linspace(0, 50, n).astype(np.float32)
+        write_h5(
+            kin_h5,
+            arrays={
+                "frame_times": frame_times,
+                "hd_deg": ramp,
+                "x_mm": ramp,
+                "y_mm": ramp,
+                "speed_cm_s": np.ones(n, dtype=np.float32),
+                "ahv_deg_s": np.zeros(n, dtype=np.float32),
+                "active": np.ones(n, dtype=bool),
+                "light_on": np.zeros(n, dtype=bool),
+                "bad_behav": np.zeros(n, dtype=bool),
+                "move_state": state,
+                "net_displacement_cm": ramp,
+            },
+            attrs={"session_id": "s"},
+        )
+        _write_synthetic_ca(ca_h5)
+        run(kin_h5, ca_h5, session_id="s", output_path=out_h5, timestamps_h5=ts_h5)
+        out = read_h5(out_h5)
+        got = out["move_state"]
+        assert got.dtype == np.uint8 and got.shape == out["frame_times"].shape
+        assert set(np.unique(got)) <= {0, 1, 2, 255}
+        idx = np.abs(frame_times[None, :] - out["frame_times"][:, None]).argmin(axis=1)
+        agree = got == state[idx]
+        assert agree.mean() > 0.97  # ties between two camera frames may go either way
+        assert out["net_displacement_cm"].dtype == np.float32
 
     def test_kinematics_without_reason_codes_still_syncs(self, tmp_path, ts_h5):
         from hm2p.io.hdf5 import read_attrs, read_h5
