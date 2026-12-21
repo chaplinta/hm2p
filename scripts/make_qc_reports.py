@@ -57,6 +57,7 @@ from hm2p.qc import roi_assets as qra  # noqa: E402
 from hm2p.qc import rois as qroi  # noqa: E402
 from hm2p.qc import spikes as qspk  # noqa: E402
 from hm2p.qc import suite2p as qs2p  # noqa: E402
+from hm2p.qc import events as qev  # noqa: E402
 from hm2p.qc import sync as qsync  # noqa: E402
 from hm2p.qc import syllable_media as qsm  # noqa: E402
 from hm2p.qc import syllables as qsyl  # noqa: E402
@@ -68,7 +69,7 @@ log = logging.getLogger("make_qc_reports")
 
 BUCKET = "hm2p-derivatives"
 OUT_DIR = REPO / "results" / "qc"
-REPORTS = ("tracking", "movement", "syllables", "rois", "spikes", "sync")
+REPORTS = ("tracking", "movement", "syllables", "rois", "spikes", "events", "sync")
 CA_KEYS_SPIKES = (
     "dff",
     "F_corr",
@@ -80,6 +81,17 @@ CA_KEYS_SPIKES = (
     "spikes",
     "roi_types",
     "frame_times",
+)
+CA_KEYS_EVENTS = (
+    "dff",
+    "event_masks",
+    "spikes",
+    "F_raw",
+    "Fneu_raw",
+    "F_corr",
+    "roi_types",
+    "roi_keep",
+    "bad_imaging_frames",
 )
 KIN_SKIP_PREFIX = "bp_"
 
@@ -1487,12 +1499,26 @@ def collect_spikes(c: Ctx) -> dict:
     return qspk.summarise_spikes(ca, attrs, light_on=light)
 
 
+def collect_events(c: Ctx) -> dict:
+    """Checks on the stage 4 event detector; the example traces go to an asset file."""
+    got = c.ca(lambda n: n in CA_KEYS_EVENTS)
+    if got is None:
+        raise FileNotFoundError("ca.h5")
+    ca, attrs = got
+    summary, asset = qev.summarise_events(ca, attrs)
+    p = c.ses[4:].split("T")
+    exp_id = f"{p[0]}_{p[1][:2]}_{p[1][2:4]}_{p[1][4:]}_{c.sub[4:]}"
+    summary["asset_bytes"] = _write_asset("events", exp_id, asset)
+    return summary
+
+
 COLLECTORS: dict[str, tuple[Callable[[Ctx], dict], Callable[[dict], dict]]] = {
     "tracking": (collect_tracking, qtrk.overview_row),
     "movement": (collect_movement, qmov.overview_row),
     "syllables": (collect_syllables, qsyl.overview_row),
     "rois": (collect_rois, qroi.overview_row),
     "spikes": (collect_spikes, qspk.overview_row),
+    "events": (collect_events, qev.overview_row),
     "sync": (collect_sync, qsync.overview_row),
 }
 

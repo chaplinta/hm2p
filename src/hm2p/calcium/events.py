@@ -150,7 +150,6 @@ def detect_events_single(
     Returns:
         EventResult with onset/offset indices, amplitudes, mask, and noise probs.
     """
-    n_frames = len(dff_trace)
     trace = dff_trace.astype(np.float64)
 
     noise_prob, _ = estimate_noise_probability(
@@ -160,6 +159,38 @@ def detect_events_single(
         prc_low=prc_low,
         prc_high=prc_high,
     )
+
+    return events_from_noise_prob(
+        trace, noise_prob, prob_onset=prob_onset, prob_offset=prob_offset, alpha=alpha
+    )
+
+
+def events_from_noise_prob(
+    trace: np.ndarray,
+    noise_prob: np.ndarray,
+    prob_onset: float = PROB_ONSET,
+    prob_offset: float = PROB_OFFSET,
+    alpha: float = ALPHA,
+) -> EventResult:
+    """Onsets and offsets of events from a per-frame noise probability.
+
+    The onset, offset and significance rules of :func:`detect_events_single`,
+    separated from the noise model so that the same rules can be applied with
+    a noise model fixed by the caller (used by the QC checks in
+    :mod:`hm2p.qc.events`).
+
+    Args:
+        trace: (n_frames,) float — dF/F0 trace; used for the event amplitudes.
+        noise_prob: (n_frames,) float in [0, 1] — probability each frame is noise.
+        prob_onset: Noise probability threshold for event onset (< this = onset).
+        prob_offset: Noise probability threshold for event offset (> this = offset).
+        alpha: Significance threshold — event must have >= 1 frame with
+               noise_prob < alpha to be kept. Set to 1.0 to disable.
+
+    Returns:
+        EventResult with onset/offset indices, amplitudes, mask, and noise probs.
+    """
+    n_frames = len(trace)
 
     # Find candidate onsets: where (1 - noise_prob) crosses (1 - prob_onset)
     onset_candidates = _get_crossings(1 - noise_prob, 1 - prob_onset)

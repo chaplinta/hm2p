@@ -321,7 +321,7 @@ td .sub { color: var(--muted); font-weight: 400; }
       <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
       <div class="eyebrow">hm2p · data quality · stage 1 Suite2p and ROI classification</div>
       <h1>Suite2p and cell classification quality</h1>
-      <p class="meta">XGBoost classifier (26 shape and signal features) that labels each Suite2p ROI as soma, dendrite or artefact; runs at the end of stage 1 and writes roi_class.npy, roi_class_prob.npy and iscell.npy. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-19 · 99f0e5d. <span hidden id="champion"></span></p>
+      <p class="meta">XGBoost classifier (26 shape and signal features) that labels each Suite2p ROI as soma, dendrite or artefact; runs at the end of stage 1 and writes roi_class.npy, roi_class_prob.npy and iscell.npy. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-21 · 0429c80. <span hidden id="champion"></span></p>
       <div class="key"><span><span class="sw" style="background:var(--soma)"></span>soma</span><span><span class="sw" style="background:var(--dend)"></span>dendrite</span><span><span class="sw" style="background:var(--art)"></span>artefact</span></div>
     </header>
 
@@ -4454,6 +4454,7 @@ const QC = (() => {
     ["qc-rois.html", "Suite2p and cells"],
     ["qc-sync.html", "Synchronisation"],
     ["qc-spikes.html", "Spike extraction"],
+    ["qc-events.html", "Event detection"],
   ];
   const CONFIG = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
 

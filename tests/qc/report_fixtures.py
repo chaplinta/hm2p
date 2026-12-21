@@ -9,7 +9,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from hm2p.qc import movement, rois, spikes, syllables, sync, tracking
+from hm2p.qc import events, movement, rois, spikes, syllables, sync, tracking
+from tests.qc.test_events import _ca as _ca_events
 from tests.qc.test_movement import _kin
 from tests.qc.test_rois import _disk
 from tests.qc.test_spikes import _ca
@@ -180,6 +181,13 @@ def spikes_doc() -> dict:
     return _doc("spikes", _entries(make, spikes.overview_row))
 
 
+def events_doc() -> dict:
+    def make(i: int) -> dict:
+        return events.summarise_events(_ca_events(), {"fps_imaging": 10.0}, with_traces=False)[0]
+
+    return _doc("events", _entries(make, events.overview_row))
+
+
 def sync_doc() -> dict:
     def make(i: int) -> dict:
         rng = np.random.default_rng(i)
@@ -224,4 +232,5 @@ DOCS = {
     "syllables": syllables_doc,
     "rois": rois_doc,
     "spikes": spikes_doc,
+    "events": events_doc,
 }

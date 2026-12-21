@@ -42,7 +42,7 @@ REPO = Path(__file__).resolve().parent.parent
 TEMPLATES = REPO / "scripts" / "templates"
 DATA_DIR = REPO / "results" / "qc" / "data"
 OUT_DIR = REPO / "docs" / "qc"
-REPORTS = ("tracking", "movement", "syllables", "rois", "spikes", "sync")
+REPORTS = ("tracking", "movement", "syllables", "rois", "spikes", "events", "sync")
 SIGNOFF = REPO / "metadata" / "qc_signoff.csv"
 SESSION_SHEET = REPO / "metadata" / "experiments.csv"
 # report page -> stage name in the sign-off sheet
@@ -52,6 +52,7 @@ SIGNOFF_STAGE = {
     "syllables": "syllables",
     "rois": "suite2p",
     "spikes": "spikes",
+    "events": "spikes",
     "sync": "sync",
 }
 # further asset folders a report loads lazily, besides the one named after it
