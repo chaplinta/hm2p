@@ -85,6 +85,7 @@ def run(
     f0_method: str = "rolling",
     run_cascade: bool = False,
     cascade_model: str = "Global_EXC_10Hz_smoothing200ms",
+    transient_threshold_sd: float = 5.0,
 ) -> None:
     """Stage 4 pipeline: Suite2p output → neuropil subtraction → dF/F0 → ca.h5.
 
@@ -155,6 +156,10 @@ def run(
         If True, run CASCADE spike inference and write 'spikes' array.
     cascade_model : str
         CASCADE pre-trained model name. Ignored if run_cascade=False.
+    transient_threshold_sd : float
+        Threshold of the transient detector in noise SDs
+        (``hm2p.calcium.transients``). Its output is written beside the
+        event masks of ``hm2p.calcium.events``.
     """
     from hm2p.calcium.dff import (
         compute_baseline,
@@ -547,8 +552,25 @@ def run(
         spikes = predict_spike_rates(dff, model_name=cascade_model, fps=fps)
         datasets["spikes"] = spikes
 
+    # --- Transients with a start, a peak and an end (beside the event masks) ---
+    from hm2p.calcium.transients import METHOD as TRANSIENT_METHOD
+    from hm2p.calcium.transients import detect_transients
+
+    datasets.update(
+        detect_transients(
+            dff,
+            fps,
+            frame_times,
+            f_corr=F_corr,
+            bad_frames=datasets.get("bad_imaging_frames"),
+            k=transient_threshold_sd,
+        )
+    )
+
     attrs: dict[str, object] = {
         "session_id": session_id,
+        "transient_method": TRANSIENT_METHOD,
+        "transient_threshold_sd": float(transient_threshold_sd),
         "fps_imaging": fps,
         "extractor": "suite2p",
         "neuropil_method": neuropil_method,

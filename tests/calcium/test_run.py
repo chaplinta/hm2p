@@ -995,3 +995,25 @@ class TestRoiAxisAlignment:
                 f"{key!r} has shape[0]={ca[key].shape[0]} != n_rois={n_rois} — "
                 "ROI axis must be the full Suite2p population."
             )
+
+    def test_transients_written_beside_the_event_masks(self, tmp_path: Path) -> None:
+        """Stage 4 writes the transient table, per-ROI values, mask and settings."""
+        from hm2p.io.hdf5 import read_attrs, read_h5, validate_ca_h5
+
+        n_rois = 6
+        suite2p_dir = tmp_path / "suite2p"
+        _write_suite2p_with_spks(suite2p_dir, n_rois=n_rois, n_cells=3, n_frames=200)
+        ts_h5 = tmp_path / "ts.h5"
+        _write_timestamps(ts_h5, n_frames=200, fps=9.6)
+        out = tmp_path / "ca.h5"
+        run(suite2p_dir, ts_h5, session_id="test", output_path=out, transient_threshold_sd=4.0)
+
+        ca = read_h5(out)
+        assert ca["transient_masks"].shape == ca["dff"].shape
+        assert ca["transient_masks"].dtype == bool
+        assert ca["transients_roi/count"].shape == (n_rois,)
+        assert ca["transients_roi/count"].sum() == ca["transients/roi"].size
+        assert "event_masks" in ca  # the percentile detector is still written
+        validate_ca_h5(ca)
+        attrs = read_attrs(out)
+        assert attrs["transient_threshold_sd"] == 4.0 and "transient_method" in attrs
