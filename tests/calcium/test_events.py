@@ -490,3 +490,25 @@ class TestSdVsVhSensitivity:
         sd = detect_events_sd_single(trace, fps=10.0, sd_threshold=2.0, min_duration_s=0.3)
         # SD should catch at least as many events as V&H
         assert len(sd.onsets) >= len(vh.onsets)
+
+
+def test_events_from_noise_prob_matches_detect_events_single():
+    from hm2p.calcium.events import (
+        detect_events_single,
+        estimate_noise_probability,
+        events_from_noise_prob,
+    )
+
+    rng = np.random.default_rng(3)
+    x = rng.normal(0, 0.05, 3000)
+    for a in (300, 900, 1500, 2400):
+        x[a : a + 40] += np.exp(-np.arange(40) / 8.0)
+    ref = detect_events_single(x, prob_onset=0.2, alpha=0.05)
+    p, _ = estimate_noise_probability(x)
+    got = events_from_noise_prob(x, p, prob_onset=0.2, prob_offset=0.7, alpha=0.05)
+    assert got.onsets.tolist() == ref.onsets.tolist() == [o for o in ref.onsets]
+    assert len(got.onsets) == 4
+    np.testing.assert_array_equal(got.event_mask, ref.event_mask)
+    # a noise probability that never falls below the onset level gives no events
+    none = events_from_noise_prob(x, np.ones(x.size), prob_onset=0.2, prob_offset=0.7, alpha=0.05)
+    assert none.onsets.size == 0 and none.event_mask.sum() == 0

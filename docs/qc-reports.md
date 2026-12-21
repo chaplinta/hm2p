@@ -11,6 +11,7 @@ pages link to each other and must stay in the same folder (`docs/qc/`).
 | `qc-syllables.html` | 3b keypoint-MoSeq | `kinematics/{sub}/{ses}/syllables.npz` (+ provenance, `kinematics/kpms_model/`) |
 | `qc-rois.html` | 1 Suite2p run and ROI classification | `ca_extraction/{sub}/{ses}/suite2p/plane0/*.npy`, `calcium/{sub}/{ses}/ca.h5` |
 | `qc-spikes.html` | 4 calcium processing | `calcium/{sub}/{ses}/ca.h5` |
+| `qc-events.html` | 4 calcium event detection | `calcium/{sub}/{ses}/ca.h5` |
 | `qc-sync.html` | 0 and 5 synchronisation | `movement/{sub}/{ses}/timestamps.h5`, `kinematics/{sub}/{ses}/kinematics.h5`, `sync/{sub}/{ses}/sync.h5`, `metadata/experiments.csv` |
 
 All 26 sessions are included regardless of `exclude` / `primary_exp`; those
@@ -1300,6 +1301,63 @@ the session mean, in the 25 sessions that have counted soma: still median
 0.44 (0.14 to 0.71), on the spot 1.01 (0.69 to 1.57), travelling 1.37 (1.05
 to 2.26).
 
+## Event detection checks (2026-12-21)
+
+`docs/qc/qc-events.html` checks the calcium events of stage 4 (`event_masks`:
+the percentile noise model of Voigts & Harnett 2020, onset at noise probability
+0.2, kept if one frame reaches 0.05) on every soma and dendrite ROI. The
+measures are in `hm2p.qc.events`; `scripts/make_qc_reports.py --reports events`
+collects them and writes two 60 s example stretches per ROI to
+`results/qc/assets/events/`.
+
+Measures per ROI:
+
+- the level the smoothed trace has to reach for an event to be kept, divided by
+  the frame-to-frame noise (MAD of first differences over √2, on frames where
+  the FISSA trace is above zero);
+- CASCADE bursts (runs above 0.05 expected spikes per frame holding at least one
+  expected spike) that do not touch an event, and events with fewer than 0.5
+  expected spikes;
+- the detector applied to `F_raw - 0.7 * Fneu_raw` and to its mirror image with
+  the noise model of the upright trace. Downward deflections cannot be calcium
+  events, so the ratio of the two counts estimates the share of false events
+  (the control of Dombeck et al. 2010). The FISSA trace has no noise below its
+  floor and cannot be used for it;
+- event length, and the time from the onset frame to the steepest rise.
+
+Findings on the stage 4 run of 2026-12-18, counted ROIs of the 23 sessions that
+are not excluded (393 soma, 616 dendrites, 44,033 events):
+
+- The detector sets its noise level from percentiles of the trace, so the level
+  rises with the activity of the cell: a median of 3.2 times the noise in soma
+  (10th to 90th percentile 2.0 to 10.0) and 2.1 in dendrites, with a rank
+  correlation of +0.82 (soma) and +0.61 (dendrites) with the CASCADE rate.
+- The number of events per soma is close to constant. By quarter of CASCADE
+  rate the median is 32, 38, 46 and 39 events against 17, 36, 58 and 97 CASCADE
+  bursts; the two counts correlate at ρ 0.32 across soma (0.65 across
+  dendrites).
+- 33 % of CASCADE bursts in soma and 22 % in dendrites lie outside every event
+  (median 44 % in the most active quarter of soma).
+- The mirror image gives 8.4 % as many events as the plain trace in soma and
+  3.7 % in dendrites. 10 % of soma events and 13 % of dendrite events hold fewer
+  than 0.5 expected spikes (median 30 % in the least active quarter of soma).
+- The median soma event lasts 2.8 s; 3.2 % last more than 10 s. Long events are
+  bursts of several transients joined into one, or a slow baseline shift in a
+  noisy ROI.
+- The onset frame is a median of 0.31 s (3 frames) before the steepest rise,
+  because the detector smooths over 3 frames in both directions.
+
+Event rates are therefore not comparable between cells or conditions that
+differ in activity. The detector was not changed. The levels on the page (bursts
+outside events above 25 % / 50 %, events without spikes above 20 % / 40 %,
+mirror ratio above 10 % / 20 %) are proposals and have not been agreed.
+
+Not on the page: the docstring of `hm2p.calcium.events.detect_events_sd`
+attributes "2 SD for 0.3 s" to Zong et al. 2022; that paper uses dF/F above
+twice the local baseline SD for more than 0.75 s (after Low et al. 2014). The
+SD-threshold events were not examined beyond their count (a median of 112 per
+soma).
+
 ## Sign-off sheet
 
 `metadata/qc_signoff.csv` records the outcome of the manual check of each
@@ -1323,7 +1381,7 @@ stages = 156 rows). The sheet was created on 2026-11-28 with every row
 | `suite2p` | Suite2p ROIs (`ca_extraction/.../suite2p/plane0/stat.npy` and the files beside it) | `docs/qc/qc-rois.html` |
 | `sync` | `sync/.../sync.h5` | none yet |
 | `movement` | `kinematics/.../kinematics.h5` | `docs/qc/qc-movement.html` |
-| `spikes` | `calcium/.../ca.h5` | `docs/qc/qc-spikes.html` |
+| `spikes` | `calcium/.../ca.h5` | `docs/qc/qc-spikes.html`, `docs/qc/qc-events.html` |
 | `syllables` | `kinematics/.../syllables.npz` | `docs/qc/qc-syllables.html` |
 
 Status values:
@@ -1448,3 +1506,4 @@ pose file:
 - Rupprecht P, Carta S, Hoffmann A, et al. 2021. "A database and deep learning toolbox for noise-optimized, generalized spike inference from calcium imaging." Nature Neuroscience 24:1324–1337. doi:10.1038/s41593-021-00895-5. https://github.com/HelmchenLabSoftware/Cascade
 - Savitzky A, Golay MJE. 1964. "Smoothing and differentiation of data by simplified least squares procedures." Analytical Chemistry 36:1627–1639. doi:10.1021/ac60214a047. Implementation: `scipy.signal.savgol_filter`.
 - Mukamel EA, Nimmerjahn A, Schnitzer MJ. 2009. "Automated analysis of cellular signals from large-scale calcium imaging data." Neuron 63:747–760. doi:10.1016/j.neuron.2009.08.009.
+- Dombeck DA, Harvey CD, Tian L, Looger LL, Tank DW. 2010. "Functional imaging of hippocampal place cells at cellular resolution during virtual navigation." Nature Neuroscience 13:1433–1440. doi:10.1038/nn.2648

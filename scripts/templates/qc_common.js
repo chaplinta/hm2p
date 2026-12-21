@@ -8,6 +8,7 @@ const QC = (() => {
     ["qc-rois.html", "Suite2p and cells"],
     ["qc-sync.html", "Synchronisation"],
     ["qc-spikes.html", "Spike extraction"],
+    ["qc-events.html", "Event detection"],
   ];
   const CONFIG = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
 

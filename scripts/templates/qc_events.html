@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event detection quality</title>
+<meta name="description" content="Checks on the calcium event detector of stage 4 per session and ROI: threshold against noise, mirror-image control, agreement with CASCADE in both directions, event length, and example traces.">
+<!--__CSS__-->
+<!--__QCCSS__-->
+</head>
+<body>
+<div class="page">
+  <nav class="toc" aria-label="Contents">
+    <div class="toc-label">Contents</div>
+    <ol>
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#sessions">All sessions</a></li>
+      <li><a href="#cells">Cells</a></li>
+      <li><a href="#trace">One ROI</a></li>
+      <li><a href="#reading">How to read this</a></li>
+      <li><a href="#signoff">Levels</a></li>
+      <li><a href="#methods">Methods</a></li>
+    </ol>
+  </nav>
+  <main>
+    <header class="top">
+      <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
+      <div class="eyebrow">hm2p · data quality · stage 4 calcium events</div>
+      <h1>Event detection quality</h1>
+      <p class="meta">The calcium events of stage 4 (<span class="path">event_masks</span> in ca.h5; detector of Voigts &amp; Harnett 2020, onset at noise probability 0.2, kept if one frame reaches 0.05) checked on every soma and dendrite ROI. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built __BUILD__. <span hidden id="champion"></span></p>
+    </header>
+
+    <section id="summary">
+      <h2>Summary and assessment</h2>
+      <p class="caption">Written 2026-12-21 from this page and from reading example traces, on the stage 4 run of 2026-12-18. Numbers are for the counted ROIs (<span class="path">roi_keep</span>) of the 23 sessions that are not excluded: 393 soma and 616 dendrites, 44,033 events. It is an assessment, not a sign-off.</p>
+      <div class="prose">
+        <p><strong>Question: do the events mark the calcium transients, and can event counts be compared between cells?</strong></p>
+        <p><strong>Assessment: most events sit on real transients, but the number of events per cell is close to constant and does not follow how active the cell is.</strong> The detector takes its noise level from percentiles of the trace itself (40th percentile as the centre, 90th minus 10th as the spread). In an active cell those percentiles lie inside the activity, so the level a transient has to reach rises with the activity of the cell.</p>
+        <ul class="plain">
+          <li><strong>Threshold against noise.</strong> The level an event has to reach is a median of 3.2 times the frame-to-frame noise in soma (10th to 90th percentile 2.0 to 10.0) and 2.1 in dendrites (1.7 to 4.0). Across cells it follows the CASCADE spike rate (Spearman ρ +0.82 in soma, +0.61 in dendrites).</li>
+          <li><strong>Event count against activity.</strong> Split by CASCADE rate into quarters, soma have a median of 32, 38, 46 and 39 events while the number of CASCADE bursts of at least one expected spike is 17, 36, 58 and 97. Across soma the event count and the burst count correlate at ρ 0.32 (dendrites 0.65).</li>
+          <li><strong>Missed activity.</strong> 33 % of CASCADE bursts in soma lie outside every event (22 % in dendrites). In the most active quarter of soma the median is 44 %, in the two least active quarters 0 %. 44 of 392 soma have more than half of their bursts outside events. In the example traces these are clear transients below the threshold line, in cells such as 20210823_16_59_50 ROI 21 and 42, 20211102_15_11_34 ROI 27, 20220411_16_45_08 ROI 0 and 20221004_10_42_58 ROI 5, 29 and 43.</li>
+          <li><strong>False events.</strong> With the same noise model, the mirror image of the plain trace (F − 0.7 Fneu) gives 8.4 % as many events as the trace itself in soma and 3.7 % in dendrites. 10 % of soma events and 13 % of dendrite events hold fewer than 0.5 expected CASCADE spikes; in the least active quarter of soma the median is 30 %. Of 48 such events read by eye about three quarters were noise. They are concentrated in quiet cells and in 20210923_15_05_14, 20210924_16_09_21, 20211216_14_36_39, 20220408_15_01_57, 20220608_16_22_06 and 20220802_15_06_53.</li>
+          <li><strong>One event is often several transients.</strong> The median soma event lasts 2.8 s (dendrites 2.0 s) and 61 % of soma events hold three or more expected spikes. 3.2 % of soma events last more than 10 s and hold 13 % of the event time. Read by eye these are either bursts of several transients joined into one event, or a slow rise of the baseline in a noisy ROI. 23 soma and 35 dendrites have an event that runs to the last frame.</li>
+          <li><strong>Onset time.</strong> The onset frame is a median of 3 frames (0.31 s) before the steepest rise of the trace, because the detector works on a trace smoothed over 3 frames in both directions. The same smoothing lowers the peak of a brief transient, so sharp transients of two to four frames are missed more often than long ones of the same height.</li>
+          <li><strong>SD-threshold events.</strong> The second detector gives a median of 112 events per soma, three times the count above. It estimates noise from the negative part of the trace, which the FISSA trace largely lacks (it is at zero in a median of 23 % of frames). It was not examined further.</li>
+        </ul>
+        <p><strong>What this means for use.</strong> The presence and time of a large transient are reliable. Event rates are not comparable between cells, between cell types or between conditions in which activity differs, and an analysis that counts events gives every cell about the same weight.</p>
+        <p><strong>Not covered.</strong> There is no ground truth. CASCADE is used as the comparison and reads the same FISSA trace; its own accuracy is not tested here. The mirror control is run on the plain trace because the FISSA trace has no downward noise, so it is a control of the detector and not of the FISSA trace. Read by eye: about 430 events in nine sheets (random, weakest, without spikes, longest, missed) and 20 soma in two sessions; the other ROIs were not read one by one.</p>
+      </div>
+    </section>
+
+    <section id="sessions">
+      <h2>All sessions</h2>
+      <p class="caption">Sessions are listed worst first. Values are for the counted soma of the session; counts are added over the cells before the ratio is taken. Click a row to open that session; click a header to sort. ▲ warning, ● problem (proposed levels, see "Levels"). The sign-off column is the row for the calcium stage in <span class="path">metadata/qc_signoff.csv</span>.</p>
+      <div class="table-wrap scroll" id="tbl"></div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title">Compare sessions on one measure</span><label class="controls"><select id="strip-metric" aria-label="Measure"></select></label></div>
+        <div id="plot-strip" class="plot short" role="img" aria-label="Chosen measure for each session, by cell type"></div>
+      </div>
+    </section>
+
+    <section id="cells">
+      <div class="picker"><label>Session <select id="sel-session"></select></label><span class="stat" id="sess-stat"></span></div>
+      <h2>Cells</h2>
+      <div id="sess-callout"></div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="sc-title">Per-ROI measures</span>
+          <span class="controls"><label>ROIs of <select id="sel-scope" aria-label="Which ROIs"><option value="all">all sessions not excluded</option><option value="one">this session</option></select></label><label>x <select id="sel-x" aria-label="x measure"></select></label><label>y <select id="sel-y" aria-label="y measure"></select></label><label><input type="checkbox" id="chk-log" checked> log axes</label></span></div>
+        <div id="plot-sc" class="plot tall" role="img" aria-labelledby="sc-title"></div>
+        <p class="caption">Each dot is a counted soma or dendrite ROI. If the detector treated all cells alike, the number of events would rise with the number of CASCADE bursts along the dashed line of equal counts, and the threshold in noise units would not depend on the CASCADE rate. Click a dot to show its traces below.</p>
+      </div>
+    </section>
+
+    <section id="trace">
+      <div class="picker"><label>ROI <select id="sel-roi"></select></label><button type="button" id="btn-prev">◀ previous</button><button type="button" id="btn-next">next ▶</button><span class="stat" id="roi-stat"></span></div>
+      <h2>One ROI</h2>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="w1-title">The 60 s with the most event frames</span></div>
+        <div id="plot-w1" class="plot xtall" role="img" aria-labelledby="w1-title"></div>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="w2-title">The 60 s around the largest peak outside any event</span></div>
+        <div id="plot-w2" class="plot xtall" role="img" aria-labelledby="w2-title"></div>
+        <p class="caption">Black: dF/F of the FISSA trace, which the detector reads. Grey: dF/F of F − 0.7 Fneu, for comparison. Blue: the trace as the detector sees it (negatives set to 0, smoothed over 3 frames). Dotted line: level at which an event starts; dashed line: level an event has to reach to be kept. Blue band: event. Lower panel: CASCADE spike rate. A clear transient in the second plot that stays below the dashed line was missed.</p>
+      </div>
+      <dl class="kv" id="kv-roi"></dl>
+    </section>
+
+    <section id="reading">
+      <h2>How to read this</h2>
+      <ul class="plain">
+        <li><strong>Threshold / noise SD</strong>: the level the smoothed trace has to reach for an event to be kept, divided by the frame-to-frame noise of the ROI (median absolute deviation of the first differences of dF/F over √2, on frames where the FISSA trace is above zero). The level is set from percentiles of the trace, so it rises with the activity of the cell.</li>
+        <li><strong>CASCADE bursts outside events</strong>: runs of frames with more than 0.05 expected spikes per frame that hold at least one expected spike in total and do not touch an event (3 frames of margin). These are candidates for missed transients.</li>
+        <li><strong>Events without spikes</strong>: events with fewer than 0.5 expected CASCADE spikes. These are candidates for false events.</li>
+        <li><strong>Mirror ratio</strong>: the detector is run on the plain trace (F − 0.7 Fneu, centred on its median) and on its mirror image, both with the noise model of the upright trace. Downward deflections cannot be calcium events, so the ratio of the two counts estimates the share of false events. The FISSA trace cannot be used for this because it has no noise below its floor.</li>
+        <li><strong>Events longer than 10 s</strong>: share of events. Long events are either bursts joined into one event or a slow shift of the baseline.</li>
+        <li><strong>Events against bursts (ρ)</strong>: Spearman rank correlation, across the counted soma of a session, of the number of events with the number of CASCADE bursts. Low values mean the event count does not follow activity.</li>
+        <li><strong>Onset to steepest rise</strong>: median time from the onset frame of an event to the steepest rise of the lightly smoothed trace. Positive values mean the onset frame is early.</li>
+        <li>Events and bursts are counted if they start on a frame that is not masked (<span class="path">bad_imaging_frames</span>).</li>
+      </ul>
+    </section>
+
+    <section id="signoff">
+      <h2>Levels</h2>
+      <p>Proposed 2026-12-21; not agreed. The levels say where to look and are not a verdict.</p>
+      <div class="table-wrap"><table class="compact"><thead><tr><th>Check (counted soma of a session)</th><th>Warning</th><th>Problem</th></tr></thead><tbody>
+        <tr><td>CASCADE bursts outside events</td><td>more than 25 %</td><td>more than 50 %</td></tr>
+        <tr><td>Events without spikes</td><td>more than 20 %</td><td>more than 40 %</td></tr>
+        <tr><td>Mirror ratio</td><td>more than 10 %</td><td>more than 20 %</td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section id="methods">
+      <h2>Methods</h2>
+      <details>
+        <summary>Code and references</summary>
+        <div class="prose">
+          <p>Detector: <span class="path">hm2p.calcium.events</span> (<span class="path">detect_events_batch</span>, called by stage 4 with onset probability 0.2 and significance 0.05). Checks: <span class="path">hm2p.qc.events</span> (<span class="path">summarise_events</span>). Data collection: <span class="path">scripts/make_qc_reports.py</span>; page: <span class="path">scripts/build_qc_reports_html.py</span>.</p>
+          <p>Voigts J, Harnett MT. 2020. "Somatic and dendritic encoding of spatial variables in retrosplenial cortex differs during 2D navigation." Neuron 105:237–245. doi:10.1016/j.neuron.2019.10.016. https://github.com/jvoigts/cell_labeling_bhv</p>
+          <p>Dombeck DA, Harvey CD, Tian L, Looger LL, Tank DW. 2010. "Functional imaging of hippocampal place cells at cellular resolution during virtual navigation." Nature Neuroscience 13:1433–1440. doi:10.1038/nn.2648 (false-positive rate from negative-going transients).</p>
+          <p>Rupprecht P, Carta S, Hoffmann A, et al. 2021. "A database and deep learning toolbox for noise-optimized, generalized spike inference from calcium imaging." Nature Neuroscience 24:1324–1337. doi:10.1038/s41593-021-00895-5. https://github.com/HelmchenLabSoftware/Cascade</p>
+          <p>Mukamel EA, Nimmerjahn A, Schnitzer MJ. 2009. "Automated analysis of cellular signals from large-scale calcium imaging data." Neuron 63:747–760. doi:10.1016/j.neuron.2009.08.009 (noise from frame differences).</p>
+        </div>
+      </details>
+    </section>
+    <footer>Generated from the hm2p repository. All data are loaded from the pipeline outputs; nothing on this page is simulated.</footer>
+  </main>
+</div>
+<!--__PLOTLY__-->
+<!--__QCJS__-->
+<script>
+const DATA = /*__DATA__*/null;
+const S = DATA.sessions;
+const get = id => S.find(s => s.exp_id === id);
+const TCOL = { soma: "--soma", dend: "--dend" };
+const TNAME = { soma: "soma", dend: "dendrite" };
+const hi = (w, b) => v => v > b ? "bad" : v > w ? "warn" : null;
+const COLS = [
+  { key: "n_soma", label: "Counted soma", fmt: v => QC.isNum(v) ? String(v) : "—" },
+  { key: "rate_med", label: "Events / min", fmt: v => QC.fmt(v, 2) },
+  { key: "thr_over_sd_med", label: "Threshold / noise SD", fmt: v => QC.fmt(v, 1) },
+  { key: "thr_over_sd_hi", label: "Cells with threshold above 5 SD", fmt: v => QC.pct(v, 0) },
+  { key: "bursts_missed", label: "CASCADE bursts outside events", fmt: v => QC.pct(v, 0), flag: hi(0.25, 0.5) },
+  { key: "ev_no_spikes", label: "Events without spikes", fmt: v => QC.pct(v, 0), flag: hi(0.2, 0.4) },
+  { key: "mirror_ratio", label: "Mirror ratio", fmt: v => QC.pct(v, 0), flag: hi(0.1, 0.2) },
+  { key: "long_events", label: "Events longer than 10 s", fmt: v => QC.pct(v, 1) },
+  { key: "rho_events_bursts", label: "Events against bursts (ρ)", fmt: v => QC.fmt(v, 2) },
+  { key: "rise_delay_s", label: "Onset to steepest rise (s)", fmt: v => QC.fmt(v, 2) },
+  { key: "n_dend", label: "Counted dendrites", fmt: v => QC.isNum(v) ? String(v) : "—" },
+  { key: "dend_bursts_missed", label: "Dendrites: bursts outside events", fmt: v => QC.pct(v, 0) },
+  { key: "dend_mirror_ratio", label: "Dendrites: mirror ratio", fmt: v => QC.pct(v, 0) },
+];
+function flagsOf(s) {
+  const out = [];
+  if (!s.summary) return out;
+  COLS.forEach(c => {
+    if (!c.flag) return;
+    const v = s.overview ? s.overview[c.key] : null;
+    if (!QC.isNum(v)) return;
+    const f = c.flag(Number(v));
+    if (f) out.push({ level: f, text: `${c.label.toLowerCase()} (${String(c.fmt(v, s)).replace(/<[^>]+>/g, "")})` });
+  });
+  return out;
+}
+const nLevel = (s, level) => flagsOf(s).filter(f => f.level === level).length;
+const HEAD_COLS = [
+  { label: "Sign-off", noStrip: true, get: s => QC.signoffRank(QC.signoff(DATA, s.exp_id)), fmt: (v, s) => QC.signoffChip(QC.signoff(DATA, s.exp_id)),
+    title: "Status of this session for the calcium stage in metadata/qc_signoff.csv; hover for the date and note" },
+  { label: "Checks at problem level", get: s => nLevel(s, "bad"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "bad" : null), noStrip: true },
+  { label: "Checks at warning level", get: s => nLevel(s, "warn"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "warn" : null), noStrip: true },
+  QC.excludeCol(s => nLevel(s, "bad")),
+];
+const ORDER = S.slice().sort((a, b) => (nLevel(b, "bad") - nLevel(a, "bad")) || (nLevel(b, "warn") - nLevel(a, "warn")));
+const METRICS = {
+  n_bursts: "CASCADE bursts", n_events: "events", rate: "events / min", casc_rate: "CASCADE rate (Hz)", thr_over_sd: "threshold / noise SD",
+  bursts_missed: "CASCADE bursts outside events", ev_no_spikes: "events without spikes", spikes_outside: "share of spikes outside events",
+  frac_time: "share of time in events", dur_med_s: "median event length (s)", dur_max_s: "longest event (s)", n_long: "events longer than 10 s",
+  amp_med: "median event peak (dF/F)", amp_over_sd_p10: "weakest tenth of events, peak / noise SD", noise_sd: "noise SD (dF/F)", thr: "threshold (dF/F)",
+  zero_frac: "share of frames at the FISSA floor", mirror_pos: "events on the plain trace", mirror_neg: "events on its mirror image", rise_delay_s: "onset to steepest rise (s)",
+};
+let curRoi = null;
+const roisOf = s => (s.summary ? s.summary.rois : []);
+
+function drawScatter() {
+  const sx = document.getElementById("sel-x"), sy = document.getElementById("sel-y");
+  const scope = document.getElementById("sel-scope").value, log = document.getElementById("chk-log").checked;
+  const kx = sx.value, ky = sy.value, cur = QC.state.session;
+  const src = scope === "one" ? S.filter(s => s.exp_id === cur) : S.filter(s => s.summary && (!s.exclude || s.exp_id === cur));
+  const pts = [];
+  src.forEach(s => roisOf(s).forEach(r => { if (r.keep && QC.isNum(r[kx]) && QC.isNum(r[ky])) pts.push({ s: s.exp_id, r }); }));
+  const tr = ["soma", "dend"].map(t => { const P = pts.filter(p => p.r.type === t);
+    const sel = P.map(p => p.s === cur && p.r.i === curRoi), here = P.map(p => p.s === cur);
+    return { type: "scattergl", mode: "markers", name: TNAME[t], x: P.map(p => p.r[kx]), y: P.map(p => p.r[ky]), customdata: P.map(p => [p.s, p.r.i]),
+      marker: { size: sel.map(v => (v ? 14 : 7)), color: QC.css(TCOL[t]), opacity: here.map(v => (v || scope === "one" ? 0.95 : 0.35)), line: { width: sel.map(v => (v ? 3 : 0)), color: QC.css("--ink") } },
+      hovertemplate: `%{customdata[0]} ROI %{customdata[1]}<br>${QC.esc(METRICS[kx])}: %{x:.4g}<br>${QC.esc(METRICS[ky])}: %{y:.4g}<extra>${TNAME[t]}</extra>` }; });
+  const l = QC.layout({ showlegend: true }); l.xaxis.title = QC.axTitle(METRICS[kx]); l.yaxis.title = QC.axTitle(METRICS[ky]);
+  if (log) { l.xaxis.type = "log"; l.yaxis.type = "log"; }
+  if (kx === "n_bursts" && ky === "n_events") l.shapes = [{ type: "line", x0: 1, y0: 1, x1: 1000, y1: 1000, line: { dash: "dash", width: 1, color: QC.css("--muted") } }];
+  QC.plot("plot-sc", tr, l);
+  const div = document.getElementById("plot-sc");
+  div.removeAllListeners && div.removeAllListeners("plotly_click");
+  div.on("plotly_click", ev => { const p = ev.points[0]; if (!p) return; const [sid, i] = p.customdata;
+    if (sid !== QC.state.session) { pendingRoi = i; QC.setSession(sid); } else selectRoi(i); });
+}
+let pendingRoi = null;
+["sel-x", "sel-y", "sel-scope", "chk-log"].forEach(id => document.getElementById(id).addEventListener("change", drawScatter));
+
+function bands(iv, t0, dt, color, opacity) {
+  return (iv || []).map(([a, b]) => ({ type: "rect", xref: "x", yref: "y domain", x0: t0 + a * dt, x1: t0 + b * dt, y0: 0, y1: 1, fillcolor: color, opacity, line: { width: 0 }, layer: "below" }));
+}
+function drawWindow(divId, w, r, fps) {
+  if (!w) { QC.empty(document.getElementById(divId), "No trace stored for this ROI."); return; }
+  const dt = 1 / fps, t0 = w.start * dt, dff = QC.decodeU8(w.dff), t = dff.map((_, k) => t0 + k * dt);
+  const shapes = [...bands(w.events, t0, dt, QC.css("--s1"), 0.18), ...bands(w.masked, t0, dt, QC.css("--muted"), 0.25)];
+  const line = (y, dash) => ({ type: "line", xref: "x domain", x0: 0, x1: 1, yref: "y", y0: y, y1: y, line: { dash, width: 1, color: QC.css("--s1") } });
+  if (QC.isNum(r.thr)) shapes.push(line(r.thr, "dash"));
+  if (QC.isNum(r.thr_onset)) shapes.push(line(r.thr_onset, "dot"));
+  const tr = [];
+  if (w.plain) tr.push({ type: "scatter", mode: "lines", x: t, y: QC.decodeU8(w.plain), name: "F − 0.7 Fneu", line: { width: 1, color: QC.css("--muted") }, hovertemplate: "%{x:.1f} s: %{y:.3f}<extra>plain</extra>" });
+  tr.push({ type: "scatter", mode: "lines", x: t, y: dff, name: "FISSA dF/F", line: { width: 1.2, color: QC.css("--ink") }, hovertemplate: "%{x:.1f} s: %{y:.3f}<extra>dF/F</extra>" });
+  tr.push({ type: "scatter", mode: "lines", x: t, y: QC.decodeU8(w.smooth), name: "as the detector sees it", line: { width: 1.5, color: QC.css("--s1") }, hovertemplate: "%{x:.1f} s: %{y:.3f}<extra>smoothed</extra>" });
+  const l = QC.layout({ shapes, showlegend: true, margin: { l: 64, r: 14, t: 10, b: 44 } });
+  l.yaxis.title = QC.axTitle("dF/F"); l.xaxis.title = QC.axTitle("time in session (s)");
+  if (w.spikes) {
+    tr.push({ type: "scatter", mode: "lines", x: t, y: QC.decodeU8(w.spikes), name: "CASCADE", xaxis: "x", yaxis: "y2", line: { width: 1.2, color: QC.css("--s2") }, fill: "tozeroy", hovertemplate: "%{x:.1f} s: %{y:.2f} Hz<extra>spikes</extra>" });
+    l.grid = { rows: 2, columns: 1, subplots: [["xy"], ["xy2"]], roworder: "top to bottom" };
+    l.yaxis.domain = [0.34, 1]; l.yaxis2 = Object.assign({}, l.yaxis, { domain: [0, 0.26], title: QC.axTitle("spike rate (Hz)") });
+  }
+  QC.plot(divId, tr, l);
+}
+function selectRoi(i) {
+  const s = get(QC.state.session), d = s.summary, r = d.rois.find(x => x.i === i);
+  if (!r) return;
+  curRoi = i;
+  document.getElementById("sel-roi").value = String(i);
+  document.getElementById("roi-stat").textContent = `${TNAME[r.type]}${r.keep ? "" : " (not counted)"} · ${r.n_events} events · threshold ${QC.fmt(r.thr_over_sd, 1)} × noise · ${QC.isNum(r.n_bursts) ? r.n_bursts_missed + " of " + r.n_bursts + " CASCADE bursts outside events" : "no CASCADE"}`;
+  QC.kv(document.getElementById("kv-roi"), Object.keys(METRICS).filter(k => k in r).map(k => [METRICS[k], QC.fmt(r[k], 4)]));
+  const id = s.exp_id;
+  QC.loadAsset("events", id).then(a => {
+    if (QC.state.session !== id || curRoi !== i) return;
+    const w = a.rois[String(i)] || [];
+    drawWindow("plot-w1", w.find(x => x.kind === "busiest"), r, a.fps);
+    drawWindow("plot-w2", w.find(x => x.kind === "outside"), r, a.fps);
+  }).catch(e => { ["plot-w1", "plot-w2"].forEach(p => QC.empty(document.getElementById(p), String(e.message || e))); });
+  drawScatter();
+}
+function step(n) {
+  const el = document.getElementById("sel-roi"), k = el.selectedIndex + n;
+  if (k >= 0 && k < el.options.length) selectRoi(Number(el.options[k].value));
+}
+document.getElementById("sel-roi").addEventListener("change", e => selectRoi(Number(e.target.value)));
+document.getElementById("btn-prev").addEventListener("click", () => step(-1));
+document.getElementById("btn-next").addEventListener("click", () => step(1));
+
+function drawSession(id) {
+  const s = get(id);
+  if (!s || !s.summary) return;
+  const d = s.summary, p = d.soma;
+  document.getElementById("sess-stat").textContent = `${d.counts.soma} soma (${p.n} counted), ${d.counts.dend} dendrites (${d.dend.n} counted) · ${QC.fmt(d.fps, 2)} Hz · ${QC.fmt(d.duration_min, 1)} min · ${QC.pct(d.masked_frac, 1)} of frames masked`;
+  const so = QC.signoff(DATA, id), fl = flagsOf(s);
+  const bad = fl.filter(f => f.level === "bad").map(f => QC.esc(f.text)), wrn = fl.filter(f => f.level === "warn").map(f => QC.esc(f.text));
+  let html = `<p class="callout ${bad.length ? "bad" : wrn.length ? "" : "ok"}"><strong>Sign-off (calcium stage):</strong> ${QC.signoffChip(so)}`
+    + `<br><strong>At problem level (${bad.length}):</strong> ${bad.length ? bad.join("; ") : "none"}`
+    + `<br><strong>At warning level (${wrn.length}):</strong> ${wrn.length ? wrn.join("; ") : "none"}</p>`;
+  if (!d.has.spikes) html += `<p class="callout bad">No CASCADE spikes in this ca.h5: the comparison with spike inference is missing.</p>`;
+  if (!d.has.plain) html += `<p class="callout bad">F_raw or Fneu_raw missing: no mirror control.</p>`;
+  document.getElementById("sess-callout").innerHTML = html;
+  const R = d.rois.slice().sort((a, b) => (a.type === b.type ? a.i - b.i : a.type === "soma" ? -1 : 1));
+  document.getElementById("sel-roi").innerHTML = R.map(r => `<option value="${r.i}">ROI ${r.i} · ${TNAME[r.type]}${r.keep ? "" : " (not counted)"} · ${r.n_events} events · thr ${QC.fmt(r.thr_over_sd, 1)}×</option>`).join("");
+  const want = pendingRoi; pendingRoi = null; curRoi = null;
+  const first = (want !== null && R.find(r => r.i === want)) || R.find(r => r.keep) || R[0];
+  if (first) selectRoi(first.i); else drawScatter();
+}
+
+(function initSelectors() {
+  const sx = document.getElementById("sel-x"), sy = document.getElementById("sel-y");
+  const opt = Object.keys(METRICS).map(k => `<option value="${k}">${QC.esc(METRICS[k])}</option>`).join("");
+  sx.innerHTML = opt; sy.innerHTML = opt; sx.value = "n_bursts"; sy.value = "n_events";
+})();
+QC.nav("qc-events.html");
+QC.header(DATA);
+QC.state.session = QC.initialSession(S);
+QC.sessionTable(document.getElementById("tbl"), ORDER, HEAD_COLS.concat(COLS));
+const redrawStrip = QC.metricStrip(document.getElementById("strip-metric"), document.getElementById("plot-strip"), S, COLS.filter(c => !c.noStrip));
+QC.sessionSelect(document.getElementById("sel-session"), S);
+QC.onSession(drawSession);
+if (QC.state.session) QC.setSession(QC.state.session);
+QC.onTheme(() => { redrawStrip(); if (QC.state.session) drawSession(QC.state.session); });
+</script>
+</body>
+</html>

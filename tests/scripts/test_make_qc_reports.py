@@ -175,6 +175,10 @@ def test_collectors_movement_spikes_syllables(fake_s3):
     assert mv["champion_current"] is True and mv["n_frames"] == 3000
     sp = mqr.collect_spikes(ctx)
     assert sp["n_rois"] == 3 and "light" in sp["population"]
+    ev = mqr.collect_events(ctx)
+    assert len(ev["rois"]) == 2 and ev["has"]["spikes"] and not ev["has"]["plain"]
+    asset = json.loads(next((mqr.OUT_DIR / "assets" / "events").glob("*.json")).read_text())
+    assert set(asset["rois"]) == {"0", "1"} and ev["asset_bytes"] > 0
     sy = mqr.collect_syllables(ctx)
     assert sy["aligned_to_kinematics"] and sy["provenance"]["num_pcs"] == 4
     assert sy["fps"] == pytest.approx(30.0)
@@ -184,6 +188,12 @@ def _npy(a, pickle=False):
     b = io.BytesIO()
     np.save(b, a, allow_pickle=pickle)
     return b.getvalue()
+
+
+def test_collect_events_without_ca_file(fake_s3, monkeypatch):
+    monkeypatch.setattr(mqr, "get_bytes", lambda key, retries=4: None)
+    with pytest.raises(FileNotFoundError, match="ca.h5"):
+        mqr.collect_events(mqr.Ctx("sub-none", "ses-20990101T100000", None))
 
 
 def test_collect_rois_recomputes_with_model(monkeypatch, fake_s3):
