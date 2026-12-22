@@ -301,6 +301,9 @@ def validate_ca_h5(arrays: dict[str, np.ndarray]) -> None:
       roi_keep            bool     1D  length n_rois (counts as a cell in the analysis)
       iscell              bool     1D  length n_rois (Suite2p classifier
                                        acceptance flag; orthogonal to roi_types)
+      transients/*        1D arrays of one length (one row per transient)
+      transients_roi/*    1D arrays of length n_rois
+      transient_masks     bool     2D  same shape as dff
       roi_qc/roi_index    int32    1D  length n_rois
       roi_qc/dff_n_clipped int32   1D  length n_rois (per-ROI count of dff
                                        samples at saturation boundary)
@@ -381,6 +384,29 @@ def validate_ca_h5(arrays: dict[str, np.ndarray]) -> None:
         _check_ndim(ic, 1, "iscell", ctx)
         if len(ic) != n_rois:
             _schema_error(f"{ctx}: 'iscell' length {len(ic)} != n_rois {n_rois}")
+
+    # Transients (hm2p.calcium.transients), optional: a table with one row per
+    # transient, one value per ROI, and a mask with the shape of dff.
+    table = sorted(k for k in arrays if k.startswith("transients/"))
+    if table:
+        n_tr = len(arrays[table[0]])
+        for k in table:
+            _check_ndim(arrays[k], 1, k, ctx)
+            if len(arrays[k]) != n_tr:
+                _schema_error(f"{ctx}: '{k}' length {len(arrays[k])} != {n_tr} transients")
+        if "transients/roi" in arrays and n_tr:
+            roi = arrays["transients/roi"]
+            if roi.min() < 0 or roi.max() >= n_rois:
+                _schema_error(f"{ctx}: 'transients/roi' outside 0..{n_rois - 1}")
+    for k in sorted(k for k in arrays if k.startswith("transients_roi/")):
+        _check_ndim(arrays[k], 1, k, ctx)
+        if len(arrays[k]) != n_rois:
+            _schema_error(f"{ctx}: '{k}' length {len(arrays[k])} != n_rois {n_rois}")
+    if "transient_masks" in arrays:
+        tm = arrays["transient_masks"]
+        _check_dtype(tm, np.dtype("bool"), "transient_masks", ctx)
+        if tm.shape != dff.shape:
+            _schema_error(f"{ctx}: 'transient_masks' shape {tm.shape} != 'dff' shape {dff.shape}")
 
     # Optional roi_qc group: all arrays must be 1D with length n_rois.
     # ``p_soma`` / ``p_dend`` / ``p_artefact`` are calibrated probabilities

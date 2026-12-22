@@ -536,6 +536,11 @@ Attributes: `session_id`, `fps_imaging`
 /spikes              (R, T) float32 — CASCADE spike rate, spikes/s (written by Stage 4b)
 /event_masks         (R, T) float32 — Voigts & Harnett binary event mask
 /event_masks_sd      (R, T) float32 — SD-threshold events (Zong et al. 2022)
+/transients/*        (N,) one row per transient: roi, peak_frame, onset_frame, end_frame,
+                     onset_time, peak_time, end_time, amplitude, base, half_decay_s,
+                     width_s, rise_s, cut (hm2p.calcium.transients; docs/calcium-transients.md)
+/transients_roi/*    (R,) per ROI: count, noise_sd, resting_level, threshold
+/transient_masks     (R, T) bool — frames from the onset to the end of a transient
 /deconv              (R, T) float32 — Suite2p deconvolved spikes (raw spks.npy)
 /deconv_norm         (R, T) float32 — deconv normalised per ROI by max value
 /snr                 (R,) float32 — signal-to-noise ratio per ROI
@@ -583,6 +588,7 @@ Key datasets at imaging rate T (all kinematics signals resampled from camera rat
 /spikes              (R, T) float32 — CASCADE spike rate, copied from ca.h5
 /event_masks         (R, T) float32 — Voigts & Harnett events, copied from ca.h5
 /event_masks_sd      (R, T) float32 — SD-threshold events, copied from ca.h5
+/transients/*, /transients_roi/*, /transient_masks — copied from ca.h5
 /deconv              (R, T) float32 — Suite2p deconvolved spikes, copied from ca.h5
 /deconv_norm         (R, T) float32 — normalised deconv, copied from ca.h5
 /roi_types           (R,) uint8   — 0=soma, 1=dend, 2=artefact
