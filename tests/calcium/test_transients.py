@@ -248,3 +248,71 @@ def test_onset_and_ordering_hold_for_any_clear_transient(amp, tau, sub, seed):
     assert t.onset_frame[i] <= t.peak_frame[i] < t.end_frame[i]
     assert t.amplitude[i] == pytest.approx(amp, rel=0.25)
     assert t.half_decay_s[i] > 0 and t.width_s[i] > 0
+
+
+def test_decay_crossing_falls_back_to_the_unsmoothed_trace_and_is_never_before_the_peak():
+    x = np.zeros(40)
+    x[20] = 1.0  # one frame: the smoothed trace never reaches half of the unsmoothed height
+    x[21] = 0.2
+    from scipy import ndimage
+
+    s = ndimage.gaussian_filter1d(x, tr.SMOOTH_SIGMA_FRAMES)
+    assert s[20] < 0.5
+    t = tr._decay_crossing(x, s, 20, 0.5, 40)
+    assert 20 < t < 21
+    # a broad transient is followed on the smoothed trace
+    y = _trace(onsets=(300,), noise=0.0)
+    sy = ndimage.gaussian_filter1d(y, tr.SMOOTH_SIGMA_FRAMES)
+    assert tr._decay_crossing(y, sy, 301, 0.5, 400) == tr._cross_down(sy, 301, 0.5, 400)
+    # already at the level at the peak: the crossing is the peak itself
+    assert tr._decay_crossing(x, s, 20, 2.0, 40) == 20.0
+
+
+def test_single_frame_transient_has_positive_decay_and_end_after_peak():
+    rng = np.random.default_rng(5)
+    x = rng.normal(0, 0.01, 600)
+    x[300] += 1.0
+    x[301] += 0.3
+    t = tr.detect_transients_single(x, FPS)
+    i = int(np.flatnonzero(t.peak_frame == 300)[0])
+    assert t.half_decay_s[i] > 0 and t.width_s[i] > 0
+    assert t.end_frame[i] > t.peak_frame[i] >= t.onset_frame[i]
+
+
+def test_no_transient_with_its_largest_value_on_a_masked_frame():
+    x = np.zeros(600)
+    rng = np.random.default_rng(6)
+    x += rng.normal(0, 0.01, 600)
+    x[300] += 0.9  # the smoothed peak is at 300 or 301, the largest value at 301
+    x[301] += 1.0
+    x[302] += 0.9
+    bad = np.zeros(600, bool)
+    for f in (300, 301, 302):
+        b = bad.copy()
+        b[f] = True
+        t = tr.detect_transients_single(x, FPS, bad_frames=b)
+        assert not b[t.peak_frame].any()
+
+
+def test_frames_after_a_dark_frame_are_not_a_transient():
+    rng = np.random.default_rng(8)
+    x = rng.normal(0, 0.01, 900)
+    x[300:400] += _kernel(100, 3.0)  # one slow transient
+    x[310] = 0.0  # one dark frame on its decay
+    s = ndimage_smooth(x)
+    # the smoothed trace has a second peak after the dark frame that passes the peak test ...
+    pk = tr.find_peaks_above_noise(s, 0.0, 0.01, FPS)
+    assert np.any((pk > 310) & (pk < 316))
+    # ... but it does not rise above its own base, so it is not reported
+    t = tr.detect_transients_single(x, FPS)
+    assert not np.any((t.peak_frame > 310) & (t.peak_frame < 316))
+    assert np.any(np.abs(t.onset_frame - 300) < 2)
+    assert np.all(t.amplitude >= 5 * t.noise_sd)
+    fin = np.isfinite(t.end_frame)
+    assert np.all(t.end_frame[fin] >= t.peak_frame[fin]) and np.array_equal(~fin, t.cut)
+
+
+def ndimage_smooth(x):
+    from scipy import ndimage
+
+    return ndimage.gaussian_filter1d(x, tr.SMOOTH_SIGMA_FRAMES)

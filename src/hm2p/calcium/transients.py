@@ -19,7 +19,8 @@ Rule, per ROI:
 3. A transient is a peak of the smoothed trace that is at least ``k`` noise
    SDs above the resting level and stands out from the trace around it by at
    least ``k`` SDs (peak prominence). Peaks closer than 0.3 s are one
-   transient. Transients whose peak is on a masked frame are not reported.
+   transient. A transient is not reported if its largest value is on a masked
+   frame, or if it rises less than ``k`` SDs above its own base (see 4).
 4. Measures, on the unsmoothed trace unless stated:
    base       level just before the rise (median of the three frames ending
               at the lowest point of the smoothed trace in the 3 s before the
@@ -28,7 +29,9 @@ Rule, per ROI:
               point and the peak meets the base level (sub-frame)
    amplitude  largest value within one frame of the peak, minus base
    half-decay time from the peak until the smoothed trace has come half-way
-              back to base (interpolated)
+              back to base (interpolated); for a transient so brief that the
+              smoothed trace is at that level already at the peak, the
+              unsmoothed trace is followed
    end        first time after the peak that the smoothed trace is down to
               20 % of the amplitude above base, or to within one noise SD of
               base if that is higher; if the next transient starts first, the
@@ -70,6 +73,7 @@ MIN_SEPARATION_S: float = 0.3
 LOOK_BACK_S: float = 3.0
 END_FRACTION: float = 0.2
 MIN_NOISE_DIFFS: int = 50
+MAX_PASSES: int = 5
 METHOD = "peak >= k noise SD above rest with prominence >= k SD (hm2p.calcium.transients)"
 
 
@@ -167,6 +171,21 @@ def _cross_up(y: np.ndarray, start: int, level: float, stop: int) -> float:
     return float("nan")
 
 
+def _decay_crossing(x: np.ndarray, s: np.ndarray, peak: int, level: float, stop: int) -> float:
+    """Sub-frame position after *peak* where the trace has come down to *level*.
+
+    The smoothed trace *s* is followed, because a single noisy frame would end
+    the decay early. A transient of one or two frames is lowered by the
+    smoothing so far that *s* can be at or below the level already at the
+    peak; the unsmoothed trace *x* is followed in that case. The result is
+    never before the peak.
+    """
+    y = s if s[peak] > level else x
+    if y[peak] <= level:
+        return float(peak)
+    return _cross_down(y, peak, level, stop)
+
+
 def measure_transients(
     trace: np.ndarray, peaks: np.ndarray, sd: float, fps: float, centre: float
 ) -> dict[str, np.ndarray]:
@@ -220,9 +239,8 @@ def measure_transients(
             onset = float(trough)
         nxt = int(peaks[i + 1]) if i + 1 < n else n_frames
         half = base + amp / 2.0
-        # the decay is followed on the smoothed trace: one noisy frame would end it early
-        t_half = _cross_down(s, peak, half, nxt)
-        t_end = _cross_down(s, peak, base + max(sd, END_FRACTION * amp), nxt)
+        t_half = _decay_crossing(x, s, peak, half, nxt)
+        t_end = _decay_crossing(x, s, peak, base + max(sd, END_FRACTION * amp), nxt)
         t_up = _cross_up(x, trough, half, peak)
         out["peak_frame"][i] = peak
         out["onset_frame"][i] = onset
@@ -298,6 +316,18 @@ def detect_transients_single(
     peaks = find_peaks_above_noise(s, centre, sd, fps, k)
     peaks = peaks[good[peaks]]
     m = measure_transients(x, peaks, sd, fps, centre)
+    # A peak is dropped if its largest value is on a masked frame (it can be one
+    # frame from the detected peak) or if it rises less than k SDs above its own
+    # base (a ripple on a plateau, or the frames after a single dark frame). The
+    # others are measured again, because their neighbours have changed.
+    for _ in range(MAX_PASSES):
+        keep = good[m["peak_frame"]] & (m["amplitude"] >= k * sd)
+        if keep.all():
+            break
+        peaks = peaks[keep]
+        m = measure_transients(x, peaks, sd, fps, centre)
+    keep = good[m["peak_frame"]] & (m["amplitude"] >= k * sd)
+    m = {name: v[keep] for name, v in m.items()}
     return Transients(
         **m,
         noise_sd=sd,
