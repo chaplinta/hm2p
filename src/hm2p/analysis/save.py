@@ -63,6 +63,7 @@ def save_analysis_results(
     dlc_provenance: dict[str, str] | None = None,
     stage3_settings: dict[str, str | float] | None = None,
     roi_info: dict[str, np.ndarray] | None = None,
+    event_source: str | None = None,
 ) -> None:
     """Save analysis results for all signal types to a single HDF5 file.
 
@@ -87,6 +88,9 @@ def save_analysis_results(
             value per ROI, stored at the root of the file. Results are stored
             for every ROI; ``hm2p.analysis.cells.counted_cells`` says which
             of them count as cells.
+        event_source: Which detector the ``events`` signal and the event
+            rates come from (``hm2p.analysis.run.event_inputs``); stored as
+            the root attribute ``event_source``.
     """
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -97,6 +101,9 @@ def save_analysis_results(
         f.attrs["n_frames"] = n_frames
         f.attrs["fps"] = fps
         f.attrs["signal_types_available"] = signal_types_available
+        if event_source is not None:
+            # which detector the "events" signal and the event rates come from
+            f.attrs["event_source"] = event_source
         if dlc_provenance:
             for k in ("dlc_model_name", "dlc_snapshot", "dlc_champion_id"):
                 if k in dlc_provenance:

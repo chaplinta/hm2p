@@ -299,3 +299,17 @@ def test_roi_info_is_stored_at_the_root(tmp_path: Path):
         save_analysis_results(
             out, results, AnalysisParams(), roi_info={"roi_keep": np.ones(2, bool)}, **kwargs
         )
+
+
+def test_event_source_is_stored(tmp_path: Path):
+    import h5py
+
+    out = tmp_path / "analysis.h5"
+    kw = dict(session_id="s", n_rois=2, n_frames=100, fps=10.0, signal_types_available=["dff"])
+    res = {"dff": [_make_cell_result(i) for i in range(2)]}
+    save_analysis_results(out, res, AnalysisParams(), event_source="transients", **kw)
+    with h5py.File(out) as f:
+        assert f.attrs["event_source"] == "transients"
+    save_analysis_results(out, res, AnalysisParams(), **kw)
+    with h5py.File(out) as f:
+        assert "event_source" not in f.attrs

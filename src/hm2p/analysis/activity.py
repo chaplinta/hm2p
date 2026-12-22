@@ -58,11 +58,15 @@ def condition_event_rate(
     event_mask: npt.NDArray[np.bool_],
     condition_mask: npt.NDArray[np.bool_],
     fps: float,
+    onsets: npt.NDArray[np.bool_] | None = None,
 ) -> float:
     """Count event onsets within a condition and return rate (events/s).
 
     An onset is a transition from ``False`` to ``True`` in *event_mask*
-    at frames where *condition_mask* is ``True``.
+    at frames where *condition_mask* is ``True``. If *onsets* is given
+    (True at the onset frame of each event) it is used instead: two
+    transients that follow each other without a gap are one run of the mask
+    but two onsets.
 
     Parameters
     ----------
@@ -86,10 +90,13 @@ def condition_event_rate(
     if n_condition == 0:
         return 0.0
 
-    # Onset = frame where event_mask goes from False to True.
-    onset = np.zeros_like(event_mask)
-    onset[0] = event_mask[0]
-    onset[1:] = event_mask[1:] & ~event_mask[:-1]
+    if onsets is not None:
+        onset = np.asarray(onsets, dtype=bool)
+    else:
+        # Onset = frame where event_mask goes from False to True.
+        onset = np.zeros_like(event_mask)
+        onset[0] = event_mask[0]
+        onset[1:] = event_mask[1:] & ~event_mask[:-1]
 
     n_onsets = (onset & condition_mask).sum()
     duration_s = n_condition / fps
@@ -174,6 +181,7 @@ def compute_cell_activity(
     active_mask: npt.NDArray[np.bool_],
     fps: float,
     speed_threshold: float = SPEED_ACTIVE_THRESHOLD,
+    onsets: npt.NDArray[np.bool_] | None = None,
 ) -> dict[str, float]:
     """Compute all condition-split activity metrics for one cell.
 
@@ -193,6 +201,9 @@ def compute_cell_activity(
         Sampling rate in Hz.
     speed_threshold : float
         Threshold for moving vs stationary.
+    onsets : (n_frames,) bool array, optional
+        True at the onset frame of each event; used for the event rates
+        instead of the rising edges of *event_mask*.
 
     Returns
     -------
@@ -212,7 +223,9 @@ def compute_cell_activity(
 
     result: dict[str, float] = {}
     for cond_name, cond_mask in conditions.items():
-        result[f"{cond_name}_event_rate"] = condition_event_rate(event_mask, cond_mask, fps)
+        result[f"{cond_name}_event_rate"] = condition_event_rate(
+            event_mask, cond_mask, fps, onsets=onsets
+        )
         result[f"{cond_name}_mean_signal"] = condition_mean_signal(signal, cond_mask)
         result[f"{cond_name}_mean_amplitude"] = condition_mean_amplitude(
             signal, event_mask, cond_mask

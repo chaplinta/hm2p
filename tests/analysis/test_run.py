@@ -526,3 +526,82 @@ class TestJunctionWiring:
         # Dark conditions have zero frames -> NaN.
         assert np.isnan(out["mvl_junction_dark"])
         assert np.isnan(out["act_corridor_dark"])
+
+
+# ---------------------------------------------------------------------------
+# event_inputs: transients where the file has them, else the percentile mask
+# ---------------------------------------------------------------------------
+
+
+class TestEventInputs:
+    def _transients(self) -> dict:
+        tm = np.zeros((3, 100), dtype=bool)
+        tm[0, 10:30] = True  # two transients without a gap
+        tm[2, 50:60] = True
+        return {
+            "transient_masks": tm,
+            "transients/roi": np.array([0, 0, 2], dtype=np.int32),
+            "transients/onset_frame": np.array([10.4, 18.9, 50.0]),
+            "event_masks": np.ones((3, 100), dtype=np.float32),
+        }
+
+    def test_transients_are_used_when_present(self) -> None:
+        from hm2p.analysis.run import event_inputs
+
+        masks, onsets, source = event_inputs(self._transients(), 3, 100)
+        assert source == "transients"
+        assert masks.dtype == bool and masks.sum() == 30
+        assert np.flatnonzero(onsets[0]).tolist() == [10, 18]
+        assert np.flatnonzero(onsets[2]).tolist() == [50] and not onsets[1].any()
+
+    def test_table_as_a_nested_dict(self) -> None:
+        from hm2p.analysis.run import event_inputs
+
+        d = self._transients()
+        nested = {
+            "transient_masks": d["transient_masks"],
+            "event_masks": d["event_masks"],
+            "transients": {"roi": d["transients/roi"], "onset_frame": d["transients/onset_frame"]},
+        }
+        masks, onsets, source = event_inputs(nested, 3, 100)
+        assert source == "transients" and onsets.sum() == 3 and masks.sum() == 30
+
+    def test_arrays_are_cut_to_the_frames_used(self) -> None:
+        from hm2p.analysis.run import event_inputs
+
+        masks, onsets, _ = event_inputs(self._transients(), 3, 40)
+        assert masks.shape == (3, 40) and onsets.shape == (3, 40)
+        assert onsets.sum() == 2  # the onset at frame 50 is beyond the frames used
+
+    def test_falls_back_to_the_percentile_mask(self) -> None:
+        from hm2p.analysis.run import event_inputs
+
+        d = self._transients()
+        del d["transients/onset_frame"]
+        masks, onsets, source = event_inputs(d, 3, 100)
+        assert source == "event_masks" and onsets is None and masks.all()
+        # a table for another number of ROIs is not used either
+        wrong = dict(self._transients(), transient_masks=np.zeros((2, 100), dtype=bool))
+        assert event_inputs(wrong, 3, 100)[2] == "event_masks"
+
+    def test_no_events_at_all(self) -> None:
+        from hm2p.analysis.run import event_inputs
+
+        assert event_inputs({}, 3, 100) == (None, None, "none")
+        assert event_inputs({"event_masks": np.zeros((2, 100))}, 3, 100)[2] == "none"
+
+    def test_analyze_cell_counts_the_given_onsets(self) -> None:
+        d = _make_synthetic_data(n_rois=2, n_frames=600)
+        masks = np.zeros((2, 600), dtype=bool)
+        masks[0, 100:160] = True
+        onsets = np.zeros((2, 600), dtype=bool)
+        onsets[0, [100, 120, 140]] = True
+        d["event_masks"] = masks
+        d["speed"][:] = 10.0
+        d["light_on"][:] = True
+        p = AnalysisParams(n_shuffles=10)
+        a = analyze_cell(roi_idx=0, fps=10.0, params=p, **d)
+        b = analyze_cell(roi_idx=0, fps=10.0, params=p, event_onsets=onsets, **d)
+        assert b.activity["moving_light_event_rate"] == pytest.approx(
+            3 * a.activity["moving_light_event_rate"]
+        )

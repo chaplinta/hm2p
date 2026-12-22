@@ -8,7 +8,13 @@ Stage 4 writes two kinds of calcium events to `ca.h5`:
 | `transients/*`, `transients_roi/*`, `transient_masks` | noise-referenced peaks, measured one by one | `hm2p.calcium.transients` |
 
 The second was added on 2026-12-21. The first is unchanged and still written.
-Stage 5 copies both into `sync.h5`. Stage 6 does not read the transients yet.
+Stage 5 copies both into `sync.h5`.
+
+Stage 6 uses the transients where `sync.h5` has them
+(`hm2p.analysis.run.event_inputs`): its `events` signal is `transient_masks`,
+and the event rates per condition count the onset of each transient. For a
+`sync.h5` without the table it falls back to `event_masks`. `analysis.h5`
+records which was used in the root attribute `event_source`.
 
 ## Why a second detector
 
