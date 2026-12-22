@@ -113,3 +113,24 @@ def test_frames_to_use_leaves_out_bad_behaviour_and_bad_imaging_frames() -> None
     )
     short = {"bad_behav": bad_behav, "bad_frames": bad_frames[:3]}
     np.testing.assert_array_equal(rs6.frames_to_use(short), ~bad_behav.astype(bool))
+
+
+def test_transients_of_a_sync_file_reach_the_analysis(tmp_path: Path) -> None:
+    """load_h5 reads the transients group as a nested dict; event_inputs has to find it."""
+    import h5py
+
+    from hm2p.analysis.run import event_inputs
+
+    p = tmp_path / "sync.h5"
+    tm = np.zeros((2, 50), dtype=bool)
+    tm[1, 10:20] = True
+    with h5py.File(p, "w") as f:
+        f.create_dataset("dff", data=np.zeros((2, 50), dtype=np.float32))
+        f.create_dataset("event_masks", data=np.ones((2, 50), dtype=np.float32))
+        f.create_dataset("transient_masks", data=tm)
+        f.create_dataset("transients/roi", data=np.array([1], dtype=np.int32))
+        f.create_dataset("transients/onset_frame", data=np.array([10.3]))
+    sync = rs6.load_h5(p)
+    masks, onsets, source = event_inputs(sync, 2, 50)
+    assert source == "transients"
+    assert np.array_equal(masks, tm) and np.flatnonzero(onsets[1]).tolist() == [10]

@@ -255,3 +255,34 @@ class TestComputeBatchActivity:
 
         assert len(results) == n_rois
         assert all(isinstance(r, dict) for r in results)
+
+
+class TestOnsetsArgument:
+    """Event rates from explicit onsets (transients) instead of mask edges."""
+
+    def test_condition_event_rate_counts_given_onsets(self):
+        from hm2p.analysis.activity import condition_event_rate
+
+        mask = np.zeros(100, dtype=bool)
+        mask[10:30] = True  # one run of the mask ...
+        onsets = np.zeros(100, dtype=bool)
+        onsets[[10, 18, 25]] = True  # ... holding three transients
+        cond = np.ones(100, dtype=bool)
+        assert condition_event_rate(mask, cond, fps=10.0) == pytest.approx(0.1)
+        assert condition_event_rate(mask, cond, fps=10.0, onsets=onsets) == pytest.approx(0.3)
+        cond[:15] = False  # the first onset is outside the condition
+        assert condition_event_rate(mask, cond, 10.0, onsets=onsets) == pytest.approx(2 / 8.5)
+
+    def test_compute_cell_activity_passes_onsets_on(self):
+        from hm2p.analysis.activity import compute_cell_activity
+
+        n = 400
+        mask = np.zeros(n, dtype=bool)
+        mask[50:90] = True
+        onsets = np.zeros(n, dtype=bool)
+        onsets[[50, 60, 70, 80]] = True
+        args = (np.ones(n), mask, np.full(n, 10.0), np.ones(n, bool), np.ones(n, bool), 10.0)
+        a = compute_cell_activity(*args)
+        b = compute_cell_activity(*args, onsets=onsets)
+        assert b["moving_light_event_rate"] == pytest.approx(4 * a["moving_light_event_rate"])
+        assert b["moving_light_mean_amplitude"] == a["moving_light_mean_amplitude"]

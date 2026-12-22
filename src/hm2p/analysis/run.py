@@ -58,6 +58,48 @@ class CellResult:
     junction: dict = field(default_factory=dict)
 
 
+def event_inputs(
+    data: dict[str, np.ndarray], n_rois: int, n_frames: int
+) -> tuple[np.ndarray | None, np.ndarray | None, str]:
+    """Event masks and onsets for the analysis, from a ca.h5 or sync.h5 dict.
+
+    The transients of ``hm2p.calcium.transients`` are used where the file has
+    them (``transient_masks`` and the ``transients/`` table,
+    docs/calcium-transients.md): the mask is true from the onset to the end
+    of each transient and the onsets mark the onset frame of each one. Files
+    written before that detector existed have only ``event_masks`` (the
+    percentile detector), whose onsets are the rising edges of the mask.
+
+    Args:
+        data: Datasets of the file, keyed by name; the ``transients`` group
+            either as ``"transients/<name>"`` keys or as a nested dict.
+        n_rois: Number of ROIs in ``dff``.
+        n_frames: Number of frames the analysis uses (arrays are cut to it).
+
+    Returns:
+        ``(masks, onsets, source)``: (n_rois, n_frames) bool arrays, or None;
+        *onsets* is None for the percentile detector. *source* is
+        ``"transients"``, ``"event_masks"`` or ``"none"``.
+    """
+    tm = data.get("transient_masks")
+    table = data.get("transients")
+    if isinstance(table, dict):  # groups read as nested dicts (scripts/run_stage6_analysis.py)
+        roi, onset = table.get("roi"), table.get("onset_frame")
+    else:  # groups read as "group/name" keys (hm2p.io.hdf5.read_h5)
+        roi, onset = data.get("transients/roi"), data.get("transients/onset_frame")
+    if tm is not None and roi is not None and onset is not None and tm.shape[0] == n_rois:
+        masks = np.asarray(tm)[:, :n_frames].astype(bool)
+        onsets = np.zeros_like(masks)
+        frame = np.floor(np.asarray(onset, dtype=np.float64)).astype(np.int64)
+        ok = (frame >= 0) & (frame < masks.shape[1])
+        onsets[np.asarray(roi)[ok], frame[ok]] = True
+        return masks, onsets, "transients"
+    em = data.get("event_masks")
+    if em is not None and em.shape[0] == n_rois:
+        return np.asarray(em)[:, :n_frames].astype(bool), None, "event_masks"
+    return None, None, "none"
+
+
 def _get_signal(
     dff: np.ndarray,
     deconv: np.ndarray | None,
@@ -72,7 +114,9 @@ def _get_signal(
         dff          — raw dF/F0
         deconv       — Suite2p deconvolved spikes (raw)
         deconv_norm  — Suite2p deconv normalized to [0, 1] per ROI
-        events       — V&H binary event mask
+        events       — binary event mask: frames inside a transient
+                       (hm2p.calcium.transients) where the file has them,
+                       else the percentile-detector mask (see event_inputs)
         events_sd    — SD-threshold binary event mask
         spikes       — CASCADE expected spikes per frame (x fps = Hz)
     """
@@ -276,6 +320,7 @@ def analyze_cell(
     seed: int = 42,
     extra_signals: dict[str, np.ndarray] | None = None,
     location_masks: dict[str, np.ndarray] | None = None,
+    event_onsets: np.ndarray | None = None,
 ) -> CellResult:
     """Run full analysis for one cell.
 
@@ -298,6 +343,9 @@ def analyze_cell(
             ("junction", "corridor", ...) from
             ``hm2p.maze.neural.classify_frames_by_node_type``. When provided,
             junction/decision-point metrics (H-N13) are computed.
+        event_onsets: Optional (n_rois, n_frames) bool, true at the onset
+            frame of each event (see :func:`event_inputs`). Used for the
+            event rates; without it the rising edges of the mask are counted.
 
     Returns:
         CellResult with all metrics.
@@ -331,6 +379,7 @@ def analyze_cell(
         active_mask,
         fps,
         speed_threshold=params.speed_threshold,
+        onsets=None if event_onsets is None else event_onsets[roi_idx],
     )
 
     # --- Masks for HD/place ---
@@ -591,8 +640,7 @@ def analyze_session(
     dff = dff[:, :n]
     if deconv is not None:
         deconv = deconv[:, :n]
-    if event_masks is not None:
-        event_masks = event_masks[:, :n]
+    event_masks, event_onsets, _ = event_inputs(ca, dff.shape[0], n)
     hd_deg = hd_deg[:n]
     x_cm = x_cm[:n]
     y_cm = y_cm[:n]
@@ -637,6 +685,7 @@ def analyze_session(
             fps=fps,
             params=params,
             location_masks=location_masks,
+            event_onsets=event_onsets,
         )
         results.append(r)
 

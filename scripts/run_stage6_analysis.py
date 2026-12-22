@@ -35,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from s3_utils import s3_upload_with_verify
 
 from hm2p.analysis.cells import counted_cells
-from hm2p.analysis.run import AnalysisParams, analyze_cell
+from hm2p.analysis.run import AnalysisParams, analyze_cell, event_inputs
 from hm2p.analysis.save import STAGE3_SETTING_KEYS, save_analysis_results
 
 logging.basicConfig(
@@ -132,13 +132,10 @@ def run_analysis_all_signals(
     if deconv is not None and deconv.shape[0] != n_rois:
         log.warning("deconv shape %s != dff shape %s — skipping deconv", deconv.shape, dff.shape)
         deconv = None
-    event_masks = sync.get("event_masks")
-    if event_masks is not None:
-        if event_masks.shape[0] != n_rois:
-            log.warning("event_masks shape mismatch — skipping")
-            event_masks = None
-        else:
-            event_masks = event_masks.astype(bool)
+    # Events: the transients of hm2p.calcium.transients where sync.h5 has them,
+    # else the percentile-detector mask (cut to the common length below).
+    event_masks, event_onsets, event_source = event_inputs(sync, n_rois, n_frames_ca)
+    log.info("  events from: %s", event_source)
 
     # Collect all extra signal arrays (only if shape matches dff)
     extra_signals: dict[str, np.ndarray] = {}
@@ -185,6 +182,8 @@ def run_analysis_all_signals(
         deconv = deconv[:, :n]
     if event_masks is not None:
         event_masks = event_masks[:, :n]
+    if event_onsets is not None:
+        event_onsets = event_onsets[:, :n]
     for key in list(extra_signals):
         extra_signals[key] = extra_signals[key][:, :n] if extra_signals[key].ndim == 2 else extra_signals[key][:n]
     hd_deg = hd_deg[:n]
@@ -251,6 +250,7 @@ def run_analysis_all_signals(
                 seed=42,
                 extra_signals=extra_signals,
                 location_masks=location_masks,
+                event_onsets=event_onsets,
             )
             cell_results.append(r)
         results_by_signal[signal_type] = cell_results
@@ -444,6 +444,7 @@ def main():
                     dlc_provenance=dlc_provenance,
                     stage3_settings=stage3_settings,
                     roi_info={k: sync[k] for k in ("roi_types", "roi_keep") if k in sync},
+                    event_source=event_inputs(sync, n_rois, n_frames)[2],
                 )
 
                 # Upload to S3 with verify (or save locally for a trial run)
