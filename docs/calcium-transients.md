@@ -47,7 +47,10 @@ Per ROI (`hm2p.calcium.transients.detect_transients_single`):
 3. **Transient**: a peak of the smoothed trace at least `k` noise SDs above the
    resting level that stands out from the trace around it by at least `k` SDs
    (peak prominence, `scipy.signal.find_peaks`). Peaks closer than 0.3 s are one
-   transient. A peak on a masked frame is not reported.
+   transient. A transient is not reported if its largest value is on a masked
+   frame, or if its amplitude (below) is less than `k` SDs: a ripple on a
+   plateau, or the frames after a single dark frame (0.85 % of the peaks on the
+   run of 2026-12-18).
 4. **Measures**, on the unsmoothed trace unless stated:
 
 | Dataset in `transients/` | Meaning |
@@ -57,7 +60,7 @@ Per ROI (`hm2p.calcium.transients.detect_transients_single`):
 | `onset_frame`, `onset_time` | where the line through the steepest rise meets the base level (sub-frame) |
 | `peak_frame`, `peak_time` | largest value within one frame of the detected peak |
 | `amplitude` | peak minus base (dF/F) |
-| `half_decay_s` | time from the peak until the smoothed trace is half-way back to base |
+| `half_decay_s` | time from the peak until the smoothed trace is half-way back to base; for a transient of one or two frames, where the smoothed trace is at that level already at the peak, the unsmoothed trace is followed (1.5 % of transients) |
 | `end_frame`, `end_time` | first time after the peak that the smoothed trace is down to 20 % of the amplitude above base (or within one noise SD of base, if that is higher) |
 | `cut` | the next transient started before the end; `end_*` is NaN |
 | `width_s` | full width at half amplitude |
