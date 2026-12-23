@@ -260,10 +260,11 @@ python scripts/build_qc_reports_html.py --reports behaviour
   and differs from that order in 5. Not resolved.
 - **Head in maze units.** Stage 3 could store it, which would remove the fit.
 - **Sign of angular head velocity.** Check 5 shows that positive `ahv_deg_s`
-  is a turn to the left. `hm2p.analysis.ahv` documents positive as clockwise
-  and `hm2p.analysis.event_aligned.turn_events` labels positive onsets
-  `turn_right`. Those were not changed here: the labels are stored in
-  `analysis.h5` by stage 6.
+  is a turn to the left. `hm2p.analysis.ahv` described positive as clockwise
+  and `hm2p.analysis.event_aligned.turn_events` labelled positive onsets
+  `turn_right`; both were corrected on 2026-12-23 (`docs/hd-computation.md`,
+  "Zero and sign"). The labels are made by
+  `scripts/run_celltype_hypotheses.py` only; no pipeline stage stores them.
 - **Not stored.** The tables are computed when the page is collected. No stage
   writes them to a file.
 - **Video mirror.** Left and right assume the overhead video is not a mirror

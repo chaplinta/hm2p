@@ -503,7 +503,7 @@ Attributes stored on the root group:
 /speed_body_cm_s     (N,) float32 — body centroid speed, cm/s
 /x_maze              (N,) float32 — body x position, maze units (0–7)
 /y_maze              (N,) float32 — body y position, maze units (0–5)
-/ahv_deg_s           (N,) float32 — angular head velocity, deg/s
+/ahv_deg_s           (N,) float32 — angular head velocity, deg/s; positive = counter-clockwise seen from above (turn to the left)
 /active              (N,) bool    — frame-by-frame speed at or above the threshold (changes every few frames)
 /move_state          (N,) uint8   — 0 still, 1 on the spot, 2 travelling, 255 unknown (hm2p.kinematics.movement_states)
 /speed_head_smooth_cm_s (N,) float32 — head speed after a Savitzky-Golay filter on position, cm/s

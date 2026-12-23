@@ -184,7 +184,9 @@ with tab_summary:
     **Angular Head Velocity (AHV) analysis characterises:**
 
     1. **AHV tuning** — How does activity vary with rotation speed/direction?
-       - CW/CCW asymmetry index reveals directional preference
+       - CW/CCW asymmetry index reveals directional preference. Positive AHV is
+         counter-clockwise seen from above (a turn to the left); the index is
+         positive when activity is higher in turns to the left
        - Modulation depth indicates strength of AHV modulation
 
     2. **Anticipatory Time Delay (ATD)** — Does the cell predict head direction?

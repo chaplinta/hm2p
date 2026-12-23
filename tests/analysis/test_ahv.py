@@ -64,11 +64,11 @@ class TestAHVTuningCurve:
         # Should be symmetric around 0
         assert np.isclose(bc[0], -bc[-1], atol=bc[1] - bc[0])
 
-    def test_cw_biased_signal(self):
-        """Signal correlated with CW rotation should peak at positive AHV."""
+    def test_left_turn_biased_signal(self):
+        """Signal that rises with turns to the left (positive AHV) peaks at positive AHV."""
         rng = np.random.default_rng(42)
         ahv = rng.normal(0, 200, 3000)
-        # Signal proportional to CW rotation
+        # Signal proportional to counter-clockwise rotation
         signal = np.clip(ahv / 200 + rng.normal(0, 0.3, 3000), 0, None)
         mask = np.ones(3000, dtype=bool)
         tc, bc = ahv_tuning_curve(signal, ahv, mask, n_bins=30, smoothing_sigma=0)
@@ -89,13 +89,25 @@ class TestAHVModulationIndex:
         result = ahv_modulation_index(tc, bc)
         assert abs(result["asymmetry_index"]) < 0.1
 
-    def test_cw_biased(self):
-        """CW-biased tuning should have positive asymmetry index."""
+    def test_left_turn_biased(self):
+        """Tuning that peaks at positive AHV (turns to the left) has a positive index."""
         bc = np.linspace(-600, 600, 30)
         tc = np.exp(-((bc - 200) ** 2) / (2 * 100**2))  # Peak at +200
         result = ahv_modulation_index(tc, bc)
         assert result["asymmetry_index"] > 0
         assert result["preferred_ahv"] > 0
+        # positive AHV is counter-clockwise seen from above
+        assert result["ccw_mean"] > result["cw_mean"]
+
+    def test_means_and_index_from_a_step_curve(self):
+        """Clockwise mean from negative AHV, counter-clockwise from positive AHV."""
+        bc = np.array([-300.0, -100.0, 100.0, 300.0])
+        tc = np.array([1.0, 1.0, 3.0, 3.0])
+        result = ahv_modulation_index(tc, bc)
+        assert result["cw_mean"] == 1.0 and result["ccw_mean"] == 3.0
+        assert result["asymmetry_index"] == 0.5
+        mirrored = ahv_modulation_index(tc[::-1].copy(), bc)
+        assert mirrored["cw_mean"] == 3.0 and mirrored["asymmetry_index"] == -0.5
 
     def test_modulation_depth(self):
         bc = np.linspace(-600, 600, 30)

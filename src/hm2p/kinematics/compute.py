@@ -2058,6 +2058,10 @@ def compute_ahv(
     Returns
     -------
     (N,) float32 — angular head velocity in deg/s. NaN where HD is NaN.
+    Positive when the head turns counter-clockwise as seen from above (to the
+    left): the head direction of :func:`_ear_perpendicular_angle` is 0 for a
+    head facing the left of the image, 90 facing down the image, 180 facing
+    right and 270 facing up.
     """
     nan_mask = np.isnan(hd_deg)
 
