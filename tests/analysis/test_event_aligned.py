@@ -170,25 +170,44 @@ class TestMovementEvents:
 class TestTurnEvents:
     def test_left_and_right(self) -> None:
         ahv = np.zeros(100)
-        ahv[30:33] = 200.0  # CW -> right
-        ahv[60:63] = -150.0  # CCW -> left
+        ahv[30:33] = 200.0  # positive: counter-clockwise seen from above -> left
+        ahv[60:63] = -150.0  # negative: clockwise -> right
         ev = turn_events(ahv, FPS, threshold_deg_s=90.0, quiet_s=1.0)
-        np.testing.assert_array_equal(ev["turn_right"], [30])
-        np.testing.assert_array_equal(ev["turn_left"], [60])
+        np.testing.assert_array_equal(ev["turn_left"], [30])
+        np.testing.assert_array_equal(ev["turn_right"], [60])
+
+    def test_left_turn_in_the_image_gives_positive_ahv_and_turn_left(self) -> None:
+        """Ear positions of a head turning to its left in an image with y down."""
+        from hm2p.kinematics.compute import _ear_perpendicular_angle, compute_ahv
+
+        n = 90
+        t = np.arange(n) / FPS
+        # image angle of the heading (x right, y down); it falls in a turn to the left
+        phi = np.deg2rad(np.r_[np.full(40, 90.0), np.linspace(90.0, 0.0, 10), np.zeros(40)])
+        # the left ear lies a quarter turn counter-clockwise (as seen) of the heading
+        left = np.c_[np.sin(phi), -np.cos(phi)]
+        hd = _ear_perpendicular_angle(left[:, 0], left[:, 1], -left[:, 0], -left[:, 1])
+        assert hd[0] == pytest.approx(90.0) and hd[-1] == pytest.approx(180.0)  # down, then right
+        ahv = compute_ahv(hd, t).astype(np.float64)
+        # positive through the turn; the smoothing leaves a few deg/s of ringing at its ends
+        assert ahv[40:50].mean() > 50.0 and np.nanmin(ahv) > -10.0
+        ev = turn_events(ahv, FPS, threshold_deg_s=90.0, quiet_s=1.0)
+        assert ev["turn_left"].size == 1 and ev["turn_right"].size == 0
 
     def test_quiet_period_required(self) -> None:
         ahv = np.zeros(100)
         ahv[30:33] = 200.0
         ahv[36:39] = 200.0  # only 3 quiet frames before
         ev = turn_events(ahv, FPS, quiet_s=1.0)
-        np.testing.assert_array_equal(ev["turn_right"], [30])
+        np.testing.assert_array_equal(ev["turn_left"], [30])
+        assert ev["turn_right"].size == 0
 
     def test_nan_breaks_quiet(self) -> None:
         ahv = np.zeros(100)
         ahv[25] = np.nan
         ahv[30] = 200.0
         ev = turn_events(ahv, FPS, quiet_s=1.0)
-        assert ev["turn_right"].size == 0
+        assert ev["turn_left"].size == 0 and ev["turn_right"].size == 0
 
     def test_nan_onset_not_a_turn(self) -> None:
         ahv = np.full(50, np.nan)
@@ -200,12 +219,13 @@ class TestTurnEvents:
         ahv[30] = 200.0
         mask = np.ones(100, dtype=bool)
         mask[30] = False
-        assert turn_events(ahv, FPS, mask=mask)["turn_right"].size == 0
+        assert turn_events(ahv, FPS)["turn_left"].size == 1
+        assert turn_events(ahv, FPS, mask=mask)["turn_left"].size == 0
 
     def test_too_early(self) -> None:
         ahv = np.zeros(50)
         ahv[3] = 200.0
-        assert turn_events(ahv, FPS, quiet_s=1.0)["turn_right"].size == 0
+        assert turn_events(ahv, FPS, quiet_s=1.0)["turn_left"].size == 0
 
     def test_bad_threshold(self) -> None:
         with pytest.raises(ValueError):

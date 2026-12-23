@@ -355,9 +355,10 @@ def turn_events(
     ``|AHV| < threshold_deg_s`` (and was valid under *mask*, if given). The
     onset frame itself must be valid under *mask*.
 
-    Direction follows the sign convention of :mod:`hm2p.analysis.ahv`:
-    positive AHV is clockwise (viewed from above), labelled ``turn_right``;
-    negative AHV is counter-clockwise, labelled ``turn_left``.
+    Direction follows the sign of the head direction of stage 3
+    (:mod:`hm2p.analysis.ahv`): positive AHV is counter-clockwise viewed from
+    above, labelled ``turn_left``; negative AHV is clockwise, labelled
+    ``turn_right``. Until 2026-12-23 the two labels were exchanged.
 
     Parameters
     ----------
@@ -393,8 +394,8 @@ def turn_events(
     cand = frames[above & (frames >= q)]
     onsets = cand[(csum[cand] - csum[cand - q]) == q]
     return {
-        "turn_left": onsets[ahv[onsets] < 0].astype(np.int64),
-        "turn_right": onsets[ahv[onsets] > 0].astype(np.int64),
+        "turn_left": onsets[ahv[onsets] > 0].astype(np.int64),
+        "turn_right": onsets[ahv[onsets] < 0].astype(np.int64),
     }
 
 

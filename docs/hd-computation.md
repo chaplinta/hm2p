@@ -202,6 +202,42 @@ per-session `orientation` angle from `experiments.csv`. This corrects
 for camera placement variation between sessions so that 0° means the
 same real-world direction across all sessions.
 
+## Zero and sign
+
+In the frame of the tracked video (x to the right, y down), after the turn
+stage 3 applies for the session's orientation:
+
+| Head facing | `hd_deg` (wrapped) |
+| --- | --- |
+| left of the image (-x) | 0 |
+| down the image (+y) | 90 |
+| right of the image (+x) | 180 |
+| up the image (-y) | 270 |
+
+That is `hd_deg = 180 - atan2(dy, dx)` for a head pointing along `(dx, dy)` in
+image or maze coordinates. Head direction therefore increases when the head
+turns counter-clockwise as seen from above, taking the video as an unmirrored
+view: **positive `ahv_deg_s` is a turn to the left**, negative a turn to the
+right.
+
+Checked on 2026-12-23 against the turns of the maze route
+(`docs/maze-route.md`, check 5), whose left and right were named from video:
+in passes through a junction that do not come out of a dead end, head
+direction rises in 87 % of 1,431 left turns and falls in 92 % of 1,643 right
+turns, and left turns rise more often than right turns in 26 of 26 recordings.
+The relation of head direction to the direction of travel in maze coordinates
+is the same in all 26 recordings (movement page, "HD vs maze frame").
+
+Until 2026-12-23 `hm2p.analysis.ahv` described positive AHV as clockwise,
+`ahv_modulation_index` returned the clockwise and counter-clockwise means
+exchanged, and `hm2p.analysis.event_aligned.turn_events` labelled positive
+onsets `turn_right`. Tables made before then by
+`scripts/run_celltype_hypotheses.py` (event types `turn_left`, `turn_right`)
+have the two exchanged. The value of `ahv_asymmetry_index` is unchanged; it
+is positive when the rate is higher in turns to the left. No pipeline stage
+stores these labels: `kinematics.h5`, `sync.h5` and `analysis.h5` are not
+affected.
+
 ## Output
 
 The final HD signal is stored as:

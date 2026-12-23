@@ -3,6 +3,11 @@
 Computes AHV tuning curves and statistics. HD cells in RSP can show
 AHV modulation (anticipatory time delay, AHV tuning). Taube et al. (1990).
 
+Sign of AHV: the head direction of stage 3 (``hd_deg``) increases when the
+head turns counter-clockwise as seen from above, so positive AHV is a turn to
+the left and negative AHV a turn to the right (docs/hd-computation.md). Until
+2026-12-23 this module described positive as clockwise.
+
 All functions are pure numpy — no I/O.
 """
 
@@ -31,7 +36,9 @@ def compute_ahv(
     Returns
     -------
     ahv : (n_frames,) float
-        Angular head velocity in deg/s. Positive = CW, negative = CCW.
+        Angular head velocity in deg/s. With the head direction of stage 3,
+        positive = counter-clockwise seen from above (a turn to the left),
+        negative = clockwise (a turn to the right).
         First and last frames are set to 0.
     """
     hd = np.asarray(hd_deg, dtype=np.float64)
@@ -135,23 +142,29 @@ def ahv_modulation_index(
     Returns
     -------
     dict
-        ``"cw_mean"`` — mean rate during CW rotation.
-        ``"ccw_mean"`` — mean rate during CCW rotation.
-        ``"asymmetry_index"`` — (CW - CCW) / (CW + CCW), in [-1, 1].
+        ``"cw_mean"`` — mean rate during clockwise rotation (negative AHV,
+        turns to the right).
+        ``"ccw_mean"`` — mean rate during counter-clockwise rotation (positive
+        AHV, turns to the left).
+        ``"asymmetry_index"`` — (CCW - CW) / (CCW + CW), in [-1, 1]: the rate
+        at positive AHV minus that at negative AHV, over their sum. Positive
+        when the rate is higher in turns to the left. Its value is as before
+        2026-12-23; until then it was described as (CW - CCW) and the two
+        means were exchanged.
         ``"modulation_depth"`` — max - min of tuning curve.
         ``"preferred_ahv"`` — AHV with peak activity.
     """
     tc = tuning_curve.copy()
     valid = ~np.isnan(tc)
 
-    cw_mask = valid & (bin_centers > 0)
-    ccw_mask = valid & (bin_centers < 0)
+    ccw_mask = valid & (bin_centers > 0)  # positive AHV: counter-clockwise, to the left
+    cw_mask = valid & (bin_centers < 0)
 
     cw_mean = float(np.mean(tc[cw_mask])) if cw_mask.any() else 0.0
     ccw_mean = float(np.mean(tc[ccw_mask])) if ccw_mask.any() else 0.0
 
     denom = cw_mean + ccw_mean
-    asym = (cw_mean - ccw_mean) / denom if denom > 0 else 0.0
+    asym = (ccw_mean - cw_mean) / denom if denom > 0 else 0.0
 
     tc_valid = tc[valid]
     mod_depth = float(np.max(tc_valid) - np.min(tc_valid)) if len(tc_valid) > 0 else 0.0
