@@ -22,8 +22,14 @@ Turns are named from the mouse's point of view, taking the video as an
 unmirrored view from above. Maze units have x to the right and y down the
 image in every recording, so with the way in ``(dx_in, dy_in)`` and the way
 out ``(dx_out, dy_out)`` a positive ``dx_in * dy_out - dy_in * dx_out`` is a
-right turn. :func:`hm2p.maze.analysis.classify_turn` uses the opposite sign
-(a frame with y up), so its "left" is this module's "right" for these data.
+right turn. :func:`hm2p.maze.analysis.classify_turn` uses the same convention
+(it assumed y up until 2026-12-23).
+
+The name describes the path through the squares. When the mouse comes out of
+a dead end it has usually not turned to face the way out first, and its head
+then turns the other way from the name (in about four of five such passes;
+docs/maze-route.md). Along a corridor or up the stem the name is also the way
+the head turns.
 
 A junction pass corresponds to a "decision" at a T-junction in Rosenberg et
 al. 2021. "Mice in a labyrinth show rapid learning, sudden insight, and

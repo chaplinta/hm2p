@@ -2,7 +2,7 @@
 
 Rosenberg et al. studied mice in a 6-level binary labyrinth (63 T-junctions,
 64 dead ends). This module adapts their key analyses for the hm2p 7×5 rose
-maze (8 T-junctions, 6 dead ends, 23 accessible cells).
+maze (7 T-junctions, 9 dead ends, 23 accessible cells).
 
 Adapted metrics:
   - Exploration efficiency (new nodes per window)
@@ -130,8 +130,16 @@ def classify_turn(
 ) -> str:
     """Classify a turn at a T-junction.
 
+    Left and right are from the mouse's point of view, taking the video as an
+    unmirrored view from above. Maze coordinates have x to the right and y
+    down the image, so a positive cross product of the way in and the way out
+    is a right turn. Until 2026-12-23 this function assumed y up and returned
+    "left" for it; results made before then have left and right exchanged.
+    :func:`hm2p.maze.junctions.turn_direction` gives the same names, with
+    "straight" for "forward".
+
     Returns one of:
-        "left", "right", "back" — relative to direction of approach.
+        "left", "right", "back", "forward" — relative to direction of approach.
     """
     # Direction of approach
     dx_in = junction[0] - prev_cell[0]
@@ -141,8 +149,8 @@ def classify_turn(
     dx_out = next_cell[0] - junction[0]
     dy_out = next_cell[1] - junction[1]
 
-    # Cross product to determine turn direction
-    # cross > 0 → left turn, cross < 0 → right turn, cross == 0 → straight/back
+    # Cross product to determine turn direction (y runs down the image)
+    # cross > 0 → right turn, cross < 0 → left turn, cross == 0 → straight/back
     cross = dx_in * dy_out - dy_in * dx_out
 
     # Dot product to check forward/back
@@ -151,9 +159,9 @@ def classify_turn(
     if dot < 0:
         return "back"
     elif cross > 0:
-        return "left"
-    elif cross < 0:
         return "right"
+    elif cross < 0:
+        return "left"
     else:
         # Straight through (forward) — treat as continuation
         return "forward"

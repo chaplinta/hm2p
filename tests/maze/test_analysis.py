@@ -101,16 +101,15 @@ class TestExplorationEfficiency:
 
 
 class TestClassifyTurn:
-    def test_left_turn(self):
-        # Moving right (east), then turning north = left turn
-        turn = classify_turn((0, 0), (1, 0), (1, 1))
-        assert turn == "left"
-
     def test_right_turn(self):
-        # Moving right (east), then turning south... but south means y-1
-        # Moving up (north), then turning east = right turn
-        turn = classify_turn((1, 0), (1, 1), (2, 1))
+        # y runs down the image: moving right along x, then down the image, is a right turn
+        turn = classify_turn((0, 0), (1, 0), (1, 1))
         assert turn == "right"
+
+    def test_left_turn(self):
+        # moving down the image, then to the right of the image, is a left turn
+        turn = classify_turn((1, 0), (1, 1), (2, 1))
+        assert turn == "left"
 
     def test_back_turn(self):
         # Moving right, then going back left
