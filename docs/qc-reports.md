@@ -1,6 +1,7 @@
 # Data-quality reports
 
-Five standalone HTML pages for checking the processing of every session. Each
+Standalone HTML pages for checking the processing of every session, and one
+that describes the behaviour in the maze. Each
 page embeds its data and Plotly.js, so it opens offline from `file://`. The
 pages link to each other and must stay in the same folder (`docs/qc/`).
 
@@ -8,6 +9,7 @@ pages link to each other and must stay in the same folder (`docs/qc/`).
 | --- | --- | --- |
 | `qc-tracking.html` | 2b pose tracking | champion DLC `.h5` in `pose/{sub}/{ses}/` |
 | `qc-movement.html` | 3 kinematics | `kinematics/{sub}/{ses}/kinematics.h5` |
+| `qc-behaviour.html` | none: route through the maze, from the stage 3 output | `kinematics/{sub}/{ses}/kinematics.h5`, `metadata/experiments.csv` |
 | `qc-syllables.html` | 3b keypoint-MoSeq | `kinematics/{sub}/{ses}/syllables.npz` (+ provenance, `kinematics/kpms_model/`) |
 | `qc-rois.html` | 1 Suite2p run and ROI classification | `ca_extraction/{sub}/{ses}/suite2p/plane0/*.npy`, `calcium/{sub}/{ses}/ca.h5` |
 | `qc-spikes.html` | 4 calcium processing | `calcium/{sub}/{ses}/ca.h5` |
@@ -685,6 +687,23 @@ in these data ties a video frame to the DAQ clock other than the camera pulses.
 The step in the neuropil trace at the light switches is large enough to time in
 5 of 26 sessions and can be delayed by a response of the tissue, so it is shown
 as a coarse check only.
+
+### Maze route
+
+Added 2026-12-23 (`hm2p.qc.behaviour.summarise_behaviour`). This page is a
+description of the behaviour, not a check of a stage, and has no warning or
+problem levels. It shows the sequence of maze squares the head visited
+(`hm2p.maze.route`), the passes through the seven T-junctions
+(`hm2p.maze.junctions`) and measures of both for the whole recording, its
+thirds and the frames with the lights on and off
+(`hm2p.maze.route_measures`). Its sign-off column shows the row of the
+`movement` stage, whose output the route is made from. The rule, the checks
+against video and the first description are in
+[maze-route.md](maze-route.md).
+
+The comparisons of parts of the recording over animals are computed when the
+data are collected, over the recordings not marked `exclude` at that time; a
+rebuild with `--from-pages` keeps them as they were.
 
 ## Findings, first full run (2026-10-06, all 26 sessions)
 

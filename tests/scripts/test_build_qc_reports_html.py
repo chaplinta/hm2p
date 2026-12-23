@@ -154,6 +154,33 @@ def test_sync_page_has_checks_signoff_and_exclude_column():
         assert 'QC.excludeCol(s => nLevel(s, "bad"))' in page_template(name)
 
 
+def test_behaviour_page_has_the_route_plots_the_references_and_the_movement_signoff():
+    from build_qc_reports_html import SIGNOFF_STAGE
+
+    data = DOCS["behaviour"]()
+    data["signoff"] = {}
+    html = build_page("behaviour", data, "test-build", "/* plotly */")
+    for needle in (
+        'id="summary"',
+        "Summary and assessment",
+        "plot-map",
+        "plot-route",
+        "plot-disc",
+        "plot-choice",
+        "drawAcross",
+        "Movement sign-off",
+        "Methods &amp; References",
+        "doi:10.7554/eLife.66175",
+        "doi:10.1162/089976603321780272",
+        "doi:10.2307/3001968",
+    ):
+        assert needle in html
+    assert SIGNOFF_STAGE["behaviour"] == "movement"  # the route is made from the stage 3 output
+    assert '["qc-behaviour.html", "Maze route"]' in html  # the page is in the shared navigation
+    built = data_from_page(html)
+    assert len(built["maze"]["cells"]) == 23 and built["across"]["comparisons"]
+
+
 def test_templates_have_summary_wide_layout_and_browser():
     trk, roi = page_template("tracking"), page_template("rois")
     others = [page_template(n) for n in ("sync", "movement", "spikes", "syllables")]

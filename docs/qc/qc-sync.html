@@ -309,7 +309,7 @@ td .sub { color: var(--muted); font-weight: 400; }
       <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
       <div class="eyebrow">hm2p · data quality · stages 0 and 5 synchronisation</div>
       <h1>Synchronisation quality</h1>
-      <p class="meta">Camera, imaging and room-light pulse times from <span class="path">timestamps.h5</span> (stage 0) against <span class="path">kinematics.h5</span> and <span class="path">sync.h5</span> (stage 5), recomputed here independently of the status stage 5 stored. Current DLC champion: <span class="path" id="champion"></span>. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-21 · 0429c80.</p>
+      <p class="meta">Camera, imaging and room-light pulse times from <span class="path">timestamps.h5</span> (stage 0) against <span class="path">kinematics.h5</span> and <span class="path">sync.h5</span> (stage 5), recomputed here independently of the status stage 5 stored. Current DLC champion: <span class="path" id="champion"></span>. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built 2026-12-23 · f4ec42b.</p>
     </header>
 
     <section id="summary">
@@ -4318,6 +4318,7 @@ const QC = (() => {
   const PAGES = [
     ["qc-tracking.html", "Tracking"],
     ["qc-movement.html", "Movement metrics"],
+    ["qc-behaviour.html", "Maze route"],
     ["qc-syllables.html", "Syllables"],
     ["qc-rois.html", "Suite2p and cells"],
     ["qc-sync.html", "Synchronisation"],

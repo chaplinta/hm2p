@@ -4,6 +4,7 @@ const QC = (() => {
   const PAGES = [
     ["qc-tracking.html", "Tracking"],
     ["qc-movement.html", "Movement metrics"],
+    ["qc-behaviour.html", "Maze route"],
     ["qc-syllables.html", "Syllables"],
     ["qc-rois.html", "Suite2p and cells"],
     ["qc-sync.html", "Synchronisation"],

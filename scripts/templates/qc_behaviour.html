@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maze route and junction choices</title>
+<meta name="description" content="The route of each recording through the squares of the q-rose maze: moves, peeks, junction passes and choices, and how they change over the recording and with the room lights.">
+<!--__CSS__-->
+<!--__QCCSS__-->
+</head>
+<body>
+<div class="page">
+  <nav class="toc" aria-label="Contents">
+    <div class="toc-label">Contents</div>
+    <ol>
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#sessions">All recordings</a></li>
+      <li><a href="#across">Parts of the recording compared</a></li>
+      <li><a href="#session">One recording</a></li>
+      <li><a href="#junctions">Junction choices</a></li>
+      <li><a href="#measures">Measures by part</a></li>
+      <li><a href="#reading">How to read this</a></li>
+      <li><a href="#methods">Methods and references</a></li>
+    </ol>
+  </nav>
+  <main>
+    <header class="top">
+      <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
+      <div class="eyebrow">hm2p · behaviour · route through the maze</div>
+      <h1>Maze route and junction choices</h1>
+      <p class="meta">The sequence of maze squares the head visited in each recording, made from <span class="path">kinematics.h5</span> (stage 3, camera rate), with the junction passes and measures derived from it. Current DLC champion: <span class="path" id="champion"></span>. Recordings with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built __BUILD__.</p>
+    </header>
+
+    <section id="summary">
+      <h2>Summary and assessment</h2>
+      <p class="caption">Written 2026-12-23 from this page, for the stage 3 output of 2026-12-19. It is a first description, not a set of findings: about twenty measures are compared in two ways and no p-value is corrected. Numbers are for the 23 recordings not marked exclude (16 animals under one fibre), unless stated.</p>
+      <div class="prose">
+        <p><strong>Question: what does the mouse do in the maze, in terms that can later be set against the imaging: where it goes, what it does at junctions, and how that changes over a recording and with the room lights?</strong></p>
+        <p><strong>Assessment: the route is usable as a description of each recording.</strong> The rule removes the steps made by a head held at a doorway, the route covers nearly all usable frames, and the squares and turns agree with the video. The comparisons below say where to look next.</p>
+        <ul class="plain">
+          <li><strong>The route rule.</strong> With the head given the square it is in frame by frame, the 26 recordings have 27,020 moves, 6,975 of them a step into a square and back within half a second. With the doorway margin and the minimum stay there are 16,901 visits and 193 such steps. The route covers a median 99 % of the frames not marked as bad behaviour (lowest 88 %); 5 % of visits are filled in. Checked by eye on video before reading the route: 204 of 208 frames agree with the square of the route, including all 78 frames taken 0.2 s after a move; left and right agree in 10 of 10 passes.</li>
+          <li><strong>How much.</strong> 21 moves between squares per minute (7 to 39 across recordings), 10 junction passes per minute and 2 peeks per minute. 47 % of the time is in junction squares, 27 % in corridor squares and 23 % in dead ends.</li>
+          <li><strong>Coverage.</strong> All nine dead ends were entered in 20 of 23 recordings, after a median 4.2 minutes in the route; five of them within the first minute.</li>
+          <li><strong>No turn bias, and no preference for the arm visited longer ago.</strong> Coming in by the stem the mouse turned left in 47 % of passes (27 to 64 % across recordings; one animal gave 27 %, 32 % and 64 % in its three recordings). It took the arm it had left longer ago in 47 % of passes; 50 % is expected without memory of the route. Choice entropy is 1.11 bits against 1.58 for a random walk.</li>
+          <li><strong>What it does at each kind of junction</strong> (passes pooled over recordings). Along the middle corridor to the centre junction: straight on in 70 %, into the pillar in 27 %. Along a side column to a side junction: straight on in 54 %, into the middle corridor in 44 %. Out of a dead end at a corner junction: to the stem in 72 %, straight into the other dead end in 25 %. Up the stem to a corner junction: back down the stem in 20 %, without entering either dead end. Over all passes the mouse left by the arm it came in by in 7 %.</li>
+          <li><strong>Peeks.</strong> 12 % of junction passes have a peek. Of the peeks made during a pass, 71 % are into the arm the mouse neither came from nor then took.</li>
+          <li><strong>Over a recording</strong> (first third against last third). Moves fall from 27 to 15 per minute (lower in 15 of 16 animals), junction passes from 13 to 7 per minute, dead-end entries from 4.5 to 2.6 per minute and the squares used from 23 to 20.5. Passes with a pause rise from 8 to 18 % and the time in the junction from 0.9 to 1.6 s (higher in 14 of 16 animals each). Going back rises from 5.9 to 8.5 %. Turn direction and the choice of the arm left longer ago do not change. Time in the maze cannot be separated here from tiredness or from the pull of the fibre.</li>
+          <li><strong>Lights on against lights off.</strong> The amount of movement is the same (22.4 against 21.6 moves per minute, p 0.27). With the lights off there are fewer peeks (2.5 against 1.6 per minute, lower in 15 of 16 animals, p 0.001), less going back (8.0 against 6.0 %, p 0.011) and more going straight on from a bar arm (44 against 48 %, 13 of 16 animals, p 0.005).</li>
+          <li><strong>Not explained: more time on the right with the lights off.</strong> The share of time in the right three columns is 36 % with the lights on and 47 % with them off (higher in 13 of 16 animals, p 0.013). The head position is as complete with the lights off as with them on, the body position shows the same shift, and it is there in recordings of all three camera orientations, so it is not a loss of tracking on one side. The cause is not known.</li>
+          <li><strong>Exposure to the maze is not settled.</strong> The page orders the recordings of an animal by date. The exposure number in the sheet is filled in for 9 recordings and differs from that order in 5 (marked in the table): four first recordings by date are numbered 2 or 3, and one second recording is numbered 1. Nothing here should be read as first exposure until that is resolved.</li>
+        </ul>
+        <p><strong>Not covered.</strong> Any relation to the imaging. A reference for coverage, such as a random walk with the same number of moves. What the mouse does inside a square (rearing, grooming, scanning). The three recordings marked exclude are shown on the page and left out of the comparisons.</p>
+      </div>
+    </section>
+
+    <section id="sessions">
+      <h2>All recordings</h2>
+      <p class="caption">One row per recording, in order of date. Click a row to open that recording below. Every value is for the whole recording. The sign-off column is the row of the movement stage in <span class="path">metadata/qc_signoff.csv</span>, the stage whose output the route is made from. Nothing on this page has warning or problem levels: the shaded cell marks only a recording whose exposure number in the sheet differs from its position by date.</p>
+      <div class="table-wrap scroll" id="tbl"></div>
+      <p class="caption">"Recording of this animal, by date": position of the recording among the recordings of the animal listed in <span class="path">metadata/experiments.csv</span>. "Exposure number in the sheet": <span class="path">maze_session_num</span>, filled in for some recordings only. "Route covers": share of the frames not marked as bad behaviour that lie inside the route. "Squares filled in": share of visits that were not seen but lie between two squares that were. The other columns are explained under "How to read this".</p>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="strip-title">One measure over all recordings</span><label>Measure <select id="sel-metric"></select></label></div>
+        <div id="plot-strip" class="plot short" role="img" aria-labelledby="strip-title"></div>
+        <p class="caption">One point per recording; crosses are recordings marked <span class="path">exclude</span>. Click a point to open the recording. The two rows are the cell types of the animals, which are not expected to matter for these measures.</p>
+      </div>
+    </section>
+
+    <section id="across">
+      <h2>Parts of the recording compared</h2>
+      <p class="caption" id="across-note"></p>
+      <div class="picker"><label>Compare <select id="sel-cmp"></select></label><span class="stat" id="across-stat"></span></div>
+      <div class="two">
+        <div class="table-wrap scroll" id="across-tbl"></div>
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title" id="pair-title">One measure, per animal</span><label>Measure <select id="sel-pair"></select></label></div>
+          <div id="plot-pair" class="plot" role="img" aria-labelledby="pair-title"></div>
+          <p class="caption">One line per animal under one fibre (the mean of its recordings). The thick line joins the medians. Click a row of the table to show that measure.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="session">
+      <div class="picker"><label>Recording <select id="sel-session"></select></label><label>Part <select id="sel-block"></select></label><span class="stat" id="sess-stat"></span></div>
+      <h2>One recording</h2>
+      <div id="sess-callout"></div>
+      <div class="two">
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title" id="map-title">Time per square and moves between squares</span></div>
+          <div id="plot-map" class="plot xtall" role="img" aria-labelledby="map-title"></div>
+          <p class="caption">Drawn as in the video: x to the right, y down. Colour: seconds of the route in the square, for the chosen part of the recording. Lines: moves between two squares, both directions together, thicker for more. Thick bars are walls between squares that touch. Labels are column,row of the square.</p>
+        </div>
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title" id="disc-title">Dead ends entered against time in the route</span></div>
+          <div id="plot-disc" class="plot xtall" role="img" aria-labelledby="disc-title"></div>
+          <p class="caption">Each step is the first entry of one of the nine dead ends, over the whole recording. Time is minutes inside the route, so stretches without position do not count.</p>
+        </div>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="route-title">The route over the recording</span></div>
+        <div id="plot-route" class="plot xtall" role="img" aria-labelledby="route-title"></div>
+        <p class="caption">Each horizontal stretch is one stay in a square. Squares are ordered along a walk through the maze, so that connected squares lie close; D is a dead end, J a junction, c a corridor square. Circles are peeks, drawn at the square peeked into. Gaps in the line are breaks of the route. Grey shading: lights off. Red shading: marked as bad behaviour in the sheet, which the route leaves out.</p>
+      </div>
+    </section>
+
+    <section id="junctions">
+      <h2>Junction choices</h2>
+      <p class="caption">Passes of the chosen recording and part, by junction and by the arm the mouse came in by. Left and right are from the mouse's point of view. "Stem" is the arm with no arm opposite it; the other two are the bar.</p>
+      <div class="two">
+        <div class="table-wrap scroll" id="junc-tbl"></div>
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title" id="choice-title">Choice by kind of junction and way in</span></div>
+          <div id="plot-choice" class="plot" role="img" aria-labelledby="choice-title"></div>
+          <p class="caption">Share of passes. From the stem the mouse can go left, right or back; from a bar arm it can go straight on, turn into the stem, or go back. Numbers under the bars are passes.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="measures">
+      <h2>Measures by part of the recording</h2>
+      <div class="table-wrap"><table class="compact" id="meas-table"><thead></thead><tbody></tbody></table></div>
+    </section>
+
+    <section id="reading">
+      <h2>How to read this</h2>
+      <ul class="plain">
+        <li><strong>The route.</strong> The maze is 23 squares. The route is the sequence of squares the head was in. A move to the next square counts once the head has been at least 0.15 of a square past the doorway, and clear of the other doorways, for three frames; it is timed at the frame the head crossed the doorway. Without this margin a head held at a doorway makes dozens of moves.</li>
+        <li><strong>Head, not body.</strong> The tracked point is the head. The body centre often stays outside the end square of a dead end that the head enters.</li>
+        <li><strong>Peeks.</strong> A peek is a look into the next square and back in which the head went less than half a square past the doorway. Peeks are not part of the route; they are counted on the square they were made from.</li>
+        <li><strong>Junction pass.</strong> One stay in one of the seven T-junctions, with the square the mouse came from and the square it left to. A stay at the start or end of a stretch of route is not a pass.</li>
+        <li><strong>Kinds of junction.</strong> Corner junctions (four) have two dead ends as bar arms. Side junctions (two) join a side column to the middle corridor. The centre junction has the pillar, which ends in a dead end, as its stem.</li>
+        <li><strong>Took the arm left longer ago.</strong> Of the two arms on offer (not the one the mouse came in by), the one it was in less recently. 50 % is what a mouse without memory of its route would give.</li>
+        <li><strong>Choice entropy.</strong> How unpredictable the arm out is, given the junction and the arm in. A random walk gives 1.58 bits; a mouse that always does the same thing at each junction gives 0. Not given with fewer than 30 passes.</li>
+        <li><strong>Pause.</strong> A pass in which the mouse was still for half a second or more, by the movement state of stage 3.</li>
+        <li><strong>Parts of the recording.</strong> Thirds are thirds of the frames. Light and dark are the frames with the room lights on and off. Rates are per minute inside the route in that part.</li>
+        <li><strong>Breaks and filled-in squares.</strong> Where the head position is missing for more than a second, or reappears more than two squares away, the route is cut and starts again. Where it reappears two squares away, the square between is filled in.</li>
+        <li><strong>What limits this.</strong> The route is only as good as the head position of stage 3. Frames with the head further than one square from the body centre are treated as missing, which removes most keypoints placed on the fibre, not all.</li>
+      </ul>
+    </section>
+
+    <section id="methods">
+      <h2>Methods and references</h2>
+      <details open>
+        <summary>Methods &amp; References</summary>
+        <div class="prose">
+          <p>Route: <span class="path">hm2p.maze.route</span> (<span class="path">build_route</span>, <span class="path">remove_peeks</span>). Junction passes: <span class="path">hm2p.maze.junctions</span>. Measures and the paired tests: <span class="path">hm2p.maze.route_measures</span>. Summary for this page: <span class="path">hm2p.qc.behaviour</span>. Data collection: <span class="path">scripts/make_qc_reports.py</span>; page: <span class="path">scripts/build_qc_reports_html.py</span>. Description and checks: <span class="path">docs/maze-route.md</span>.</p>
+          <p>Settings of the route, the same for every recording: <span id="params"></span>.</p>
+          <p>Head position in maze units is not stored by stage 3. The map from mm to maze units is fitted on the body centre, which is stored in both, and applied to the head position in mm.</p>
+          <p>References:</p>
+          <ul class="plain">
+            <li>Division of a maze into nodes, node sequences and turning decisions at T-junctions: Rosenberg et al. 2021. "Mice in a labyrinth show rapid learning, sudden insight, and efficient exploration." eLife 10:e66175. doi:10.7554/eLife.66175. Code: github.com/markusmeister/Rosenberg-2021-Repository. The doorway margin, the minimum stay and the peek definition are specific to this project.</li>
+            <li>Entropy with the correction for few samples: Miller 1955. "Note on the bias of information estimates." In: Information Theory in Psychology: Problems and Methods II-B, ed. H. Quastler, Free Press, pp. 95-100 (book chapter, no DOI). Paninski 2003. "Estimation of entropy and mutual information." Neural Computation 15(6):1191-1253. doi:10.1162/089976603321780272.</li>
+            <li>Paired comparisons: Wilcoxon 1945. "Individual comparisons by ranking methods." Biometrics Bulletin 1(6):80-83. doi:10.2307/3001968 (as implemented in scipy.stats.wilcoxon).</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+    <footer>Generated from the hm2p repository. All data are loaded from the pipeline outputs; nothing on this page is simulated.</footer>
+  </main>
+</div>
+<!--__PLOTLY__-->
+<!--__QCJS__-->
+<script>
+const DATA = /*__DATA__*/null;
+const S = DATA.sessions;
+const MZ = DATA.maze || { cells: [], types: [], edges: [], walls: [], junctions: [], order: [] };
+const AC = DATA.across || { n_recordings: 0, units: [], comparisons: [] };
+const get = id => S.find(s => s.exp_id === id);
+const ov = (s, k) => (s.overview ? s.overview[k] : null);
+const CHOICES = ["back", "left", "right", "straight"];
+const BLOCKS = [["all", "whole recording"], ["third1", "first third"], ["third2", "middle third"], ["third3", "last third"], ["light", "lights on"], ["dark", "lights off"]];
+const BLOCK_LABEL = Object.fromEntries(BLOCKS);
+/* measure -> [label, decimals or "%"] */
+const M = {
+  route_min: ["Time in the route (min)", 1],
+  moves_per_min: ["Moves between squares per min", 1],
+  peeks_per_min: ["Peeks per min", 2],
+  squares_1s: ["Squares used for 1 s or more (of 23)", 0],
+  occupancy_entropy_bits: ["Spread of time over squares (bits)", 2],
+  time_dead_end: ["Time in dead ends", "%"],
+  time_junction: ["Time in junctions", "%"],
+  time_corridor: ["Time in corridor squares", "%"],
+  time_left: ["Time in the left three columns", "%"],
+  time_middle: ["Time in the middle column", "%"],
+  time_right: ["Time in the right three columns", "%"],
+  dead_end_entries_per_min: ["Dead-end entries per min", 2],
+  dead_ends_entered: ["Dead ends entered (of 9)", 0],
+  passes: ["Junction passes", 0],
+  passes_per_min: ["Junction passes per min", 1],
+  back_share: ["Went back the way it came", "%"],
+  stem_entries: ["Passes from the stem that turned", 0],
+  left_share_from_stem: ["Turned left, from the stem", "%"],
+  corner_stem_entries: ["The same, corner junctions only", 0],
+  left_share_corner: ["Turned left, corner junctions", "%"],
+  bar_entries: ["Passes from a bar arm that did not go back", 0],
+  straight_share_from_bar: ["Went straight on, from a bar arm", "%"],
+  least_recent_n: ["Passes with one arm left longer ago", 0],
+  least_recent_share: ["Took the arm left longer ago", "%"],
+  pass_with_peek_share: ["Passes with a peek", "%"],
+  pass_paused_share: ["Passes with a pause", "%"],
+  pass_dwell_median_s: ["Time in the junction, median (s)", 2],
+  choice_entropy_bits: ["Choice entropy (bits)", 2],
+  min_to_5_dead_ends: ["Route time to 5 dead ends (min)", 2],
+  min_to_all_dead_ends: ["Route time to all 9 dead ends (min)", 2],
+};
+const fm = (k, v) => (M[k][1] === "%" ? QC.pct(v, 1) : QC.fmt(v, M[k][1]));
+const cellName = i => (i >= 0 && MZ.cells[i] ? `${MZ.cells[i][0]},${MZ.cells[i][1]}` : "—");
+const TYPE_LETTER = { dead_end: "D", t_junction: "J", corridor: "c", crossroads: "X" };
+const JUNC = Object.fromEntries(MZ.junctions.map(j => [j.square, j]));
+const ROLE_ORDER = ["corner", "side", "centre"];
+
+/* ---- all recordings ---- */
+const mcol = (key, extra) => Object.assign({ key, label: M[key][0], fmt: v => fm(key, v) }, extra || {});
+const COLS = [
+  { key: "date_rank", label: "Recording of this animal, by date", fmt: v => (QC.isNum(v) ? String(v) : "—") },
+  { label: "Exposure number in the sheet", noStrip: true,
+    get: s => (!s.overview || !QC.isNum(s.overview.sheet_exposure) ? null : s.overview.sheet_exposure === s.overview.date_rank ? 0 : 1),
+    fmt: (v, s) => (v === null || v === undefined ? "—" : `${ov(s, "sheet_exposure")}${v === 1 ? " (differs)" : ""}`),
+    flag: v => (v === 1 ? "warn" : null), title: "maze_session_num of experiments.csv; marked where it differs from the position by date" },
+  { key: "duration_min", label: "Length (min)", fmt: v => QC.fmt(v, 1) },
+  mcol("route_min"),
+  { key: "route_frac", label: "Route covers", fmt: v => QC.pct(v, 1) },
+  mcol("moves_per_min"), mcol("passes_per_min"), mcol("peeks_per_min"),
+  mcol("time_junction"), mcol("time_corridor"), mcol("time_dead_end"),
+  mcol("squares_1s"), mcol("dead_ends_entered"), mcol("min_to_all_dead_ends"),
+  mcol("back_share"), mcol("left_share_from_stem"), mcol("straight_share_from_bar"), mcol("least_recent_share"),
+  mcol("choice_entropy_bits"), mcol("pass_paused_share"), mcol("pass_with_peek_share"), mcol("pass_dwell_median_s"),
+  { key: "n_gap_breaks", label: "Breaks: no position", fmt: v => QC.fmt(v, 0) },
+  { key: "n_jump_breaks", label: "Breaks: jump", fmt: v => QC.fmt(v, 0) },
+  { key: "filled_frac", label: "Squares filled in", fmt: v => QC.pct(v, 1) },
+];
+const HEAD_COLS = [
+  { label: "Movement sign-off", noStrip: true, get: s => QC.signoffRank(QC.signoff(DATA, s.exp_id)), fmt: (v, s) => QC.signoffChip(QC.signoff(DATA, s.exp_id)),
+    title: "Status of this recording for the movement stage in metadata/qc_signoff.csv; hover for the date and note" },
+];
+
+/* ---- parts of the recording compared ---- */
+function cmpOf() { return AC.comparisons.find(c => c.key === document.getElementById("sel-cmp").value); }
+function drawAcross() {
+  const c = cmpOf();
+  const tbl = document.getElementById("across-tbl");
+  if (!c) { tbl.innerHTML = '<p class="empty">No comparison in the collected data.</p>'; QC.empty(document.getElementById("plot-pair"), "No comparison in the collected data."); return; }
+  const a = BLOCK_LABEL[c.first], b = BLOCK_LABEL[c.second];
+  document.getElementById("across-stat").textContent = `${AC.units.length} animals (under one fibre each) from ${AC.n_recordings} recordings`;
+  const sel = document.getElementById("sel-pair");
+  const cur = sel.value;
+  sel.innerHTML = c.rows.map(r => `<option value="${r.measure}">${QC.esc(M[r.measure][0])}</option>`).join("");
+  if (c.rows.some(r => r.measure === cur)) sel.value = cur;
+  const body = c.rows.map(r => `<tr class="pick" tabindex="0" data-m="${r.measure}" aria-selected="${r.measure === sel.value}"><td>${QC.esc(M[r.measure][0])}</td><td class="num">${fm(r.measure, r.median_first)}</td><td class="num">${fm(r.measure, r.median_second)}</td><td class="num">${r.n_higher} of ${r.n}</td><td class="num">${QC.isNum(r.p) ? (r.p < 0.001 ? "&lt; 0.001" : Number(r.p).toFixed(3)) : "—"}</td></tr>`).join("");
+  tbl.innerHTML = `<table class="compact"><thead><tr><th>Measure</th><th>${QC.esc(a)}, median</th><th>${QC.esc(b)}, median</th><th>Animals higher in ${QC.esc(b)}</th><th>p</th></tr></thead><tbody>${body}</tbody></table>`;
+  tbl.querySelectorAll("tr.pick").forEach(tr => {
+    const pick = () => { sel.value = tr.dataset.m; drawAcross(); };
+    tr.addEventListener("click", pick);
+    tr.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+  });
+  const r = c.rows.find(x => x.measure === sel.value) || c.rows[0];
+  if (!r) { QC.empty(document.getElementById("plot-pair"), "No measure to show."); return; }
+  const pct = M[r.measure][1] === "%", k = pct ? 100 : 1;
+  const traces = r.first.map((v, i) => ({ type: "scatter", mode: "lines+markers", x: [a, b], y: [v, r.second[i]].map(u => (QC.isNum(u) ? u * k : null)),
+    line: { width: 1, color: QC.css("--muted") }, marker: { size: 6, color: QC.css("--muted") }, opacity: 0.7,
+    hovertemplate: `${QC.esc((AC.units[i] || {}).name || "")}: %{y:.3g}<extra></extra>` }));
+  traces.push({ type: "scatter", mode: "lines+markers", x: [a, b], y: [r.median_first, r.median_second].map(u => (QC.isNum(u) ? u * k : null)),
+    line: { width: 4, color: QC.css("--s1") }, marker: { size: 10, color: QC.css("--s1") }, hovertemplate: "median: %{y:.3g}<extra></extra>" });
+  const lay = QC.layout({ margin: { l: 64, r: 14, t: 10, b: 44 } });
+  lay.xaxis.type = "category";
+  lay.yaxis.title = QC.axTitle(M[r.measure][0] + (pct ? " (%)" : ""));
+  QC.plot("plot-pair", traces, lay);
+}
+
+/* ---- one recording ---- */
+const blockOf = () => document.getElementById("sel-block").value;
+function passIn(p, i, block) {
+  if (block === "all") return true;
+  if (block.startsWith("third")) return p.third[i] === Number(block.slice(5));
+  return block === "light" ? p.light[i] === 1 : p.light[i] === 0;
+}
+
+function drawMap(d, block) {
+  const div = document.getElementById("plot-map");
+  const b = d.blocks[block];
+  if (!b) { QC.empty(div, "This recording has no " + BLOCK_LABEL[block] + " part."); return; }
+  const nc = 1 + Math.max(...MZ.cells.map(c => c[0])), nr = 1 + Math.max(...MZ.cells.map(c => c[1]));
+  const z = Array.from({ length: nr }, () => new Array(nc).fill(null));
+  const txt = Array.from({ length: nr }, () => new Array(nc).fill(""));
+  MZ.cells.forEach(([c, r], i) => { z[r][c] = b.occ_s[i]; txt[r][c] = `${c},${r} (${(MZ.types[i] || "").replace("_", " ")})`; });
+  const traces = [{ type: "heatmap", z, text: txt, x: Array.from({ length: nc }, (_, i) => i + 0.5), y: Array.from({ length: nr }, (_, i) => i + 0.5),
+    colorscale: [[0, QC.css("--seq-lo")], [0.5, QC.css("--seq-mid")], [1, QC.css("--seq-hi")]], zmin: 0, xgap: 3, ygap: 3, hoverongaps: false,
+    colorbar: { thickness: 12, title: { text: "seconds", side: "right" }, outlinewidth: 0 }, hovertemplate: "square %{text}<br>%{z:.1f} s<extra></extra>" }];
+  const n = {};
+  b.moves.forEach(([i, j, k]) => { n[`${i}-${j}`] = k; });
+  const both = MZ.edges.map(([i, j]) => [i, j, n[`${i}-${j}`] || 0, n[`${j}-${i}`] || 0]);
+  const top = Math.max(1, ...both.map(e => e[2] + e[3]));
+  both.forEach(([i, j, ij, ji]) => {
+    if (ij + ji === 0) return;
+    const [x0, y0] = MZ.cells[i], [x1, y1] = MZ.cells[j];
+    traces.push({ type: "scatter", mode: "lines", x: [x0 + 0.5, x1 + 0.5], y: [y0 + 0.5, y1 + 0.5], hoverinfo: "skip",
+      line: { width: 1 + 9 * (ij + ji) / top, color: QC.css("--s2") }, opacity: 0.75 });
+    traces.push({ type: "scatter", mode: "markers", x: [(x0 + x1) / 2 + 0.5], y: [(y0 + y1) / 2 + 0.5], marker: { size: 12, opacity: 0 },
+      hovertemplate: `${cellName(i)} → ${cellName(j)}: ${ij}<br>${cellName(j)} → ${cellName(i)}: ${ji}<extra></extra>` });
+  });
+  traces.push({ type: "scatter", mode: "text", x: MZ.cells.map(c => c[0] + 0.18), y: MZ.cells.map(c => c[1] + 0.14), text: MZ.cells.map(c => `${c[0]},${c[1]}`),
+    textfont: { size: 10, color: QC.css("--muted") }, hoverinfo: "skip" });
+  const walls = MZ.walls.map(([i, j]) => {
+    const [x0, y0] = MZ.cells[i], [x1, y1] = MZ.cells[j];
+    return x1 !== x0 ? { type: "line", x0: Math.max(x0, x1), x1: Math.max(x0, x1), y0, y1: y0 + 1, line: { width: 5, color: QC.css("--ink") } }
+      : { type: "line", x0, x1: x0 + 1, y0: Math.max(y0, y1), y1: Math.max(y0, y1), line: { width: 5, color: QC.css("--ink") } };
+  });
+  const lay = QC.layout({ shapes: walls, margin: { l: 30, r: 10, t: 10, b: 30 } });
+  lay.xaxis = Object.assign(lay.xaxis, { range: [0, nc], showgrid: false, zeroline: false, tickvals: Array.from({ length: nc }, (_, i) => i + 0.5), ticktext: Array.from({ length: nc }, (_, i) => String(i)), constrain: "domain" });
+  lay.yaxis = Object.assign(lay.yaxis, { range: [nr, 0], showgrid: false, zeroline: false, tickvals: Array.from({ length: nr }, (_, i) => i + 0.5), ticktext: Array.from({ length: nr }, (_, i) => String(i)), scaleanchor: "x", constrain: "domain" });
+  QC.plot(div, traces, lay);
+}
+
+function drawRoute(d) {
+  const div = document.getElementById("plot-route");
+  const r = d.route;
+  if (!r.square.length) { QC.empty(div, "No route in this recording."); return; }
+  const pos = {};
+  MZ.order.forEach((sq, k) => { pos[sq] = k; });
+  const x = [], y = [];
+  r.square.forEach((sq, i) => {
+    if (r.start[i] && i > 0) { x.push(null); y.push(null); }
+    x.push(r.t_in[i] / 60, r.t_out[i] / 60); y.push(pos[sq], pos[sq]);
+  });
+  const traces = [{ type: "scattergl", mode: "lines", x, y, line: { width: 1.5, color: QC.css("--s1") }, hoverinfo: "skip", connectgaps: false },
+    { type: "scattergl", mode: "markers", x: r.t_in.map(t => t / 60), y: r.square.map(sq => pos[sq]), marker: { size: 5, color: QC.css("--s1"), opacity: 0 },
+      text: r.square.map((sq, i) => `${cellName(sq)}: ${QC.fmt(r.t_out[i] - r.t_in[i], 1)} s${r.filled[i] ? " (filled in)" : ""}`), hovertemplate: "%{x:.2f} min · %{text}<extra></extra>" },
+    { type: "scattergl", mode: "markers", x: d.peeks.t.map(t => t / 60), y: d.peeks.into.map(sq => pos[sq]), marker: { size: 6, symbol: "circle-open", color: QC.css("--s2"), line: { width: 1.5 } },
+      text: d.peeks.into.map((sq, i) => `peek into ${cellName(sq)} from ${cellName(d.peeks.from[i])}`), hovertemplate: "%{x:.2f} min · %{text}<extra></extra>" }];
+  const band = (color, opacity) => ([a, b]) => ({ type: "rect", xref: "x", yref: "paper", x0: a / 60, x1: b / 60, y0: 0, y1: 1, fillcolor: QC.css(color), opacity, line: { width: 0 }, layer: "below" });
+  const shapes = (d.dark || []).map(band("--dark-c", 0.12)).concat((d.bad || []).map(band("--bad", 0.14)));
+  const lay = QC.layout({ shapes, margin: { l: 64, r: 14, t: 10, b: 44 } });
+  lay.xaxis.title = QC.axTitle("time (min)");
+  lay.yaxis = Object.assign(lay.yaxis, { tickvals: MZ.order.map((_, k) => k), ticktext: MZ.order.map(sq => `${cellName(sq)} ${TYPE_LETTER[MZ.types[sq]] || ""}`), range: [MZ.order.length - 0.5, -0.5], tickfont: { size: 10 } });
+  QC.plot(div, traces, lay);
+}
+
+function drawDiscovery(d) {
+  const div = document.getElementById("plot-disc");
+  const f = (d.discovery_min || []).slice().sort((a, b) => a.min - b.min);
+  if (!f.length) { QC.empty(div, "No dead end was entered."); return; }
+  const total = d.blocks.all.measures.route_min;
+  const nDead = MZ.types.filter(t => t === "dead_end").length;
+  const x = [0].concat(f.map(e => e.min), QC.isNum(total) ? [total] : []), y = [0].concat(f.map((_, i) => i + 1), QC.isNum(total) ? [f.length] : []);
+  const lay = QC.layout({ shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: nDead, y1: nDead, line: { dash: "dash", width: 1, color: QC.css("--muted") } }] });
+  lay.xaxis.title = QC.axTitle("time in the route (min)"); lay.yaxis.title = QC.axTitle("dead ends entered"); lay.yaxis.range = [0, nDead + 0.5];
+  QC.plot(div, [{ type: "scatter", mode: "lines", x, y, line: { shape: "hv", width: 2, color: QC.css("--s1") }, hoverinfo: "skip" },
+    { type: "scatter", mode: "markers", x: f.map(e => e.min), y: f.map((_, i) => i + 1), marker: { size: 8, color: QC.css("--s1") }, text: f.map(e => cellName(e.square)), hovertemplate: "dead end %{text}: %{x:.2f} min<extra></extra>" }], lay);
+}
+
+function drawJunctions(d, block) {
+  const p = d.passes, rows = {};
+  const byRole = {};
+  p.junction.forEach((j, i) => {
+    if (!passIn(p, i, block)) return;
+    const info = JUNC[j] || { role: "?", stem: -1 };
+    const key = `${j}|${p.arm_in[i]}`;
+    const r = rows[key] || (rows[key] = { j, arm: p.arm_in[i], role: info.role, entry: p.arm_in[i] === info.stem ? "stem" : "bar", n: 0, c: [0, 0, 0, 0], peek: 0, paused: 0, dwell: [] });
+    r.n++; r.c[p.choice[i]]++; r.peek += p.n_peeks[i] > 0 ? 1 : 0; r.paused += p.paused[i]; r.dwell.push(p.dwell[i]);
+    const rk = `${info.role}|${r.entry}`;
+    const g = byRole[rk] || (byRole[rk] = { n: 0, c: [0, 0, 0, 0] });
+    g.n++; g.c[p.choice[i]]++;
+  });
+  const list = Object.values(rows).sort((a, b) => (ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role)) || (a.j - b.j) || (a.entry === b.entry ? a.arm - b.arm : a.entry === "stem" ? -1 : 1));
+  const cnt = (r, k) => (r.c[k] ? `${r.c[k]} <span class="sub">${(100 * r.c[k] / r.n).toFixed(0)} %</span>` : '<span class="na">0</span>');
+  const el = document.getElementById("junc-tbl");
+  el.innerHTML = list.length ? `<table class="compact"><thead><tr><th>Junction</th><th>Kind</th><th>Came in by</th><th>Passes</th><th>Back</th><th>Left</th><th>Right</th><th>Straight</th><th>With a peek</th><th>With a pause</th><th>Median time (s)</th></tr></thead><tbody>${list.map(r =>
+    `<tr><td>${cellName(r.j)}</td><td>${QC.esc(r.role)}</td><td>${cellName(r.arm)} <span class="sub">${r.entry}</span></td><td class="num">${r.n}</td><td class="num">${cnt(r, 0)}</td><td class="num">${cnt(r, 1)}</td><td class="num">${cnt(r, 2)}</td><td class="num">${cnt(r, 3)}</td><td class="num">${r.peek}</td><td class="num">${r.paused}</td><td class="num">${QC.fmt(QC.median(r.dwell), 2)}</td></tr>`).join("")}</tbody></table>`
+    : `<p class="empty">No junction pass in the ${QC.esc(BLOCK_LABEL[block])} of this recording.</p>`;
+  const cats = [], keys = [];
+  ROLE_ORDER.forEach(role => ["stem", "bar"].forEach(en => { if (byRole[`${role}|${en}`]) { keys.push(`${role}|${en}`); cats.push(`${role}<br>from ${en === "stem" ? "the stem" : "a bar arm"}<br>n = ${byRole[`${role}|${en}`].n}`); } }));
+  const div = document.getElementById("plot-choice");
+  if (!keys.length) { QC.empty(div, "No junction pass in this part."); return; }
+  const colors = [QC.css("--muted"), QC.css("--s1"), QC.css("--s2"), QC.css("--s3")];
+  const traces = CHOICES.map((name, k) => ({ type: "bar", name, x: cats, y: keys.map(key => 100 * byRole[key].c[k] / byRole[key].n), marker: { color: colors[k] },
+    customdata: keys.map(key => byRole[key].c[k]), hovertemplate: `${name}: %{y:.0f} % (%{customdata})<extra></extra>` }));
+  const lay = QC.layout({ barmode: "stack", showlegend: true, margin: { l: 56, r: 14, t: 30, b: 70 } });
+  lay.yaxis.title = QC.axTitle("share of passes (%)"); lay.yaxis.range = [0, 100];
+  QC.plot(div, traces, lay);
+}
+
+function drawMeasures(d) {
+  const have = BLOCKS.filter(([k]) => d.blocks[k]);
+  document.querySelector("#meas-table thead").innerHTML = `<tr><th>Measure</th>${have.map(([, l]) => `<th>${QC.esc(l)}</th>`).join("")}</tr>`;
+  document.querySelector("#meas-table tbody").innerHTML = Object.keys(M).map(k =>
+    `<tr><td>${QC.esc(M[k][0])}</td>${have.map(([b]) => { const v = d.blocks[b].measures[k]; return `<td class="num${QC.isNum(v) ? "" : " na"}">${fm(k, v)}</td>`; }).join("")}</tr>`).join("");
+}
+
+function drawSession(id) {
+  const s = get(id);
+  if (!s || !s.summary) return;
+  const d = s.summary, st = d.stats, sh = d.sheet || {}, block = blockOf();
+  document.getElementById("sess-stat").textContent = `${QC.fmt((d.duration_s || 0) / 60, 1)} min · ${Number(st.n_stays).toLocaleString()} stays · ${Number(st.n_passes).toLocaleString()} junction passes · ${Number(st.n_peeks).toLocaleString()} peeks`;
+  const so = QC.signoff(DATA, id);
+  const differs = QC.isNum(sh.maze_session_num) && sh.maze_session_num !== sh.date_rank;
+  document.getElementById("sess-callout").innerHTML =
+    `<p class="callout ${differs ? "" : "ok"}"><strong>Movement sign-off:</strong> ${QC.signoffChip(so)}${so && so.date_checked ? " " + QC.esc(so.date_checked) : ""}${so && so.notes ? " · " + QC.esc(so.notes) : ""}`
+    + `<br><strong>Exposure:</strong> recording ${sh.date_rank ?? "—"} of this animal by date${QC.isNum(sh.days_since_first) && sh.date_rank > 1 ? ` (${QC.fmt(sh.days_since_first, 1)} days after its first)` : ""}; exposure number in the sheet: ${QC.isNum(sh.maze_session_num) ? sh.maze_session_num + (differs ? " (differs from the position by date)" : "") : "not filled in"}; fibre ${QC.esc(sh.fibre || "—")}.`
+    + `<br><strong>Route:</strong> covers ${QC.pct(st.route_frac, 1)} of the frames not marked as bad behaviour (${QC.pct(st.position_frac, 1)} have a position); ${Number(st.n_visits).toLocaleString()} visits, of which ${Number(st.n_peeks).toLocaleString()} peeks and ${Number(st.n_filled).toLocaleString()} filled in; ${st.n_gap_breaks} breaks without position and ${st.n_jump_breaks} jumps; ${st.n_squares} of ${MZ.cells.length} squares visited. The body centre also entered ${QC.pct(st.body_entered_dead_end, 0)} of the dead-end visits and ${QC.pct(st.body_entered_other, 0)} of the others.`
+    + `<br><strong>Position:</strong> one maze square is ${QC.fmt(d.fit.mm_per_square[0], 1)} by ${QC.fmt(d.fit.mm_per_square[1], 1)} mm; the map from mm to maze units reproduces the stored body position in ${QC.pct(d.fit.exact_frac, 1)} of frames (the others were clipped to the outline). ${QC.fmt(d.fps, 2)} frames per second.`
+    + `<br><strong>Tracking model:</strong> ${QC.esc(d.champion_id || "not recorded")}${d.champion_current === false ? " (not the current champion)" : ""}.`
+    + "</p>";
+  drawMap(d, block);
+  drawDiscovery(d);
+  drawRoute(d);
+  drawJunctions(d, block);
+  drawMeasures(d);
+}
+
+QC.nav("qc-behaviour.html");
+QC.header(DATA);
+(function setup() {
+  const first = S.find(s => s.summary);
+  const par = first ? first.summary.params : null;
+  document.getElementById("params").textContent = par
+    ? `margin at a doorway ${par.margin} squares; ${par.min_frames} frames in a row; a stretch without position longer than ${par.gap_s} s ends the stretch of route; a head up to ${par.max_outside} squares outside the squares is given the nearest square; head and body centre more than ${par.max_head_body} squares apart count as no position; a peek goes less than ${par.peek_depth} squares past the doorway`
+    : "no recording with data";
+  document.getElementById("sel-block").innerHTML = BLOCKS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
+  document.getElementById("sel-block").addEventListener("change", () => { if (QC.state.session) drawSession(QC.state.session); });
+  const names = { thirds: "first third against last third", light: "lights on against lights off" };
+  const selCmp = document.getElementById("sel-cmp");
+  selCmp.innerHTML = AC.comparisons.map(c => `<option value="${c.key}">${names[c.key] || c.key}</option>`).join("");
+  selCmp.addEventListener("change", drawAcross);
+  document.getElementById("sel-pair").addEventListener("change", drawAcross);
+  document.getElementById("across-note").textContent = AC.comparisons.length
+    ? "Each measure in one part of the recording against another, paired within the animal. The unit is an animal under one fibre: its recordings are averaged. Recordings marked exclude when the data were collected are left out. Wilcoxon signed-rank test, two-sided; the p-values are not corrected for the number of measures, so they say where to look and are not findings. Thirds of a recording differ in time spent in the maze, and also in tiredness and in how long the fibre has been pulling."
+    : "No comparison in the collected data.";
+})();
+QC.state.session = QC.initialSession(S);
+QC.sessionTable(document.getElementById("tbl"), S, HEAD_COLS.concat(COLS));
+QC.metricStrip(document.getElementById("sel-metric"), document.getElementById("plot-strip"), S, COLS);
+QC.sessionSelect(document.getElementById("sel-session"), S);
+QC.onSession(drawSession);
+drawAcross();
+if (QC.state.session) QC.setSession(QC.state.session);
+QC.onTheme(() => { drawAcross(); if (QC.state.session) drawSession(QC.state.session); });
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect per-session data for the five standalone data-quality reports.
+"""Collect per-session data for the standalone data-quality and behaviour reports.
 
 For every session in ``metadata/experiments.csv`` (all 26, regardless of the
 ``exclude`` / ``primary_exp`` flags, which are shown in the reports instead)
@@ -9,6 +9,7 @@ this downloads the Stage 2b-4 outputs from S3, summarises them with
 =============  ===========================================================
 tracking       champion DLC pose .h5 (``pose/{sub}/{ses}/``)
 movement       ``kinematics/{sub}/{ses}/kinematics.h5``
+behaviour      ``kinematics/{sub}/{ses}/kinematics.h5`` (route through the maze)
 syllables      ``kinematics/{sub}/{ses}/syllables.npz`` + provenance, model
 rois           ``ca_extraction/{sub}/{ses}/suite2p/plane0/*.npy`` + ca.h5
 spikes         ``calcium/{sub}/{ses}/ca.h5``
@@ -52,6 +53,7 @@ import pandas as pd
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))
 
+from hm2p.qc import behaviour as qbeh  # noqa: E402
 from hm2p.qc import movement as qmov  # noqa: E402
 from hm2p.qc import roi_assets as qra  # noqa: E402
 from hm2p.qc import rois as qroi  # noqa: E402
@@ -69,7 +71,7 @@ log = logging.getLogger("make_qc_reports")
 
 BUCKET = "hm2p-derivatives"
 OUT_DIR = REPO / "results" / "qc"
-REPORTS = ("tracking", "movement", "syllables", "rois", "spikes", "events", "sync")
+REPORTS = ("tracking", "movement", "behaviour", "syllables", "rois", "spikes", "events", "sync")
 CA_KEYS_SPIKES = (
     "dff",
     "F_corr",
@@ -645,6 +647,39 @@ def collect_movement(c: Ctx) -> dict:
     key = f"traj-{c.sub}_{c.ses}"
     size = _write_asset("movement", key, qmov.trajectory_asset(kin[0]))
     s["traj_asset"] = {"key": key, "bytes": size, "step": qmov.TRAJ_STEP}
+    return s
+
+
+def sheet_exposure(sub: str, ses: str) -> dict:
+    """Fibre and exposure to the maze of one session, from experiments.csv.
+
+    ``date_rank`` is the position of the session among the sessions of its
+    animal in the sheet, by date; ``maze_session_num`` is the sheet's own
+    exposure number, which is filled in for some sessions only.
+    """
+    table = sessions_table()
+    hit = table[(table["sub"] == sub) & (table["ses"] == ses)]
+    if hit.empty:
+        return {}
+    row = hit.iloc[0]
+    order = qbeh.exposure_order(table["exp_id"].tolist()).get(row["exp_id"], {})
+    num = row.get("maze_session_num")
+    return {
+        "fibre": _sheet_text(row.get("fibre")) or None,
+        "maze_session_num": None if num is None or pd.isna(num) else int(num),
+        **order,
+    }
+
+
+def collect_behaviour(c: Ctx) -> dict:
+    """Route through the maze, junction passes and measures, from kinematics.h5."""
+    kin = c.kinematics()
+    if kin is None:
+        raise FileNotFoundError("kinematics.h5")
+    s = qbeh.summarise_behaviour(*kin)
+    want = (c.champion or {}).get("champion_id")
+    s["champion_current"] = None if want is None else bool(s["champion_id"] == want)
+    s["sheet"] = sheet_exposure(c.sub, c.ses)
     return s
 
 
@@ -1376,9 +1411,15 @@ def collect_rois(c: Ctx) -> dict:
         mask = rflags.frame_mask(ops.get("badframes"), ops.get("corrXY"), F.shape[1], fps)
         s["frame_mask"] = {
             "masked_frac": float((mask > 0).mean()) if mask.size else 0.0,
-            "bad_frac": float(((mask & rflags.FRAME_BAD_SUITE2P) > 0).mean()) if mask.size else 0.0,
-            "low_corr_frac": float(((mask & rflags.FRAME_LOW_CORR) > 0).mean()) if mask.size else 0.0,
-            "intervals_s": [[a / fps, b / fps] for a, b in mask_intervals(mask > 0)] if fps > 0 else [],
+            "bad_frac": float(((mask & rflags.FRAME_BAD_SUITE2P) > 0).mean())
+            if mask.size
+            else 0.0,
+            "low_corr_frac": float(((mask & rflags.FRAME_LOW_CORR) > 0).mean())
+            if mask.size
+            else 0.0,
+            "intervals_s": [[a / fps, b / fps] for a, b in mask_intervals(mask > 0)]
+            if fps > 0
+            else [],
         }
     legacy = npy("hm2p_legacy_label.npy")
     if legacy is not None and len(legacy) == len(stat):
@@ -1515,6 +1556,7 @@ def collect_events(c: Ctx) -> dict:
 COLLECTORS: dict[str, tuple[Callable[[Ctx], dict], Callable[[dict], dict]]] = {
     "tracking": (collect_tracking, qtrk.overview_row),
     "movement": (collect_movement, qmov.overview_row),
+    "behaviour": (collect_behaviour, qbeh.overview_row),
     "syllables": (collect_syllables, qsyl.overview_row),
     "rois": (collect_rois, qroi.overview_row),
     "spikes": (collect_spikes, qspk.overview_row),
@@ -1617,6 +1659,9 @@ def run(reports: list[str], only: set[str] | None, refresh: bool, with_reference
             doc["model"] = tracking_model_info()
         if rep == "movement":
             doc["maze_cells"] = maze_cells()
+        if rep == "behaviour":
+            doc["maze"] = qbeh.maze_layout()
+            doc["across"] = qbeh.across_recordings(results[rep])
         path = OUT_DIR / "data" / f"{rep}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(_clean(doc), separators=(",", ":")))
