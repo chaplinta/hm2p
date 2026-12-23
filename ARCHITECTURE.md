@@ -307,6 +307,9 @@ hm2p-v2/
 │       │   ├── topology.py        # q-rose maze graph: 7×5 grid, adjacency, dead ends
 │       │   ├── discretize.py      # Continuous x/y → maze cell assignment
 │       │   ├── analysis.py        # Occupancy, exploration, turn bias, sequences
+│       │   ├── route.py           # Head route through the squares (doorway margin, peeks)
+│       │   ├── junctions.py       # Junction passes: arm in, arm out, turn, pause
+│       │   ├── route_measures.py  # Measures of a route per part of the recording
 │       │   └── neural.py          # NaviGraph maze-neural analyses: node activity maps,
 │       │                          #   light/dark contrast, junction vs corridor MVL,
 │       │                          #   corridor traversal familiarity effects

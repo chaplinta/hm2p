@@ -9,7 +9,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from hm2p.qc import events, movement, rois, spikes, syllables, sync, tracking
+from hm2p.qc import behaviour, events, movement, rois, spikes, syllables, sync, tracking
+from tests.qc.test_behaviour import _kin_route
 from tests.qc.test_events import _ca as _ca_events
 from tests.qc.test_movement import _kin
 from tests.qc.test_rois import _disk
@@ -225,7 +226,31 @@ def sync_doc() -> dict:
     return _doc("sync", _entries(make, sync.overview_row))
 
 
+def behaviour_doc() -> dict:
+    def make(i: int) -> dict:
+        s = behaviour.summarise_behaviour(
+            _kin_route(seed=i), {"dlc_champion_id": "dlc-test-snap1"}
+        )
+        s["champion_current"] = True
+        s["sheet"] = {
+            "fibre": "SFB",
+            "maze_session_num": 2 if i == 0 else None,
+            "date_rank": 1 + i,
+            "days_since_first": float(i),
+        }
+        return s
+
+    entries = _entries(make, behaviour.overview_row)
+    return _doc(
+        "behaviour",
+        entries,
+        maze=behaviour.maze_layout(),
+        across=behaviour.across_recordings(entries),
+    )
+
+
 DOCS = {
+    "behaviour": behaviour_doc,
     "sync": sync_doc,
     "tracking": tracking_doc,
     "movement": movement_doc,

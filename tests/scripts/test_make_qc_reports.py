@@ -646,3 +646,88 @@ def test_collect_rois_stage1_only_uses_preview_traces(monkeypatch, tmp_path):
     assert a["dark"] == [[T // 2, T]]
     low = json.loads((tmp_path / "assets" / "rois_all" / "sub-a_ses-a.json").read_text())
     assert low["rois"] == [1]
+
+
+def _behaviour_store(monkeypatch):
+    """One session with a route in its kinematics file; the sheet lists two of the animal."""
+    from tests.qc.test_behaviour import _kin_route
+
+    sub, ses = "sub-0000001", "ses-20990102T100000"
+    store = {
+        f"kinematics/{sub}/{ses}/kinematics.h5": _h5_bytes(
+            _kin_route(), {"dlc_champion_id": "dlc-x-snap1"}
+        )
+    }
+    monkeypatch.setattr(mqr, "get_bytes", lambda key, retries=4: store.get(key))
+    table = pd.DataFrame(
+        [
+            {
+                "exp_id": "20990101_10_00_00_0000001",
+                "sub": sub,
+                "ses": "ses-20990101T100000",
+                "animal_id": "0000001",
+                "celltype": "penk",
+                "fibre": "SFB",
+                "maze_session_num": np.nan,
+                "exclude": 0,
+                "primary_exp": 0,
+                "Notes": None,
+            },
+            {
+                "exp_id": "20990102_10_00_00_0000001",
+                "sub": sub,
+                "ses": ses,
+                "animal_id": "0000001",
+                "celltype": "penk",
+                "fibre": "TFB",
+                "maze_session_num": 1.0,
+                "exclude": 0,
+                "primary_exp": 1,
+                "Notes": None,
+            },
+        ]
+    )
+    monkeypatch.setattr(mqr, "sessions_table", lambda: table)
+    return sub, ses
+
+
+def test_collect_behaviour_reads_kinematics_and_the_sheet(monkeypatch):
+    sub, ses = _behaviour_store(monkeypatch)
+    s = mqr.collect_behaviour(mqr.Ctx(sub, ses, {"champion_id": "dlc-x-snap1"}))
+    assert s["champion_current"] is True and s["stats"]["n_passes"] > 0
+    assert s["sheet"] == {
+        "fibre": "TFB",
+        "maze_session_num": 1,
+        "date_rank": 2,
+        "days_since_first": 1.0,
+    }
+    assert mqr.collect_behaviour(mqr.Ctx(sub, ses, None))["champion_current"] is None
+    assert (
+        mqr.collect_behaviour(mqr.Ctx(sub, ses, {"champion_id": "other"}))["champion_current"]
+        is False
+    )
+    assert mqr.sheet_exposure(sub, "ses-20990101T100000") == {
+        "fibre": "SFB",
+        "maze_session_num": None,
+        "date_rank": 1,
+        "days_since_first": 0.0,
+    }
+    assert mqr.sheet_exposure("sub-x", "ses-y") == {}
+    with pytest.raises(FileNotFoundError):
+        mqr.collect_behaviour(mqr.Ctx("sub-x", "ses-y", None))
+
+
+def test_run_adds_the_maze_and_the_comparisons_to_the_behaviour_report(monkeypatch, tmp_path):
+    _behaviour_store(monkeypatch)
+    monkeypatch.setattr(mqr, "OUT_DIR", tmp_path)
+    mqr.run(["behaviour"], None, refresh=False, with_reference=False)
+    doc = json.loads((tmp_path / "data" / "behaviour.json").read_text())
+    missing, ok = doc["sessions"]
+    assert missing["summary"] is None and "FileNotFoundError" in missing["error"]
+    assert ok["error"] is None and ok["overview"]["date_rank"] == 2
+    assert ok["overview"]["sheet_exposure"] == 1 and ok["overview"]["moves_per_min"] > 0
+    assert len(doc["maze"]["cells"]) == 23 and len(doc["maze"]["junctions"]) == 7
+    assert doc["across"]["n_recordings"] == 1
+    assert doc["across"]["units"] == [
+        {"name": "0000001 TFB", "exp_ids": ["20990102_10_00_00_0000001"]}
+    ]

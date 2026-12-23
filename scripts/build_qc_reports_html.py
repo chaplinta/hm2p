@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build the five standalone data-quality report pages.
+"""Build the standalone data-quality and behaviour report pages.
 
-Reads ``results/qc/data/{tracking,movement,syllables,rois,spikes}.json``
+Reads ``results/qc/data/{tracking,movement,behaviour,syllables,rois,spikes,events,sync}.json``
 (written by ``scripts/make_qc_reports.py``) and writes
 ``docs/qc/qc-{name}.html``. Each page embeds its data, Plotly.js (copied from
 the installed ``plotly`` package), the stylesheet shared with the results
@@ -42,13 +42,14 @@ REPO = Path(__file__).resolve().parent.parent
 TEMPLATES = REPO / "scripts" / "templates"
 DATA_DIR = REPO / "results" / "qc" / "data"
 OUT_DIR = REPO / "docs" / "qc"
-REPORTS = ("tracking", "movement", "syllables", "rois", "spikes", "events", "sync")
+REPORTS = ("tracking", "movement", "behaviour", "syllables", "rois", "spikes", "events", "sync")
 SIGNOFF = REPO / "metadata" / "qc_signoff.csv"
 SESSION_SHEET = REPO / "metadata" / "experiments.csv"
 # report page -> stage name in the sign-off sheet
 SIGNOFF_STAGE = {
     "tracking": "tracking",
     "movement": "movement",
+    "behaviour": "movement",  # the route is made from the stage 3 output
     "syllables": "syllables",
     "rois": "suite2p",
     "spikes": "spikes",
