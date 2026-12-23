@@ -116,8 +116,9 @@ def test_allowed_dirs_and_root() -> None:
 
 def test_turn_code() -> None:
     assert cf.turn_code(1, 1) == 2
-    assert cf.turn_code(1, 2) == 1  # heading +y, turn to -x = left
-    assert cf.turn_code(1, 0) == 0
+    assert cf.turn_code(1, 2) == 0  # heading +y (down the image), turn to -x = right
+    assert cf.turn_code(1, 0) == 1
+    assert cf.turn_code(0, 1) == 0  # heading +x, turn down the image = right
     assert cf.turn_code(1, 3) == -1
 
 
@@ -127,10 +128,11 @@ def test_state_labels_known_states() -> None:
     assert sl.root_out[IDX[(1, 1)], s] == 1 and sl.root_out[IDX[(1, 1)], n] == 0
     assert sl.root_out[IDX[(1, 3)], n] == 1
     assert sl.toward_deadend[IDX[(1, 1)], s] == 1
-    # heading N up (1,1): junction (1,2) has straight (N) and right (E) -> side arm right
-    assert sl.ego_side[IDX[(1, 1)], n] == 0
-    # heading S down (1,3): straight (S) and E, which is left of S
-    assert sl.ego_side[IDX[(1, 3)], s] == 1
+    # y runs down the image. Heading +y from (1,1): junction (1,2) has straight (+y)
+    # and +x, which is on the left when facing down the image -> side arm left
+    assert sl.ego_side[IDX[(1, 1)], n] == 1
+    # heading -y from (1,3): straight (-y) and +x, on the right when facing up the image
+    assert sl.ego_side[IDX[(1, 3)], s] == 0
     # heading S down (3,3) into (3,2): T-end (E and W only) -> undefined
     assert sl.ego_side[IDX[(3, 3)], s] == -1
     # heading toward a dead end: undefined
@@ -141,10 +143,10 @@ def test_upcoming_turn_labels_approach() -> None:
     seq = [(3, 4), (3, 3), (3, 2), (2, 2), (1, 2), (1, 1)]
     cells = np.repeat([IDX[c] for c in seq], 3)
     t = cf.upcoming_turn(cells, MAZE)
-    # (3,3)->(3,2)->(2,2): heading S, leaving W = right of S -> 0
-    assert t[3:9].tolist() == [0] * 6
-    # (2,2)->(1,2)->(1,1): heading W, leaving S = left of W -> 1
-    assert t[9:15].tolist() == [1] * 6
+    # (3,3)->(3,2)->(2,2): heading -y (up the image), leaving -x = left -> 1
+    assert t[3:9].tolist() == [1] * 6
+    # (2,2)->(1,2)->(1,1): heading -x, leaving -y (up the image) = right -> 0
+    assert t[9:15].tolist() == [0] * 6
     assert (t[:3] == -1).all() and (t[15:] == -1).all()
 
 

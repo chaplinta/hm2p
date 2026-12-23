@@ -85,8 +85,8 @@ def test_turn_direction_in_the_image_frame():
 
 
 @pytest.mark.parametrize("junction", sorted(J.junction_arms(MAZE)))
-def test_turn_direction_names_left_and_right_opposite_to_classify_turn(junction):
-    swap = {"left": "right", "right": "left", "forward": "straight", "back": "back"}
+def test_turn_direction_names_turns_as_classify_turn_does(junction):
+    swap = {"left": "left", "right": "right", "forward": "straight", "back": "back"}
     arms = MAZE.adj[junction]
     for a in arms:
         for b in arms:

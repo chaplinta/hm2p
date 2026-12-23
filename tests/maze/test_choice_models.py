@@ -19,8 +19,9 @@ from hm2p.maze.topology import build_rose_maze
 
 MAZE = build_rose_maze()
 # Junction (5,4)=idx 20; neighbours 22=(6,4), 15=(4,4), 19=(5,3).
-# Approaching from 22: 15 is "forward", 19 is "left", 22 is "back".
-J, FROM22, FWD, LEFT = 20, 22, 15, 19
+# Approaching from 22 (heading -x): 15 is "forward", 22 is "back", and 19, up the
+# image, is "right" (y runs down the image).
+J, FROM22, FWD, RIGHT = 20, 22, 15, 19
 CANDS = [22, 15, 19]
 
 
@@ -38,13 +39,13 @@ def test_neighbours_match_graph():
 # ---------------------------------------------------------------------------
 
 
-def test_ego_alternation_after_right_picks_left():
-    assert egocentric_choice(MAZE, FROM22, J, CANDS, "right") == LEFT
+def test_ego_alternation_after_left_picks_right():
+    assert egocentric_choice(MAZE, FROM22, J, CANDS, "left") == RIGHT
 
 
-def test_ego_alternation_after_left_falls_back_forward():
-    # no "right" arm from this approach -> momentum/forward
-    assert egocentric_choice(MAZE, FROM22, J, CANDS, "left") == FWD
+def test_ego_alternation_after_right_falls_back_forward():
+    # no "left" arm from this approach -> momentum/forward
+    assert egocentric_choice(MAZE, FROM22, J, CANDS, "right") == FWD
 
 
 def test_ego_no_last_turn_is_forward():
@@ -57,7 +58,7 @@ def test_ego_no_last_turn_is_forward():
 
 
 def test_allo_picks_unique_unvisited():
-    assert allocentric_choice(CANDS, {22: 0, 15: 5, 19: math.inf}) == LEFT
+    assert allocentric_choice(CANDS, {22: 0, 15: 5, 19: math.inf}) == RIGHT
 
 
 def test_allo_ambiguous_two_unvisited_is_none():
@@ -129,7 +130,7 @@ def test_extract_conflict_followed_ego():
     ev = extract_choice_events(seq, frames, MAZE, light)
     assert len(ev) == 1
     e = ev[0]
-    assert e["ego_pred"] == FWD and e["allo_pred"] == LEFT
+    assert e["ego_pred"] == FWD and e["allo_pred"] == RIGHT
     assert e["conflict"] is True
     assert e["followed"] == "ego"
     assert e["condition"] == "light"

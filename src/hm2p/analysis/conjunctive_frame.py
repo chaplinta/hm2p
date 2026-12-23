@@ -53,9 +53,11 @@ different frames are partly correlated across the sampled locations, a cell
 coding one frame is also above the null in others; frames are compared by
 paired score differences, not by significance against the null alone.
 
-Left/right use the maze-coordinate handedness (+y counter-clockwise of +x).
-If the maze coordinates are mirrored relative to the room, left and right swap
-for the whole session; the statistics are sign-free and unaffected.
+Left/right are from the mouse's point of view, taking the video as an
+unmirrored view from above: maze coordinates have x to the right and y down
+the image, so +y is clockwise of +x as seen. Until 2026-12-23 the labels
+assumed y up, so left and right were exchanged in results made before then;
+the statistics are sign-free and unaffected.
 
 Splitter/prospective coding in the maze context: Wood ER, Dudchenko PA,
 Robitsek RJ, Eichenbaum H. 2000. "Hippocampal neurons encode information about
@@ -248,13 +250,18 @@ def _dir_of(a: tuple[int, int], b: tuple[int, int]) -> int:
 
 
 def turn_code(arrive: int, leave: int) -> int:
-    """Egocentric turn: 1 left, 0 right, 2 straight, -1 U-turn."""
+    """Egocentric turn: 1 left, 0 right, 2 straight, -1 U-turn.
+
+    Directions are indices into :data:`DIRS` (+x, +y, -x, -y). With y down the
+    image the next index is a quarter turn clockwise as seen from above, which
+    is a turn to the right.
+    """
     if leave == arrive:
         return 2
     if leave == (arrive + 1) % 4:
-        return 1
-    if leave == (arrive + 3) % 4:
         return 0
+    if leave == (arrive + 3) % 4:
+        return 1
     return -1
 
 

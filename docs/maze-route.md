@@ -109,10 +109,30 @@ The two arms opposite each other are the bar, the third is the stem.
 Left and right are from the mouse's point of view, taking the video as an
 unmirrored view from above. With x to the right and y down, a positive cross
 product of the way in and the way out is a right turn.
-`hm2p.maze.analysis.classify_turn` uses the opposite sign (a frame with y up),
-so its "left" is "right" for these data; `tests/maze/test_junctions.py` states
-this relation. `classify_turn` was not changed here. It is used by
-`turn_bias`, `per_junction_turn_bias` and `hm2p.maze.choice_models`.
+
+The name of a turn describes the path through the squares. It is also the way
+the head turns when the mouse comes along a corridor or up the stem, but not
+when it comes out of a dead end: the mouse has usually not turned to face the
+way out before it leaves the dead end, and the head then turns the other way
+(see check 5 below). The turn bias on the page uses passes from the stem only.
+
+Two older functions named left and right for a frame with y up, so their
+"left" was "right" for these data. Both were changed on 2026-12-23 and now
+agree with `turn_direction`:
+
+- `hm2p.maze.analysis.classify_turn`, used by `turn_bias`,
+  `per_junction_turn_bias`, `hm2p.maze.choice_models`, `hm2p.maze.neural`, the
+  Streamlit maze page and `scripts/run_behaviour_analysis.py`;
+- `hm2p.analysis.conjunctive_frame.turn_code`, used for the `ego_side` and
+  `ego_turn` labels of `scripts/run_conjunctive_frame.py`.
+
+Results made with them before that date have left and right exchanged. That
+includes the left fractions in `docs/manuscripts/behaviour-results.json` and
+`behaviour-results-summary.md` (which are right fractions; the two overall
+values are 0.499 and 0.493, so the conclusion of no bias stands) and any
+per-junction left fraction. Measures that do not depend on the name are
+unchanged: turn alternation, forward and back shares, and the scores of the
+reference-frame analysis, which are free of sign.
 
 The route without peeks can be given to
 `hm2p.maze.choice_models.extract_choice_events` as its visit sequence in place
@@ -160,6 +180,15 @@ These were made with scripts kept outside the repository
    frames and rounded to two decimals, as in the scripts, the package gives
    the same visits (16,901), routes and junction passes (6,723) for all 26
    recordings, and the same measures.
+5. **Left and right against head direction.** For every pass that turned left
+   or right, the head direction in the 0.5 s after the pass minus that in the
+   0.5 s before it. In passes that did not come out of a dead end the head
+   direction rises in 87 % of 1,431 left turns (median +64 degrees) and falls
+   in 92 % of 1,643 right turns (median -64 degrees); left turns rise more
+   often than right turns in 26 of 26 recordings. In passes out of a dead end
+   it is the reverse (rises in 17 % of 647 left turns and in 82 % of 584 right
+   turns). So `hd_deg` of stage 3 rises in a turn to the left, which is
+   counter-clockwise seen from above.
 
 The package differs from the scripts of those checks in three ways:
 
@@ -230,8 +259,11 @@ python scripts/build_qc_reports_html.py --reports behaviour
   date. `maze_session_num` of `experiments.csv` is filled in for 9 recordings
   and differs from that order in 5. Not resolved.
 - **Head in maze units.** Stage 3 could store it, which would remove the fit.
-- **`classify_turn`.** Names left and right the other way round for these data
-  (see above); the functions that use it were not changed.
+- **Sign of angular head velocity.** Check 5 shows that positive `ahv_deg_s`
+  is a turn to the left. `hm2p.analysis.ahv` documents positive as clockwise
+  and `hm2p.analysis.event_aligned.turn_events` labels positive onsets
+  `turn_right`. Those were not changed here: the labels are stored in
+  `analysis.h5` by stage 6.
 - **Not stored.** The tables are computed when the page is collected. No stage
   writes them to a file.
 - **Video mirror.** Left and right assume the overhead video is not a mirror

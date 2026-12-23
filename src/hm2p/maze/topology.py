@@ -61,15 +61,16 @@ MAZE_POLYGON_COORDS: list[tuple[int, int]] = [
 # the cell spans [col, col+1) × [row, row+1).  The cell center is at
 # (col+0.5, row+0.5).
 #
-# The q-rose maze corridor layout (y increases upward, shown as grid):
+# The q-rose maze corridor layout, drawn as in the video. Maze coordinates
+# from stage 3 have x to the right and y down the image, so row 0 is at the
+# top (O = accessible, . = wall, | = wall between two accessible cells):
 #
-#   Row 4: [0,4] [_,_] [2,4] [3,4] [_,_] [5,4] [6,4]
-#   Row 3: [0,3] [_,_] [2,3] [3,3] [_,_] [5,3] [6,3]
-#   Row 2: [0,2] [_,_] [2,2] [3,2] [4,2] [5,2] [6,2]
-#   Row 1: [0,1] [_,_] [2,1] [3,1] [4,1] [5,1] [6,1]
-#   Row 0: [0,0] [1,0] [2,0] [_,_] [4,0] [5,0] [6,0]
-#
-# [_,_] = wall (inaccessible)
+#   Row 0:  O O O . O O O
+#   Row 1:  . O . . . O .
+#   Row 2:  . O O O O O .
+#   Row 3:  . O . O . O .
+#   Row 4:  O O O|O|O O O
+#           0 1 2 3 4 5 6
 
 
 def _compute_accessible_cells() -> set[tuple[int, int]]:
