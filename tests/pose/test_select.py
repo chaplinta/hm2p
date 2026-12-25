@@ -15,6 +15,7 @@ from hm2p.pose.select import (
     extract_architecture,
     extract_dlc_provenance,
     get_champion_manifest,
+    is_session_current,
     load_champion_manifest,
     resolve_champion_id,
     select_best_dlc_h5,
@@ -681,3 +682,25 @@ def test_load_champion_manifest_raises_on_corrupt_json():
     s3.get_object.return_value = {"Body": body}
     with pytest.raises(ChampionMismatchError, match="not found"):
         load_champion_manifest(s3, "hm2p-derivatives")
+
+
+# --- is_session_current ---
+
+_CHAMPION = {"champion_id": "dlc-20260423-hrnetw32-snap290"}
+
+
+@pytest.mark.parametrize(
+    ("attrs", "champion", "current", "text"),
+    [
+        ({"dlc_champion_id": "anything"}, None, True, "no champion"),
+        ({"dlc_champion_id": "dlc-20260423-hrnetw32-snap290"}, _CHAMPION, True, "current"),
+        ({"dlc_champion_id": b"dlc-20260423-hrnetw32-snap290"}, _CHAMPION, True, "current"),
+        ({"dlc_champion_id": "dlc-20260101-resnet50-snap50"}, _CHAMPION, False, "resnet50"),
+        ({"dlc_champion_id": "unknown"}, _CHAMPION, False, "No model id"),
+        ({}, _CHAMPION, False, "No model id"),
+    ],
+)
+def test_is_session_current(attrs, champion, current, text):
+    ok, reason = is_session_current(attrs, champion)
+    assert ok is current
+    assert text in reason

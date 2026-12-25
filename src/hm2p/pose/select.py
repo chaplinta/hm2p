@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Mapping
 from typing import Any
 
 log = logging.getLogger(__name__)
@@ -483,6 +484,41 @@ def get_champion_manifest(
     except Exception:
         log.exception("Could not load champion manifest s3://%s/%s", bucket, key)
         return None
+
+
+def is_session_current(
+    attrs: Mapping[str, Any], champion: Mapping[str, Any] | None
+) -> tuple[bool, str]:
+    """Whether a derivative was made with the current pose model.
+
+    Parameters
+    ----------
+    attrs:
+        File attributes of ``kinematics.h5``, ``sync.h5`` or ``analysis.h5``;
+        ``dlc_champion_id`` is read.
+    champion:
+        Parsed ``dlc-champion.json``, or ``None`` when no model is declared.
+
+    Returns
+    -------
+    tuple[bool, str]
+        ``(is_current, reason)``. Without a declared model there is nothing to
+        compare with and the result is ``True``. A file without an id, or with
+        the id ``"unknown"``, is not current.
+    """
+    if champion is None:
+        return True, "no champion declared"
+    want = str(champion.get("champion_id", ""))
+    have = attrs.get("dlc_champion_id", "")
+    have = have.decode() if isinstance(have, bytes) else str(have or "")
+    if have in ("", "unknown"):
+        return (
+            False,
+            f"No model id in the file; the current model is {want}. Re-run stages 3 to 6.",
+        )
+    if have != want:
+        return False, f"Made with model {have}; the current model is {want}. Re-run stages 3 to 6."
+    return True, "current"
 
 
 def extract_dlc_provenance(dlc_filename: str) -> tuple[str, str]:

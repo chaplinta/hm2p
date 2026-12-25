@@ -19,9 +19,13 @@ Georgopoulos, A. P., Schwartz, A. B. & Kettner, R. E. 1986. "Neuronal
     population coding of movement direction." Science.
     doi:10.1126/science.3749885
 
-Peyrache, A., Lacber, M. M., Bhatt, D. & Bhatt D. 2015. "Internally
-    organized mechanisms of the head direction sense." Nature Neuroscience.
-    doi:10.1038/nn.3968
+Peyrache, A., Lacroix, M. M., Petersen, P. C. & Buzsaki, G. 2015.
+    "Internally organized mechanisms of the head direction sense." Nature
+    Neuroscience 18:569-575. doi:10.1038/nn.3968
+
+Ajabi, Z., Keinath, A. T., Wei, X.-X. & Brandon, M. P. 2023. "Population
+    dynamics of head-direction neurons during drift and reorientation."
+    Nature 615:892-899. doi:10.1038/s41586-023-05813-2
 
 Wilson, M. A. & McNaughton, B. L. 1993. "Dynamics of the hippocampal
     ensemble code for space." Science. doi:10.1126/science.8351520
