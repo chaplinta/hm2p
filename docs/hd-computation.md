@@ -5,10 +5,10 @@ in the hm2p pipeline (Stage 3 — Kinematics).
 
 ## Overview
 
-HD is computed by fusing up to five independent angular estimates from
-the 5 head keypoints, combined per-frame via **confidence-weighted
-circular mean**. Each estimate is weighted by the minimum DLC confidence
-of its constituent keypoints. The system falls back gracefully when
+HD is computed by fusing up to four angular estimates from the 5 head
+keypoints, combined per frame by a **confidence-weighted circular mean**
+(`compute_hd_multi`). Each estimate is weighted by the mean DLC confidence
+of its keypoints. The system falls back gracefully when
 keypoints are occluded (e.g. nose hidden behind the 2P implant).
 
 ## Head keypoints
@@ -33,7 +33,10 @@ keypoints are occluded (e.g. nose hidden behind the 2P implant).
 | `head_midpoint` | Rigid skull reference — used in estimate 2 |
 | `neck` | Head-body junction — used in estimate 3 |
 
-## Five HD estimates
+## The estimates
+
+Stage 3 uses estimates 1, 2, 3 and 5. Estimate 4 exists only in the older
+`compute_head_direction`, which no stage calls.
 
 ### Estimate 1: Ear perpendicular (primary)
 
@@ -131,10 +134,11 @@ rarely occluded simultaneously.
 
 ## Fusion: confidence-weighted circular mean
 
-Each estimate is weighted by the **minimum DLC confidence** of the
-keypoints involved (e.g. estimate 2 uses min(conf_nose, conf_implant)).
+Each estimate is weighted by the **mean DLC confidence** of the keypoints
+involved. Estimates that disagree with the others are left out first
+(`docs/qc-reports.md`, "Implausible speeds").
 
-1. For each estimate, compute weight = min(confidence of keypoints)
+1. For each estimate, compute weight = mean(confidence of keypoints)
 2. Convert each to a weighted unit vector: `w × (cos θ, sin θ)`
 3. Sum the weighted vectors
 4. Take the angle of the resultant: `atan2(Σ w·sin θ, Σ w·cos θ)`
@@ -181,26 +185,58 @@ All head keypoints NaN:
 
 After computing the fused wrapped angle (0–360°) per frame:
 
-1. **Interpolate NaN gaps** — short gaps (≤5 frames) are linearly
-   interpolated so that unwrapping works cleanly.
+1. **Unwrap** the frames that have a value: remove the 360° steps.
+2. **Fill gaps** by a straight line in the unwrapped angle, so that the
+   filters below see a continuous signal. (Until 2026-12-25 gaps were filled in
+   the wrapped angle, which went the long way round where the head crossed
+   0/360 during a gap and bent the frames beside it.)
+3. **Median filter**, 3 frames.
+4. **Savitzky-Golay filter**, 5 frames, order 2 (Schafer 2011. "What is a
+   Savitzky-Golay filter?" IEEE Signal Process. Mag. 28(4):111-117.
+   doi:10.1109/MSP.2011.941097).
+5. **Restore the gaps**: frames without a value stay without one.
 
-2. **Unwrap** — remove 360° discontinuities to produce a continuous
-   signal. Uses `numpy.unwrap` with π discontinuity threshold.
-
-3. **Median filter** — 5-sample rolling median on the unwrapped signal
-   to smooth frame-to-frame jitter. This is the only `scipy` call in
-   the kinematics pipeline (movement's xarray-based filters don't
-   handle 1D scalar signals).
-
-4. **Restore NaN** — frames that were NaN before interpolation are
-   set back to NaN in the final output.
+movement's filters work on positions, not on a single angle over time, so scipy
+is used here.
 
 ## Camera rotation correction
 
-Before HD computation, all keypoint coordinates are rotated by the
-per-session `orientation` angle from `experiments.csv`. This corrects
-for camera placement variation between sessions so that 0° means the
-same real-world direction across all sessions.
+Before HD computation all keypoints are turned so that the maze lies the same
+way in every session (`hm2p.kinematics.maze_frame`): by 180° in the three
+sessions with `orientation = 180`, and by the small tilt of the maze in the
+image. The tracked videos of the sessions with `orientation = 90` already have
+that turn.
+
+## Time of each frame
+
+The tracker ran on 30 fps copies of the 100 fps videos (`ffmpeg -r 30`). Frame
+`n` of such a copy shows camera frame `ceil((n - 1.4) / 0.3)` (0, 1, 2 for the
+first three), and it gets the time of that camera frame
+(`hm2p.pose.video_frames`; checked by frame checksums on the two videos at hand).
+Until 2026-12-25 the pose frames were spread evenly over the recording, which put
+them about 40 ms late at the start and right at the end.
+
+## Perspective, camera height and scale
+
+Keypoints above the floor appear displaced away from the camera centre. They are
+moved back by `hm2p.kinematics.perspective`, which needs the height of each
+keypoint and of the camera:
+
+- *Keypoints.* All parts of the head, the neck and the mid back lie within 2 mm
+  of each other, the body centre 4 mm and the tail base 9 mm lower (measured from
+  the displacement itself, all 26 recordings).
+- *Camera.* About 514 mm above the floor with the 4 mm lens and 907 mm with the
+  6 mm lens, from the scale and the focal length.
+- *Scale.* From the maze outline in the image and the size of the maze in the
+  laser-cut drawing (500 x 347 mm), not from the hand measurement in `meta.txt`,
+  which varies by 3 % between recordings of the same maze.
+
+Until 2026-12-25 the nose, the head midpoint and the neck were not corrected at
+all (the table held `nose` instead of `nose_tip` and lacked the other two), the
+ears were taken to be 40 mm high, and the camera 700 mm high for both lenses.
+Head direction was hardly affected, because the ears moved together and the other
+three stayed together; head position was, by up to about 1 cm at the far end of
+the maze.
 
 ## Zero and sign
 
@@ -246,163 +282,21 @@ The final HD signal is stored as:
 
 ---
 
-## Head centre
+## Head position, body position and speed
 
-The head centre position is computed as the **confidence-weighted mean**
-of all available head keypoints (nose_tip, left_ear, right_ear,
-head_midpoint, neck).
+- *Head position* (`x_head_mm`, `y_head_mm`): confidence-weighted mean of the head
+  midpoint, the centroid of nose and ears, and the midpoint of nose and neck
+  (`compute_head_position`).
+- *Body position* (`x_body_mm`, `y_body_mm`; also stored as `x_mm`, `y_mm`):
+  confidence-weighted mean of mid back, body centre and tail base
+  (`compute_body_position`).
+- *Speed* (`speed_head_cm_s`, `speed_body_cm_s`; `speed_cm_s` is the body speed):
+  3-frame median of the position, then the gradient over the frame times
+  (`compute_speed_from_position`).
+- *Movement state* (`move_state`): `docs/qc-reports.md`, "Movement states".
 
-```
-         nose_tip (conf=0.95)
-            ●
-           / \
-  L_ear ● ─ ● ─ ● R_ear
-  (0.98)   |×|   (0.97)     ← × = head centre
-        implant (0.99)
-            |
-         neck (0.80)
-```
-
-Each keypoint contributes proportionally to its DLC confidence. NaN
-keypoints (below threshold) get zero weight. Falls back to ear midpoint
-if only ears are available.
-
-**Output:** `kinematics.h5:/head_centre_x`, `/head_centre_y` — in pixels.
-
-**Implementation:** `compute_head_centre(ds)` in `compute.py`.
-
----
-
-## Posture angles
-
-### Head-body angle
-
-The signed angular difference between head direction and body direction.
-
-```
-              nose
-               ↑ HD
-     head-body  ╲
-     angle = θ   ╲
-                  ↑ body direction
-              mid_back
-                  |
-              tail_base
-```
-
-- **0°** = head aligned with body (moving straight)
-- **+** = head turned left relative to body
-- **−** = head turned right relative to body
-
-Body direction: `tail_base → mid_back` (same angular convention as HD).
-
-Useful for detecting head scanning at maze junctions — mice often
-turn their head to look down an arm before committing to a path.
-
-**Output:** `kinematics.h5:/head_body_angle` — degrees, range (-180, 180].
-
-**Implementation:** `compute_head_body_angle(ds)` in `compute.py`.
-
-### Neck angle
-
-The angle at the neck keypoint between the head axis and body axis.
-
-```
-         implant
-            ●
-             \
-     neck ● ─── angle = 180° (straight)
-             /
-            ●
-         mid_back
-```
-
-- **180°** = head and body in a straight line
-- **<180°** = head flexed forward/down
-- **>180°** = head extended back/up
-
-Head axis: `neck → head_midpoint` (or `neck → ear_midpoint`).
-Body axis: `neck → mid_back`.
-
-Useful for detecting rearing, grooming, or head-dip postures.
-
-**Output:** `kinematics.h5:/neck_angle` — degrees.
-
-**Implementation:** `compute_neck_angle(ds)` in `compute.py`.
-
----
-
----
-
-## Speed computation
-
-### Locomotion speed (body)
-
-Confidence-weighted mean of per-keypoint speeds from body keypoints.
-
-```
-                    mid_back ● ─── speed₁ (conf=0.97)
-                             |
-              mouse_center ● ─── speed₂ (conf=0.95)
-                             |
-                  tail_base ● ─── speed₃ (conf=0.98)
-                             
-    Locomotion speed = Σ(conf × speed) / Σ(conf)
-```
-
-Each body keypoint's speed is computed independently using windowed
-linear regression (0.2s window, matching legacy pipeline). The per-keypoint
-speeds are then combined via confidence-weighted mean.
-
-Why not just use a single centroid speed? Because:
-- A noisy keypoint with low confidence gets down-weighted
-- Multiple independent estimates average out tracking jitter
-- If one keypoint is NaN (below threshold), it's excluded automatically
-
-**Keypoints used:** `mid_back`, `mouse_center`, `tail_base`
-**Output:** `kinematics.h5:/speed_cm_s` — cm/s, float32
-
-### Head translation speed
-
-Same method but using head keypoints — captures head movement
-independent of body translation. Useful for detecting head scanning
-at maze junctions (head moves but body stays still).
-
-```
-         nose_tip ● ─── speed₁ (conf=0.92)
-         left_ear ● ─── speed₂ (conf=0.98)
-        right_ear ● ─── speed₃ (conf=0.97)
-  head_midpoint ● ─── speed₄ (conf=0.99)
-             neck ● ─── speed₅ (conf=0.85)
-
-    Head speed = Σ(conf × speed) / Σ(conf)
-```
-
-**Keypoints used:** `nose_tip`, `left_ear`, `right_ear`, `head_midpoint`, `neck`
-**Output:** `kinematics.h5:/head_speed_cm_s` — cm/s, float32
-
-### Why separate head and body speed?
-
-```
-    Scenario 1: Walking straight
-    ────────────────────────────
-    head speed ≈ body speed ≈ 10 cm/s
-    head-body angle ≈ 0°
-
-    Scenario 2: Head scanning at junction
-    ──────────────────────────────────────
-    head speed ≈ 5 cm/s (head moving)
-    body speed ≈ 0.5 cm/s (body stationary)
-    head-body angle oscillating ±30°
-
-    Scenario 3: Sharp turn
-    ─────────────────────
-    head speed > body speed (head leads)
-    head-body angle increasing then returning to 0°
-```
-
-The ratio `head_speed / body_speed` and the `head_body_angle` together
-characterise the mouse's movement strategy at each moment.
+`compute.py` also holds functions for posture angles (head against body, neck)
+and for speeds averaged over keypoints. No stage calls them.
 
 ## Angular head velocity (AHV)
 
@@ -410,29 +304,11 @@ AHV is the time derivative of the **fused HD signal** — so it benefits
 from all the confidence-weighted fusion described above. A cleaner HD
 signal (less frame-to-frame jitter) produces a cleaner AHV.
 
-**Formula:** windowed linear regression on unwrapped HD, same 0.2s window.
-
-```
-    HD (fused, unwrapped):  ...  45.2°  45.8°  46.1°  46.9°  47.3°  ...
-                                 \___________ window ___________/
-                                        slope = AHV (°/s)
-```
+**Formula:** gradient of the smoothed, unwrapped HD over the frame times
+(`compute_ahv`).
 
 **Output:** `kinematics.h5:/ahv_deg_s` — degrees/second, float32.
 Positive = leftward rotation, negative = rightward.
-
-### Movement library integration
-
-The `movement` library provides `compute_speed()` and `compute_velocity()`
-which operate per-keypoint on xarray Datasets. These are used for QC and
-validation. The pipeline's production speed computation uses windowed
-linear regression (matching the legacy pipeline) rather than movement's
-central-difference method, because the windowed approach is more robust
-to frame-to-frame jitter at ~30 fps.
-
-For future work, movement's `compute_kinetic_energy(decompose=True)` could
-provide an alternative locomotion speed estimate based on centre-of-mass
-translational kinetic energy.
 
 ---
 
@@ -441,16 +317,10 @@ translational kinetic energy.
 Source: `src/hm2p/kinematics/compute.py`
 
 Key functions:
-- `_ear_perpendicular_angle()` — HD estimate 1
-- `_vector_angle_deg()` — HD estimates 2–5 (with -90° convention correction)
-- `_fused_hd_wrapped()` — confidence-weighted circular mean fusion
-- `_unwrap_and_smooth()` — unwrap + median filter
-- `compute_head_direction()` — fused HD (top-level)
-- `compute_head_centre()` — confidence-weighted head position
-- `compute_head_body_angle()` — head vs body direction difference
-- `compute_neck_angle()` — neck flexion angle
-- `compute_locomotion_speed()` — body keypoint confidence-weighted speed
-- `compute_head_speed()` — head keypoint confidence-weighted speed
-- `compute_multipoint_speed()` — generic multi-keypoint speed (used by both)
+- `compute_hd_multi()` — the four estimates and their fusion
+- `_ear_perpendicular_angle()`, `_vector_angle_deg()` — the single estimates
+- `_unwrap_and_smooth()` — unwrap, fill gaps, median and Savitzky-Golay filter
+- `compute_head_position()`, `compute_body_position()` — positions in mm
+- `compute_speed_from_position()`, `compute_ahv()` — speed and turning speed
 
 Tests: `tests/kinematics/test_compute.py`

@@ -39,7 +39,7 @@ def get_sessions() -> list[dict]:
     """Read session list from metadata/experiments.csv.
 
     Returns list of dicts with keys: exp_id, sub, ses, orientation,
-    bad_behav_times, tracker.
+    bad_behav_times, tracker, lens.
     """
     csv_path = Path(__file__).resolve().parent.parent / "metadata" / "experiments.csv"
     sessions = []
@@ -64,6 +64,7 @@ def get_sessions() -> list[dict]:
                     "orientation": orientation,
                     "bad_behav_times": bad_behav_times,
                     "tracker": tracker,
+                    "lens": (row.get("lens") or "").strip(),
                 }
             )
     return sessions
@@ -131,13 +132,18 @@ def parse_meta_txt(
 def parse_meta_frame(meta_path: Path, orientation: float = 0.0) -> tuple[float, dict]:
     """``(mm_per_pix, frame)`` with *frame* from hm2p.kinematics.maze_frame.maze_frame_from_meta.
 
+    The scale is the one from the maze outline; the hand-measured scale of
+    meta.txt is ``frame["scale_mm_per_px_meta"]``.
+
     *orientation* is the ``orientation`` value of experiments.csv. Raises
     KeyError when a required section or key is absent.
     """
     from hm2p.kinematics.maze_frame import maze_frame_from_meta, parse_behav_meta
 
     meta = parse_behav_meta(meta_path)
-    return float(meta["scale_mm_per_px"]), maze_frame_from_meta(meta, orientation)
+    frame = maze_frame_from_meta(meta, orientation)
+    frame["scale_mm_per_px_meta"] = float(meta["scale_mm_per_px"])
+    return frame["scale_mm_per_px"], frame
 
 
 def find_champion_dlc_h5(
@@ -181,6 +187,26 @@ def _extract_dlc_provenance(dlc_filename: str) -> tuple[str, str]:
     from hm2p.pose.select import extract_dlc_provenance
 
     return extract_dlc_provenance(dlc_filename)
+
+
+def config_kwargs(path: Path | None = None) -> dict:
+    """Stage 3 settings of config/pipeline.yaml as arguments of ``compute.run``.
+
+    The same settings as ``hm2p kinematics`` uses. Command-line options replace
+    single entries.
+    """
+    from hm2p.config import load_config
+
+    default = Path(__file__).resolve().parent.parent / "config" / "pipeline.yaml"
+    cfg = load_config(path or default)
+    return {
+        "confidence_threshold": cfg.pose_confidence_threshold,
+        "gap_fill_frames": cfg.pose_gap_fill_frames,
+        "max_dist_from_centre_mm": cfg.pose_max_dist_from_centre_mm,
+        "plausibility": cfg.plausibility_limits(),
+        "movement_state_params": cfg.movement_state_params(),
+        "speed_active_threshold": cfg.speed_active_threshold_cm_s,
+    }
 
 
 def max_dist_kwargs(value: str | None) -> dict[str, float | None]:
@@ -249,6 +275,7 @@ def run_session(
     max_dist_mm: str | None = None,
     plausibility: bool = True,
     limit_overrides: list[str] | None = None,
+    lens: str = "",
 ) -> str:
     """Run Stage 3 for a single session. Returns status string."""
     print(f"\n--- {sub}/{ses} ({exp_id}) ---")
@@ -302,8 +329,19 @@ def run_session(
 
     # Parse bad behaviour intervals
     bad_intervals = parse_bad_behav_times(bad_behav_times)
+    from hm2p.session import bad_behav_annotation
+
+    annotation = bad_behav_annotation(bad_behav_times)
     if bad_intervals:
         print(f"  Bad behaviour intervals: {bad_intervals}")
+    elif annotation != "annotated":
+        print(f"  WARNING: bad_behav_times is {annotation}: no frame is masked")
+
+    settings = config_kwargs()
+    if confidence_threshold is not None:
+        settings["confidence_threshold"] = confidence_threshold
+    settings.update(max_dist_kwargs(max_dist_mm))
+    settings.update(plausibility_kwargs(plausibility, limit_overrides))
 
     # The selected file is guaranteed to match the champion — stamp its id.
     from hm2p.pose.select import extract_dlc_provenance
@@ -342,10 +380,17 @@ def run_session(
 
         # Parse meta.txt
         mm_per_pix, frame = parse_meta_frame(meta_local, orientation)
+        from hm2p.kinematics.perspective import camera_height_from_scale
+
+        camera_height_mm = camera_height_from_scale(mm_per_pix, lens)
+        print(f"  Lens {lens}: camera {camera_height_mm:.0f} mm above the floor")
         maze_corners_px = frame["maze_corners_px"]
         camera_center_px = frame["camera_center_px"]
         maze_rotation = frame["maze_rotation_deg"]
-        print(f"  Scale: {mm_per_pix:.4f} mm/px")
+        print(
+            f"  Scale: {mm_per_pix:.4f} mm/px from the maze outline "
+            f"(meta.txt: {frame['scale_mm_per_px_meta']:.4f})"
+        )
         print(f"  Maze corners (video px, maze order): {maze_corners_px.tolist()}")
         print(f"  Maze outline from: {frame['roi_source']}; video turned: {frame['video_turned']}")
         print(
@@ -382,22 +427,18 @@ def run_session(
             bad_behav_intervals=bad_intervals,
             output_path=output_path,
             camera_center_px=camera_center_px,
-            camera_height_mm=700.0,
+            camera_height_mm=camera_height_mm,
             dlc_model_name=dlc_model_name,
             dlc_snapshot=dlc_snapshot,
             dlc_champion_id=dlc_champion_id,
-            **(
-                {}
-                if confidence_threshold is None
-                else {"confidence_threshold": confidence_threshold}
-            ),
-            **max_dist_kwargs(max_dist_mm),
-            **plausibility_kwargs(plausibility, limit_overrides),
+            **settings,
             extra_attrs={
                 "sheet_orientation_deg": float(orientation),
                 "maze_roi_source": frame["roi_source"],
                 "video_turned": bool(frame["video_turned"]),
                 "remaining_turn_deg": float(frame["remaining_turn_deg"]),
+                "scale_mm_per_px_meta": frame["scale_mm_per_px_meta"],
+                "bad_behav_annotation": annotation,
             },
         )
 
@@ -470,14 +511,14 @@ def main():
         "--confidence-threshold",
         default=None,
         help='Pose confidence cut-off: a likelihood in [0, 1] or "quantile:q" '
-        "(default: hm2p.kinematics.compute.run default)",
+        "(default: config/pipeline.yaml)",
     )
     parser.add_argument(
         "--max-dist-mm",
         default=None,
         help="Discard keypoints further than this (mm) from the centre of the other "
         'keypoints in the frame; "none" switches the filter off '
-        "(default: hm2p.kinematics.compute.run default)",
+        "(default: config/pipeline.yaml)",
     )
     parser.add_argument(
         "--no-plausibility",
@@ -551,6 +592,7 @@ def main():
                 max_dist_mm=args.max_dist_mm,
                 plausibility=not args.no_plausibility,
                 limit_overrides=args.limit,
+                lens=ses["lens"],
             )
             results[ses["exp_id"]] = status
     finally:

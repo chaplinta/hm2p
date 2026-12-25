@@ -547,7 +547,8 @@ Filtered version uses Gaussian smoothing before gradient.
 
 Head position: centroid of `ear-left` and `ear-right` in mm.
 Back position: `back-upper` keypoint in mm.
-Pixel coordinates × `mm_per_pix` from `[scale]` section of `meta.txt`.
+Pixel coordinates × `mm_per_pix` from `[scale]` section of `meta.txt` (legacy; the
+pipeline takes the scale from the maze outline, `docs/hd-computation.md`).
 
 ### Speed
 

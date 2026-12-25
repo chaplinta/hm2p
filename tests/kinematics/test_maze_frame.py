@@ -10,6 +10,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from hm2p.kinematics.maze_frame import (
+    MAZE_SIZE_MM,
     MIN_ROI_SIDE_PX,
     ROI_FROM_RAW,
     ROI_FROM_STORED,
@@ -20,8 +21,34 @@ from hm2p.kinematics.maze_frame import (
     remaining_turn_deg,
     roi_is_usable,
     roi_sides,
+    scale_from_outline,
     turn_ccw,
 )
+
+
+class TestScaleFromOutline:
+    def test_square_size_over_square_side(self) -> None:
+        corners = np.array([[0, 0], [700, 0], [700, 500], [0, 500]], dtype=float)
+        assert scale_from_outline(corners, size_mm=(350.0, 250.0)) == pytest.approx(0.5)
+        area = MAZE_SIZE_MM[0] * MAZE_SIZE_MM[1]
+        assert scale_from_outline(corners) == pytest.approx(np.sqrt(area / (700 * 500)))
+
+    @given(angle=st.floats(-180, 180), size=st.floats(20, 200))
+    @settings(max_examples=40, deadline=None)
+    def test_does_not_depend_on_the_turn_of_the_maze(self, angle: float, size: float) -> None:
+        a = np.deg2rad(angle)
+        turn = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+        corners = np.array([[0, 0], [7, 0], [7, 5], [0, 5]], dtype=float) * size @ turn
+        expected = np.sqrt(MAZE_SIZE_MM[0] * MAZE_SIZE_MM[1] / 35) / size
+        assert scale_from_outline(corners) == pytest.approx(expected)
+        assert scale_from_outline(corners[[2, 3, 0, 1]]) == pytest.approx(expected)
+
+    def test_bad_outlines_raise(self) -> None:
+        with pytest.raises(ValueError, match="shape"):
+            scale_from_outline(np.zeros((3, 2)))
+        with pytest.raises(ValueError, match="no area"):
+            scale_from_outline(np.zeros((4, 2)))
+
 
 # A landscape outline in the crop frame, [top-left, top-right, bottom-right, bottom-left].
 LANDSCAPE = [(171.0, 100.0), (788.0, 98.0), (790.0, 523.0), (173.0, 526.0)]

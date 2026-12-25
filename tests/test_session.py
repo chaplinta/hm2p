@@ -10,6 +10,7 @@ import pytest
 from hm2p.session import (
     Session,
     _mmss_to_seconds,
+    bad_behav_annotation,
     parse_bad_behav_times,
     parse_session_id,
     session_id_to_neuroblueprint,
@@ -148,8 +149,8 @@ def test_load_registry(tmp_path: Path) -> None:
     )
     experiments_csv.write_text(
         textwrap.dedent("""\
-            exp_id,extractor,tracker,orientation,bad_behav_times
-            20220804_13_52_02_1117646,suite2p,dlc,15.0,02:30-03:00
+            exp_id,extractor,tracker,orientation,bad_behav_times,lens
+            20220804_13_52_02_1117646,suite2p,dlc,15.0,02:30-03:00,f6mm
         """)
     )
 
@@ -161,6 +162,7 @@ def test_load_registry(tmp_path: Path) -> None:
     assert s.gcamp == "GCaMP7f"
     assert s.orientation == 15.0
     assert s.bad_behav_times == "02:30-03:00"
+    assert s.lens == "f6mm"
 
 
 def test_load_registry_multiple_sessions(tmp_path: Path) -> None:
@@ -216,6 +218,7 @@ def test_load_registry_defaults(tmp_path: Path) -> None:
     assert s.extractor == "suite2p"
     assert s.tracker == "dlc"
     assert s.orientation == 0.0
+    assert s.lens == ""
 
 
 def test_get_session_found(tmp_path: Path) -> None:
@@ -263,3 +266,19 @@ def test_get_session_not_found(tmp_path: Path) -> None:
 
     with pytest.raises(KeyError, match="not found"):
         get_session("99999999_00_00_00_0000000", animals_csv, experiments_csv)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("?", "unknown"),
+        (" ? ", "unknown"),
+        ("", "blank"),
+        (None, "blank"),
+        (float("nan"), "blank"),
+        ("none", "annotated"),
+        ("6:15-8:00;20:00-27:30", "annotated"),
+    ],
+)
+def test_bad_behav_annotation(raw: object, expected: str) -> None:
+    assert bad_behav_annotation(raw) == expected

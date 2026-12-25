@@ -1,5 +1,9 @@
 # Plan: Perspective Correction for Keypoint Positions
 
+> Plan as written before the implementation. The camera height, the scale of the
+> f6mm lens and the keypoint heights below were replaced on 2026-12-25; see
+> `docs/hd-computation.md`, "Perspective, camera height and scale".
+
 ## Problem
 
 The overhead camera is not centered over the maze and the mouse has

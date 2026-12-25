@@ -62,6 +62,7 @@ from hm2p.kinematics.plausibility import (
     reason_fractions,
     robust_circular_fusion,
 )
+from hm2p.pose.video_frames import pose_frame_times
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -287,9 +288,13 @@ def median_filter_dataset(ds: xr.Dataset, window: int = 3) -> xr.Dataset:
     from movement.filtering import rolling_filter
 
     try:
-        filtered = rolling_filter(ds.position, window=window, statistic="median")
+        # min_periods=1: a missing frame is left out of the windows of its
+        # neighbours instead of making them missing as well. Frames that were
+        # missing stay missing.
+        filtered = rolling_filter(ds.position, window=window, statistic="median", min_periods=1)
         if filtered.shape == ds.position.shape:
-            ds["position"].values[:] = filtered.values
+            missing = np.isnan(ds.position.values)
+            ds["position"].values[:] = np.where(missing, np.nan, filtered.values)
     except Exception as exc:
         _logging.getLogger("hm2p.kinematics").warning(
             "Median filter failed — using unfiltered positions: %s", exc
@@ -375,14 +380,14 @@ def _unwrap_and_smooth(
     if nan_mask.all():
         return np.full(len(angle_deg), np.nan, dtype=np.float32)
 
-    angle_filled = angle_deg.copy()
-    if nan_mask.any():
-        idx = np.arange(len(angle_deg), dtype=float)
-        valid = ~nan_mask
-        angle_filled[nan_mask] = np.interp(idx[nan_mask], idx[valid], angle_deg[valid])
-
-    rad_unwrapped = np.unwrap(np.deg2rad(angle_filled), discont=np.pi)
-    deg_unwrapped = np.degrees(rad_unwrapped)
+    # Unwrap the measured frames first and fill the gaps in the unwrapped angle.
+    # Filling the wrapped angle would go the long way round where the head
+    # crosses 0/360 during a gap.
+    idx = np.arange(len(angle_deg), dtype=np.float64)
+    valid = ~nan_mask
+    deg_unwrapped = np.interp(
+        idx, idx[valid], np.degrees(np.unwrap(np.deg2rad(angle_deg[valid]), discont=np.pi))
+    )
 
     # Pass 1: median filter — removes single-frame tracking impulses.
     deg_unwrapped = _median_filter_1d(deg_unwrapped, median_filter_win)
@@ -2119,7 +2124,8 @@ def run(
             already have, plus the tilt of the maze against the image
             axes). The ``orientation`` column of experiments.csv is not to
             be passed here as it is.
-        scale_mm_per_px: Pixel → mm conversion from meta.txt.
+        scale_mm_per_px: Pixel → mm conversion, from the maze outline
+            (hm2p.kinematics.maze_frame.scale_from_outline).
         maze_corners_px: (4, 2) maze corner pixel coordinates in the frame
             of the tracked video, in the order of the maze: [top-left,
             top-right, bottom-right, bottom-left] of the maze in its
@@ -2151,7 +2157,8 @@ def run(
         camera_center_px: Camera optical centre in pixels of the tracked
             video, for perspective correction. If None, perspective
             correction is skipped.
-        camera_height_mm: Camera-to-floor distance in mm (default 700).
+        camera_height_mm: Camera-to-floor distance in mm
+            (hm2p.kinematics.perspective.camera_height_from_scale).
         dlc_model_name: DLC project name or ``"superanimal_topviewmouse"`` for
             the SuperAnimal baseline. Stored as HDF5 attribute for provenance.
         dlc_snapshot: Snapshot iteration number as a string, or
@@ -2184,13 +2191,9 @@ def run(
     # --- Pose processing ---
     ds = load_pose_dataset(pose_path, tracker)
 
-    # DLC may have been run on subsampled video (e.g., 100fps → 30fps).
-    # Subsample frame_times to match pose data length.
-    n_pose = ds.sizes["time"]
-    n_cam = len(frame_times)
-    if n_cam != n_pose and n_cam > n_pose:
-        indices = np.round(np.linspace(0, n_cam - 1, n_pose)).astype(int)
-        frame_times = frame_times[indices]
+    # The tracker ran on a 30 fps copy of the camera video: time of the camera
+    # frame that each pose frame shows.
+    frame_times, frame_times_source = pose_frame_times(frame_times, ds.sizes["time"])
     # One centre for the keypoints and the maze corners, so that both stay
     # in one frame.
     centre_px = rotation_centre(ds)
@@ -2253,8 +2256,10 @@ def run(
     # --- Kinematics ---
 
     limits = plausibility
-    dt = np.diff(np.asarray(frame_times, dtype=np.float64))
-    frame_rate_hz = float(1.0 / np.median(dt)) if dt.size and np.median(dt) > 0 else None
+    # Mean rate: single intervals of a 30 fps copy of a 100 fps video are 30 or
+    # 40 ms, so the median interval would give 33 instead of 30 Hz.
+    duration = float(frame_times[-1] - frame_times[0]) if len(frame_times) > 1 else 0.0
+    frame_rate_hz = (len(frame_times) - 1) / duration if duration > 0 else None
 
     # Head direction: 4-estimate confidence-weighted circular mean; with
     # *limits*, of the estimates that agree, and without excursions.
@@ -2467,6 +2472,8 @@ def run(
     attrs: dict[str, object] = {
         "session_id": session_id,
         "tracker": tracker,
+        "frame_times_source": frame_times_source,
+        "camera_height_mm": float(camera_height_mm) if camera_center_px is not None else np.nan,
         "confidence_threshold": str(confidence_threshold),
         "gap_fill_frames": gap_fill_frames,
         "max_dist_from_centre_mm": (

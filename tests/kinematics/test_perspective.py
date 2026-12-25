@@ -8,12 +8,14 @@ import xarray as xr
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from hm2p.kinematics.compute import _PIPELINE_KEYPOINTS
 from hm2p.kinematics.perspective import (
-    BODYPART_HEIGHTS,
     BODYPART_HEIGHTS_IMPLANT,
     DEFAULT_CAMERA_HEIGHT_MM,
+    EFFECTIVE_FOCAL_PX,
     UNCROPPED_HEIGHT,
     UNCROPPED_WIDTH,
+    camera_height_from_scale,
     correct_dataset_perspective,
     correct_perspective,
     estimate_camera_center,
@@ -402,20 +404,24 @@ class TestLoadCameraParams:
 # ---------------------------------------------------------------------------
 
 
-class TestConstants:
-    def test_all_bodyparts_have_heights(self) -> None:
-        """Both height dicts should have the same keys."""
-        assert set(BODYPART_HEIGHTS.keys()) == set(BODYPART_HEIGHTS_IMPLANT.keys())
+class TestCameraHeight:
+    def test_the_longer_lens_hung_higher(self) -> None:
+        low, high = (camera_height_from_scale(0.82, lens) for lens in ("f4mm", "f6mm"))
+        assert low == pytest.approx(0.82 * EFFECTIVE_FOCAL_PX["f4mm"])
+        assert high / low == pytest.approx(EFFECTIVE_FOCAL_PX["f6mm"] / EFFECTIVE_FOCAL_PX["f4mm"])
 
-    def test_implant_heights_gte_normal(self) -> None:
-        """Implant heights should be >= normal heights for all bodyparts."""
-        for kp in BODYPART_HEIGHTS:
-            assert BODYPART_HEIGHTS_IMPLANT[kp] >= BODYPART_HEIGHTS[kp]
+    def test_unknown_lens_raises(self) -> None:
+        with pytest.raises(ValueError, match="unknown lens"):
+            camera_height_from_scale(0.82, "")
+
+
+class TestConstants:
+    def test_every_pipeline_keypoint_has_a_height(self) -> None:
+        """A keypoint without a height is not corrected: the names must match."""
+        assert set(BODYPART_HEIGHTS_IMPLANT) == set(_PIPELINE_KEYPOINTS)
 
     def test_heights_positive(self) -> None:
         """All heights should be positive."""
-        for h in BODYPART_HEIGHTS.values():
-            assert h > 0
         for h in BODYPART_HEIGHTS_IMPLANT.values():
             assert h > 0
 

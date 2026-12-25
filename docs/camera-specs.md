@@ -36,7 +36,7 @@ Two lenses were used across sessions (recorded in `experiments.csv` column `lens
 | Mount | C-mount |
 | Manufacturer | Basler (Fujinon design) |
 
-Computed at 700mm working distance (1/2" sensor):
+Computed at 700mm working distance (1/2" sensor), before the removal of the lens distortion:
 
 | Parameter | Value |
 |-----------|-------|
@@ -44,7 +44,7 @@ Computed at 700mm working distance (1/2" sensor):
 | VFOV | 63.2° |
 | FOV at 700mm | 1074 × 861 mm |
 | Scale | ~0.84 mm/px |
-| Measured scale (meta.txt) | 0.811 mm/px |
+| Scale in the tracked videos (maze outline) | 0.80–0.82 mm/px |
 
 Used for sessions: 20210823–20220804 (animals 1114353–1117646).
 
@@ -65,10 +65,11 @@ Computed at 700mm working distance (1/2" sensor):
 | VFOV | 44.6° |
 | FOV at 700mm | 716 × 574 mm |
 | Scale | ~0.56 mm/px |
+| Scale in the tracked videos (maze outline) | 0.82–0.83 mm/px |
 
 Used for sessions: 20221003–20221117 (animals 1118020–1118317).
-The f6mm lens has a narrower FOV — the maze fills more of the frame,
-giving higher spatial resolution per pixel.
+The maze has the same size in the videos of both lenses, so the camera hung
+higher with the f6mm lens.
 
 ---
 
@@ -77,9 +78,9 @@ giving higher spatial resolution per pixel.
 | Parameter | Value |
 |-----------|-------|
 | Mounting | Overhead, pointing straight down |
-| Camera height | ~700 mm above maze floor |
+| Camera height | ~514 mm (f4mm) and ~907 mm (f6mm) above the maze floor, from the scale and the focal length (`hm2p.kinematics.perspective.camera_height_from_scale`); not measured |
 | Camera position | Off-center (varies per session) |
-| Lens distortion correction | Applied pre-recording (Basler Pylon) |
+| Lens distortion correction | Applied after recording (`old-pipeline/scripts/mov/mov_undistort.py`), which shrinks the image to about 0.76 (f4mm) and 0.88 (f6mm) |
 | Video format | Basler .camera → cropped .mp4 |
 | Crop region | Per-session, stored in `meta.txt` |
 
@@ -118,8 +119,9 @@ and October 2022 (first f6mm session: 20221003).
 
 ## Implications for Analysis
 
-1. **Scale differs between lens groups**: f4mm ≈ 0.81 mm/px, f6mm ≈ 0.56 mm/px.
-   Position data must be converted using per-session `scale_mm_per_px` from `meta.txt`.
+1. **Scale is the same in both lens groups** (about 0.80 to 0.83 mm/px). Stage 3
+   takes it from the maze outline and the drawing above
+   (`hm2p.kinematics.maze_frame.scale_from_outline`), not from `meta.txt`.
 
 2. **Perspective correction** must use per-session camera center (from crop
    offset + original frame size), not a fixed value.

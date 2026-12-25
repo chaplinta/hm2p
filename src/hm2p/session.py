@@ -78,6 +78,7 @@ class Session:
         extractor:        2P extraction backend ("suite2p" or "caiman").
         tracker:          Pose estimation backend ("dlc", "sleap", or "lp").
         orientation:      Camera rotation angle (degrees) for keypoint correction.
+        lens:             Lens of the overhead camera ("f4mm" or "f6mm").
         bad_behav_times:  Raw string from CSV listing stuck-fibre periods (MM:SS-MM:SS, ...).
                           Empty string if none.
     """
@@ -90,6 +91,7 @@ class Session:
     extractor: Literal["suite2p", "caiman"] = "suite2p"
     tracker: Literal["dlc", "sleap", "lp"] = "dlc"
     orientation: float = 0.0
+    lens: str = ""
     bad_behav_times: str = ""
 
     @property
@@ -166,6 +168,7 @@ def load_registry(
                 extractor=row.get("extractor", "suite2p"),
                 tracker=row.get("tracker", "dlc"),
                 orientation=float(row.get("orientation", 0.0) or 0.0),
+                lens="" if pd.isna(row.get("lens")) else str(row.get("lens")).strip(),
                 bad_behav_times=row.get("bad_behav_times", "") or "",
             )
         )
@@ -200,6 +203,23 @@ def get_session(
 # ---------------------------------------------------------------------------
 # bad_behav_times parser
 # ---------------------------------------------------------------------------
+
+
+def bad_behav_annotation(raw: object) -> str:
+    """What the ``bad_behav_times`` cell of experiments.csv says about the recording.
+
+    ``"?"`` and an empty cell both give no masked periods in
+    :func:`parse_bad_behav_times`, but they do not mean that the mouse was never
+    stuck. The value is stored in ``kinematics.h5``.
+
+    Returns:
+        ``"annotated"`` (periods, or "none", are given), ``"unknown"`` ("?") or
+        ``"blank"`` (nothing entered).
+    """
+    cleaned = "" if raw is None else str(raw).strip().lower()
+    if cleaned in ("", "nan", "<na>"):
+        return "blank"
+    return "unknown" if cleaned == "?" else "annotated"
 
 
 def parse_bad_behav_times(raw: str, total_seconds: float) -> list[tuple[float, float]]:
