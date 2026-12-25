@@ -64,8 +64,8 @@ branch (`feat/`, `fix/`, `docs/`, etc.), commit there, and open a PR. See
 [docs/contributing.md](docs/contributing.md) for details.
 
 **No synthetic data:** NEVER generate, use, or include synthetic/fake data anywhere — not in
-frontend pages, not in scripts, not in demos. Frontend pages must load real data from S3
-and show a clear message if no data is available yet. The ONLY exception is unit tests
+report pages, not in scripts, not in demos. Report pages must be built from real data
+and show a clear message where data are missing. The ONLY exception is unit tests
 in `tests/`, which must use small synthetic arrays (never real data files).
 
 **Non-parametric tests only:** ALL statistical tests must be non-parametric. Never use
@@ -81,7 +81,7 @@ in three places:
 1. **Code** — module/function docstring with: first author, year, title, journal, DOI,
    and GitHub URL if available.
 2. **Docs** — relevant markdown files under `docs/`.
-3. **Frontend** — a "Methods & References" expander on any page that uses the method.
+3. **Report pages** — the methods text of any page under `docs/qc/` that uses the method.
 
 Citation format: `Author et al. YEAR. "Title." Journal. doi:XX.XXXX/XXXXX`
 Plus GitHub/code URL if the method has a public implementation.
@@ -156,7 +156,7 @@ Do not pin to old versions without a documented compatibility reason.
 **Primary science goal:** Compare HD tuning, population HD decoding, and visual cue dependence between Penk+ and Penk⁻CamKII+ RSP neurons. Test whether each population anchors HD to visual vs path-integration cues.
 **Neural recording:** two-photon GCaMP calcium imaging (~9.6 Hz, single plane).
 **Behaviour:** overhead camera (~100 fps, Basler acA1300-200um), DAQ-synchronised to imaging.
-**Body parts tracked:** `nose_tip`, `left_ear`, `right_ear`, `head_midpoint`, `neck`, `mid_back`, `mouse_center`, `tail_base`. All except `head_midpoint` map to SuperAnimal TopViewMouse keypoints; `head_midpoint` is a custom keypoint trained from scratch (high-contrast 2P headstage, easy to detect). Legacy DLC output files use the old name `implant_base_rear` — the frontend handles both as aliases.
+**Body parts tracked:** `nose_tip`, `left_ear`, `right_ear`, `head_midpoint`, `neck`, `mid_back`, `mouse_center`, `tail_base`. All except `head_midpoint` map to SuperAnimal TopViewMouse keypoints; `head_midpoint` is a custom keypoint trained from scratch (high-contrast 2P headstage, easy to detect). Legacy DLC output files use the old name `implant_base_rear` — `hm2p.kinematics.compute` renames it on loading.
 **Session ID format:** `YYYYMMDD_HH_MM_SS_<animal_id>` (e.g. `20220804_13_52_02_1117646`).
 **NeuroBlueprint session name:** `ses-{YYYYMMDD}T{HHMMSS}` (e.g. `ses-20220804T135202`) — full timestamp required as multiple sessions per day exist.
 **Ground-truth registry:** `metadata/animals.csv`, `metadata/experiments.csv`.
@@ -265,50 +265,25 @@ only, not for skipping pipeline processing. Even excluded sessions should have
 sync.h5 and analysis.h5 — they may be useful for QC or later re-evaluation.
 
 **Pipeline invalidation:** When a stage is re-run, all downstream stages are
-invalidated. Two mechanisms enforce this in the frontend:
+invalidated.
 
-1. **Active re-run detection:** `pipeline_rerun.json` on S3 (written by launch
-   scripts) marks stages as "pending re-run" while EC2 is running.
-   `_get_rerun_status()` in `frontend/data.py` reads this and auto-detects running
-   EC2 instances as a backup. The pipeline status page shows affected stages in red.
+1. **Re-run in progress:** `pipeline_rerun.json` on S3 marks that stages after a
+   new pose model still have to be re-run. It is written by
+   `scripts/promote_finetuned_pose.py` and deleted by
+   `scripts/run_downstream_pipeline.py` when they finish without errors.
 
-2. **Post-run staleness detection via DLC champion model:** Every derivative
-   produced from DLC pose data (kinematics.h5, sync.h5, analysis.h5, rendered
-   videos) records a `dlc_champion_id` attribute that identifies which model produced
-   it. The project-wide champion is declared in `s3://hm2p-derivatives/dlc-champion.json`.
-   Any session whose `dlc_champion_id` does not match the current champion is stale.
-   The frontend loads this manifest (`get_dlc_champion()` in `frontend/data.py`) and
-   calls `is_session_current()` for every session before displaying analysis data.
-   Stale sessions show a prominent warning banner — they are not hidden, so QC
-   remains possible.
-
-**Enforcement contract for DLC-derived pages:**
-- Every page that loads sync.h5 or analysis.h5 must call `is_session_current()`
-  with the result of `get_dlc_champion()`.
-- Every page that displays rendered videos should check the `.provenance.json`
-  sidecar via `get_video_champion_id()`. A convenience wrapper
-  `_video_is_current()` is planned but not yet implemented.
-- The shared warning banner is `render_champion_staleness_warning()` — do not
-  reimplement it per page.
-- A `load_session()` helper in `frontend/data.py` that embeds the staleness check
-  and attaches `"stale"` / `"stale_reason"` keys is planned but not yet
-  implemented (see DLC Champion Phase 3a in PLAN.md). Until then, pages must
-  call `get_dlc_champion()` and `is_session_current()` directly.
+2. **Made with which pose model:** every file derived from pose data
+   (kinematics.h5, sync.h5, analysis.h5, rendered videos) records a
+   `dlc_champion_id`. The current model is declared in
+   `s3://hm2p-derivatives/dlc-champion.json`. A file whose id differs is stale.
+   Use `hm2p.pose.select.is_session_current()` to compare them; do not
+   reimplement it. The tracking, movement and behaviour QC pages show the result
+   per session. Stage 5 refuses a `kinematics.h5` of another model; nothing checks
+   `analysis.h5` automatically.
 
 Full specification in [docs/dlc-champion-model.md](docs/dlc-champion-model.md).
 Pipeline stage dependencies in [PLAN.md](PLAN.md).
 Architecture in [ARCHITECTURE.md](ARCHITECTURE.md).
-
----
-
-## Frontend Rules
-
-- **No sidebar filters:** Never put filters, selectors, or controls in the Streamlit
-  sidebar. Always put them in the main page body using `st.columns()` for layout.
-  The sidebar is for navigation only (handled by `st.navigation()`).
-- **`st.set_page_config`** must only appear in `app.py`, never in subpages.
-- **No synthetic data:** Frontend pages must load real data from S3 and show a clear
-  message if no data is available yet. Never fall back to synthetic/fake data.
 
 ---
 
@@ -426,4 +401,4 @@ Run this periodically (e.g. at the start of analysis or visualization sessions).
 The calcium event detection (Voigts & Harnett 2020) is reimplemented from the
 old pipeline's `utils/ca.py` with the same algorithm and parameters, cleaned up
 and unit-tested. A second method (SD-threshold, Zong et al. 2022) is also
-available. Both are computed in Stage 4 and selectable in the frontend.
+available. Both are computed in Stage 4.

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Lock down the hm2p security group to allow access only from a specific IP.
 
-Adds inbound rules for SSH (22) and Streamlit (8501) from a single IP address
-(IPv4 or IPv6), and removes any existing wide-open (0.0.0.0/0 or ::/0) rules
-on port 8501.
+Adds an inbound rule for SSH (22) from a single IP address (IPv4 or IPv6), and
+removes any existing wide-open (0.0.0.0/0 or ::/0) rules on port 8501, which the
+former Streamlit app used.
 
 Run this from your local machine (not the devcontainer — IAM is blocked there).
 
@@ -27,7 +27,6 @@ REGION = "ap-southeast-2"
 # Ports to add rules for
 PORTS = [
     (22, "SSH"),
-    (8501, "Streamlit"),
 ]
 
 
@@ -155,7 +154,7 @@ def create(sg_id: str, ip: str) -> None:
             else:
                 print(f"  ERROR adding port {port} rule: {e}")
 
-    print(f"\nDone! Security group {sg_id} now allows ports 22 and 8501 from {cidr}.")
+    print(f"\nDone! Security group {sg_id} now allows port 22 from {cidr}.")
 
 
 def teardown(sg_id: str, ip: str) -> None:

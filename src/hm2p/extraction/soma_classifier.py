@@ -177,9 +177,9 @@ class RuleBasedClassifier:
       production path in :mod:`hm2p.calcium.run` always provides activity
       features (via :func:`hm2p.extraction.soma_features.extract_soma_features`),
       so production runs *will* relabel a small number of borderline ROIs
-      relative to the legacy shape-only output.  The frontend ROI viewer
-      surfaces ``p_soma`` / ``p_dend`` / ``p_artefact`` so the user can
-      inspect any flips.
+      relative to the legacy shape-only output.  The
+      probabilities ``p_soma`` / ``p_dend`` / ``p_artefact`` are stored so
+      that these can be inspected.
 
     Notes
     -----

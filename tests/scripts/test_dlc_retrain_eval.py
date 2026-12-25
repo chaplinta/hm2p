@@ -663,7 +663,7 @@ class TestComputePerBodypartRmse:
         assert len(result["per_frame"]) == 2
 
     def test_pck_15_present_in_output(self, tmp_path):
-        """PCK@15 must be included in the output JSON for the frontend."""
+        """PCK@15 must be included in the output JSON."""
         work, cfg = _setup_rmse_project(
             tmp_path,
             bodyparts=["bp1"],

@@ -1,4 +1,4 @@
-"""Shared colour constants for plots and frontend.
+"""Shared colour constants for plots.
 
 Consistent with the legacy pipeline colour scheme (old-pipeline/utils/plot.py).
 All RGBA tuples use 0–1 floats. Named colours use matplotlib CSS4 names.
@@ -10,7 +10,7 @@ from __future__ import annotations
 COLOR_PENK = (0, 0, 1, 1)  # blue
 COLOR_NONPENK = (1, 0, 0, 1)  # red
 
-# Hex equivalents for Plotly / Streamlit (no alpha channel)
+# Hex equivalents for Plotly (no alpha channel)
 HEX_PENK = "#0000FF"
 HEX_NONPENK = "#FF0000"
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Promote fine-tuned DLC results: copy pose-finetuned/ → pose/ on S3.
 
-Only run after reviewing tracking quality in the frontend. This replaces
+Only run after reviewing tracking quality (docs/qc/qc-tracking.html). This replaces
 the SuperAnimal results with the fine-tuned model's output. Downstream
 stages (kinematics, sync, analysis) must be re-run after promotion.
 

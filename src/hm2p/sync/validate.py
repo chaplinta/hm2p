@@ -1,7 +1,7 @@
 """Sync validation — legacy shim around hm2p.sync.diagnostics.
 
 This module is the pre-diagnostics validator API, retained so external
-callers (the frontend, scripts) keep working while we migrate to
+callers (scripts) keep working while we migrate to
 :mod:`hm2p.sync.diagnostics`. New code should call ``classify``
 directly. The functions here remain unchanged from the legacy pipeline
 behaviour and are NOT updated when thresholds in ``config/sync.yaml``

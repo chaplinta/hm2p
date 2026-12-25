@@ -89,10 +89,14 @@ arrays without re-doing the full Stage 4 pipeline.
 
 ## Manual ROI curation workflow
 
-The Streamlit page
-[`frontend/pages/roi_curation_page.py`](../frontend/pages/roi_curation_page.py)
-is the in-pipeline replacement for the legacy Suite2p GUI labelling
-workflow. It surfaces the ROIs that the classifier is most uncertain
+**Not in use.** The Streamlit page for this workflow (`roi_curation_page.py`) was
+removed on 2026-12-25. The current ROI classifier is fitted from three other tables
+(`scripts/fit_roi_classifier.py`), so labels in `metadata/roi_curation.csv` have no
+effect on it. The description is kept for `scripts/train_soma_classifier.py`, which
+still reads that file.
+
+The page was the in-pipeline replacement for the legacy Suite2p GUI labelling
+workflow. It surfaced the ROIs that the classifier is most uncertain
 about (default: `0.3 < p_soma < 0.7`) and lets the curator confirm or
 override the model's argmax label one ROI at a time.
 
@@ -160,8 +164,7 @@ to disk via `joblib`. It accepts either:
 
 ### Labelling workflow
 
-1. Run the curation page (`streamlit run frontend/app.py` → ROI
-   Curation) on every session whose `ca.h5` has soma classifier
+1. (Page removed, see above.) Label the ROIs of every session whose `ca.h5` has soma classifier
    probabilities. The default filter `0.3 < p_soma < 0.7` surfaces the
    ambiguous ROIs first; widen to review additional cases.
 2. Aim for ~200 confirmed labels across 2–3 representative sessions

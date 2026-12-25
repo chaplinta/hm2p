@@ -121,8 +121,8 @@ Two older functions named left and right for a frame with y up, so their
 agree with `turn_direction`:
 
 - `hm2p.maze.analysis.classify_turn`, used by `turn_bias`,
-  `per_junction_turn_bias`, `hm2p.maze.choice_models`, `hm2p.maze.neural`, the
-  Streamlit maze page and `scripts/run_behaviour_analysis.py`;
+  `per_junction_turn_bias`, `hm2p.maze.choice_models`, `hm2p.maze.neural`
+  and `scripts/run_behaviour_analysis.py`;
 - `hm2p.analysis.conjunctive_frame.turn_code`, used for the `ego_side` and
   `ego_turn` labels of `scripts/run_conjunctive_frame.py`.
 

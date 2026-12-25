@@ -1,8 +1,8 @@
 """Pre-computed analysis cache using DuckDB.
 
 Stores per-cell classification results, tuning metrics, and population
-statistics in a local DuckDB database. The frontend reads from this
-cache instead of re-running analysis on every page load.
+statistics in a local DuckDB database, so that they can be read without re-running the
+analysis.
 
 The cache is a single file (analysis_cache.duckdb) that can be
 regenerated at any time from the sync.h5 files on S3.

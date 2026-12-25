@@ -27,11 +27,6 @@ Dependency chain: DLC → Kinematics → MoSeq → Sync → Analysis.
 - 227 patching-specific tests
 - 31 perspective correction tests (new)
 
-### Frontend
-
-- 53 pages in 5 navigation sections
-- All analysis pages implemented and loading real data from S3
-
 ### Remaining Work
 
 - DLC re-run completion → re-run downstream stages (3, 3b, 5, 6)

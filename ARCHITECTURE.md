@@ -369,21 +369,6 @@ hm2p-v2/
 │   ├── gpu.Dockerfile             # Suite2p + DLC + CUDA
 │   ├── cpu.Dockerfile             # movement + calcium + sync
 │   └── kpms.Dockerfile            # keypoint-MoSeq isolated env
-├── frontend/
-│   ├── app.py                     # Streamlit entry point (st.navigation)
-│   ├── data.py                    # S3 data loading, caching, session filters
-│   ├── components/                # Reusable Streamlit UI components
-│   │   ├── maze_canvas.py         # Interactive maze grid canvas widget
-│   │   └── sync_diag.py           # Sync diagnostics display component
-│   └── pages/                     # 68 page modules (one per analysis view)
-│       │                          # Notable pages: ahv_page, analysis_page, anatomy_page,
-│       │                          # anchoring_page, cascade_page, classify_page, decoder_page,
-│       │                          # drift_page, gain_page, hd_tuning_page, info_theory_page,
-│       │                          # light_page, maze_page, moseq_page, neuropil_analysis_page,
-│       │                          # patching_page, pipeline_page, place_tuning_page,
-│       │                          # pop_dynamics_page, population_page, rastermap_page,
-│       │                          # signal_quality_page, stability_page, tracking_quality_page,
-│       │                          # zdrift_page, and others.
 ├── scripts/
 │   │                              # Pipeline stage runners (invoke a single stage across sessions):
 │   ├── run_stage0_daq.py          # Stage 0: TDMS → timestamps.h5
@@ -414,7 +399,6 @@ hm2p-v2/
 │   ├── upload_runs_to_wandb.py   # Upload DLC training runs to W&B for tracking
 │   │                              # Infrastructure scripts (AWS setup — run once):
 │   ├── setup_ec2_iam.py           # IAM roles + instance profiles for EC2
-│   ├── setup_frontend_iam.py      # IAM policy for Streamlit frontend S3 access
 │   ├── setup_s3_logging.py        # Enable S3 access logging
 │   ├── setup_sg_lockdown.py       # Restrict EC2 security group to known IPs
 │   ├── setup_ssm.py               # SSM Session Manager setup for keyless SSH
@@ -645,8 +629,9 @@ The project maintains a **single project-wide champion model manifest** at
 pose data (kinematics.h5, sync.h5, analysis.h5, rendered videos) records the
 `dlc_champion_id` string from this manifest as an attribute or sidecar file.
 
-The frontend compares each session's stored `dlc_champion_id` against the current
-manifest and displays a staleness warning for any session where they diverge.
+`hm2p.pose.select.is_session_current()` compares the stored `dlc_champion_id` of a
+file with the current manifest; the tracking, movement and behaviour QC pages show
+the result per session.
 
 Full specification: [docs/dlc-champion-model.md](docs/dlc-champion-model.md)
 
@@ -660,9 +645,8 @@ Key paths:
 | `pose/{sub}/{ses}/*.provenance.json` | Per-video sidecar with champion_id |
 | `scripts/declare_dlc_champion.py` | Promotes a new champion; called automatically by `run_dlc_retrain.py` on success |
 | `scripts/promote_dlc_model.py` | Writes per-session promoted.json (run before declaring) |
-| `frontend/data.py::get_dlc_champion()` | Frontend loader — cached 300 s |
-| `frontend/data.py::is_session_current()` | Per-session currency check |
-| `frontend/data.py::render_champion_staleness_warning()` | Shared UI warning banner |
+| `hm2p.pose.select.get_champion_manifest()` | Loads the manifest |
+| `hm2p.pose.select.is_session_current()` | Whether a file was made with the current model |
 
 ---
 
@@ -858,8 +842,8 @@ s3://hm2p-derivatives/
           g. Calls declare_dlc_champion.py → writes dlc-champion.json (auto)
           h. Self-terminates
                                            ↓
-6. Frontend: compare fine-tuned vs previous in Tracking QC page
-             (champion manifest already written — pipeline page shows new champion)
+6. Rebuild the tracking QC page and compare fine-tuned vs previous
+             (champion manifest already written)
                                            ↓
 7. Mac: uv run python scripts/run_downstream_pipeline.py
         → re-runs Stages 3 → 3b → 5 → 6 for all 26 sessions

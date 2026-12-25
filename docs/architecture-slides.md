@@ -1,5 +1,7 @@
 # hm2p Architecture — Slide Deck
 
+> **Note, 2026-12-25:** the Streamlit app was removed. The slides and file paths about the frontend describe the state before that date.
+
 *For a neuroscientist audience. Precise terminology, file paths, module names.*
 *Last updated: 2026-05-14.*
 

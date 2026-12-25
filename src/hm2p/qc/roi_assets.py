@@ -217,7 +217,7 @@ def registration(ops: dict[str, Any]) -> dict:
 
 
 def roi_qc_thresholds() -> dict:
-    """Calcium QC thresholds from :mod:`hm2p.calcium.qc` (as used by the Streamlit ROI viewer).
+    """Calcium QC thresholds from :mod:`hm2p.calcium.qc`.
 
     Each entry gives the pass range ``[lo, hi]`` (None = unbounded).
     """

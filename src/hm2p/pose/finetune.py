@@ -23,7 +23,7 @@ The matched-pair rank-biserial effect size cites:
 Verdict-JSON contract:
     ``schema_version`` is pinned to ``"1.0"``. The JSON layer is the stable
     inter-process contract; the dataclasses are an in-memory convenience.
-    The frontend reads the JSON via ``verdict_from_json`` which validates
+    Read the JSON via ``verdict_from_json``, which validates
     against the JSON-Schema bundled in
     ``tests/pose/fixtures/verdict.schema.json`` before returning.
 
@@ -717,8 +717,7 @@ def verdict_from_json(s: str, *, require_canonical_gate: bool = True) -> Verdict
         other_keypoint_regression_p_max=float(gate_d.get("other_keypoint_regression_p_max", 0.05)),
     )
     if require_canonical_gate and gate != GateConfig():
-        # Pin the gate so downstream tooling
-        # (``frontend/pages/tracking_quality_page.py``) cannot silently
+        # Pin the gate so downstream tooling cannot silently
         # consume a verdict produced by a non-canonical gate. Pass
         # ``require_canonical_gate=False`` for explicit migration or
         # historical-inspection callers.

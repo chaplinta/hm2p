@@ -226,7 +226,7 @@ def write_synthetic_sync_h5(
 ) -> None:
     """Write a synthetic sync.h5 with diagnostic attrs.
 
-    Used by ``tests/sync/test_report.py`` and the frontend smoke tests.
+    Used by ``tests/sync/test_report.py``.
     For OK / OK_WITH_WARNINGS the caller may pass a payload dict of
     resampled signals; FAILED_* sessions write only the diag attrs.
     """

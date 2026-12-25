@@ -71,5 +71,5 @@ within 5 s of the test block are dropped.
   Learning in Python." Journal of Machine Learning Research 12:2825-2830.
   https://github.com/scikit-learn/scikit-learn
 
-No frontend page uses this analysis yet; a "Methods & References" expander is
-required when one does.
+No report page uses this analysis yet; its methods text must cite these when one
+does.

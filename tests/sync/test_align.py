@@ -1378,7 +1378,7 @@ class TestStage5FailureClosedSemantics:
 
         The staleness contract documented in ``docs/dlc-champion-model.md``
         says every derivative produced from DLC pose data records a
-        ``dlc_champion_id`` so the frontend can decide whether the
+        ``dlc_champion_id`` so a reader can decide whether the
         derivative is current. Stubs are derivatives too — without the
         attr, a stale-but-failed session is indistinguishable from a
         current-but-failed session in the report parquet.
