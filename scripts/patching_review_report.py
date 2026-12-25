@@ -249,12 +249,13 @@ def build_ephys(d: Path) -> str:
 
     n_q = sum(r["q_all"] < 0.05 for r in st["ephys"])
     ho, hoq = st["held_out"], st["held_out_qc_pass"]
+    hm = st["held_out_matlab"]
     n_pairs = sum(1 for a in ho["test"] if a["cell_type"] == POS for b in ho["test"] if b["cell_type"] == NEG)
     n_right = sum(1 for a in ho["test"] if a["cell_type"] == POS for b in ho["test"] if b["cell_type"] == NEG and a["score"] > b["score"])
     rin_ratio = (e.leg_rin / e.rev_rin_hyp)
     parts: list[str] = []
     parts.append(
-        f"<p class='sub'>Whole-cell current-clamp recordings from layer 2/3 of retrosplenial cortex, Penk-Cre x tdTomato mice, 2021-22. "
+        f"<p class='sub'>Whole-cell current-clamp recordings from retrosplenial cortex, mostly layer 2/3 where recorded, Penk-Cre x tdTomato mice, 2021-22. "
         f"Review of processing and of the Penk+ / Penk\u2212 comparison. Built {date.today().isoformat()} from the raw WaveSurfer files.</p>"
     )
     parts.append(key_html())
@@ -262,7 +263,7 @@ def build_ephys(d: Path) -> str:
     # ---- Summary ----
     parts.append(
         "<h2>Summary and assessment (2026-12-23)</h2><div class='summary'>"
-        "<p><b>Are Penk+ and Penk\u2212 cells different?</b> In how they fire, probably yes. In passive membrane properties there is no evidence either way that holds up.</p><ul>"
+        "<p><b>Are Penk+ and Penk\u2212 cells different?</b> In how they fire, probably, but these data do not establish it. Resting potential also differs; for the other passive properties nothing holds up.</p><ul>"
         f"<li>Over all 37 cells, {n_q} of {len(mets)} metrics differ at q &lt; 0.05. That comparison cannot be taken at face value: four mice gave only Penk+ cells and one gave only "
         "Penk\u2212 cells, so cell type is mixed up with mouse, recording day and age (P42 to P84).</li>"
         f"<li>One mouse (CAA-1117044, P{age[MIXED]}) gave both types on the same day: 3 Penk+ and 6 Penk\u2212. Inside it, every Penk+ cell reaches a higher maximum spike count than every Penk\u2212 cell "
@@ -270,13 +271,16 @@ def build_ephys(d: Path) -> str:
         f"(median {num(by['rev_isi_first']['med_w_pos'])} against {num(by['rev_isi_first']['med_w_neg'])} ms), a lower spike threshold "
         f"({num(by['rev_ap1_threshold']['med_w_pos'])} against {num(by['rev_ap1_threshold']['med_w_neg'])} mV) and a more negative resting potential; "
         "spike half-width and repolarisation rate go the same way as in the pooled data. With 3 against 6 cells the smallest p a single metric can reach is 0.024, so no single metric is established by this mouse.</li>"
-        f"<li>One test uses all {len(mets)} metrics at once and makes no choices after seeing the mixed mouse: a score fitted on the five single-type mice and applied unchanged to the mixed mouse "
+        f"<li>One test uses all {len(mets)} metrics at once: a score fitted on the five single-type mice and applied unchanged to the mixed mouse "
         f"puts the Penk+ cell above the Penk\u2212 cell in {n_right} of {n_pairs} pairs (AUC {ho['auc']:.2f}; exact p = {ho['p_one_sided']:.3f} one-sided, {ho['p_two_sided']:.3f} two-sided). "
         f"Leaving out the five recordings that fail the quality check gives AUC {hoq['auc']:.2f} (p = {hoq['p_one_sided']:.3f} one-sided, {hoq['p_two_sided']:.3f} two-sided).</li>"
+        f"<li>That result depends on the metric list. The {len(mets)} metrics were settled after a first look at the comparison that included the mixed mouse, so they are not a blind choice. "
+        f"With the {len(hm['features'])} ephys metrics of the 2022 MATLAB analysis, which were not picked for this test, the score still orders the cells the same way but less clearly "
+        f"(AUC {hm['auc']:.2f}, p = {hm['p_one_sided']:.3f} one-sided, {hm['p_two_sided']:.3f} two-sided). The direction is stable; significance at 0.05 is not.</li>"
         "<li>For the firing measures, cells of the same type look alike across mice, which is what a cell-type difference predicts. Three pooled differences do not hold inside the mixed mouse and look like mouse or batch effects: "
         "capacitance, spike peak, and part of the half-width difference (the Penk\u2212 cells of the Penk\u2212-only mouse, the oldest at P84, have broader spikes than the Penk\u2212 cells of the mixed mouse).</li>"
         "<li>No difference: input resistance, sag, rheobase, spike amplitude, upstroke, adaptation index, latency to first spike.</li></ul>"
-        "<p><b>How strong is this?</b> Moderate. The evidence that is free of the mouse confound rests on three Penk+ cells in one mouse. It is consistent across metrics and with the other mice, "
+        "<p><b>How strong is this?</b> Suggestive. The evidence that is free of the mouse confound rests on three Penk+ cells in one mouse. It is consistent across metrics and with the other mice, "
         "but it would take two or three more mice with both types recorded on the same day to make it firm.</p>"
         "<p><b>Is the processing sound?</b> The 2022 MATLAB numbers are reproduced exactly from the raw files here, so they are what the code says they are. Three things in them are wrong or misleading: "
         f"input resistance uses a baseline window that overlaps the response (legacy Rin is {num(float(rin_ratio.median()))} of the corrected value at the median, and the error varies from cell to cell: "
@@ -288,6 +292,10 @@ def build_ephys(d: Path) -> str:
 
     # ---- Data ----
     rows = []
+    sites = pd.read_csv(REPO / "metadata" / "patching" / "cells.csv", encoding="latin-1")
+    sites = sites[sites.cell_index.isin(e.cell_index)]
+    n_noarea = int((sites.area.isna() | sites.layer.isna()).sum())
+    n_other = int((sites.area.notna() & sites.layer.notna() & ~((sites.area == "RSPd") & (sites.layer == "L23"))).sum())
     animals = pd.read_csv(REPO / "metadata" / "patching" / "animals.csv", dtype=str)
     for a in animals.itertuples():
         s = e[e.animal_id == a.animal_id]
@@ -303,6 +311,8 @@ def build_ephys(d: Path) -> str:
         "<table><tr><th class='l'>Mouse</th><th>Sex</th><th>Recorded</th><th>Age</th><th>Penk+ cells</th><th>Penk\u2212 cells</th><th class='l'>IV protocol file</th></tr>"
         + "".join(rows)
         + "</table><p class='caption'>Cell type is confounded with mouse in every mouse but CAA-1117044. The Penk\u2212 cells were also recorded last (March and April 2022). "
+        f"{n_noarea} cells, including all nine of the mixed mouse, have no brain area or layer in <code>cells.csv</code>. {n_other} others are logged as layer 1 or as agranular retrosplenial cortex (RSPagl), "
+        "not layer 2/3 of RSPd. No cell was left out for its area or layer. "
         "IV, IV2 and IV3 are the names of the protocol files; all run \u2212300 to +900 pA in 50 pA steps except the one IV3 recording of cell 8 (\u2212100 to +600 pA).</p>"
     )
 
@@ -384,7 +394,7 @@ def build_ephys(d: Path) -> str:
     srows = "".join(f"<tr><td class='l'><b>{a}</b></td><td class='wrap'>{b}</td><td class='wrap'>{c}</td></tr>" for a, b, c in stat_findings)
     parts.append(
         "<h2>Processing review</h2><p>Every cell was processed three ways from the raw files: with the legacy definitions re-implemented step by step, with the Python port, and with corrected definitions. "
-        "The re-implementation matches the 2022 MATLAB table to the last digit for resting potential, rheobase, input resistance, sag and maximum spike count (37 of 37 cells) and to 0.001 ms for the time constant, "
+        "The re-implementation matches the 2022 MATLAB table to the last digit for resting potential, rheobase, input resistance and maximum spike count (37 of 37 cells), for sag (all 36 cells that have a Sag file) and to 0.001 ms for the time constant, "
         "so the findings below describe what the legacy code did, not a guess at it.</p>"
         + key_html()
         + fig_html(f1, 400)
@@ -396,7 +406,7 @@ def build_ephys(d: Path) -> str:
     # ---- QC ----
     qrows = []
     for r in e.sort_values("cell_index").itertuples():
-        flag = esc(r.qc_reason) if isinstance(r.qc_reason, str) and r.qc_reason else ""
+        flag = esc(r.qc_reason.strip().rstrip(";")) if isinstance(r.qc_reason, str) and r.qc_reason else ""
         qrows.append(
             f"<tr><td>{r.cell_index}</td><td class='l'>{NAME[r.cell_type]}</td><td class='l'>{r.animal_id}</td><td>{num(r.rev_rmp)}</td><td>{num(r.qc_v0_rheobase)}</td><td>{num(r.qc_v0_passive)}</td>"
             f"<td>{num(r.qc_v0_sag)}</td><td>{num(r.qc_v0_range)}</td><td>{num(r.qc_bridge_mohm)}</td><td>{'yes' if r.qc_passive_spiked else ''}</td><td>{'yes' if r.qc_rheo_floor else ''}</td>"
@@ -511,12 +521,12 @@ def build_ephys(d: Path) -> str:
     f4.update_yaxes(title_text="score (higher = more Penk+-like)")
     f4.add_annotation(x=4.5, y=1.02, yref="paper", text="held out: not used to fit the score", showarrow=False)
     wrows = "".join(
-        f"<tr><td class='l'>{esc(by[m]['label'])}</td><td>{w:+.2f}</td></tr>" for m, w in sorted(zip(ho["features"], ho["weights"], strict=True), key=lambda x: -abs(x[1]))
+        f"<tr><td class='l'>{esc(by[m]['label'])}</td><td>{num(float(w))}</td></tr>" for m, w in sorted(zip(ho["features"], ho["weights"], strict=True), key=lambda x: -abs(x[1]))
     )
     parts.append(
         "<h3>One test on all metrics: fit on single-type mice, apply to the mixed mouse</h3>"
         "<p>Each metric is standardised with the mean and SD of the 28 cells from the five single-type mice. The score is the projection onto the difference between their Penk+ and Penk\u2212 means. "
-        "Nothing about the mixed mouse enters the fit. If the single-type mice differed only because they are different mice, the score would have no reason to order cells inside a sixth mouse.</p>"
+        "The mixed mouse does not enter the fit, although the list of metrics was settled after a first look that included it (see the table). If the single-type mice differed only because they are different mice, the score would have no reason to order cells inside a sixth mouse.</p>"
         + key_html("<span>grey band: the mixed mouse, held out</span>")
         + fig_html(f4, 380)
         + f"<p class='caption'>AUC {ho['auc']:.2f} in the mixed mouse ({n_right} of {n_pairs} Penk+/Penk\u2212 pairs in the predicted order). Exact p over the {ho['n_labellings']} possible labellings: {ho['p_one_sided']:.3f} one-sided "
@@ -524,6 +534,17 @@ def build_ephys(d: Path) -> str:
         f"Without the flagged recordings: AUC {hoq['auc']:.2f}, p = {hoq['p_one_sided']:.3f} / {hoq['p_two_sided']:.3f}. "
         f"The Penk+ cells are the more varied group: {n_low} of {int((sdf.cell_type == POS).sum())} score at or below the highest Penk\u2212 cell, while the Penk\u2212 cells sit in a narrow range. "
         "So the difference is carried by a majority of the Penk+ cells, not by all of them.</p>"
+        + "<table><tr><th class='l'>Metric list</th><th>metrics</th><th>AUC</th><th>p one-sided</th><th>p two-sided</th><th>AUC, flagged cells out</th><th>p one-sided</th><th>p two-sided</th></tr>"
+        + "".join(
+            f"<tr><td class='l'>{lab}</td><td>{len(st[k]['features'])}</td><td>{num(st[k]['auc'])}</td><td>{pval(st[k]['p_one_sided'])}</td><td>{pval(st[k]['p_two_sided'])}</td>"
+            f"<td>{num(st[k + '_qc_pass']['auc'])}</td><td>{pval(st[k + '_qc_pass']['p_one_sided'])}</td><td>{pval(st[k + '_qc_pass']['p_two_sided'])}</td></tr>"
+            for k, lab in (
+                ("held_out", "This report (settled after the first look)"),
+                ("held_out_first_look", "Every metric in the first look"),
+                ("held_out_matlab", "2022 MATLAB analysis, as saved in its metrics.csv"),
+            )
+        )
+        + "</table><p class='caption'>The same test with three metric lists. The MATLAB list was not picked for this test, but it carries the measurement errors described above (input resistance, capacitance).</p>"
         "<details><summary>Weights of the score</summary><table><tr><th class='l'>Metric</th><th>weight</th></tr>" + wrows + "</table></details>"
     )
 
@@ -615,7 +636,7 @@ def build_morph(d: Path) -> str:
         "<p><b>Are Penk+ and Penk\u2212 cells different in morphology?</b> There is no evidence that they are, and these reconstructions could not show a moderate difference if there were one.</p><ul>"
         f"<li>{n_p} Penk+ and {n_n} Penk\u2212 cells have usable reconstructions. Of the {len(st['morph_legacy'])} legacy tree metrics, {len(hits)} have p &lt; 0.05 over all cells "
         f"({', '.join(esc(h['label'].lower()) for h in hits)}); none survives correction for {len(st['morph_legacy'])} tests (smallest q = {pval(min(r['q_all'] for r in st['morph_legacy']))}).</li>"
-        f"<li>Those {len(hits)} are explained by how much of each cell was imaged. Every reconstruction is cut off in z on both sides of the soma: the dendrites span {num(float(m.rev_z_extent.min()))} to {num(float(m.rev_z_extent.max()))} \u00b5m in z "
+        f"<li>Those {len(hits)} follow how much of each cell was imaged and which mouse it came from. Every reconstruction is cut off in z on both sides of the soma: the dendrites span {num(float(m.rev_z_extent.min()))} to {num(float(m.rev_z_extent.max()))} \u00b5m in z "
         f"(median {num(float(m.rev_z_extent.median()))} \u00b5m), against roughly 200 \u00b5m or more for an intact layer 2/3 basal arbor. The Penk\u2212 cells happen to have a thicker imaged range "
         f"(median {num(rev['rev_z_extent']['med_neg'])} against {num(rev['rev_z_extent']['med_pos'])} \u00b5m), and basal length, branch points, Sholl peak and number of basal dendrites all rise with it "
         f"(rank correlation {num(leg['ml_bas_len']['rho_z'])}, {num(leg['ml_bas_bpoints']['rho_z'])}, {num(leg['ml_bas_shlpeakcr']['rho_z'])}, {num(leg['ml_bas_ntrees']['rho_z'])}).</li>"
@@ -729,7 +750,7 @@ def build_morph(d: Path) -> str:
 
     # ---- Results ----
     parts.append(
-        "<h2>Penk+ against Penk\u2212</h2><h3>Measures that do not depend on how much was imaged, and the imaging measures themselves</h3>"
+        "<h2>Penk+ against Penk\u2212</h2><h3>Measures added for this review: imaging, soma position, slab around the soma, and extents</h3>"
         + stats_table(st["morph_review"], with_z=True, within_n="3 vs 3") + STATS_NOTE.replace("</p>", " Inside the mixed mouse the smallest possible two-sided p is 0.1.</p>")
     )
     sm = [
@@ -772,7 +793,7 @@ def build_morph(d: Path) -> str:
     parts.append(
         "<h3>All legacy metrics</h3>" + stats_table(st["morph_legacy"], with_z=True, within_n="3 vs 3")
         + f"<h3>Legacy metrics, cells with at least 60 \u00b5m imaged z range ({st['morph_n_z60'][POS]} Penk+, {st['morph_n_z60'][NEG]} Penk\u2212)</h3>"
-        + stats_table(st["morph_legacy_z60"], with_z=False, within_n="within subset")
+        + stats_table(st["morph_legacy_z60"], with_z=False, within_n=f"{st['morph_legacy_z60'][0]['n_w_pos']} vs {st['morph_legacy_z60'][0]['n_w_neg']}")
         + "<p class='caption'>Restricting to cells with a comparable imaged range does not remove the batch difference between early and late mice, and nothing reaches q &lt; 0.05.</p>"
     )
     parts.append(

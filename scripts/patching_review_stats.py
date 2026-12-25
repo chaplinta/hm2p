@@ -21,11 +21,17 @@ mouse, recording day and age. Three comparisons are reported for each metric:
               against Penk- of CAA-1116873). If mice differed for reasons other
               than cell type, these would differ too.
 
-One multivariate test uses all ephys metrics at once without choosing among
-them: a nearest-centroid score is fitted on the five single-type mice and
-applied, unchanged, to the nine cells of the mixed mouse. The test asks
-whether the score ranks the mixed mouse's Penk+ cells above its Penk- cells
-(exact permutation of the 84 possible labellings).
+One multivariate test uses a whole list of ephys metrics at once: a
+nearest-centroid score is fitted on the five single-type mice and applied,
+unchanged, to the nine cells of the mixed mouse. The test asks whether the
+score ranks the mixed mouse's Penk+ cells above its Penk- cells (exact
+permutation of the 84 possible labellings).
+
+The fit does not see the mixed mouse, but the metric list was not blind to it:
+the 20 metrics in ``EPHYS`` were fixed after a first comparison of the 36
+metrics in ``EPHYS_FIRST_LOOK``, which included the mixed mouse. The test is
+therefore repeated with those 36 and with the 14 ephys metrics of the 2022
+MATLAB analysis, which were chosen without reference to this test.
 
 All tests are non-parametric. Effect size is Cliff's delta.
 
@@ -55,12 +61,16 @@ import pandas as pd
 from scipy.stats import kruskal, mannwhitneyu, spearmanr
 
 REPO = Path(__file__).resolve().parents[1]
+DEFAULT_DATA = Path(
+    "/Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/hm2p/patching/patching"
+)
 MIXED = "CAA-1117044"
 NEG_ONLY = "CAA-1116873"
 POS, NEG = "penkpos", "penkneg"
 
 #: Ephys metrics compared between cell types (review definitions), with label,
-#: unit and family. Chosen before looking at the comparison results.
+#: unit and family. Not pre-registered: picked from ``EPHYS_FIRST_LOOK`` to
+#: drop near-duplicates, after a first comparison of all of them had been seen.
 EPHYS = [
     ("rev_rmp", "Resting potential", "mV", "passive"),
     ("rev_rin_hyp", "Input resistance (hyperpolarising steps)", "MΩ", "passive"),
@@ -82,6 +92,18 @@ EPHYS = [
     ("rev_ap1_upstroke", "Maximum upstroke", "V/s", "spike shape"),
     ("rev_ap1_downstroke", "Maximum downstroke", "V/s", "spike shape"),
     ("rev_ap1_ahp", "Fast after-hyperpolarisation", "mV", "spike shape"),
+]
+
+#: Every review metric in the first comparison, before the list was shortened.
+EPHYS_FIRST_LOOK = [
+    "rev_rmp", "rev_rin_hyp", "rev_rin_all", "rev_rectif", "rev_tau", "rev_cap",
+    "rev_sag", "rev_sag_vmin", "rev_rheo", "rev_rheo_iv", "rev_maxsp", "rev_maxsp_600",
+    "rev_amp_at_max", "rev_fi_100", "rev_fi_200", "rev_fi_300", "rev_fi_400", "rev_fi_600",
+    "rev_fi_gain", "rev_adapt", "rev_isi_first", "rev_isi_ratio", "rev_amp_drop",
+    "rev_ap1_threshold", "rev_ap1_peak", "rev_ap1_amplitude", "rev_ap1_halfwidth",
+    "rev_ap1_upstroke", "rev_ap1_downstroke", "rev_ap1_updown", "rev_ap1_ahp",
+    "rev_ap1_latency", "rev_ap2_halfwidth", "rev_ap2_ahp", "rev_ap2_threshold",
+    "rev_ap2_amp_pA",
 ]
 
 #: Legacy (2022 MATLAB) ephys columns, recomputed exactly by the replica.
@@ -282,6 +304,7 @@ def held_out_score(df: pd.DataFrame, cols: list[str]) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dir", type=Path, default=REPO / "results" / "patching_review")
+    ap.add_argument("--data-root", type=Path, default=DEFAULT_DATA)
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
@@ -313,6 +336,16 @@ def main() -> None:
     }
     # Held-out score without resting potential (a health indicator as well as a property).
     out["held_out_no_rmp"] = held_out_score(e, [c for c in ecols if c != "rev_rmp"])
+
+    # The same test with metric lists that were not picked for this comparison.
+    legacy = pd.read_csv(args.data_root / "analysis" / "metrics.csv")
+    lcols = [c for c in legacy.columns if c.startswith("ephys_")]
+    el = e.merge(legacy[["cell_index", *lcols]], on="cell_index", validate="one_to_one")
+    ok = el.qc_fail == 0
+    out["held_out_matlab"] = held_out_score(el, lcols)
+    out["held_out_matlab_qc_pass"] = held_out_score(el[ok], lcols)
+    out["held_out_first_look"] = held_out_score(el, EPHYS_FIRST_LOOK)
+    out["held_out_first_look_qc_pass"] = held_out_score(el[ok], EPHYS_FIRST_LOOK)
 
     # Relation of each ephys metric to resting potential, within cell type.
     rel = []
@@ -378,7 +411,7 @@ def main() -> None:
     show(out["ephys"], "ephys, review definitions, all cells")
     show(out["ephys_qc_pass"], "ephys, cells passing recording QC")
     show(out["ephys_legacy"], "ephys, legacy definitions")
-    for k in ("held_out", "held_out_qc_pass", "held_out_no_rmp"):
+    for k in (k for k in out if k.startswith("held_out")):
         h = out[k]
         log.info("%s: AUC %.3f, one-sided p %.4f, two-sided p %.4f (%d labellings)", k, h["auc"], h["p_one_sided"], h["p_two_sided"], h["n_labellings"])
     log.info("QC fail: %s", out["qc_fail_cells"])
