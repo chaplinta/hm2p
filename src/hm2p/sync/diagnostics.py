@@ -335,15 +335,18 @@ def cross_channel_scalars(
 
     Both arrays are pulse times in seconds (cam is conventionally zeroed
     to t=0 by Stage 0). ``overlap_s`` is the duration of overlap between
-    the two intervals; ``start_offset_ms`` and ``end_offset_ms`` are
-    ``img[0] − cam[0]`` and ``img[-1] − cam[-1]`` in milliseconds.
+    the two intervals. ``start_offset_ms`` is the beginning of the first
+    imaging frame minus ``cam[0]``: an imaging time stamp is the last scan line
+    of its frame, so the frame began one frame period before ``img[0]``.
+    ``end_offset_ms`` is ``img[-1] − cam[-1]``. Both in milliseconds.
     """
     if cam.size == 0 or img.size == 0:
         return CrossChannelScalars()
     overlap_start = max(float(cam[0]), float(img[0]))
     overlap_end = min(float(cam[-1]), float(img[-1]))
     overlap_s = max(0.0, overlap_end - overlap_start)
-    start_offset_ms = (float(img[0]) - float(cam[0])) * 1000.0
+    period = float(np.median(np.diff(img))) if img.size > 1 else 0.0
+    start_offset_ms = (float(img[0]) - period - float(cam[0])) * 1000.0
     end_offset_ms = (float(img[-1]) - float(cam[-1])) * 1000.0
     return CrossChannelScalars(
         overlap_s=overlap_s,
@@ -498,7 +501,9 @@ _CODE_LUT: dict[str, str] = {
     "non_saturated_digital": "raw digital channel did not reach 0/1 — check DAQ levels",
     "light_period_drift": "light-on period deviates from expected 120 s",
     "light_count_mismatch": "light-on and light-off edge counts differ by more than one",
-    "non_uniform_pose_decimation": "DLC pose decimation is not uniform across the session",
+    "non_uniform_pose_decimation": (
+        "pose frames could not be matched to camera frames; their times are spread evenly"
+    ),
     "missing_tiff_frame_count": "TIFF frame count not available — frame-count check skipped",
     "cross_start_offset_high": "imaging-vs-camera start offset above warning threshold",
     "s2p_off_by_one_fix_applied": "Suite2p off-by-one frame trim applied during sync",

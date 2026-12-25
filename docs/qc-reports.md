@@ -421,6 +421,19 @@ stay; 1 was missing without the rules.
   smoothed and below the limit. One cause is the body position changing
   when one of its three keypoints is missing in a frame.
 
+Times (corrected on 2026-12-25; the stored files are older). An imaging time
+stamp is the last scan line of its frame, so stage 5 now reads the behaviour at
+the middle of the scan, half a frame period (52 ms) earlier. Before that it was
+read at the stamp, and the pose frames were 40 ms late at the start of a
+recording and right at the end (`docs/hd-computation.md`, "Time of each frame").
+A check that uses neither rule: the brain image moves when the head turns. The
+lag between turning speed and image movement (rank correlation against lag,
+averaged over the 26 recordings, peak read per quarter of the recording) drifted
+by -20 ms from the first to the last quarter with the old times (95 % interval
+-30 to -8, bootstrap over recordings) and by 4 ms (-7 to 18) with the new ones.
+The imaging frame in which the lights switch is the right one at 809 of 809
+switches (370 before; the others were one frame early).
+
 Stages 5 and 6 (prepared 2026-12-04; run on files with these gaps on 2026-12-06, see
 "Re-run of stages 3, 5 and 6").
 Stage 5 interpolates a signal linearly between the two camera frames either
@@ -661,7 +674,7 @@ beside them.
 | Check | Definition | Warning / problem |
 | --- | --- | --- |
 | Stored status | `sync_status` in `sync.h5` | — / a FAILED status |
-| Other stored warnings | `sync_warnings` without `cross_start_offset_high` (carried by every session: imaging starts one frame period after the camera) | any / — |
+| Other stored warnings | `sync_warnings` without `cross_start_offset_high` (carried by every stored file: the first imaging time stamp is the end of the first frame) | any / — |
 | Pulses − frames | imaging pulses in `timestamps.h5` minus frames in `sync.h5` | 1 / more than 1 |
 | Imaging frames with camera | imaging frame times inside the camera pulse train | — / below 100 % |
 | Imaging start | first imaging frame time minus first camera pulse, in imaging frame periods | more than 0.5 from 1 / — |

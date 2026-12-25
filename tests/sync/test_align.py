@@ -13,9 +13,11 @@ from hm2p.sync.align import (
     _BOOL_KEYS,
     _REASON_KEYS,
     _align_mask_to_length,
+    resample_angle_to_imaging_rate,
     resample_bool_to_imaging_rate,
     resample_reason_to_imaging_rate,
     resample_to_imaging_rate,
+    scan_midpoints,
 )
 
 
@@ -296,6 +298,52 @@ class TestResampleReason:
         assert set(np.unique(out)) <= set(np.unique(reason)) | {0}
 
 
+class TestScanMidpoints:
+    def test_half_a_period_before_the_last_line(self):
+        ends = 0.103 + 0.1037 * np.arange(50)
+        np.testing.assert_allclose(scan_midpoints(ends), ends - 0.05185)
+
+    def test_too_few_frames_have_no_period(self):
+        np.testing.assert_array_equal(scan_midpoints(np.array([0.1])), [0.1])
+        assert scan_midpoints(np.empty(0)).size == 0
+
+
+class TestResampleAngle:
+    def test_takes_the_shorter_way_across_the_jump(self):
+        src = np.array([0.0, 1.0, 2.0])
+        got = resample_angle_to_imaging_rate(
+            np.array([350.0, 10.0, 350.0]), src, np.array([0.25, 0.5, 1.75])
+        )
+        np.testing.assert_allclose(got, [355.0, 0.0, 355.0], atol=1e-9)
+
+    def test_other_wrapping_ranges_come_out_in_0_to_360(self):
+        got = resample_angle_to_imaging_rate(
+            np.array([-80.0, 260.0]), np.array([0.0, 1.0]), np.array([0.5])
+        )
+        np.testing.assert_allclose(got, [270.0])
+
+    def test_missing_neighbour_and_exact_time(self):
+        src = np.arange(4.0)
+        got = resample_angle_to_imaging_rate(
+            np.array([10.0, np.nan, 30.0, 40.0]), src, np.array([0.0, 0.5, 1.5, 2.0, 2.5, 9.0])
+        )
+        np.testing.assert_allclose(got, [10.0, np.nan, np.nan, 30.0, 35.0, 40.0])
+
+    def test_single_source_value(self):
+        got = resample_angle_to_imaging_rate(np.array([370.0]), np.array([1.0]), np.arange(3.0))
+        np.testing.assert_allclose(got, 10.0)
+
+    @settings(max_examples=40)
+    @given(st.integers(0, 10_000))
+    def test_equals_interpolation_of_the_unwrapped_angle(self, seed):
+        rng = np.random.default_rng(seed)
+        true = np.cumsum(rng.uniform(-170, 170, 40))
+        src, dst = np.arange(40.0), np.sort(rng.uniform(0, 39, 25))
+        got = resample_angle_to_imaging_rate(np.mod(true, 360.0), src, dst)
+        diff = np.mod(got - np.interp(dst, src, true) + 180.0, 360.0) - 180.0
+        np.testing.assert_allclose(diff, 0.0, atol=1e-6)
+
+
 def test_reason_keys_name_their_signals():
     assert _REASON_KEYS == {
         "hd_reason": "hd_deg",
@@ -369,11 +417,12 @@ def _write_synthetic_ca(
     n_rois: int = 10,
     include_events: bool = False,
     include_spikes: bool = False,
+    n_times: int | None = None,
 ) -> None:
     from hm2p.io.hdf5 import write_h5
 
     rng = np.random.default_rng(5)
-    frame_times = np.linspace(0, 6.0, t, dtype=np.float64)
+    frame_times = np.linspace(0, 6.0, n_times or t, dtype=np.float64)
     arrays: dict[str, np.ndarray] = {
         "frame_times": frame_times,
         "dff": rng.standard_normal((n_rois, t)).astype(np.float32),
@@ -589,6 +638,60 @@ class TestRunPipeline:
         # Resampled kinematics should match dff columns, not frame_times length
         assert sync["hd_deg"].shape == (n_frames,)
         assert sync["dff"].shape == (n_rois, n_frames)
+
+    def test_several_extra_imaging_times_are_trimmed(self, tmp_path, ts_h5):
+        """Up to five pulses without a frame pass the count check."""
+        from hm2p.io.hdf5 import read_h5
+        from hm2p.sync.align import run
+
+        kin_h5, ca_h5, out_h5 = (tmp_path / f for f in ("kin.h5", "ca.h5", "sync.h5"))
+        _write_synthetic_kinematics(kin_h5)
+        _write_synthetic_ca(ca_h5, t=177, n_times=180)
+        run(kin_h5, ca_h5, session_id="test", output_path=out_h5, timestamps_h5=ts_h5)
+        sync = read_h5(out_h5)
+        assert {len(sync["frame_times"]), len(sync["hd_deg"]), sync["dff"].shape[1]} == {177}
+
+    def test_columns_without_a_time_make_the_session_fail(self, tmp_path, ts_h5):
+        from hm2p.sync.align import run
+
+        kin_h5, ca_h5, out_h5 = (tmp_path / f for f in ("kin.h5", "ca.h5", "sync.h5"))
+        _write_synthetic_kinematics(kin_h5)
+        _write_synthetic_ca(ca_h5, t=183, n_times=180)
+        run(kin_h5, ca_h5, session_id="test", output_path=out_h5, timestamps_h5=ts_h5)
+        assert _read_sync_attrs(out_h5)["sync_status"] == "FAILED_FRAME_COUNT_MISMATCH"
+        assert _read_sync_keys(out_h5) == set()
+
+    def test_behaviour_is_taken_at_the_middle_of_the_scan(self, tmp_path, ts_h5):
+        """x_mm is a ramp over time, so its value gives the time it was read at."""
+        from hm2p.io.hdf5 import read_h5
+        from hm2p.sync.align import run
+
+        kin_h5, ca_h5, out_h5 = (tmp_path / f for f in ("kin.h5", "ca.h5", "sync.h5"))
+        _write_synthetic_kinematics(kin_h5)
+        _write_synthetic_ca(ca_h5)
+        run(kin_h5, ca_h5, session_id="test", output_path=out_h5, timestamps_h5=ts_h5)
+        sync = read_h5(out_h5)
+        read_at = sync["x_mm"] / 50.0 * 6.0
+        period = 6.0 / 179
+        np.testing.assert_allclose(read_at[1:], sync["frame_times"][1:] - period / 2, atol=1e-5)
+        assert _read_sync_attrs(out_h5)["frame_times_reference"] == "last scan line of the frame"
+
+    def test_wrapped_angles_do_not_cross_the_circle(self, tmp_path, ts_h5):
+        from hm2p.io.hdf5 import read_attrs, read_h5, write_h5
+        from hm2p.sync.align import run
+
+        kin_h5, ca_h5, out_h5 = (tmp_path / f for f in ("kin.h5", "ca.h5", "sync.h5"))
+        _write_synthetic_kinematics(kin_h5)
+        kin = read_h5(kin_h5)
+        kin["hd_ears"] = np.where(np.arange(600) % 2, 358.0, 2.0).astype(np.float32)
+        write_h5(kin_h5, kin, attrs={**read_attrs(kin_h5), "frame_times_source": "even"})
+        _write_synthetic_ca(ca_h5)
+        run(kin_h5, ca_h5, session_id="test", output_path=out_h5, timestamps_h5=ts_h5)
+        ears = read_h5(out_h5)["hd_ears"]
+        assert np.all((ears <= 2.01) | (ears >= 357.99))
+        attrs = _read_sync_attrs(out_h5)
+        assert "non_uniform_pose_decimation" in str(attrs["sync_warnings"])
+        assert attrs["sync_diag/kin_pose_decimation_ratio"] == pytest.approx(1.0)
 
     def test_event_masks_passed_through(self, tmp_path, ts_h5):
         """event_masks from ca.h5 should appear in sync.h5."""
@@ -985,7 +1088,8 @@ class TestBadFramesOrLogic:
 
         bad_behav = np.zeros(n_cam, dtype=bool)
         bad_imaging = np.zeros(n_img, dtype=bool)
-        bad_behav[10] = True  # frame 10 bad in behav
+        # Imaging frame 11 is scanned between camera frames 10 and 11 (same rate).
+        bad_behav[10:12] = True
         bad_imaging[50] = True  # frame 50 bad in imaging
 
         kin_h5 = tmp_path / "kin.h5"
@@ -1020,15 +1124,17 @@ class TestBadFramesOrLogic:
         run(kin_h5, ca_h5, session_id="test", output_path=out_h5, timestamps_h5=ts_h5)
         sync = read_h5(out_h5)
 
-        # Frame 10 (bad_behav) and frame 50 (bad_imaging) must both be True.
-        assert sync["bad_frames"][10]
+        # Frame 11 (bad_behav) and frame 50 (bad_imaging) must both be True.
+        assert sync["bad_frames"][11]
         assert sync["bad_frames"][50]
         # Frame 0 should be False (both sources clean).
         assert not sync["bad_frames"][0]
 
-    def test_bad_frames_written_when_only_bad_imaging_present(self, tmp_path, ts_h5):
-        """bad_frames derived from bad_imaging_frames when bad_behav absent."""
-        from hm2p.io.hdf5 import read_h5, write_h5
+    def test_kinematics_without_bad_behav_is_refused(self, tmp_path, ts_h5):
+        """Stage 3 always writes bad_behav; a file without it is incomplete."""
+        from pandera.errors import SchemaError
+
+        from hm2p.io.hdf5 import write_h5
         from hm2p.sync.align import run
 
         n = 180
@@ -1065,11 +1171,9 @@ class TestBadFramesOrLogic:
             },
             attrs={"session_id": "test", "fps_imaging": 30.0, "extractor": "suite2p"},
         )
-        run(kin_h5, ca_h5, session_id="test", output_path=out_h5, timestamps_h5=ts_h5)
-        sync = read_h5(out_h5)
-        assert "bad_frames" in sync
-        assert sync["bad_frames"][20]
-        assert not sync["bad_frames"][0]
+        with pytest.raises(SchemaError, match="bad_behav"):
+            run(kin_h5, ca_h5, session_id="test", output_path=out_h5, timestamps_h5=ts_h5)
+        assert not out_h5.exists()
 
     def test_no_bad_frames_when_neither_source_present(self, tmp_path, ts_h5):
         """bad_frames key is absent from sync.h5 when neither source has bad data."""

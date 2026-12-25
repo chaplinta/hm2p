@@ -548,6 +548,12 @@ Root attributes include the DLC provenance triplet copied from kinematics.h5:
 `remaining_turn_deg` and `maze_inside_frac` are copied as well (absent when
 the kinematics were written before 2026-12-04).
 
+Behaviour is read at the middle of the scan of each imaging frame, half a frame
+period (about 52 ms) before `frame_times`, which is the last scan line
+(`hm2p.sync.align.scan_midpoints`). Wrapped angles (`hd_ears`, `hd_head_neck`,
+`hd_nose_head`, `hd_nose_neck`) are interpolated along the shorter way round and
+stored in 0 to 360.
+
 `hd_reason`, `head_reason` and `body_reason` (uint8) are resampled as
 categories, not interpolated: a code is non-zero exactly where `hd_deg`,
 `x_head_mm` or `x_body_mm` is missing at imaging rate.
@@ -555,7 +561,7 @@ categories, not interpolated: a code is non-zero exactly where `hd_deg`,
 Key datasets at imaging rate T (all kinematics signals resampled from camera rate N):
 
 ```text
-/frame_times         (T,) float64 — imaging frame timestamps in seconds
+/frame_times         (T,) float64 — imaging frame timestamps in seconds (last scan line, as in ca.h5)
 /hd_deg              (T,) float32 — fused HD resampled to imaging rate, degrees
 /ahv_deg_s           (T,) float32 — AHV resampled to imaging rate, deg/s
 /x_mm                (T,) float32 — body x position, mm (alias for x_body_mm)

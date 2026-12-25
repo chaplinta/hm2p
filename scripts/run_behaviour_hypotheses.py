@@ -75,6 +75,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from hm2p.maze.analysis import transition_entropy, transition_matrix
 from hm2p.maze.discretize import cell_sequence, discretize_position_fast
 from hm2p.maze.topology import RoseMaze, build_rose_maze
+from hm2p.pose.video_frames import POSE_VIDEO_FPS, source_frames
+from hm2p.sync.align import scan_midpoints
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -2962,11 +2964,14 @@ def compute_c6_per_session(data: dict, s3_client: object, pose_fps: float = 100.
         return None
 
     n_pose = len(df)
-    n_imaging = len(light_on)
 
-    # Map pose frames to imaging frames via linear resampling
-    # pose_indices[i] = which pose frame corresponds to imaging frame i
-    imaging_frame_in_pose = np.linspace(0, n_pose - 1, n_imaging).astype(int)
+    # Pose frame shown at the middle of the scan of each imaging frame. The
+    # camera runs at 100 fps and started with the first scan.
+    pose_camera_frame = source_frames(n_pose, 100.0, POSE_VIDEO_FPS)
+    mid = scan_midpoints(np.asarray(data["frame_times"], dtype=np.float64))
+    imaging_frame_in_pose = np.clip(
+        np.searchsorted(pose_camera_frame / 100.0, mid, side="right") - 1, 0, n_pose - 1
+    )
 
     result: dict = {}
     for bp, lk_full in bp_lk.items():
