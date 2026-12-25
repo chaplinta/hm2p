@@ -206,14 +206,14 @@ rates (Stackman & Taube 1997; Goodridge et al. 1998). The attractor network
 structure is preserved -- HD cells maintain their relative phase relationships
 even as the entire representation drifts coherently (Ajabi et al. 2023). When
 landmarks return, HD representations rapidly re-anchor, often within a single
-head sweep (Zugaro et al. 2003). Bicknell et al. (2024) confirmed that ADN-RSP
+head sweep (Zugaro et al. 2003). van der Goes et al. (2024) confirmed that ADN-RSP
 coordination is maintained in darkness but with increased drift.
 
 Ajabi et al. (2023) demonstrated that the HD population traverses a "second
 dimension" (gain modulation) during drift in darkness and reorientation to
 landmarks, beyond the classical 1D ring attractor model. Approximately 40% of
 HD cells become unstable in acute darkness in the absence of non-visual
-anchoring cues (Muir et al. 2022).
+anchoring cues (Asumbisa et al. 2022).
 
 Tian et al. (2026) showed degradation of MEC HD cells and border cells under
 light deprivation using miniature 2P in freely moving mice, providing a direct
@@ -503,7 +503,7 @@ extinguished, reflecting loss of visual landmark anchoring.
 > most sessions. See the v3 and v4 revision-log entries.
 
 **Reasoning:** This is the expected effect from the entire HD literature
-(Stackman & Taube 1997; Jacob et al. 2017; Bicknell et al. 2024). The key
+(Stackman & Taube 1997; Jacob et al. 2017; van der Goes et al. 2024). The key
 question is whether it occurs in our specific setting (L2/3 RSP, GCaMP, 1-min
 epochs, maze).
 
@@ -745,7 +745,7 @@ changes.
    subsample to matched counts before comparing decoding accuracy.
 8. **LOAO sensitivity.**
 
-**Novelty:** MODERATE. Population HD decoding from RSP has been done (Bicknell et
+**Novelty:** MODERATE. Population HD decoding from RSP has been done (van der Goes et
 al. 2024). The cell-type comparison is novel; the light/dark decoding comparison
 from freely-moving maze data is novel.
 
@@ -1343,7 +1343,7 @@ Every finding must be evaluated against these confounds before publication:
 
 ## 8. References
 
-Ajabi Z, Keinath AT, Brandon MP. 2023. "Population dynamics of head-direction
+Ajabi Z, Keinath AT, Wei XX, Brandon MP. 2023. "Population dynamics of head-direction
 neurons during drift and reorientation." *Nature* 615, 892-899.
 
 Ali F, Kwan AC. 2019. "Interpreting in vivo calcium signals from neuronal cell
@@ -1352,7 +1352,7 @@ bodies, axons, and dendrites: a review." *Neurophotonics* 7(1), 011402.
 Alexander AS, Nitz DA. 2015. "Retrosplenial cortex maps the conjunction of
 internal and external spaces." *Nat. Neurosci.* 18, 1143-1151.
 
-Bicknell BA, van der Goes MSH, et al. 2024. "Coordinated head direction
+van der Goes MSH, Voigts J, et al. 2024. "Coordinated head direction
 representations in mouse anterodorsal thalamic nucleus and retrosplenial
 cortex." *eLife* 13, e82952.
 
@@ -1379,7 +1379,8 @@ Fischer LF, Mojica Soto-Albors R, Buck F, Harnett MT. 2020. "Representation
 of visual landmarks in retrosplenial cortex." *eLife* 9, e51458.
 
 Gobbo F, et al. 2026. "Navigational strategy dictates hippocampal representation
-of space in an everyday memory task." *bioRxiv* 2025.05.10.653115.
+of space in an everyday memory task." *Nat. Commun.* 17, 11070.
+doi:10.1038/s41467-026-77885-3 (bioRxiv 2025.05.10.653115).
 
 Goodridge JP, Dudchenko PA, Worboys KA, et al. 1998. "Cue control and head
 direction cells." *Behav. Neurosci.* 112, 749-761.
@@ -1388,11 +1389,13 @@ Jacob P-Y, Casali G, et al. 2017. "An independent, landmark-dominated
 head-direction signal in dysgranular retrosplenial cortex." *Nat. Neurosci.*
 20, 173-175.
 
-Jayakumar RP, et al. 2025. "Path-integration recalibration is
-locomotion-dependent." *Current Biology* (in press).
+Jayakumar RP, et al. 2025. "Synchronized path-integration recalibration but
+distinct landmark-control dynamics in head direction and CA1 place cells."
+*bioRxiv*. doi:10.1101/2025.10.08.681135
 
-Jedrasiak-Cape I, et al. 2024. "Cell-type-specific angular head velocity
-computation in retrosplenial cortex." *J. Neurosci.* (in press).
+Jedrasiak-Cape I, et al. 2024. "Cell-type-specific cholinergic control of
+granular retrosplenial cortex with implications for angular velocity coding
+across brain states." *bioRxiv*. doi:10.1101/2024.06.04.597341
 
 Kerr JND, Greenberg D, Helmchen F. 2005. "Imaging input and output of
 neocortical networks in vivo." *PNAS* 102, 14063-14068.
@@ -1403,8 +1406,9 @@ the retrosplenial cortex." *Neuron* 110, 532-543.
 Koren Iton A, et al. 2025. "NaviGraph: A graph-based framework for multimodal
 analysis of spatial decision-making." *bioRxiv* 2025.05.18.654725.
 
-Mao D, et al. 2020. "Sparse orthogonal population representation of spatial
-context in the retrosplenial cortex." *Nat. Commun.* 11, 3110.
+Mao D, et al. 2020. "Vision and locomotion combine to drive path integration
+sequences in mouse retrosplenial cortex." *Curr. Biol.* 30, 1680-1688.
+doi:10.1016/j.cub.2020.02.070
 
 Margetts-Smith G, Andrianova L, Kohli S, Randall AD, Aggleton JP, Witton J,
 Craig MT. 2025. "Dissection of retrosplenial cortex inputs: ubiquitous drive
@@ -1413,31 +1417,32 @@ from anterior thalamus." *bioRxiv* 2025.02.06.636939v1.
 Mitchell AS, et al. 2018. "Retrosplenial cortex and its role in spatial
 cognition." *Brain Neurosci. Adv.* 2, 2398212818757098.
 
-Muir GM, et al. 2022. "Flexible cue anchoring strategies enable stable head
-direction coding in both sighted and blind animals." *Nat. Commun.* 13, 5604.
+Asumbisa K, et al. 2022. "Flexible cue anchoring strategies enable stable head
+direction coding in both sighted and blind animals." *Nat. Commun.* 13, 5483.
 
 Musall S, Kaufman MT, Juavinett AL, et al. 2019. "Single-trial neural dynamics
 are dominated by richly varied movements." *Nat. Neurosci.* 22, 1677-1686.
 
-Oh K, et al. 2026. "PV/SST interneuron dissociation in RSC egocentric spatial
-coding." *bioRxiv* 2026.05.10.724096.
+Oh D, et al. 2026. "Retrosplenial PV and SST interneurons shape egocentric
+spatial precision and stability." *bioRxiv*. doi:10.64898/2026.05.10.724096
 
 Rosenberg M, Zhang T, Perona P, Meister M. 2021. "Mice in a labyrinth show
 rapid learning, sudden insight, and efficient exploration." *eLife* 10, e66175.
 
-Secer M, et al. 2025. "Coherence-based coupling between entorhinal cortex and
-retrosplenial area 29e during spatial navigation." *bioRxiv* (preprint, details
-from bioRxiv scan 2026-04-02; exact DOI to be confirmed from scan archive).
+Secer G, et al. 2025. "Dynamic coupling between visual landmark processing in
+area 29e and parahippocampal path integration circuits of the rodent cortex."
+*bioRxiv*. doi:10.1101/2025.11.11.687899
 
 Stackman RW, Taube JS. 1997. "Firing properties of head direction cells in
-the rat anterior thalamic nucleus." *J. Neurosci.* 17, 9020-9037.
+the rat anterior thalamic nucleus: dependence on vestibular input." *J.
+Neurosci.* 17, 4349-4358. doi:10.1523/JNEUROSCI.17-11-04349.1997
 
 Stringer C, et al. 2019. "Spontaneous behaviors drive multidimensional,
 brainwide activity." *Science* 364, eaav7893.
 
-Tian FF, et al. 2026. "Degradation of MEC spatial codes under light
-deprivation." *bioRxiv* (preprint, details from bioRxiv scan; exact DOI to be
-confirmed from scan archive).
+Tian J, et al. 2026. "Differential effects of visual and tactile deprivation on
+spatially modulated cells in the medial entorhinal cortex." *Nat. Commun.* 17,
+11383. doi:10.1038/s41467-026-78000-2
 
 van Doorn J, Ly A, Marsman M, Wagenmakers E-J. 2020. "Bayesian rank-based
 hypothesis testing for the rank sum test, the signed rank test, and Spearman's
@@ -1450,15 +1455,17 @@ Velez-Fort M, et al. 2018. "A circuit for integration of head- and
 visual-motion signals in layer 6 of mouse primary visual cortex." *Neuron*
 98, 179-191.
 
-Vickers E, McCormick DA. 2024. "Neuropil contamination in two-photon
-imaging." *Neurophotonics* (in press; exact citation to be confirmed).
+Vickers ED, McCormick DA. 2024. "Pan-cortical 2-photon mesoscopic imaging and
+neurobehavioral alignment in awake, behaving mice." *eLife* 13, RP94167.
+doi:10.7554/eLife.94167
 
 Voigts J, Harnett MT. 2020. "Somatic and dendritic encoding of spatial
 variables in retrosplenial cortex differs during 2D navigation." *Neuron*
 105, 237-245.
 
-Wei Z, et al. 2025. "Anterior-posterior functional gradient in retrosplenial
-cortex." *Nat. Commun.* (doi:10.1038/s41467-026-70762-z).
+Wei YT, et al. 2026. "Anterior and posterior retrosplenial cortex form distinct
+visuospatial circuits in the mouse." *Nat. Commun.* 17, 4388.
+doi:10.1038/s41467-026-70762-z
 
 Zagha E, et al. 2022. "The importance of accounting for movement when relating
 neuronal activity to sensory and cognitive processes." *J. Neurosci.* 42,

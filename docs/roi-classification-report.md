@@ -96,7 +96,7 @@ serve as a very rough soma prior, but Cellpose does not classify dendrites.
 
 ### 1.6 The 2026 Suite2p Paper
 
-Stringer & Pachitariu. "Extracting large-scale neural activity with Suite2p."
+Stringer et al. "Extracting large-scale neural activity with Suite2p."
 bioRxiv, 2026.02.04.703741v1, Feb 2026.
 
 This paper describes GPU-accelerated motion correction and improved cell
@@ -209,11 +209,11 @@ fundamentally different: it detects dendritic components when explicitly
 configured for subcellular imaging, rather than classifying mixed-compartment
 ROIs post-hoc.
 
-### 3.3 Voelcker et al. 2023 (RSP Dendrite/Soma/Spine)
+### 3.3 Cheng et al. 2024 (RSP Dendrite/Soma/Spine)
 
-Voelcker, Bhatt & Bhatt. "Egocentric processing of items in spines, dendrites,
-and somas in the retrosplenial cortex." Neuron, 2023.
-doi:10.1016/j.neuron.2023.11.016
+Cheng et al. "Egocentric processing of items in spines, dendrites,
+and somas in the retrosplenial cortex." Neuron 112:646-660, 2024.
+doi:10.1016/j.neuron.2023.11.018
 
 This is the most relevant published work — subcellular imaging in RSP with
 Suite2p. Their approach:
@@ -227,7 +227,7 @@ Suite2p. Their approach:
 
 ### 3.4 GraFT: Morphology-Free Analysis
 
-Adam, Bhatt et al. "Fast and accessible morphology-free functional
+Estrada Berlanga et al. "Fast and accessible morphology-free functional
 fluorescence imaging analysis." PLOS Computational Biology, 2026 /
 bioRxiv 2025.04.15.648462.
 
@@ -589,7 +589,8 @@ and a proper classifier (section 5.1) will perform much better on edge cases.
   doi:10.1101/061507
   GitHub: https://github.com/MouseLand/suite2p
 
-- Stringer C, Pachitariu M. "Extracting large-scale neural activity with
+- Stringer C, Ki C, Del Grosso N, LaFosse P, Zhang Q, Zhong L,
+  Pachitariu M. "Extracting large-scale neural activity with
   Suite2p." bioRxiv 2026.02.04.703741v1, 2026.
   doi:10.64898/2026.02.04.703741
 
@@ -607,10 +608,11 @@ and a proper classifier (section 5.1) will perform much better on edge cases.
   Subcellular Calcium Imaging." eNeuro 12(5), 2025.
   doi:10.1523/ENEURO.0565-24.2025
 
-- Voelcker B, Bhatt R, Bhatt DK. "Egocentric processing of items in
-  spines, dendrites, and somas in the retrosplenial cortex." Neuron, 2023.
-  doi:10.1016/j.neuron.2023.11.016
+- Cheng N, Dong Q, Zhang Z, Wang L, Chen X, Wang C. "Egocentric processing
+  of items in spines, dendrites, and somas in the retrosplenial cortex."
+  Neuron 112:646-660, 2024. doi:10.1016/j.neuron.2023.11.018
 
-- Adam Y, Bhatt D, et al. "Fast and accessible morphology-free functional
-  fluorescence imaging analysis." PLOS Computational Biology, 2026.
-  bioRxiv 2025.04.15.648462.
+- Estrada Berlanga A, Kang GY, Kwok A, et al. "Fast and accessible
+  morphology-free functional fluorescence imaging analysis." PLOS
+  Computational Biology 22(3):e1014038, 2026.
+  doi:10.1371/journal.pcbi.1014038 (bioRxiv 2025.04.15.648462)

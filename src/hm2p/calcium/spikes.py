@@ -21,8 +21,9 @@ Note: cascade2p is conda-only (not on PyPI). Install via:
     conda install -c conda-forge cascade2p
 
 References:
-    Rupprecht et al. 2021. "Optimized spiking detection by deep learning."
-    Nature Neuroscience 24:1165–1175. doi:10.1038/s41593-021-00895-5
+    Rupprecht et al. 2021. "A database and deep learning toolbox for
+    noise-optimized, generalized spike inference from calcium imaging."
+    Nature Neuroscience 24:1324–1337. doi:10.1038/s41593-021-00895-5
     https://github.com/HelmchenLabSoftware/Cascade
 """
 
@@ -87,8 +88,9 @@ def predict_spike_rates(
         ImportError: If cascade2p is not installed.
 
     References:
-        Rupprecht et al. 2021. "Optimized spiking detection by deep learning."
-        Nature Neuroscience 24:1165–1175. doi:10.1038/s41593-021-00895-5
+        Rupprecht et al. 2021. "A database and deep learning toolbox for
+        noise-optimized, generalized spike inference from calcium imaging."
+        Nature Neuroscience 24:1324–1337. doi:10.1038/s41593-021-00895-5
     """
     # Check model/fps compatibility before loading cascade2p.
     model_fps = _parse_model_fps(model_name)

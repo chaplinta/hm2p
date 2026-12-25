@@ -43,18 +43,20 @@ Voigts & Harnett 2020. "Somatic and dendritic encoding of spatial variables
     https://github.com/jvoigts/cell_labeling_bhv
 Zong et al. 2022. "Large-scale two-photon calcium imaging in freely moving
     mice." Cell 185(7):1240-1256. doi:10.1016/j.cell.2022.02.017
-Brennan et al. 2020. "Thalamus and claustrum control parallel layer 1
-    circuits in retrosplenial cortex." Cell Reports 30(4):1226-1238.
+Brennan et al. 2020. "Hyperexcitable Neurons Enable Precise and Persistent
+    Information Encoding in the Superficial Retrosplenial Cortex." Cell
+    Reports 30(5):1598-1612.
     doi:10.1016/j.celrep.2019.12.093
-Niethard et al. 2021. "Cortical circuit activity underlying sleep slow
-    oscillations and spindles." J Neurosci 41:4212.
+Niethard et al. 2021. "Cell-Type-Specific Dynamics of Calcium Activity in
+    Cortical Circuits over the Course of Slow-Wave Sleep and Rapid Eye
+    Movement Sleep." J Neurosci 41:4212-4222.
     doi:10.1523/JNEUROSCI.1957-20.2021
 Rupprecht et al. 2021. "A database and deep learning toolbox for
     noise-optimized, generalized spike inference from calcium imaging."
     Nature Neuroscience 24:1324-1337. doi:10.1038/s41593-021-00895-5
     https://github.com/HelmchenLabSoftware/Cascade
 Skaggs et al. 1993. "An information-theoretic approach to deciphering the
-    hippocampal code." NIPS 5:1030-1037. doi:10.1162/neco.1996.8.6.1345
+    hippocampal code." NIPS 5:1030-1037. (no DOI)
 Lubba et al. 2019. "catch22: CAnonical Time-series CHaracteristics."
     Data Mining and Knowledge Discovery 33:1821-1852.
     doi:10.1007/s10618-019-00647-x

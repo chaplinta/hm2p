@@ -121,27 +121,27 @@ independent corroboration of route stereotypy.
   learning (~10 reward experiences for 10-bit choices), second-order Markov
   models fit behaviour well. Our q-rose maze is adapted from this design.
 
-- Koren Iton, Iton, Michaelson & Blinder (2025). "NaviGraph: A graph-based
+- Koren Iton, Iton, Bikovski, Michaelson & Blinder (2025). "NaviGraph: A graph-based
   framework for multimodal analysis of spatial decision-making." *bioRxiv*.
   doi:10.1101/2025.05.18.654725
   -- Graph-based analysis framework for maze navigation with neural imaging.
   Applied to RSP miniscope data. Directly inspired our graph-topology
   analysis approach.
 
-- Bhatt, Mareschal, Bhatt, Bhatt & Bhatt (2024). "Rodent maze studies: from
+- Wijnen, Genzel & van der Meij (2024). "Rodent maze studies: from
   following simple rules to complex map learning." *Brain Struct. Funct.* 229,
-  1261--1278. doi:10.1007/s00429-024-02771-x
+  823--841. doi:10.1007/s00429-024-02771-x
   -- Comprehensive review of 100+ years of rodent maze research. Documents
   evolution from simple rule-following to cognitive-map frameworks.
 
-- Bhakti, Bhatt et al. (2024). "Stochastic characterization of navigation
-  strategies in an automated variant of the Barnes maze." *eLife* 13, e88648.
+- Lee, Jung & Royer (2024). "Stochastic characterization of navigation
+  strategies in an automated variant of the Barnes maze." *eLife* 12, RP88648.
   doi:10.7554/eLife.88648
   -- Markov chain models of navigation strategy switching in Barnes maze.
   Mice combine random, serial, and spatial strategies with context-dependent
   transition probabilities.
 
-- Bhatt, Bhatt et al. (2021). "Learning-induced shifts in mice navigational
+- Vallianatou, Alonso, Aleman, Genzel & Stella (2021). "Learning-induced shifts in mice navigational
   strategies are unveiled by a minimal behavioral model of spatial
   exploration." *eNeuro* 8(5), ENEURO.0553-20.2021.
   doi:10.1523/ENEURO.0553-20.2021
@@ -157,41 +157,41 @@ independent corroboration of route stereotypy.
   velocity through vestibular-visual integration. Visual input increases gain
   and SNR of AHV coding. Directly relevant to our light/dark manipulation.
 
-- Ajabi, Keinath & Brandon (2023). "Population dynamics of head-direction
+- Ajabi, Keinath, Wei & Brandon (2023). "Population dynamics of head-direction
   neurons during drift and reorientation." *Nature* 615, 892--899.
   doi:10.1038/s41586-023-05813-2
   -- HD population varies along a second "gain" dimension during drift in
   darkness and reorientation to landmarks. The classical 1D ring attractor
   does not fully capture dynamics during cue conflict.
 
-- Bicknell, van der Goes et al. (2024). "Coordinated head direction
+- van der Goes, Voigts et al. (2024). "Coordinated head direction
   representations in mouse anterodorsal thalamic nucleus and retrosplenial
   cortex." *eLife* 13, e82952. doi:10.7554/eLife.82952
   -- Near-synchronous HD coding between ADn and RSP. Coordination maintained
   in darkness but with increased drift.
 
-- Jacob, Casali, Bhatt et al. (2017). "An independent, landmark-dominated
+- Jacob, Casali, Spieser et al. (2017). "An independent, landmark-dominated
   head-direction signal in dysgranular retrosplenial cortex." *Nat. Neurosci.*
   20, 173--175. doi:10.1038/nn.4465
   -- RSP HD cells anchored to local visual landmarks. Visual cues can override
   path integration signals.
 
 - Stackman & Taube (1997). "Firing properties of head direction cells in
-  the rat anterior thalamic nucleus: dependence on behavioral factors."
-  *J. Neurosci.* 17, 9020--9037.
+  the rat anterior thalamic nucleus: dependence on vestibular input."
+  *J. Neurosci.* 17, 4349--4358. doi:10.1523/JNEUROSCI.17-11-04349.1997
   -- Classical demonstration that HD cell preferred direction drifts in
   darkness at variable rates, with instantaneous realignment when lights
   return.
 
-- Muir, Roth, Bhatt et al. (2022). "Flexible cue anchoring strategies enable
+- Asumbisa, Peyrache & Trenholm (2022). "Flexible cue anchoring strategies enable
   stable head direction coding in both sighted and blind animals." *Nat.
-  Commun.* 13, 5604. doi:10.1038/s41467-022-33204-0
+  Commun.* 13, 5483. doi:10.1038/s41467-022-33204-0
   -- Blind mice develop olfactory-based HD anchoring, demonstrating flexible
   cue strategies. ~40% of HD cells become unstable in acute darkness.
 
 **Behaviour in darkness**
 
-- Chen, Oliva et al. (2024). "Ambient light impacts innate behaviors of
+- Reinhard, Vastenavondt et al. (2025). "Ambient light impacts innate behaviors of
   New-World and Old-World mice." *bioRxiv*. doi:10.1101/2025.05.14.653927
   -- Dim light enhances escape responses. Darkness generally increases
   cautiousness in rodents.
@@ -211,9 +211,9 @@ independent corroboration of route stereotypy.
   behavioral analysis." *Nat. Commun.* 15, 5165.
   doi:10.1038/s41467-024-48792-2
 
-- Bala, Nguyen, Chang et al. (2024). "movement: a Python toolbox for pose
-  estimation and kinematics." *Zenodo/GitHub*.
-  neuroinformatics.dev
+- Sirmpilatze, Lo, Miñano et al. (2024). "neuroinformatics-unit/movement."
+  *Zenodo*. doi:10.5281/zenodo.12755724
+  https://github.com/neuroinformatics-unit/movement
 
 ---
 
@@ -880,7 +880,7 @@ contraction; Supplementary Fig. S11) provides an independent
 quantification of this contraction from a network-theoretic perspective. This is consistent with the known role of visual landmarks in
 anchoring head direction representations (Jacob et al. 2017) and the
 degradation of spatial coding in darkness (Stackman & Taube 1997; Ajabi et
-al. 2023; Bicknell et al. 2024).
+al. 2023; van der Goes et al. 2024).
 
 ### Single-trial adaptation constrains the mechanism
 
@@ -937,7 +937,7 @@ HD distributions are non-uniform and constrained by corridor geometry.
 A trend toward increased mean resultant length of the HD distribution in
 darkness (p = 0.076) did not survive correction (Supplementary Table S2). This non-uniformity is a methodological concern
 for HD tuning analyses in structured environments (Jacob et al. 2017;
-Muir et al. 2022) and is characterised in the Supplementary Material
+Asumbisa et al. 2022) and is characterised in the Supplementary Material
 (Supplementary Fig. S7) to enable occupancy-corrected tuning curves in
 the companion neural paper.
 
@@ -1370,19 +1370,21 @@ whether behaviour degrades gradually within individual dark epochs.
 
 ## References
 
-Ajabi Z, Keinath AT, Brandon MP. 2023. "Population dynamics of
+Ajabi Z, Keinath AT, Wei XX, Brandon MP. 2023. "Population dynamics of
 head-direction neurons during drift and reorientation." *Nature* 615,
 892--899. doi:10.1038/s41586-023-05813-2
 
 Avni R, Zadicario P, Eilam D. 2006. "Exploration in a dark open field: a
-shift from directional to positional progression." *Behav. Processes* 72,
-232--240. doi:10.1016/j.beproc.2006.03.005
+shift from directional to positional progression and a proposed model of
+acquiring spatial information." *Behav. Brain Res.* 171, 313--323.
+doi:10.1016/j.bbr.2006.04.006
 
-Bhatt DK et al. 2024. "Rodent maze studies: from following simple rules to
-complex map learning." *Brain Struct. Funct.* 229, 1261--1278.
+Wijnen K, Genzel L, van der Meij J. 2024. "Rodent maze studies: from following
+simple rules to complex map learning." *Brain Struct. Funct.* 229, 823--841.
 doi:10.1007/s00429-024-02771-x
 
-Bicknell BA, van der Goes M-SH et al. 2024. "Coordinated head direction
+van der Goes MSH, Voigts J, Newman JP, Toloza EHS, Brown NJ, Murugan P,
+Harnett MT. 2024. "Coordinated head direction
 representations in mouse anterodorsal thalamic nucleus and retrosplenial
 cortex." *eLife* 13, e82952. doi:10.7554/eLife.82952
 
@@ -1406,8 +1408,8 @@ Sci.* 106, 21335--21340. doi:10.1073/pnas.0812513106
 Goodridge JP, Dudchenko PA, Worboys KA, Golob EJ, Taube JS. 1998. "Cue
 control and head direction cells." *Behav. Neurosci.* 112, 749--761.
 
-Jacob P-Y, Casali G, Spieser L, Page H, Overington D, Bhatt DH,
-Jeffrey K. 2017. "An independent, landmark-dominated head-direction
+Jacob P-Y, Casali G, Spieser L, Page H, Overington D,
+Jeffery K. 2017. "An independent, landmark-dominated head-direction
 signal in dysgranular retrosplenial cortex." *Nat. Neurosci.* 20,
 173--175. doi:10.1038/nn.4465
 
@@ -1416,7 +1418,7 @@ Branco T, Margrie TW. 2022. "Multisensory coding of angular head velocity
 in the retrosplenial cortex." *Neuron* 110, 532--543.
 doi:10.1016/j.neuron.2021.10.031
 
-Koren Iton A, Iton E, Michaelson DM, Blinder P. 2025. "NaviGraph: A
+Koren Iton A, Iton E, Bikovski L, Michaelson DM, Blinder P. 2025. "NaviGraph: A
 graph-based framework for multimodal analysis of spatial decision-making."
 *bioRxiv*. doi:10.1101/2025.05.18.654725
 
@@ -1426,16 +1428,16 @@ combine to drive path integration sequences in mouse retrosplenial cortex."
 
 Mathis A, Mamidanna P, Cury KM, Abe T, Murthy VN, Mathis MW, Bethge M.
 2018. "DeepLabCut: Markerless pose estimation of user-defined body parts
-with deep learning for all animals incl. humans." *Nat. Neurosci.* 21,
+with deep learning." *Nat. Neurosci.* 21,
 1281--1289. doi:10.1038/s41593-018-0209-y
 
 Mitchell AS, Czajkowski R, Zhang N, Jeffery K, Nelson AJD. 2018.
 "Retrosplenial cortex and its role in spatial cognition." *Brain Neurosci.
 Adv.* 2. doi:10.1177/2398212818757098
 
-Muir GM et al. 2022. "Flexible cue anchoring strategies enable stable head
-direction coding in both sighted and blind animals." *Nat. Commun.* 13,
-5604. doi:10.1038/s41467-022-33204-0
+Asumbisa K, Peyrache A, Trenholm S. 2022. "Flexible cue anchoring strategies
+enable stable head direction coding in both sighted and blind animals." *Nat.
+Commun.* 13, 5483. doi:10.1038/s41467-022-33204-0
 
 O'Keefe J, Nadel L. 1978. *The Hippocampus as a Cognitive Map.* Oxford
 University Press.
@@ -1445,12 +1447,12 @@ rapid learning, sudden insight, and efficient exploration." *eLife* 10,
 e66175. doi:10.7554/eLife.66175
 
 Schmitzer-Torbert N, Redish AD. 2002. "Development of path stereotypy in a
-single day in rats on a multiple-T maze." *Behav. Neurosci.* 116,
-1058--1070. doi:10.1037/0735-7044.116.6.1058
+single day in rats on a multiple-T maze." *Arch. Ital. Biol.* 140,
+295--301. PMID 12228982 (no DOI)
 
 Stackman RW, Taube JS. 1997. "Firing properties of head direction cells in
-the rat anterior thalamic nucleus: dependence on behavioral factors."
-*J. Neurosci.* 17, 9020--9037.
+the rat anterior thalamic nucleus: dependence on vestibular input."
+*J. Neurosci.* 17, 4349--4358. doi:10.1523/JNEUROSCI.17-11-04349.1997
 
 Taube JS. 2007. "The head direction signal: origins and sensory-motor
 integration." *Annu. Rev. Neurosci.* 30, 181--207.
@@ -1465,7 +1467,7 @@ do?" *Nat. Rev. Neurosci.* 10, 792--802.
 Whishaw IQ, Tomie JA. 1996. "Of mice and mazes: similarities between mice
 and rats on dry land but not water mazes." *Physiol. Behav.* 60, 1191--1197.
 
-Ye T et al. 2024. "SuperAnimal pretrained pose estimation models for
+Ye S et al. 2024. "SuperAnimal pretrained pose estimation models for
 behavioral analysis." *Nat. Commun.* 15, 5165.
 doi:10.1038/s41467-024-48792-2
 

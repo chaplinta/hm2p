@@ -376,17 +376,19 @@ Sequencing: (1) feature table, heterogeneity and omnibus classifier;
   retrosplenial cortex." eLife 10:e62207. doi:10.7554/eLife.62207
 - Jedrasiak-Cape I, Rybicki-Kler C, Brooks I, et al. 2025. "Cell-type-specific
   cholinergic control of granular retrosplenial cortex with implications for
-  angular velocity coding across brain states." Progress in Neurobiology.
-  doi:10.1016/j.pneurobio.2025.102790 (bioRxiv doi:10.1101/2024.06.04.597341)
+  angular velocity coding across brain states." Progress in Neurobiology
+  251:102804. doi:10.1016/j.pneurobio.2025.102804 (bioRxiv doi:10.1101/2024.06.04.597341)
 - Yousuf H, Nye AN, Moyer JR. 2020. "Heterogeneity of Neuronal Firing Type
   and Morphology in Retrosplenial Cortex of Male F344 Rats." Journal of
   Neurophysiology 123:1849–1863. doi:10.1152/jn.00577.2019
-- Sullivan KE, Kraus L, Wang L, et al. 2023. "Sharp cell-type-identity
+- Sullivan KE, Kraus L, Kapustina M, et al. 2023. "Sharp cell-type-identity
   changes differentiate the retrosplenial cortex from the neocortex." Cell
   Reports 42:112206. doi:10.1016/j.celrep.2023.112206
-- "Unique Transcriptomic Cell Types of the Granular Retrosplenial Cortex Are
+- Brooks IAW, Jedrasiak-Cape I, Rybicki-Kler C, Ekins TG, Ahmed OJ. 2025.
+  "Unique Transcriptomic Cell Types of the Granular Retrosplenial Cortex Are
   Preserved across Mice and Rats despite Dramatic Changes in Key Marker
-  Genes." 2025. J Neuroscience (bioRxiv doi:10.1101/2024.09.17.613545)
+  Genes." J Neuroscience 45:e2246242025. doi:10.1523/JNEUROSCI.2246-24.2025
+  (bioRxiv doi:10.1101/2024.09.17.613545)
 - Smith SJ, Sümbül U, Graybuck LT, et al. 2019. "Single-cell transcriptomic
   evidence for dense intracortical neuropeptide networks." eLife 8:e47889.
   doi:10.7554/eLife.47889
@@ -401,8 +403,7 @@ Sequencing: (1) feature table, heterogeneity and omnibus classifier;
   independent, landmark-dominated head-direction signal in dysgranular
   retrosplenial cortex." Nature Neuroscience 20:173–175. doi:10.1038/nn.4465
 - Voigts J, Harnett MT. 2020. "Somatic and Dendritic Encoding of Spatial
-  Variables in Retrosplenial Cortex Indicates Distinct Roles for Dendrites in
-  Cortical Computation." Neuron 105:237–245. doi:10.1016/j.neuron.2019.10.016
+  Variables in Retrosplenial Cortex Differs during 2D Navigation." Neuron 105:237–245. doi:10.1016/j.neuron.2019.10.016
 - Okun M, Steinmetz NA, Cossell L, et al. 2015. "Diverse coupling of neurons
   to populations in sensory cortex." Nature 521:511–515.
   doi:10.1038/nature14273
@@ -433,7 +434,7 @@ Sequencing: (1) feature table, heterogeneity and omnibus classifier;
   doi:10.1101/2025.02.06.636939
 - Oh D, Yang J, Shin J, Kwag J. 2026. "Retrosplenial PV and SST interneurons
   shape egocentric spatial precision and stability." bioRxiv
-  doi:10.1101/2026.05.10.724096
+  doi:10.64898/2026.05.10.724096
 
 ---
 

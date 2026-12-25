@@ -133,7 +133,7 @@ recovers ~2× more cells than previous methods.
 ## 5. Stringer et al. 2026 — Suite2p (updated)
 
 **Citation:** Stringer C et al. 2026. "Extracting large-scale neural activity
-with Suite2p." (HHMI Janelia)
+with Suite2p." bioRxiv. doi:10.64898/2026.02.04.703741 (HHMI Janelia)
 
 **What it describes:** Updated Suite2p paper with GPU-accelerated non-rigid
 motion correction, improved cell detection benchmarks (outperforms CaImAn
@@ -327,7 +327,7 @@ publication).
 **Citation:** Jedrasiak-Cape I, Rybicki-Kler C, Brooks I, et al. 2025.
 "Cell-type-specific cholinergic control of granular retrosplenial cortex
 with implications for angular velocity coding across brain states."
-Progress in Neurobiology. doi:10.1016/j.pneurobio.2025.102790
+Progress in Neurobiology 251:102804. doi:10.1016/j.pneurobio.2025.102804
 (bioRxiv doi:10.1101/2024.06.04.597341)
 
 **What it describes:** LR neurons do not fire persistently in response to

@@ -475,8 +475,8 @@ Last updated: 2026-03-19
 - [x] Event detection: Voigts & Harnett 2020, doi:10.1016/j.neuron.2019.10.016
 - [x] HD tuning: Taube et al. 1990, doi:10.1523/JNEUROSCI.10-02-00420.1990
 - [x] MVL/tuning curves: Skaggs et al. 1996
-- [x] Spatial information: Skaggs et al. 1993, doi:10.1162/neco.1996.8.6.1345
-- [x] Circular shuffle: Muller et al. 1987, doi:10.1523/JNEUROSCI.07-07-01951.1987
+- [x] Spatial information: Skaggs et al. 1993, NIPS 5:1030-1037 (no DOI)
+- [x] Circular shuffle: Muller & Kubie 1987, doi:10.1523/JNEUROSCI.07-07-01951.1987
 - [x] Neuropil (FISSA): Keemink et al. 2018, doi:10.1038/s41598-018-21640-2
 - [ ] CASCADE: Rupprecht et al. 2021 -- needs verification (CASCADE not yet integrated)
 - [ ] CEBRA: Schneider et al. 2023 -- needs verification (CEBRA not yet integrated)
