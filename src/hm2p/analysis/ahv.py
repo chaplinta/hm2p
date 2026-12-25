@@ -8,6 +8,13 @@ head turns counter-clockwise as seen from above, so positive AHV is a turn to
 the left and negative AHV a turn to the right (docs/hd-computation.md). Until
 2026-12-23 this module described positive as clockwise.
 
+References
+----------
+Blair, H. T. & Sharp, P. E. 1995. "Anticipatory head direction signals in
+    anterior thalamus: evidence for a thalamocortical circuit that integrates
+    angular head motion to compute head direction." Journal of Neuroscience
+    15:6260-6270. doi:10.1523/JNEUROSCI.15-09-06260.1995
+
 All functions are pure numpy — no I/O.
 """
 

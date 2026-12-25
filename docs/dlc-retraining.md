@@ -50,48 +50,135 @@ This identity-mapping enables the SuperAnimal memory-replay fine-tune path
 (`scripts/run_dlc_retrain.py --sa-finetune`) to warm-start from SA-TVM
 weights for every bodypart, including `head_midpoint`.
 
-## Labelling conventions
+## Before you start
 
-Labels follow the **SuperAnimal TopViewMouse** convention for keypoint
-placement. Additional guidelines specific to this dataset:
-
-- **Occluded body parts are labelled** if the position can be inferred
-  from the visible anatomy. For example, if the nose is hidden behind
-  the headstage but the ear positions and head midpoint make the nose
-  location unambiguous, label it. This teaches the model to predict
-  through occlusion rather than producing NaN, which improves tracking
-  continuity.
-- **Do not label** a body part if its position is genuinely ambiguous —
-  e.g. mouse curled into a ball with multiple body parts overlapping
-  and indistinguishable. Leave the keypoint as NaN for that frame.
-- **Left/right ear convention**: left ear is the mouse's anatomical
-  left (your right when viewing from above with the nose pointing up).
-  Follow the SuperAnimal convention — do not mirror.
-- **head_midpoint**: place on the rear edge of the 2P headstage base,
-  centred on the midline. This is the most reliably visible keypoint
-  due to the high contrast of the headstage.
-- **tail_base**: where the tail meets the body, not the tip of the tail.
-
-## Step 1: Select frames for labelling
-
-Use the **Tracking Quality** page in the frontend (Pipeline > Tracking QC) to
-identify poorly-tracked sessions and select frames. Or run directly:
+**Which Python.** On the Mac, use the labelling environment `~/.venv-hm2p`, not
+`uv run`: the repository's `.venv` belongs to the devcontainer and `uv run` on
+the Mac would rebuild it. The commands in steps 1 to 5 are for the Mac, run from
+the repository root:
 
 ```bash
-uv run python scripts/prepare_retrain_frames.py sub-XXXXX/ses-YYYYMMDDT... 606 2093 8793
+export PYTHONPATH=src
+PY=~/.venv-hm2p/bin/python
 ```
 
-This script:
-1. Downloads the overhead video from S3
-2. Extracts the specified frames as PNGs to `retrain_frames/`
-3. Creates (or reuses) a DLC project at `sourcedata/trackers/dlc/hm2p-retrain-*/`
-4. Copies PNGs into `labeled-data/` and opens the napari labelling GUI
-5. Saves frame indices to `metadata/retrain_frames/<session>.json`
+**Install the labelling window** (once). On 2026-12-25 this environment had
+neither DeepLabCut nor napari, so the labeller does not start until this is
+done:
 
-## Step 2: Label frames
+```bash
+uv pip install --pre "deeplabcut[gui]" --python ~/.venv-hm2p/bin/python
+```
 
-The napari GUI opens automatically. Label all 5 bodyparts on each frame, then
-close the window. Labels are saved as:
+**Work on a branch.** The interactive labeller commits the label files to git by
+itself, on whatever branch is checked out. `main` is protected, so make a branch
+first and open a pull request afterwards. (The script's closing message suggests
+`git push origin main`; that does not work.)
+
+```bash
+git switch -c feat/dlc-labels
+```
+
+**Do not let a crash cost labels.** `scripts/prepare_retrain_frames.py` opens the
+labelling window itself, and while it is open it moves the label folders of all
+other recordings to `/tmp/dlc-label-stash`, first deleting any folder of the same
+name there. If it is interrupted, move those folders back before anything else;
+macOS clears `/tmp`. `scripts/interactive_label.py` does not move folders and is
+the one to use.
+
+## Labelling conventions
+
+Labels follow the **SuperAnimal TopViewMouse** convention. Label the **centre**
+of each body part, not its edge.
+
+| Keypoint | Where to click |
+|---|---|
+| `nose_tip` | Tip of the snout |
+| `left_ear` | Centre of the mouse's anatomical left ear (on the left of the image when the nose points up) |
+| `right_ear` | Centre of the right ear |
+| `head_midpoint` | Rear edge of the 2P headstage base, on the midline; the most reliably visible point |
+| `neck` | Base of the skull, between the ears and `mid_back` |
+| `mid_back` | Midline of the back, just behind the shoulders |
+| `mouse_center` | Geometric centre of the body |
+| `tail_base` | Where the tail meets the body, not the tip of the tail |
+
+- **Hidden but clear from the rest of the body: label it.** For example, if the
+  nose is under the headstage but the ears and head midpoint make its position
+  unambiguous, label it. This teaches the model to predict through occlusion.
+- **Ambiguous: leave it out.** For example a curled-up mouse whose body parts
+  cannot be told apart.
+- **Be consistent.** Guess hidden parts the same way every time.
+- **Walls are clear acrylic.** Label body parts seen through them.
+- **Skip the whole frame** if the mouse is out of view or the image is very
+  blurred.
+
+## How many frames, and which
+
+- At least 50 frames from 3 to 5 recordings for a first retraining; 100 to 200
+  from 5 to 10 recordings is better.
+- Take most of them from the recordings with the worst tracking:
+  `docs/qc/qc-tracking.html` lists the recordings worst first and shows frames.
+- Mix the conditions: lights on and off, near walls and in open corridor,
+  turning, running and still.
+- After retraining, look at the tracking page again and add frames where it is
+  still poor.
+
+## Step 1: Select frames
+
+Both scripts read from S3, skip frames that look like ones already labelled, and
+only print their choice with `--dry-run`.
+
+**By tracking quality** (the frames the current model finds hardest):
+
+```bash
+$PY scripts/select_labelling_frames.py --extra 10 --dry-run   # 10 more per recording
+$PY scripts/select_labelling_frames.py --extra 10
+```
+
+Every frame is scored by low confidence, jumps from frame to frame, and unusual
+posture. All keypoints count the same unless `--bodypart-weights
+nose_tip:3,left_ear:2` is given. Chosen frames are at least 30 frames apart
+(`--min-spacing`) and differ in place and pose. `--session <exp_id>` limits it
+to one recording.
+
+**By appearance** (to cover what the videos look like):
+
+```bash
+$PY scripts/build_pca_cache.py                                             # once
+$PY scripts/select_frames_image_clustering.py --per-session 30 --dry-run   # up to 30 in total per recording
+$PY scripts/select_frames_image_clustering.py --per-session 30
+```
+
+The video frames are grouped by appearance; frames are taken from groups that
+have no labelled frame yet.
+
+Both save the images to `retrain_frames/`. To extract frames you have picked
+yourself, `scripts/prepare_retrain_frames.py sub-XXXXX/ses-YYYYMMDDTHHMMSS 606
+2093 8793` also writes `metadata/retrain_frames/<session>.json`; read the warning
+above first.
+
+## Step 2: Label
+
+```bash
+$PY scripts/interactive_label.py
+```
+
+The menu lists every recording with its number of frames and labels. Type a
+number to open one, `a` to go through all of them, `q` to finish. In the napari
+window:
+
+1. Choose the keypoint in the drop-down list.
+2. Choose the "add points" tool (the + in the layer controls) and click on the
+   image.
+3. Repeat for all 8 keypoints.
+4. Move to the next frame with the slider at the bottom or the arrow keys.
+5. Save with Ctrl+S or the save button, then close the window to return to the
+   menu.
+
+Zoom with the scroll wheel. Drag a point to move it; select it and press Delete
+to remove it. Existing labels are loaded and can be edited.
+
+Labels are saved as:
 
 ```
 sourcedata/trackers/dlc/hm2p-retrain-<experimenter>-<date>/
@@ -104,15 +191,47 @@ sourcedata/trackers/dlc/hm2p-retrain-<experimenter>-<date>/
     ...
 ```
 
-## Step 3: Upload labels to S3 and retrain
+## Step 3: Check the labels
 
 ```bash
-# Validate and upload labels
-uv run python scripts/upload_dlc_labels.py --dry-run   # check first
-uv run python scripts/upload_dlc_labels.py              # upload
+$PY scripts/check_training_labels.py                 # every frame that fails a check
+$PY scripts/check_training_labels.py --min-failed 2  # the clearest cases first
+```
 
-# Launch GPU retraining on EC2 (fine-tunes SuperAnimal, re-runs all 26 sessions)
-uv run python scripts/launch_dlc_finetune_ec2.py
+It lists frames with exchanged ears, unusual ear distance or body length, a head
+midpoint or neck in the wrong place, keypoints out of order along the body, or
+ears at very different distances from the midline (`hm2p.pose.label_checks`). A
+listed frame is one to look at, not necessarily an error: a curled or rearing
+mouse fails several checks. It changes nothing; correct labels in step 2.
+
+To look at all labels drawn on their frames:
+
+```bash
+$PY scripts/render_labeled_frames.py --output-dir review_frames
+```
+
+## Step 4: Look for near-duplicates (optional)
+
+```bash
+$PY scripts/find_duplicate_labels.py --clusters 100              # frames that look alike
+$PY scripts/find_similar_labels.py --max-dist 10 --dry-run       # frames with the same pose
+```
+
+The first groups the video frames by appearance into 100 groups; two labelled
+frames in one group are probably redundant, and pictures of the pairs are saved
+to `retrain_frames/_duplicates/`. The second compares the label positions.
+`find_similar_labels.py --delete` removes images and labels; do not use it
+without a copy of the label files.
+
+## Step 5: Upload the labels and retrain
+
+```bash
+$PY scripts/upload_dlc_labels.py --dry-run   # check first
+$PY scripts/upload_dlc_labels.py             # upload to S3
+
+# Launch GPU retraining on EC2, then inference on all 26 sessions.
+# Read "Pipeline dependency" below first: every later stage has to be re-run.
+$PY scripts/launch_dlc_finetune_ec2.py
 ```
 
 ## Version control strategy
@@ -138,14 +257,13 @@ uv run python scripts/launch_dlc_finetune_ec2.py
 If PNGs are lost (e.g. after a fresh clone), regenerate them:
 
 ```bash
-# For each session in metadata/retrain_frames/:
-uv run python scripts/prepare_retrain_frames.py sub-XXXXX/ses-YYYYMMDDT... \
-    --frames-file metadata/retrain_frames/<session>.json
+# every labelled frame of every recording (reads the videos from S3)
+~/.venv-hm2p/bin/python scripts/restore_labeled_pngs.py
 ```
 
-This downloads the video from S3, extracts the frames, and copies them into the
-DLC project's `labeled-data/` directory. The `CollectedData_*.csv` labels (from
-git) reference these frames by filename, so everything reconnects automatically.
+This extracts the image of every frame named in the `CollectedData_*.h5` files
+(from git) and links it into the DLC project's `labeled-data/` directory. It does
+not change the label files.
 
 **Verified:** Re-extracted PNGs are bit-for-bit identical to the originals
 (same md5 hash). The frame extraction from mp4 via OpenCV is deterministic.
@@ -232,8 +350,7 @@ uv run python scripts/compare_models.py \
 Before declaring a passed verdict final, render a labelled video for one
 held-out dark-condition session under each model (baseline + candidate)
 via `scripts/render_dlc_videos.py` and compare side-by-side. Architect
-notes (open question #6) recommend this; the existing `dlc_viewer_page.py`
-shows the render. There is no code-level enforcement.
+notes (open question #6) recommend this. There is no code-level enforcement.
 
 ### Follow-ups (not implemented this rollout)
 

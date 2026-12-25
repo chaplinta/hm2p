@@ -19,7 +19,7 @@ References:
     two-photon microscopy." doi:10.1101/061507
     https://github.com/MouseLand/suite2p/blob/main/suite2p/extraction/dcnv.py
 
-    Jia H, Rochefort NL, Chen X, Bhatt DL, Bhatt DL, Bhatt DL, Konnerth A. 2011.
+    Jia H, Rochefort NL, Chen X, Konnerth A. 2011.
     "In vivo two-photon imaging of sensory-evoked dendritic calcium signals in
     cortical neurons." Nature Protocols 6:28-35. doi:10.1038/nprot.2010.169
 """

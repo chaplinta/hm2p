@@ -636,14 +636,19 @@ def collect_tracking(c: Ctx) -> dict:
     return s
 
 
+def champion_current(attrs: dict, champion: dict | None) -> bool | None:
+    """Whether a file was made with the current pose model; ``None`` when none is declared."""
+    from hm2p.pose.select import is_session_current
+
+    return is_session_current(attrs, champion)[0] if (champion or {}).get("champion_id") else None
+
+
 def collect_movement(c: Ctx) -> dict:
     kin = c.kinematics()
     if kin is None:
         raise FileNotFoundError("kinematics.h5")
     s = qmov.summarise_movement(*kin)
-    cid = s["attrs"].get("dlc_champion_id")
-    want = (c.champion or {}).get("champion_id")
-    s["champion_current"] = None if want is None else bool(cid == want)
+    s["champion_current"] = champion_current(s["attrs"], c.champion)
     key = f"traj-{c.sub}_{c.ses}"
     size = _write_asset("movement", key, qmov.trajectory_asset(kin[0]))
     s["traj_asset"] = {"key": key, "bytes": size, "step": qmov.TRAJ_STEP}
@@ -677,8 +682,7 @@ def collect_behaviour(c: Ctx) -> dict:
     if kin is None:
         raise FileNotFoundError("kinematics.h5")
     s = qbeh.summarise_behaviour(*kin)
-    want = (c.champion or {}).get("champion_id")
-    s["champion_current"] = None if want is None else bool(s["champion_id"] == want)
+    s["champion_current"] = champion_current({"dlc_champion_id": s["champion_id"]}, c.champion)
     s["sheet"] = sheet_exposure(c.sub, c.ses)
     return s
 
