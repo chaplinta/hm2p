@@ -309,7 +309,7 @@ def test_extract_architecture_init_source_agnostic(filename, expected_arch):
 
     Locks the design decision (SA fine-tune §1.5): SA fine-tune is captured
     in the champion manifest's ``notes`` field, not in the architecture
-    token. The frontend's staleness check therefore continues to work
+    token. The check of the current model therefore continues to work
     against the existing architecture extraction.
     """
     assert extract_architecture(filename) == expected_arch

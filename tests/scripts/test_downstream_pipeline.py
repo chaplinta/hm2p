@@ -12,9 +12,6 @@ import pytest
 # Add scripts to path for s3_utils import
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
 
-# Mock streamlit before import
-sys.modules.setdefault("streamlit", MagicMock())
-
 # Import the script modules under test
 import importlib.util
 

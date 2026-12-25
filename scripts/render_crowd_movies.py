@@ -389,7 +389,7 @@ def main() -> int:
 
     # ── Step 6: Upload to S3 ────────────────────────────────────────────
     if not args.no_upload:
-        # Also upload a summary JSON for the frontend
+        # Also upload a summary JSON
         summary = []
         for syl, out_path, usage, n_clips in rendered:
             s3_key = f"kinematics/crowd_movies/syllable_{syl}.mp4"

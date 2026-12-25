@@ -2157,9 +2157,9 @@ def run(
         dlc_snapshot: Snapshot iteration number as a string, or
             ``"superanimal"`` for the baseline model. Stored as HDF5 attribute.
         dlc_champion_id: Project-wide champion identifier from
-            ``dlc-champion.json``. Stored as HDF5 attribute so the frontend
-            can refuse to display sessions whose id does not match the
-            current champion. ``"unknown"`` means the session was processed
+            ``dlc-champion.json``. Stored as HDF5 attribute so that
+            sessions whose id does not match the current champion can be
+            recognised. ``"unknown"`` means the session was processed
             before the champion system existed (treated as stale).
         plausibility: Limits of the rules under which head direction and
             position are not reported (hm2p.kinematics.plausibility):
@@ -2205,7 +2205,7 @@ def run(
             centre_px[1],
         )
         camera_center_px = (float(cam_x[0]), float(cam_y[0]))
-    # Snapshot raw (unfiltered) pose for the "raw" frontend display.
+    # Snapshot raw (unfiltered) pose for the raw outputs.
     # Orientation rotation is geometric and applied for coordinate alignment;
     # confidence filtering / gap interpolation / median smoothing are skipped.
     ds_raw = ds.copy(deep=True)
@@ -2430,8 +2430,8 @@ def run(
         "x_maze": x_maze,
         "y_maze": y_maze,
         # Raw maze coordinates (no confidence filter, no interpolation,
-        # no median smoothing, unweighted body centroid). Used by the
-        # frontend "Raw" display mode for honest unfiltered pose.
+        # no median smoothing, unweighted body centroid). The unfiltered
+        # pose, for comparison.
         "x_maze_raw": x_maze_raw,
         "y_maze_raw": y_maze_raw,
         # AHV

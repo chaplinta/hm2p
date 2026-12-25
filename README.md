@@ -56,10 +56,6 @@ hm2p-v2/
 ├── ARCHITECTURE.md    ← code layout, HDF5 schemas, interface contracts
 ├── CLAUDE.md          ← coding standards, tool versions, rules for AI agents (auto-loaded by Claude Code)
 ├── old-pipeline/      ← legacy pipeline code (read-only reference — never modify)
-├── frontend/         ← Streamlit dashboard (68 pages)
-│   ├── app.py
-│   ├── data.py       ← S3 data loading + caching
-│   └── pages/        ← analysis, pipeline QC, system pages
 ├── docs/
 │   ├── data-guide.md  ← raw data formats, file structures, legacy processing
 │   ├── aws-setup.md   ← AWS account, IAM, S3 bucket setup
@@ -289,7 +285,7 @@ instructions (local macOS and devcontainer).
 | EC2 cloud run infrastructure | Done |
 | Snakemake DAG | Pending — rules defined, shell commands needed |
 | Docker images for cloud | Done (gpu, cpu, kpms Dockerfiles) |
-| Frontend dashboard (68 pages) | Done |
+| QC report pages (`docs/qc/`, 8 static HTML pages) | Done |
 | Analysis framework (17 modules) | Done |
 | Patching pipeline (10 modules, 227 tests) | Done |
 | keypoint-MoSeq Docker integration | Done |

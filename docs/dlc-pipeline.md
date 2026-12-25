@@ -74,7 +74,6 @@ to maintain approximately 100ms smoothing (`window = round(0.1 * fps)`):
 | `src/hm2p/kinematics/compute.py` → `compute_kinematics()` | `median_filter_dataset(ds, window=...)` call |
 | `scripts/render_dlc_videos.py` → `_apply_median_filter()` | `window` default |
 | `scripts/render_dlc_videos.py` → `_apply_pipeline_filter()` | `window` default |
-| `frontend/pages/dlc_viewer_page.py` → `get_median_filtered()` | `rolling_filter(..., window=...)` call |
 
 ## Workflow
 

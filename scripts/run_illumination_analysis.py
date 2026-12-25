@@ -5,8 +5,7 @@ For each session, downloads the raw overhead video from S3, samples
 mean pixel intensity every 100 frames (~1 sample/sec at 100fps), and
 uploads the result as illumination.h5 to S3.
 
-The frontend illumination check page loads this pre-computed data
-instead of downloading full videos.
+It can then be read without downloading the full videos.
 
 Usage:
     python scripts/run_illumination_analysis.py                  # all sessions

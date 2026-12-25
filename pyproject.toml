@@ -101,10 +101,8 @@ workflow = [
     "snakemake>=8.0",
     "snakemake-executor-plugin-aws-batch>=0.2",
 ]
-# Streamlit dashboard + Plotly figures (frontend/ and hm2p.patching.plotting).
-# Required for the frontend and its tests, and for the patching plotting tests.
-frontend = [
-    "streamlit>=1.40",
+# Plotly figures (the QC pages and hm2p.patching.plotting).
+plots = [
     "plotly>=5.20",
 ]
 
@@ -202,11 +200,6 @@ ignore = [
 "tests/scripts/test_stage3_helpers.py" = ["E402", "E501"]
 # imports pytest.importorskip'd optional deps before other imports.
 "tests/kinematics/test_syllables.py" = ["E402"]
-# frontend/ pages have a sys.path.insert before imports (legacy convention)
-# and embed verbatim methodology markdown that exceeds the 99-char limit.
-"frontend/pages/**"       = ["E402", "E501"]
-"frontend/components/**"  = ["E402"]
-"tests/frontend/**"       = ["E402"]
 
 [tool.ruff.format]
 quote-style = "double"

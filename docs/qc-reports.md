@@ -565,8 +565,7 @@ Suite2p inspection (`hm2p.qc.roi_assets`), loaded per session from
   the `stat.npy` fields (npix, radius, aspect_ratio, compact, skew, std,
   footprint), the `iscell.npy` probability (stage 1 overwrites `iscell.npy`
   with the classifier output, so this equals P(soma)) and the `ca.h5` `roi_qc` metrics
-  with pass / fail against the thresholds in `hm2p.calcium.qc` (the ones the
-  Streamlit ROI viewer uses).
+  with pass / fail against the thresholds in `hm2p.calcium.qc`.
 - Traces of the soma and dendrite ROIs only (artefacts are not stored): Suite2p
   F and Fneu, FISSA `F_corr`, dF/F and CASCADE expected spikes per frame, with
   dark epochs shaded. Stored as int16; when the session would exceed
@@ -1054,7 +1053,7 @@ Stage 4 writes the rule's result as `roi_keep` into `ca.h5`
 (`roi_flags.read_keep`), stage 5 copies it into `sync.h5`, stage 6 stores it
 with `roi_types` at the root of `analysis.h5`. Analysis scripts select cells
 with `hm2p.analysis.cells.counted_cells`. Several ROIs of one neuron (`unit`)
-are still counted separately, and the Streamlit pages do not use `roi_keep`.
+are still counted separately.
 
 ## Scan-line offset and its correction (2026-12-17)
 

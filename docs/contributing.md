@@ -80,7 +80,7 @@ Any analysis method or algorithm taken from a paper must be cited in **three pla
 1. **Code** -- module/function docstring with: first author, year, title, journal, DOI,
    and GitHub URL if available
 2. **Docs** -- relevant markdown files under `docs/`
-3. **Frontend** -- a "Methods & References" expander on any page that uses the method
+3. **Report pages** -- the methods text of any page under `docs/qc/` that uses the method
 
 Format: `Author et al. YEAR. "Title." Journal. doi:XX.XXXX/XXXXX`
 

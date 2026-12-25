@@ -1,7 +1,7 @@
 """Save and load analysis results to/from HDF5.
 
 Persists per-cell analysis results for every signal type (dff, deconv, events)
-so the frontend can compare conclusions across calcium measures without
+so that conclusions can be compared across calcium measures without
 re-running the analysis.
 
 Output format: analysis.h5
@@ -78,9 +78,10 @@ def save_analysis_results(
         signal_types_available: List of signal types that were available.
         dlc_provenance: Provenance triplet (``dlc_model_name``,
             ``dlc_snapshot``, ``dlc_champion_id``) sourced from the input
-            ``sync.h5`` root attrs. Stamped onto ``analysis.h5`` so the
-            frontend can detect stale analysis when the DLC champion
-            changes. Pass ``None`` to skip stamping (legacy callers).
+            ``sync.h5`` root attrs. Stamped onto ``analysis.h5`` so that
+            stale analysis can be detected when the DLC champion changes
+            (:func:`hm2p.pose.select.is_session_current`). Pass ``None`` to
+            skip stamping (legacy callers).
         stage3_settings: Values of :data:`STAGE3_SETTING_KEYS` read from the
             input ``sync.h5`` root attrs; stamped onto ``analysis.h5``.
             Other keys are ignored.

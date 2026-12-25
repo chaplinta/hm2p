@@ -1,5 +1,7 @@
 # hm2p Frontend Design
 
+> **Note, 2026-12-25:** the Streamlit app was removed. This document is kept as a record of its design.
+
 ## Overview
 
 A web-based dashboard for monitoring pipeline jobs, browsing raw and processed data,

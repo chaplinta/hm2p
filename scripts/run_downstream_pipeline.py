@@ -390,8 +390,8 @@ def _clear_pipeline_rerun_marker(s3, has_errors: bool) -> None:
     """Delete ``pipeline_rerun.json`` from S3 after a completed downstream run.
 
     Only deletes the marker when there were no stage errors.  If any sessions
-    failed, the marker is left in place so the frontend continues to show a
-    re-run warning until all stages complete cleanly.
+    failed, the marker is left in place so that it is visible
+    that the re-run is not complete.
 
     Parameters
     ----------
@@ -535,7 +535,7 @@ def main():
 
         # Clear the pipeline_rerun.json marker once all downstream stages finish.
         # Only clear on a full run (not --session), and only when there were no
-        # errors, so the frontend correctly reflects incomplete re-runs.
+        # errors, so that an incomplete re-run stays marked.
         if not args.session and not args.dry_run:
             _clear_pipeline_rerun_marker(s3, has_errors=len(error_records) > 0)
 

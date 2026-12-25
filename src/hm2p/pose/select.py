@@ -1,6 +1,6 @@
 """DLC model selection — single source of truth for choosing the best pose .h5.
 
-All pipeline scripts and frontend pages must import from here. Do not
+All pipeline scripts must import from here. Do not
 duplicate selection logic elsewhere.
 
 Champion model concept (see docs/dlc-champion-model.md):
@@ -10,8 +10,7 @@ Champion model concept (see docs/dlc-champion-model.md):
     ``extract_architecture``, ``get_champion_manifest`` — let any caller
     derive a deterministic ``champion_id`` string from a manifest, an h5
     filename, or both. Callers stamp that string into derivative outputs;
-    the frontend reads it back and refuses to display anything that does
-    not match the current champion.
+    ``is_session_current`` compares it with the current champion.
 
 Champion enforcement (strict mode):
     Pipeline stages (3, 5, retrain promotion) use ``select_champion_h5`` and
@@ -19,8 +18,7 @@ Champion enforcement (strict mode):
     discrepancy. There are no silent fallbacks — if the champion's pose file
     is missing, the pipeline crashes with a clear diagnostic message. The
     legacy ``select_best_dlc_h5`` / ``select_best_dlc_h5_s3`` functions
-    remain for backward compatibility with frontend pages that display QC
-    data for non-champion models.
+    remain for scripts that read non-champion models.
 """
 
 from __future__ import annotations
@@ -225,7 +223,7 @@ def select_champion_h5_s3(
 
 
 # ---------------------------------------------------------------------------
-# Legacy API (backward-compatible, used by frontend pages)
+# Legacy API (backward-compatible)
 # ---------------------------------------------------------------------------
 
 
@@ -234,8 +232,7 @@ def select_best_dlc_h5(h5_keys: list[str]) -> str | None:
 
     .. deprecated::
         Use :func:`select_champion_h5` for pipeline stages. This function
-        is retained for backward compatibility with frontend pages that
-        display QC data for non-champion models.
+        is retained for scripts that read non-champion models.
 
     Selection rules (applied in order):
 
@@ -416,7 +413,7 @@ def resolve_champion_id(
     produced by a different (older or experimental) model, or the
     manifest does not exist yet.
 
-    The frontend treats ``"unknown"`` as stale and shows a warning. There
+    :func:`is_session_current` treats ``"unknown"`` as not current. There
     is intentionally no attempt to reconstruct an old champion id from the
     triplet alone, because the training date of an old model cannot be
     inferred from the h5 filename.

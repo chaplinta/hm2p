@@ -95,8 +95,8 @@ def _build_argparser() -> argparse.ArgumentParser:
         "--curation-csv",
         type=Path,
         help=(
-            "Path to the append-only curation CSV produced by the ROI "
-            "Curation Streamlit page (`metadata/roi_curation.csv`). When "
+            "Path to the append-only curation CSV of ROI "
+            "labels (`metadata/roi_curation.csv`). When "
             "supplied, the latest-timestamp row for each (session_id, "
             "roi_index) pair is used and the extra `curator` and "
             "`timestamp` columns are ignored."

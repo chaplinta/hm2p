@@ -751,16 +751,16 @@ Notebooks
     `scripts/launch_dlc_parallel.py` (DLC parallel shards). Both support `--status`,
     `--terminate`, `--dry-run`.
 16. ✅ **Visualization script** — `scripts/viz_suite2p.py` generates multi-panel figure.
-17. ✅ **Frontend / dashboard** — Streamlit app with 68 pages organized in 5 navigation
-    sections (Overview, Pipeline, Explore, Analysis, System). Loads real data from S3;
-    shows clear message if unavailable. No synthetic data.
+17. ✅ **QC report pages** — eight static HTML pages under `docs/qc/`
+    ([docs/qc-reports.md](docs/qc-reports.md)). They replace the Streamlit app, which
+    was removed on 2026-12-25.
 18. ✅ **keypoint-MoSeq** — Docker container + orchestration script implemented for
     zero-label behavioural syllable extraction.
 19. ✅ **Security tooling** — bandit, checkov, detect-secrets, pip-audit, vulture
     integrated in CI + pre-commit hooks. SG lockdown, S3 access logging, Google auth.
 20. ✅ **Patching pipeline** — 11 modules complete (config, io, ephys, protocols,
     spike_features, morphology, metrics, statistics, pca, run, plotting/morph_plots) under
-    `src/hm2p/patching/`. Frontend pages remain TODO.
+    `src/hm2p/patching/`.
 
 ### Cloud Infrastructure
 
@@ -788,8 +788,8 @@ Notebooks
     user-data script. Rotate after cloud runs complete.
 25. ⬜ **Patching plotting modules** — `src/hm2p/patching/plotting/` (Phase 4 of
     patching-port-plan).
-26. ⬜ **Patching frontend pages** — patching_page, patching_ephys_page,
-    patching_morph_page, patching_pca_page (Phase 5 of patching-port-plan).
+26. ⬜ **Patching report page** — morphology and sweeps per patched cell. The Streamlit
+    pages that showed them were removed on 2026-12-25.
 27. ⬜ **Fluorescence drift / bleaching** — the raw ROI fluorescence falls by more
     than 40 % over the session in 7 of 26 sessions (QC 2026-10-07, "Raw F end /
     start" on `docs/qc/qc-spikes.html`). Decide whether to correct (e.g. detrend
@@ -808,7 +808,7 @@ These phases must be completed in order. Each phase can be committed independent
 
 Goal: establish the manifest and the provenance ID without touching any derivative
 files. After this phase the champion is declared automatically at the end of each
-successful training run; no frontend check runs yet.
+successful training run.
 
 - ✅ **1a** `src/hm2p/pose/select.py`: `get_champion_manifest()`,
   `compute_champion_id()`, `resolve_champion_id()`, `extract_dlc_provenance()`.
@@ -847,33 +847,17 @@ until this phase completes. No retroactive champion is declared for older runs.
 - ⬜ **2h** Tests: verify kinematics.h5 attrs include champion_id; verify sync.h5
   inherits it; verify analysis.h5 carries it; verify sidecar JSON schema.
 
-### Phase 3 — Frontend Enforcement
+### Phase 3 — Check in the reports
 
-Goal: every page that displays DLC-derived data shows a staleness warning when
-`dlc_champion_id` in the derivative does not match the current manifest.
+- ✅ `hm2p.pose.select.is_session_current()` compares a file's `dlc_champion_id` with
+  the current manifest; the tracking, movement and behaviour QC pages use the result.
+- ⬜ Stage 6 does not check it, and nothing checks `analysis.h5` automatically.
 
-All pages listed in `docs/dlc-champion-model.md` Section 3.6 are updated in a
-single PR — no transitional period where only some pages enforce the contract.
-
-- 🔶 **3a** `frontend/data.py`: `get_dlc_champion()`, `is_session_current()`,
-  `render_champion_staleness_warning()`, `get_video_champion_id()` are implemented.
-  Remaining: `_video_is_current()` helper and `load_session()` with embedded
-  staleness check (`"stale"` / `"stale_reason"` keys) are not yet implemented.
-- ✅ **3b** `frontend/pages/pipeline_page.py`: shows champion identity in Stage 2a row.
-- 🔶 **3c** `frontend/pages/dlc_viewer_page.py`: calls `get_dlc_champion()` for
-  provenance display. Remaining: `_video_is_current()` guard not yet implemented.
-- 🔶 **3d** Some analysis and QC pages call `is_session_current()` (tracking_quality,
-  rastermap). Remaining: not all pages listed in `docs/dlc-champion-model.md`
-  Section 3.6 have been updated.
-- ⬜ **3e** Tests: mock `get_dlc_champion()` returning None, matching, and mismatching
-  champion; verify `is_session_current()` return values; verify banner is rendered
-  only when stale.
+The enforcement planned for the Streamlit pages was dropped with the app (2026-12-25).
 
 ### Phase 4 — Migration Complete
 
 After Phases 1–3 are merged and re-runs in Phase 2f/2g are complete:
 
-- ⬜ **4a** Verify all 26 sessions show as "current" in the frontend (no staleness warnings).
-- ⬜ **4b** Remove the note in `frontend/data.py` about pre-champion state if no sessions
-  ever have a missing `dlc_champion_id` after migration.
+- ⬜ **4a** Verify all 26 sessions show as current on the QC pages.
 - ⬜ **4c** Update this section to mark all items complete.

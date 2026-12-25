@@ -943,8 +943,8 @@ def _build_sa_notes(
 ) -> str:
     """Build the auto-declared champion ``notes`` string for the SA path.
 
-    Per design §1.3 step 7. Format is documented so the frontend can
-    parse it back if necessary.
+    Per design §1.3 step 7. Format is documented so that it can be
+    parsed back if necessary.
     """
     return (
         "Auto-declared by run_dlc_retrain.py (SA fine-tune). "
@@ -1469,8 +1469,8 @@ def _upload_eval_results_json(s3, work: Path, config_path: Path, epochs: int) ->
 
     Reads the CombinedEvaluation-results.csv (or per-snapshot CSV) written
     by ``deeplabcut.evaluate_network()`` and uploads a structured JSON to
-    ``s3://hm2p-derivatives/dlc-retrain/_eval_results.json`` so the frontend
-    can display training metrics without running inference.
+    ``s3://hm2p-derivatives/dlc-retrain/_eval_results.json`` so that
+    training metrics can be read without running inference.
     """
     import yaml
 
@@ -2211,7 +2211,7 @@ def infer(s3, config_path: Path, skip_failed: bool = False) -> None:
     print(f"\nDone: {len(completed)}/{total} completed, {len(failed)} failed")
 
     # Upload structured error records — always written, even if empty,
-    # so the frontend can distinguish "no errors" from "file missing".
+    # so that a reader can distinguish "no errors" from "file missing".
     errors_payload = json.dumps(
         {"run_id": run_id, "instance_id": instance_id, "errors": error_records},
         indent=2,

@@ -209,7 +209,7 @@
       <div class="chart-block">
         <div class="chart-head"><span class="chart-title" id="qd-title">Calcium QC metric</span><label class="controls"><select id="sel-qc" aria-label="Metric"></select></label></div>
         <div id="plot-qd" class="plot tall" role="img" aria-labelledby="qd-title"></div>
-        <p class="caption">One dot per ROI (ca.h5 roi_qc, computed in stage 4 by hm2p.calcium.qc.compute_roi_qc), grouped by predicted class; diamond: selected ROI; dashed lines: the display thresholds in hm2p.calcium.qc, the same ones the ROI viewer page of the Streamlit app uses (event SNR ≥ 3, decay τ 0.2–4 s, Spearman correlation of dF/F with the mean neuropil ≤ 0.6, bleaching slope ≥ −0.4, i.e. less than 40 % loss, active fraction ≥ 0.05). An ROI outside a threshold is flagged, not removed; a missing value (e.g. decay τ with fewer than 3 events) does not count as a failure.</p>
+        <p class="caption">One dot per ROI (ca.h5 roi_qc, computed in stage 4 by hm2p.calcium.qc.compute_roi_qc), grouped by predicted class; diamond: selected ROI; dashed lines: the display thresholds in hm2p.calcium.qc (event SNR ≥ 3, decay τ 0.2–4 s, Spearman correlation of dF/F with the mean neuropil ≤ 0.6, bleaching slope ≥ −0.4, i.e. less than 40 % loss, active fraction ≥ 0.05). An ROI outside a threshold is flagged, not removed; a missing value (e.g. decay τ with fewer than 3 events) does not count as a failure.</p>
       </div>
     </section>
 

@@ -534,8 +534,7 @@ def run(
     datasets.update(qc_datasets)
 
     # Persist per-ROI dff saturation counts for QC. Non-zero entries
-    # signal F0 estimation issues for that ROI — the frontend ROI viewer
-    # surfaces them alongside the other roi_qc/* fields.
+    # signal F0 estimation issues for that ROI.
     datasets["roi_qc/dff_n_clipped"] = dff_n_clipped.astype(np.int32)
 
     # Soma-classifier probabilities — surfaced in the ROI viewer to flag

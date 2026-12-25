@@ -75,7 +75,6 @@ class TestMVLInvariants:
 | `tests/anatomy/` | render |
 | `tests/calcium/` | dff, events, event_dynamics, neuropil, spikes, run |
 | `tests/extraction/` | suite2p, run_suite2p, zdrift |
-| `tests/frontend/` | app_rendering, maze, hd_tuning, classify, decoder, pop_dynamics, ahv, anchoring, drift, light_analysis, signal_quality, summary, tracking_quality, patching_traces, cost_aws, data |
 | `tests/ingest/` | daq, daq_parse, validate |
 | `tests/io/` | hdf5, s3, aws_cost |
 | `tests/kinematics/` | compute, compute_dataset, syllables |
@@ -85,76 +84,6 @@ class TestMVLInvariants:
 | `tests/scripts/` | downstream_pipeline, stage3_helpers |
 | `tests/sync/` | align, validate |
 | `tests/` (root) | cli, config, session, plotting |
-
----
-
-## Frontend / Streamlit Tests
-
-### Framework
-
-Streamlit's built-in **AppTest** framework for headless UI testing:
-
-```python
-from streamlit.testing.v1 import AppTest
-```
-
-### Pattern
-
-Tests are in `tests/frontend/`. The core pattern from `test_app_rendering.py`:
-
-```python
-from unittest.mock import patch
-
-MOCK_EXPERIMENTS = [{"exp_id": "20220804_13_52_02_1117646", ...}]
-MOCK_ANIMALS = [{"animal_id": "1117646", "celltype": "penk", ...}]
-
-class TestHomePageRendering:
-    def test_home_renders(self):
-        at = AppTest.from_file("frontend/pages/home_page.py", default_timeout=10)
-
-        with patch("frontend.data.load_experiments", return_value=MOCK_EXPERIMENTS), \
-             patch("frontend.data.load_animals", return_value=MOCK_ANIMALS), \
-             patch("frontend.data.get_stage_summary", return_value=MOCK_STAGE_SUMMARY):
-            at.run()
-
-        err = _has_real_exception(at)
-        assert err is None, f"Home page raised: {err}"
-```
-
-### Key practices
-
-- **Mock all external calls**: S3, EC2, and data-loading functions are patched via
-  `unittest.mock.patch` to avoid hitting real AWS resources
-- **Shared mock data**: `MOCK_EXPERIMENTS`, `MOCK_ANIMALS`, `MOCK_PIPELINE_STATUS`,
-  `MOCK_STAGE_SUMMARY` are defined once and reused across tests
-- **Mock S3 client**: `_mock_s3_client()` returns a MagicMock that returns empty
-  results for `list_objects_v2` and raises `NoSuchKey` for `get_object`
-- **Exception filtering**: `_has_real_exception()` skips known benign errors like
-  `st.page_link` raising `KeyError('url_pathname')` in headless mode
-- **Interaction testing**: Use `at.selectbox[0].set_value(...)`, `at.button[0].click()`,
-  `at.slider[0].set_value(...)` to simulate user interactions, then call `at.run()`
-  again to process the interaction
-
-### Frontend test files
-
-| Test file | Pages covered |
-|---|---|
-| `test_app_rendering.py` | home, pipeline, sessions, animals, changelog |
-| `test_maze_page.py` | maze |
-| `test_hd_tuning_page.py` | hd_tuning |
-| `test_classify_page.py` | classify |
-| `test_decoder_page.py` | decoder |
-| `test_pop_dynamics_page.py` | pop_dynamics |
-| `test_ahv_page.py` | ahv |
-| `test_anchoring_page.py` | anchoring |
-| `test_drift_page.py` | drift |
-| `test_light_analysis.py` | light, light_compare |
-| `test_signal_quality_page.py` | signal_quality |
-| `test_summary_page.py` | summary |
-| `test_tracking_quality_page.py` | tracking_quality |
-| `test_patching_traces_page.py` | patching_traces |
-| `test_cost_aws_pages.py` | cost, aws |
-| `test_data.py` | frontend/data.py module |
 
 ---
 
@@ -273,9 +202,6 @@ pytest tests/analysis/test_tuning.py::TestHDTuningCurve::test_uniform_signal_fla
 # By keyword
 pytest tests/ -k "hypothesis"
 
-# Frontend only
-pytest tests/frontend/
-
 # Skip slow tests (hypothesis)
 pytest tests/ -k "not hypothesis"
 ```
@@ -292,45 +218,9 @@ make typecheck    # mypy
 
 ## Current Coverage Gaps
 
-### Frontend pages without dedicated tests
-
-The following 31 pages in `frontend/pages/` lack dedicated test files:
-
-- `analysis_page.py`
-- `anatomy_page.py`
-- `batch_page.py`
-- `calcium_page.py`
-- `compare_page.py`
-- `correlations_page.py`
-- `dlc_page.py`
-- `event_dynamics_page.py`
-- `events_page.py`
-- `explorer_page.py`
-- `gain_page.py`
-- `gallery_page.py`
-- `info_theory_page.py`
-- `moseq_explore_page.py`
-- `moseq_page.py`
-- `patching_page.py`
-- `pop_dynamics_page.py` (has test but name mismatch -- verify)
-- `population_page.py`
-- `qc_report_page.py`
-- `speed_page.py`
-- `stability_page.py`
-- `stats_page.py`
-- `suite2p_page.py`
-- `sync_page.py`
-- `timeline_page.py`
-- `trace_compare_page.py`
-- `zdrift_page.py`
-
-Note: Some pages (home, pipeline, sessions, animals, changelog) are tested via
-`test_app_rendering.py` rather than having individual test files.
-
 ### Modules with potentially thin coverage
 
 - `src/hm2p/kinematics/syllables.py` -- keypoint-MoSeq wrapper (requires kpms)
-- `frontend/data.py` -- tested in `test_data.py` but many S3 code paths mocked out
 - Plotting utilities (`src/hm2p/plotting.py`) -- visual output hard to assert on
 
 ### Modules without tests
@@ -338,23 +228,21 @@ Note: Some pages (home, pipeline, sessions, animals, changelog) are tested via
 Seven modules had no importer in `src/`, `scripts/`, `frontend/` or `workflow/`
 (checked 2026-11-28) and their test files were removed on that date. Three of
 the modules were then deleted (`analysis/celltype_dynamics.py`,
-`extraction/caiman.py`, `io/nwb.py`). Four are still in the repository without
+`extraction/caiman.py`, `io/nwb.py`). Three are still in the repository without
 tests:
 
 - `src/hm2p/analysis/cache.py`
 - `src/hm2p/anatomy/injection.py`
 - `src/hm2p/anatomy/register.py`
-- `src/hm2p/pose/retrain.py`
 
 Also removed on 2026-11-28: `tests/frontend/test_remaining_pages.py` (file-exists
 and compile checks for 42 Streamlit pages) and seven import-only test functions
 in `tests/kinematics/test_syllables.py`, `tests/frontend/test_sync_report_page.py`,
 `tests/frontend/test_tracking_quality_page.py` and `tests/pose/test_finetune.py`.
-With the compile checks gone, no check in CI parses the files under
-`frontend/pages/` that have no rendering test.
+The Streamlit app and the rest of `tests/frontend/` were removed on 2026-12-25; the
+test of `src/hm2p/pose/retrain.py` moved to `tests/pose/test_retrain.py`.
 
 ### Recommended next steps
 
-1. Add rendering tests for the 31 untested frontend pages following the `test_app_rendering.py` pattern
-2. Add hypothesis tests for kinematics functions (`_windowed_gradient`, `_median_filter_1d`)
-3. Add pandera schema tests for all HDF5 output files (ca.h5, kinematics.h5, sync.h5, analysis.h5)
+1. Add hypothesis tests for kinematics functions (`_windowed_gradient`, `_median_filter_1d`)
+2. Add pandera schema tests for all HDF5 output files (ca.h5, kinematics.h5, sync.h5, analysis.h5)
