@@ -22,6 +22,9 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.offline import get_plotlyjs
 from plotly.subplots import make_subplots
+from scipy.stats import spearmanr
+
+from patching_review_stats import exact_rank_p
 
 REPO = Path(__file__).resolve().parents[1]
 POS, NEG = "penkpos", "penkneg"
@@ -296,6 +299,20 @@ def build_ephys(d: Path) -> str:
     sites = sites[sites.cell_index.isin(e.cell_index)]
     n_noarea = int((sites.area.isna() | sites.layer.isna()).sum())
     n_other = int((sites.area.notna() & sites.layer.notna() & ~((sites.area == "RSPd") & (sites.layer == "L23"))).sum())
+    located = e.merge(sites[["cell_index", "depth_pial", "layer"]], on="cell_index", validate="one_to_one")
+    mixed = located[located.animal_id == MIXED]
+
+    def depths(t):
+        return ", ".join(f"{v:.0f}" for v in sorted(mixed.loc[mixed.cell_type == t, "depth_pial"].dropna()))
+
+    n_nodepth = int(mixed.depth_pial.isna().sum())
+    depth_p = exact_rank_p(*(mixed.loc[mixed.cell_type == t, "depth_pial"].dropna().to_numpy() for t in (POS, NEG)))
+    l23 = located.loc[located.layer == "L23", "depth_pial"].dropna()
+    depth_corr = [
+        spearmanr(*located.loc[located.cell_type == t, ["depth_pial", k]].dropna().to_numpy().T).pvalue
+        for t in (POS, NEG)
+        for k in ("rev_maxsp", "rev_isi_first", "rev_ap1_threshold", "rev_ap1_halfwidth")
+    ]
     animals = pd.read_csv(REPO / "metadata" / "patching" / "animals.csv", dtype=str)
     for a in animals.itertuples():
         s = e[e.animal_id == a.animal_id]
@@ -311,9 +328,14 @@ def build_ephys(d: Path) -> str:
         "<table><tr><th class='l'>Mouse</th><th>Sex</th><th>Recorded</th><th>Age</th><th>Penk+ cells</th><th>Penk\u2212 cells</th><th class='l'>IV protocol file</th></tr>"
         + "".join(rows)
         + "</table><p class='caption'>Cell type is confounded with mouse in every mouse but CAA-1117044. The Penk\u2212 cells were also recorded last (March and April 2022). "
-        f"{n_noarea} cells, including all nine of the mixed mouse, have no brain area or layer in <code>cells.csv</code>. {n_other} others are logged as layer 1 or as agranular retrosplenial cortex (RSPagl), "
-        "not layer 2/3 of RSPd. No cell was left out for its area or layer. "
         "IV, IV2 and IV3 are the names of the protocol files; all run \u2212300 to +900 pA in 50 pA steps except the one IV3 recording of cell 8 (\u2212100 to +600 pA).</p>"
+        "<h3>Where the cells were</h3>"
+        f"<p>{n_noarea} cells, including all nine of the mixed mouse, have no area or layer in <code>cells.csv</code>. The mixed mouse's cells are all in retrosplenial cortex (confirmed 2026-12-25); their layer and subdivision are not recorded. "
+        f"{n_other} other cells are logged as layer 1 or as agranular retrosplenial cortex (RSPagl), not layer 2/3 of RSPd. No cell was left out for its area or layer.</p>"
+        f"<p>Soma depth below the pia, noted at tracing, is a partial check on layer. In the mixed mouse it is {depths(POS)} \u00b5m for the Penk+ cells and {depths(NEG)} \u00b5m for the Penk\u2212 cells "
+        f"({n_nodepth} Penk\u2212 cells have none). The two overlap (exact p = {depth_p:.2f}), and all lie within the {l23.min():.0f} to {l23.max():.0f} \u00b5m of the cells logged as layer 2/3. "
+        f"Over all mice, maximum spike count, first inter-spike interval, spike threshold and half-width do not correlate with depth within either type (all p &gt; {np.floor(min(depth_corr) * 100) / 100:.2f}). "
+        "A difference in layer is therefore an unlikely explanation for the firing difference in the mixed mouse, but it cannot be excluded from these records.</p>"
     )
 
     # ---- Processing review ----
