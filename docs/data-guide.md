@@ -353,7 +353,8 @@ ROIs are then classified post-hoc from `stat.npy` shape statistics:
 | `footprint` | float | Spatial footprint size |
 | `npix` | int | Number of pixels in ROI |
 
-Classification rules (implemented in `src/hm2p/extraction/suite2p.py`):
+Legacy shape rules (used until October 2026; the labels now come from the ROI
+classifier of stage 1, `hm2p.extraction.roi_classify`):
 - `aspect_ratio > 2.5` → dendrite
 - `radius < 2` or `compact < 0.1` → artefact
 - Otherwise → soma

@@ -232,7 +232,6 @@ hm2p-v2/
 │       ├── cli.py                 # Command-line interface entry points
 │       ├── config.py              # Pydantic settings: paths, compute profile, versions
 │       ├── constants.py           # Shared constants (bin counts, thresholds, etc.)
-│       ├── plotting.py            # Shared plotting utilities
 │       ├── session.py             # Session dataclass, registry loading from experiments.csv
 │       ├── ingest/
 │       │   ├── __init__.py
@@ -241,7 +240,6 @@ hm2p-v2/
 │       ├── extraction/
 │       │   ├── __init__.py
 │       │   ├── base.py            # Abstract extractor interface (wraps roiextractors)
-│       │   ├── suite2p.py         # Suite2pExtractor + classify_roi_types(_with_probs)
 │       │   ├── soma_features.py   # Per-ROI feature extraction (shape + activity)
 │       │   ├── soma_classifier.py # Soma/dend/artefact classifier framework
 │       │   ├── run_suite2p.py     # Suite2p batch runner: wraps suite2p.run_s2p()
@@ -265,11 +263,9 @@ hm2p-v2/
 │       ├── calcium/
 │       │   ├── __init__.py
 │       │   ├── neuropil.py          # Neuropil subtraction (fixed coeff + FISSA)
-│       │   ├── neuropil_analysis.py # Neuropil contamination QC metrics
 │       │   ├── dff.py               # dF/F0 computation
 │       │   ├── spikes.py            # CASCADE calibrated spike inference
 │       │   ├── events.py            # Voigts & Harnett fallback event detection
-│       │   ├── population.py        # Population-level calcium signal summaries
 │       │   ├── qc.py                # Calcium signal quality control metrics
 │       │   └── run.py               # Stage 4 runner: neuropil → dF/F → CASCADE → ca.h5
 │       ├── analysis/
@@ -280,17 +276,14 @@ hm2p-v2/
 │       │   ├── significance.py       # Circular shuffle tests for HD significance
 │       │   ├── comparison.py         # Tuning curve correlation, PD shift, split-half
 │       │   ├── decoder.py            # Bayesian population HD decoder
-│       │   ├── stability.py          # Temporal stability, light/dark drift
 │       │   ├── population.py         # Population-level summary statistics
 │       │   ├── ahv.py                # Angular head velocity tuning
 │       │   ├── information.py        # Spatial / directional information (Skaggs)
-│       │   ├── classify.py           # Automated HD cell classification
 │       │   ├── gain.py               # Light/dark gain modulation index
 │       │   ├── anchoring.py          # Visual vs idiothetic HD anchoring
 │       │   ├── speed.py              # Speed modulation analysis
 │       │   ├── mixed_stats.py        # Cross-module statistical comparisons (Penk+ vs CamKII+)
 │       │   ├── celltype_dynamics.py  # Time-resolved population dynamics by cell type
-│       │   ├── rastermap_analysis.py # Rastermap-based neural population visualisation
 │       │   ├── matched_tuning.py     # Occupancy/kinematics-matched tuning statistics
 │       │   ├── map_engagement.py     # Per-visit population-vector map consistency
 │       │   ├── cell_features.py      # Per-cell feature table (kinetics, trace shape, tuning)
@@ -317,7 +310,6 @@ hm2p-v2/
 │       │   ├── __init__.py
 │       │   ├── register.py        # brainreg: serial2p → Allen CCFv3 registration
 │       │   ├── injection.py       # Injection site extraction from brainreg output
-│       │   └── render.py          # 3D Plotly rendering of injection sites + atlas
 │       ├── sync/
 │       │   ├── __init__.py
 │       │   ├── align.py           # Resample behaviour to imaging timestamps
@@ -335,9 +327,7 @@ hm2p-v2/
 │       │   ├── metrics.py                   # Intrinsic excitability & passive properties
 │       │   ├── statistics.py                # Statistical comparisons (Penk vs non-Penk)
 │       │   ├── pca.py                       # PCA on electrophysiological features
-│       │   ├── run.py                       # Batch runner for patching analysis
-│       │   └── plotting/
-│       │       └── morph_plots.py           # Morphology visualisation figures
+│       │   └── run.py                       # Batch runner for patching analysis
 │       └── io/
 │           ├── __init__.py
 │           ├── hdf5.py            # Read/write all .h5 files; pandera schema validation

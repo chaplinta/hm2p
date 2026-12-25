@@ -12,7 +12,7 @@ processes all ROIs — not only ``iscell`` — so masks must cover all of them.
 
 Suite2p axis convention: ``stat[i]["ypix"]`` indexes image rows and
 ``stat[i]["xpix"]`` indexes image columns, with image shape ``(Ly, Lx)``. This
-matches ``hm2p.extraction.suite2p.Suite2pExtractor.get_roi_masks`` and is the
+is the
 format ``fissa.Experiment`` expects (a list of 2-D bool arrays, height × width).
 
 References

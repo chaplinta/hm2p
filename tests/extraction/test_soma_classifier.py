@@ -19,7 +19,17 @@ from hm2p.extraction.soma_classifier import (
     load_classifier,
 )
 from hm2p.extraction.soma_features import FEATURE_COLUMNS, extract_soma_features
-from hm2p.extraction.suite2p import classify_roi_types
+
+
+def shape_rule(stat: list[dict]) -> list[str]:
+    """The legacy shape-only thresholds, against which the classifier is compared."""
+    labels = []
+    for s in stat:
+        if s["radius"] < 2.0 or s["compact"] < 0.1:
+            labels.append("artefact")
+        else:
+            labels.append("dend" if s["aspect_ratio"] > 2.5 else "soma")
+    return labels
 
 
 def _features_from_stat(stat: list[dict]) -> pd.DataFrame:
@@ -102,7 +112,7 @@ class TestArgmaxMatchesLegacy:
 
     The contract documented in :class:`RuleBasedClassifier` says that on
     *shape-only* input (activity features NaN or absent), the argmax of
-    the rule-based scorer's probabilities equals :func:`classify_roi_types`.
+    the rule-based scorer's probabilities equals :func:`shape_rule`.
     These tests pin that guarantee by passing constant traces (so the
     activity features are NaN and contribute zero evidence) and sweeping
     a deterministic grid of (radius, compact, aspect_ratio).
@@ -169,7 +179,7 @@ class TestArgmaxMatchesLegacy:
                 }
             )
 
-        legacy = classify_roi_types(stat)
+        legacy = shape_rule(stat)
         df = _features_from_stat(stat)
         probs = RuleBasedClassifier().predict_proba(df)
         argmax = np.argmax(probs, axis=1)
@@ -197,7 +207,7 @@ class TestArgmaxMatchesLegacy:
         # soft classifier is not confident (top-two probabilities close), which
         # is exactly where it can legitimately disagree with the hard rule.
         stat = [{"radius": radius, "compact": compact, "aspect_ratio": aspect}]
-        legacy = classify_roi_types(stat)[0]
+        legacy = shape_rule(stat)[0]
         df = _features_from_stat(stat)
         probs = RuleBasedClassifier().predict_proba(df)
         top_two = np.sort(probs[0])[::-1][:2]
