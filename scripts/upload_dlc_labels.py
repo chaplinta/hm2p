@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12,<3.13"
+# dependencies = []
+# ///
 """Upload labeled DLC frames to S3 for cloud retraining.
 
 Finds the local DLC project at sourcedata/trackers/dlc/hm2p-retrain-*/,
@@ -6,8 +10,8 @@ validates that labeling is done, and uploads labeled-data + config.yaml
 to s3://hm2p-derivatives/dlc-retrain/.
 
 Usage:
-    uv run python scripts/upload_dlc_labels.py           # upload
-    uv run python scripts/upload_dlc_labels.py --dry-run  # validate only
+    uv run --script scripts/upload_dlc_labels.py           # upload
+    uv run --script scripts/upload_dlc_labels.py --dry-run  # validate only
 """
 
 from __future__ import annotations
@@ -73,7 +77,7 @@ def main() -> None:
     manifest = validate_labels(project_dir)
     if not manifest:
         print("ERROR: no labeled data found. Label frames first:")
-        print(f"  uv run python -c \"import deeplabcut; deeplabcut.label_frames('{config}')\"")
+        print("  uv run --script scripts/interactive_label.py")
         sys.exit(1)
 
     total_frames = sum(v["n_frames"] for v in manifest.values())

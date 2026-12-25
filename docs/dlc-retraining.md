@@ -52,23 +52,20 @@ weights for every bodypart, including `head_midpoint`.
 
 ## Before you start
 
-**Which Python.** On the Mac, use the labelling environment `~/.venv-hm2p`, not
-`uv run`: the repository's `.venv` belongs to the devcontainer and `uv run` on
-the Mac would rebuild it. The commands in steps 1 to 5 are for the Mac, run from
-the repository root:
+**How to run the scripts.** Each labelling script names the packages it needs in
+its first lines, and `uv run --script` keeps a separate environment for it. Nothing
+has to be installed or activated beforehand. The first run of the labeller downloads
+DeepLabCut and napari (a few minutes). Run everything from the repository root on
+the Mac:
 
 ```bash
-export PYTHONPATH=src
-PY=~/.venv-hm2p/bin/python
+uv run --script scripts/interactive_label.py
 ```
 
-**Install the labelling window** (once). On 2026-12-25 this environment had
-neither DeepLabCut nor napari, so the labeller does not start until this is
-done:
-
-```bash
-uv pip install --pre "deeplabcut[gui]" --python ~/.venv-hm2p/bin/python
-```
+Until November 2026 these scripts used the shared environment `~/.venv-hm2p`. The
+shell setting `UV_PROJECT_ENVIRONMENT` pointed every uv project on the Mac at it, and
+a run of another project rebuilt it without DeepLabCut and napari. The scripts no
+longer use it.
 
 **Work on a branch.** The interactive labeller commits the label files to git by
 itself, on whatever branch is checked out. `main` is protected, so make a branch
@@ -78,13 +75,6 @@ first and open a pull request afterwards. (The script's closing message suggests
 ```bash
 git switch -c feat/dlc-labels
 ```
-
-**Do not let a crash cost labels.** `scripts/prepare_retrain_frames.py` opens the
-labelling window itself, and while it is open it moves the label folders of all
-other recordings to `/tmp/dlc-label-stash`, first deleting any folder of the same
-name there. If it is interrupted, move those folders back before anything else;
-macOS clears `/tmp`. `scripts/interactive_label.py` does not move folders and is
-the one to use.
 
 ## Labelling conventions
 
@@ -131,8 +121,8 @@ only print their choice with `--dry-run`.
 **By tracking quality** (the frames the current model finds hardest):
 
 ```bash
-$PY scripts/select_labelling_frames.py --extra 10 --dry-run   # 10 more per recording
-$PY scripts/select_labelling_frames.py --extra 10
+uv run --script scripts/select_labelling_frames.py --extra 10 --dry-run   # 10 more per recording
+uv run --script scripts/select_labelling_frames.py --extra 10
 ```
 
 Every frame is scored by low confidence, jumps from frame to frame, and unusual
@@ -144,9 +134,9 @@ to one recording.
 **By appearance** (to cover what the videos look like):
 
 ```bash
-$PY scripts/build_pca_cache.py                                             # once
-$PY scripts/select_frames_image_clustering.py --per-session 30 --dry-run   # up to 30 in total per recording
-$PY scripts/select_frames_image_clustering.py --per-session 30
+uv run --script scripts/build_pca_cache.py                                             # once
+uv run --script scripts/select_frames_image_clustering.py --per-session 30 --dry-run   # up to 30 in total per recording
+uv run --script scripts/select_frames_image_clustering.py --per-session 30
 ```
 
 The video frames are grouped by appearance; frames are taken from groups that
@@ -154,13 +144,13 @@ have no labelled frame yet.
 
 Both save the images to `retrain_frames/`. To extract frames you have picked
 yourself, `scripts/prepare_retrain_frames.py sub-XXXXX/ses-YYYYMMDDTHHMMSS 606
-2093 8793` also writes `metadata/retrain_frames/<session>.json`; read the warning
-above first.
+2093 8793` also writes `metadata/retrain_frames/<session>.json` and opens the labeller
+for that session.
 
 ## Step 2: Label
 
 ```bash
-$PY scripts/interactive_label.py
+uv run --script scripts/interactive_label.py
 ```
 
 The menu lists every recording with its number of frames and labels. Type a
@@ -194,8 +184,8 @@ sourcedata/trackers/dlc/hm2p-retrain-<experimenter>-<date>/
 ## Step 3: Check the labels
 
 ```bash
-$PY scripts/check_training_labels.py                 # every frame that fails a check
-$PY scripts/check_training_labels.py --min-failed 2  # the clearest cases first
+uv run --script scripts/check_training_labels.py                 # every frame that fails a check
+uv run --script scripts/check_training_labels.py --min-failed 2  # the clearest cases first
 ```
 
 It lists frames with exchanged ears, unusual ear distance or body length, a head
@@ -207,14 +197,14 @@ mouse fails several checks. It changes nothing; correct labels in step 2.
 To look at all labels drawn on their frames:
 
 ```bash
-$PY scripts/render_labeled_frames.py --output-dir review_frames
+uv run --script scripts/render_labeled_frames.py --output-dir review_frames
 ```
 
 ## Step 4: Look for near-duplicates (optional)
 
 ```bash
-$PY scripts/find_duplicate_labels.py --clusters 100              # frames that look alike
-$PY scripts/find_similar_labels.py --max-dist 10 --dry-run       # frames with the same pose
+uv run --script scripts/find_duplicate_labels.py --clusters 100              # frames that look alike
+uv run --script scripts/find_similar_labels.py --max-dist 10 --dry-run       # frames with the same pose
 ```
 
 The first groups the video frames by appearance into 100 groups; two labelled
@@ -226,12 +216,12 @@ without a copy of the label files.
 ## Step 5: Upload the labels and retrain
 
 ```bash
-$PY scripts/upload_dlc_labels.py --dry-run   # check first
-$PY scripts/upload_dlc_labels.py             # upload to S3
+uv run --script scripts/upload_dlc_labels.py --dry-run   # check first
+uv run --script scripts/upload_dlc_labels.py             # upload to S3
 
 # Launch GPU retraining on EC2, then inference on all 26 sessions.
 # Read "Pipeline dependency" below first: every later stage has to be re-run.
-$PY scripts/launch_dlc_finetune_ec2.py
+uv run python scripts/launch_dlc_finetune_ec2.py
 ```
 
 ## Version control strategy
@@ -258,7 +248,7 @@ If PNGs are lost (e.g. after a fresh clone), regenerate them:
 
 ```bash
 # every labelled frame of every recording (reads the videos from S3)
-~/.venv-hm2p/bin/python scripts/restore_labeled_pngs.py
+uv run --script scripts/restore_labeled_pngs.py
 ```
 
 This extracts the image of every frame named in the `CollectedData_*.h5` files
