@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12,<3.13"
+# dependencies = [
+#     "boto3",
+#     "matplotlib",
+#     "numpy",
+#     "opencv-python-headless",
+#     "scikit-learn",
+# ]
+# ///
 """Build PCA thumbnail cache for frame selection.
 
 For each session: reads video, downsamples every Nth frame to 64x64
@@ -7,16 +17,16 @@ selection script loads this cache instead of re-reading the video.
 
 Usage:
     # Build cache for all sessions:
-    uv run python scripts/build_pca_cache.py
+    uv run --script scripts/build_pca_cache.py
 
     # One session:
-    uv run python scripts/build_pca_cache.py --session 20210920
+    uv run --script scripts/build_pca_cache.py --session 20210920
 
     # Primary only:
-    uv run python scripts/build_pca_cache.py --primary-only
+    uv run --script scripts/build_pca_cache.py --primary-only
 
     # Force rebuild (ignore existing cache):
-    uv run python scripts/build_pca_cache.py --force
+    uv run --script scripts/build_pca_cache.py --force
 """
 
 from __future__ import annotations

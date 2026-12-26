@@ -1,4 +1,15 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12,<3.13"
+# dependencies = [
+#     "boto3",
+#     "numpy",
+#     "opencv-python-headless",
+#     "pandas",
+#     "scikit-learn",
+#     "tables",
+# ]
+# ///
 """Select training frames based on image appearance clustering.
 
 Requires a PCA cache built by ``build_pca_cache.py``. For each session:
@@ -10,9 +21,9 @@ Requires a PCA cache built by ``build_pca_cache.py``. For each session:
 6. Select one frame from each unoccupied cluster.
 
 Usage:
-    uv run python scripts/select_frames_image_clustering.py --per-session 30 --dry-run
-    uv run python scripts/select_frames_image_clustering.py --per-session 30
-    uv run python scripts/select_frames_image_clustering.py --per-session 30 \\
+    uv run --script scripts/select_frames_image_clustering.py --per-session 30 --dry-run
+    uv run --script scripts/select_frames_image_clustering.py --per-session 30
+    uv run --script scripts/select_frames_image_clustering.py --per-session 30 \\
         --session 20210823_16_59_50_1114353
 """
 
@@ -789,7 +800,7 @@ def process_session(
     # Load PCA cache (required — run build_pca_cache.py first)
     pca_cache = load_pca_cache(sub, ses)
     if pca_cache is None:
-        log.error("  No PCA cache for %s. Run: uv run python scripts/build_pca_cache.py", exp_id)
+        log.error("  No PCA cache for %s. Run: uv run --script scripts/build_pca_cache.py", exp_id)
         return {
             "exp_id": exp_id, "sub": sub, "ses": ses,
             "n_selected": 0, "n_existing": n_existing,

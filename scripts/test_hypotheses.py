@@ -36,6 +36,8 @@ from hm2p.analysis.mixed_stats import (
     run_between_group_test,
     within_cell_test,
 )
+from hm2p.anatomy.injection import mirror_to_right_hemisphere
+from hm2p.anatomy.location import injection_site_for_session, load_injection_sites
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 log = logging.getLogger("hypotheses")
@@ -95,6 +97,8 @@ def load_all_analysis(
         One row per session with behavioural metrics (speed, active, light/dark).
     """
     s3 = _s3()
+    metadata = Path(__file__).resolve().parent.parent / "metadata"
+    sites = load_injection_sites(metadata / "injection_sites.csv")
     cell_rows: list[dict] = []
     session_rows: list[dict] = []
 
@@ -112,6 +116,10 @@ def load_all_analysis(
         if animal_row.empty:
             continue
         animal_info = animal_row.iloc[0]
+        site = injection_site_for_session(exp_id, sites)
+        inj_ap, inj_dv, inj_ml = mirror_to_right_hemisphere(
+            site["painted_ap_mm"], site["painted_dv_mm"], site["painted_ml_mm"]
+        )
         celltype = str(animal_info.get("celltype", ""))
 
         # Load sync.h5
@@ -161,9 +169,9 @@ def load_all_analysis(
                     "celltype": celltype,
                     "sex": str(animal_info.get("sex", "")),
                     "hemisphere": str(animal_info.get("hemisphere", "")),
-                    "inj_ap": float(animal_info.get("inj_ap", np.nan)),
-                    "inj_ml": float(animal_info.get("inj_ml", np.nan)),
-                    "inj_dv": float(animal_info.get("inj_dv", np.nan)),
+                    "inj_ap": float(inj_ap),
+                    "inj_ml": float(inj_ml),
+                    "inj_dv": float(inj_dv),
                     "maze_session_num": int(exp["maze_session_num"]) if pd.notna(exp.get("maze_session_num")) else 0,
                     "signal": signal,
                 }

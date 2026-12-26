@@ -439,7 +439,7 @@ in V1. Analogous condition-dependent neuropil effects may exist in RSP.
   Carandini M, Harris KD. 2017. "Suite2p: beyond 10,000 neurons with standard
   two-photon microscopy." bioRxiv 061507. doi:10.1101/061507
 
-- Keemink SW, Lowe SC, Pakan JMP, Dylda E, van Rossum MCW, Bhatt DH. 2018.
+- Keemink SW, Lowe SC, Pakan JMP, Dylda E, van Rossum MCW, Rochefort NL. 2018.
   "FISSA: A neuropil decontamination toolbox for calcium imaging signals."
   Scientific Reports 8:3493. doi:10.1038/s41598-018-21640-2
   https://github.com/rochefort-lab/fissa

@@ -1011,7 +1011,8 @@ run.
 ## References
 
 Stackman RW, Taube JS. 1997. "Firing properties of head direction cells
-in the rat anterior thalamic nucleus." J Neurosci 17, 9020-9037.
+in the rat anterior thalamic nucleus: dependence on vestibular input."
+J Neurosci 17, 4349-4358. doi:10.1523/JNEUROSCI.17-11-04349.1997
 
 Peyrache A et al. 2015. "Internally organized mechanisms of the head
 direction sense." Nat Neurosci 18, 569-575.
@@ -1026,9 +1027,9 @@ Rosenberg M et al. 2021. "Mice in a labyrinth show rapid learning,
 sudden insight, and efficient exploration." eLife 10, e66175.
 
 Schmitzer-Torbert N, Redish AD. 2002. "Development of path stereotypy
-in a single day in rats on a multiple-T maze." Behav Neurosci 116,
-1058-1070.
+in a single day in rats on a multiple-T maze." Arch Ital Biol 140,
+295-301.
 
-Bhakti B et al. 2024. "Stochastic characterization of navigation
-strategies in an automated variant of the Barnes maze." eLife 13,
-e88648.
+Lee JY et al. 2024. "Stochastic characterization of navigation
+strategies in an automated variant of the Barnes maze." eLife 12,
+RP88648. doi:10.7554/eLife.88648

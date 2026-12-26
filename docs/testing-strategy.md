@@ -71,10 +71,9 @@ class TestMVLInvariants:
 
 | Directory | Modules tested |
 |---|---|
-| `tests/analysis/` | activity, tuning, significance, comparison, decoder, stability, population, ahv, information, classify, gain, speed, anchoring, save, run, hypothesis invariants |
-| `tests/anatomy/` | render |
+| `tests/analysis/` | activity, tuning, significance, comparison, decoder, population, ahv, information, gain, speed, anchoring, save, run, hypothesis invariants |
 | `tests/calcium/` | dff, events, event_dynamics, neuropil, spikes, run |
-| `tests/extraction/` | suite2p, run_suite2p, zdrift |
+| `tests/extraction/` | run_suite2p, zdrift |
 | `tests/ingest/` | daq, daq_parse, validate |
 | `tests/io/` | hdf5, s3, aws_cost |
 | `tests/kinematics/` | compute, compute_dataset, syllables |
@@ -83,7 +82,7 @@ class TestMVLInvariants:
 | `tests/pose/` | preprocess, quality, run |
 | `tests/scripts/` | downstream_pipeline, stage3_helpers |
 | `tests/sync/` | align, validate |
-| `tests/` (root) | cli, config, session, plotting |
+| `tests/` (root) | cli, config, session |
 
 ---
 
@@ -221,19 +220,17 @@ make typecheck    # mypy
 ### Modules with potentially thin coverage
 
 - `src/hm2p/kinematics/syllables.py` -- keypoint-MoSeq wrapper (requires kpms)
-- Plotting utilities (`src/hm2p/plotting.py`) -- visual output hard to assert on
 
 ### Modules without tests
 
 Seven modules had no importer in `src/`, `scripts/`, `frontend/` or `workflow/`
 (checked 2026-11-28) and their test files were removed on that date. Three of
 the modules were then deleted (`analysis/celltype_dynamics.py`,
-`extraction/caiman.py`, `io/nwb.py`). Three are still in the repository without
-tests:
+`extraction/caiman.py`, `io/nwb.py`). `anatomy/injection.py` and
+`anatomy/register.py` were rewritten with tests on 2026-12-26. One is still in the
+repository without tests:
 
 - `src/hm2p/analysis/cache.py`
-- `src/hm2p/anatomy/injection.py`
-- `src/hm2p/anatomy/register.py`
 
 Also removed on 2026-11-28: `tests/frontend/test_remaining_pages.py` (file-exists
 and compile checks for 42 Streamlit pages) and seven import-only test functions
@@ -241,6 +238,10 @@ in `tests/kinematics/test_syllables.py`, `tests/frontend/test_sync_report_page.p
 `tests/frontend/test_tracking_quality_page.py` and `tests/pose/test_finetune.py`.
 The Streamlit app and the rest of `tests/frontend/` were removed on 2026-12-25; the
 test of `src/hm2p/pose/retrain.py` moved to `tests/pose/test_retrain.py`.
+The nine modules that only the app used, and their tests, were removed on the same
+date: `analysis/stability`, `analysis/classify`, `analysis/rastermap_analysis`,
+`calcium/neuropil_analysis`, `calcium/population`, `extraction/suite2p` (with
+`extraction/base`), `plotting`, `anatomy/render`, `patching/plotting/morph_plots`.
 
 ### Recommended next steps
 

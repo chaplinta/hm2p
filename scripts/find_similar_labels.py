@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12,<3.13"
+# dependencies = [
+#     "numpy",
+#     "opencv-python-headless",
+#     "pandas",
+#     "scikit-learn",
+#     "tables",
+# ]
+# ///
 """Find labeled frames with similar bodypart positions.
 
 Compares raw (x, y) label coordinates — two frames are similar only if
@@ -17,8 +27,8 @@ For each session:
 11. Print summary table.
 
 Usage:
-    uv run python scripts/find_similar_labels.py --max-dist 10
-    uv run python scripts/find_similar_labels.py --max-dist 10 \\
+    uv run --script scripts/find_similar_labels.py --max-dist 10
+    uv run --script scripts/find_similar_labels.py --max-dist 10 \\
         --session 20210823_16_59_50_1114353
 """
 

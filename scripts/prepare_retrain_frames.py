@@ -1,11 +1,23 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12,<3.13"
+# dependencies = [
+#     "deeplabcut[gui]>=3.0.3,<3.1",
+#     "h5py",
+#     "numpy",
+#     "opencv-python-headless",
+#     "pandas",
+#     "pyyaml",
+#     "tables",
+# ]
+# ///
 """Prepare frames for DLC retraining — downloads video, extracts frames, sets up DLC project.
 
 Run from the repo root on your Mac:
-    uv run python scripts/prepare_retrain_frames.py sub-1114353/ses-20210823T165950 606 2093 8793 14567
+    uv run --script scripts/prepare_retrain_frames.py sub-1114353/ses-20210823T165950 606 2093 8793 14567
 
 Or pass a JSON file of frame indices:
-    uv run python scripts/prepare_retrain_frames.py sub-1114353/ses-20210823T165950 --frames-file retrain_frames.json
+    uv run --script scripts/prepare_retrain_frames.py sub-1114353/ses-20210823T165950 --frames-file retrain_frames.json
 
 This script:
 1. Downloads the overhead video from S3
@@ -24,6 +36,20 @@ import sys
 from pathlib import Path
 
 import numpy as np
+
+
+def open_labeller(labeled_dir: Path) -> None:
+    """Label one session with the interactive labeller.
+
+    DeepLabCut's window shows only the first folder under ``labeled-data/``.
+    ``interactive_label.label_session`` works around that with a temporary project
+    of links to the files. This script used to move the folders of all other
+    sessions to ``/tmp`` for the time of labelling, where a crash could lose them.
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from interactive_label import label_session
+
+    label_session(labeled_dir)
 
 
 def main() -> None:
@@ -218,58 +244,17 @@ def main() -> None:
     }, indent=2))
     print(f"\nSaved frame indices to {indices_file}")
 
-    # Step 6: Open labeling GUI
-    # DLC 3.0rc13 bug: label_frames() only shows the first folder under
-    # labeled-data/. Workaround: temporarily stash OTHER session folders
-    # so only the current session is visible. All frames (old + new) and
-    # existing labels for this session remain visible in napari.
-    config_path = project_dir / "config.yaml"
-    labeled_base = project_dir / "labeled-data"
-    stash_dir = Path("/tmp/dlc-label-stash")
-    stash_dir.mkdir(parents=True, exist_ok=True)
-
-    # Stash other sessions only
-    stashed_sessions = []
-    for other_dir in labeled_base.iterdir():
-        if other_dir.is_dir() and other_dir.name != video_stem:
-            dest = stash_dir / other_dir.name
-            if dest.exists():
-                shutil.rmtree(dest)
-            shutil.move(str(other_dir), str(dest))
-            stashed_sessions.append(other_dir.name)
-    if stashed_sessions:
-        print(f"  Stashed {len(stashed_sessions)} other session(s) during labelling")
-
+    # Step 6: Open the labelling window
     existing_pngs = len(list(labeled_dir.glob("*.png")))
-    new_count = len(frame_indices)
-    print(f"\n--- Opening DLC labeling GUI ---")
-    print(f"  {existing_pngs} existing frames + {new_count} new = {existing_pngs} total")
-    print(f"  Existing labels will be loaded — just label the new frames.")
-    print(f"Config: {config_path}")
-    print("Label all new frames, then close the napari window.\n")
-
-    import deeplabcut
-    deeplabcut.label_frames(str(config_path))
-
-    try:
-        import napari
-        napari.run()
-    except (ImportError, RuntimeError):
-        pass
-
-    # Restore other sessions
-    for name in stashed_sessions:
-        src = stash_dir / name
-        dest = labeled_base / name
-        if src.exists():
-            shutil.move(str(src), str(dest))
-    if stashed_sessions:
-        print(f"  Restored {len(stashed_sessions)} stashed session(s)")
+    print("\n--- Opening the labelling window ---")
+    print(f"  {existing_pngs} frames of this session, new ones included")
+    print("  Existing labels are loaded: label the new frames, save, close the window.\n")
+    open_labeller(labeled_dir)
 
     print(f"\n{'='*60}")
     print("Labeling complete. Next steps:\n")
     print("1. Upload your labels to S3:")
-    print("     uv run python scripts/upload_dlc_labels.py\n")
+    print("     uv run --script scripts/upload_dlc_labels.py\n")
     print("2. Launch GPU training on AWS (fine-tunes SuperAnimal on your labels,")
     print("   then re-runs inference on all 26 sessions):")
     print("     uv run python scripts/launch_dlc_finetune_ec2.py")

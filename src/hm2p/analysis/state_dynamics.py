@@ -17,8 +17,10 @@ Brennan EKW, Sudhakar SK, Jedrasiak-Cape I, John TT, Ahmed OJ. 2020.
 the Superficial Retrosplenial Cortex." Cell Reports 30(5):1598-1612.
 doi:10.1016/j.celrep.2019.12.093
 
-Jedrasiak-Cape I, et al. 2025. "Cell type-specific cortical circuits of the
-retrosplenial cortex." Progress in Neurobiology. doi:10.1101/2024.06.04.597341
+Jedrasiak-Cape I, et al. 2025. "Cell-type-specific cholinergic control of
+granular retrosplenial cortex with implications for angular velocity coding
+across brain states." Progress in Neurobiology 251:102804.
+doi:10.1016/j.pneurobio.2025.102804 (bioRxiv doi:10.1101/2024.06.04.597341)
 
 Skaggs WE, McNaughton BL, Gothard KM, Markus EJ. 1993. "An
 information-theoretic approach to deciphering the hippocampal code."

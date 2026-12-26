@@ -24,7 +24,8 @@ Brennan et al. 2020. "Hyperexcitable Neurons Enable Precise and Persistent
 Information Encoding in the Superficial Retrosplenial Cortex." Cell Reports
 30:1598-1612. doi:10.1016/j.celrep.2019.12.093
 
-Yousuf et al. 2020. "Modular Organization of Murine Retrosplenial Cortex."
+Robles et al. 2020. "Layer 2/3 Pyramidal Neurons of the Mouse Granular
+Retrosplenial Cortex and Their Innervation by Cortico-Cortical Axons."
 Frontiers in Neural Circuits 14:576504. doi:10.3389/fncir.2020.576504
 
 Brennan et al. 2021. "Thalamus and claustrum control parallel layer 1 circuits
