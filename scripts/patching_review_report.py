@@ -406,9 +406,9 @@ def build_ephys(d: Path) -> str:
     stat_findings = [
         ("\u201cCluster permutation\u201d test says nothing about cell type", "<code>src/hm2p/patching/statistics.py:509-554</code>",
          "Labels are shuffled inside each mouse and the statistic is the pooled median difference over all cells. Only the nine cells of the mixed mouse can change label, the other 28 are fixed, so the null distribution sits on the observed value. "
-         "The earlier report's \u201cnothing survives\u201d comes from this test and should not be read as evidence of no difference."),
+         "The earlier cell-type report found nothing with this test (no adjusted p below 0.95); that should not be read as evidence of no difference."),
         ("Mouse-level paired Wilcoxon cannot run", "<code>statistics.py:802-874</code>", "It needs mice with both types. There is one."),
-        ("Mixed model output is degenerate", "<code>statistics.py:379-386</code>", "Random-intercept variance is exactly 0 in 43 of 49 fits; the reported effect is then the contrast inside the mixed mouse with an optimistic standard error. Two rows are wrecked by the 440,804 ms time constant."),
+        ("Mixed model output is degenerate", "<code>statistics.py:379-386</code>", "Random-intercept variance is exactly 0 in 43 of 49 fits; the reported effect is then the contrast inside the mixed mouse with an optimistic standard error. The earlier statement that \u201cnothing survives\u201d with mouse as a random effect rests on these fits. Two rows are wrecked by the 440,804 ms time constant."),
         ("Low-rheobase classification", "<code>src/hm2p/patching/lr_classify.py:113-117</code>",
          "Thresholds are marked approximate and unverified in the code; two of them (half-width 2.0 ms, 15 spikes) fall between this data set's own group medians, so the classification is partly circular. Its enrichment test has the same shuffle defect."),
         ("Docstrings describe a design that does not exist", "<code>statistics.py:593</code>, <code>scripts/run_patching_celltype.py:9-11</code>", "They state that both cell types are present in every mouse."),

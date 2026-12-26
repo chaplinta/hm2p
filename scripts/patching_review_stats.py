@@ -153,6 +153,16 @@ MORPH_REVIEW = [
     ("ml_bas_height", "Basal height (y extent)", "µm", "whole tree"),
 ]
 
+#: Slice chart of the Penk results page: metric, button text.
+PAGE_PANELS = [
+    ("rev_maxsp", "Max spikes"),
+    ("rev_isi_first", "First ISI"),
+    ("rev_ap1_threshold", "Threshold"),
+    ("rev_ap1_halfwidth", "Half-width"),
+    ("rev_rin_hyp", "Input resistance"),
+]
+PAGE_DATA = REPO / "docs" / "figures" / "penk" / "data" / "patching_review.json"
+
 log = logging.getLogger("patching_review_stats")
 
 
@@ -301,6 +311,34 @@ def held_out_score(df: pd.DataFrame, cols: list[str]) -> dict:
     }
 
 
+def page_data(df: pd.DataFrame, rows: list[dict]) -> dict:
+    """Cells and statistics for the slice chart of ``build_penk_report_html.py``."""
+    group = {POS: "penk", NEG: "nonpenk"}
+    by = {r["metric"]: r for r in rows}
+    panels = {}
+    for col, short in PAGE_PANELS:
+        r = by[col]
+        panels[col] = {
+            "short": short,
+            "label": r["label"] + (f" ({r['unit']})" if r["unit"] else ""),
+            "n": {"penk": r["n_pos"], "nonpenk": r["n_neg"]},
+            "median": {"penk": r["med_pos"], "nonpenk": r["med_neg"]},
+            "delta_all": r["delta_all"],
+            "delta_within": r["delta_within"],
+            "p_within": r["p_within"],
+        }
+    cells = [
+        {
+            "cell_index": int(c.cell_index),
+            "animal_id": c.animal_id,
+            "celltype": group[c.cell_type],
+            **{k: (float(c[k]) if np.isfinite(c[k]) else None) for k, _ in PAGE_PANELS},
+        }
+        for _, c in df.iterrows()
+    ]
+    return {"mixed_mouse": MIXED, "panels": panels, "cells": cells}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dir", type=Path, default=REPO / "results" / "patching_review")
@@ -397,6 +435,8 @@ def main() -> None:
 
     (args.dir / "stats.json").write_text(json.dumps(out, indent=1, default=float))
     log.info("wrote %s", args.dir / "stats.json")
+    PAGE_DATA.parent.mkdir(parents=True, exist_ok=True)
+    PAGE_DATA.write_text(json.dumps(page_data(e, out["ephys"]), default=float))
 
     def show(rows, title):
         log.info("\n== %s ==", title)

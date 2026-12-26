@@ -310,9 +310,11 @@ spike-frequency adaptation and an intermediate spike width. Models of these
 low-rheobase (LR) cells encode sustained head-direction input precisely and
 can compute angular head velocity.
 
-**Relevance to hm2p:** The Penk+ ex vivo phenotype (narrow spikes, high
-maximal rate, high input resistance, low rheobase, small dendritic trees)
-matches the LR description. Hypothesis H1 in
+**Relevance to hm2p:** The Penk+ ex vivo phenotype shares narrower spikes and a
+higher maximal rate with the LR description, but absolute values are far from it,
+and the higher input resistance, lower rheobase and smaller dendritic trees
+reported earlier did not hold up (corrected 2026-12-25, see
+[patching-review/ephys.html](patching-review/ephys.html)). Hypothesis H1 in
 [plan-penk-vs-nonpenk.md](plan-penk-vs-nonpenk.md) tests whether Penk+ cells
 are LR neurons; H2-H4 test the predicted in vivo signature.
 
