@@ -743,13 +743,13 @@ def _build_dlc_retrain_slide(prs: Presentation, slide_data: dict):
     x_center = int(5.15 * inch)
 
     steps = [
-        ("1. Identify Bad Frames", "Tracking QC page -> export frame indices", ACCENT_RED),
+        ("1. Identify Bad Frames", "qc-tracking.html -> worst recordings and frames", ACCENT_RED),
         ("2. Extract & Label", "Download video, extract PNGs, label in napari", ACCENT_ORANGE),
         ("3. Upload Labels", "scripts/upload_dlc_labels.py -> S3", MID_BLUE),
         ("4. Train on EC2", "SA fine-tune, up to 50k iters (g4dn/g5)", ACCENT_TEAL),
         ("5. Inference", "Re-run on all 26 sessions", ACCENT_TEAL),
         ("6. Declare Champion", "dlc-champion.json updated on S3", DARK_BLUE),
-        ("7. Evaluate", "Compare fine-tuned vs previous in Tracking QC", ACCENT_ORANGE),
+        ("7. Evaluate", "compare_models.py; rebuild qc-tracking.html", ACCENT_ORANGE),
         ("8. Downstream", "Re-run Stages 3 -> 3b -> 5 -> 6", DARK_BLUE),
     ]
 
@@ -775,7 +775,7 @@ def _build_dlc_retrain_slide(prs: Presentation, slide_data: dict):
         ("EC2 GPU", 3),
         ("EC2 GPU", 4),
         ("S3", 5),
-        ("Frontend", 6),
+        ("Mac", 6),
         ("Mac/EC2", 7),
     ]:
         y = int(1.4 * inch) + (y_idx - 1) * (box_h + gap)
@@ -800,11 +800,11 @@ def _build_champion_slide(prs: Presentation, slide_data: dict):
         "Provenance chain: every DLC-derived file stamps dlc_champion_id as HDF5 attribute",
         "  kinematics.h5 -> sync.h5 -> analysis.h5 (inherited through pipeline)",
         "  Rendered videos get a .provenance.json sidecar",
-        "Frontend enforcement:",
-        "  get_dlc_champion() -- loads manifest (cached 300s)",
+        "Stale-data checks:",
         "  is_session_current() -- compares stored vs current champion_id",
-        "  render_champion_staleness_warning() -- shared banner on all DLC-dependent pages",
-        "  Stale data is warned, never hidden -- QC must remain possible",
+        "  Tracking, movement and behaviour QC pages show the result per session",
+        "  Stage 5 refuses kinematics made with another model",
+        "  Nothing checks analysis.h5 automatically",
         "History: superseded champions archived to dlc-champion-history/",
     ]
     _add_bullet_box(slide, bullets, font_size=14)
@@ -1013,85 +1013,64 @@ def _build_maze_slide(prs: Presentation, slide_data: dict):
         "  3. Path familiarity: activity change with repeated corridor traversals",
         "  4. Junction choice prediction: cross-validated logistic decoding of turn choice",
         "Citation: Koren Iton A et al. 2025. NaviGraph. bioRxiv. doi:10.1101/2025.05.18.654725",
-        "Frontend: maze_page.py (topology + occupancy), "
-        "maze_animation_page.py (trajectory playback)",
+        "Page: docs/qc/qc-behaviour.html (route, junction choices, measures)",
     ]
     _add_bullet_box(slide, bullets, font_size=14)
     _add_notes(slide, slide_data["notes"])
 
 
-def _build_canvas_slide(prs: Presentation, slide_data: dict):
-    """Slide 15: Canvas Maze Animation."""
+def _build_qc_pages_slide(prs: Presentation, slide_data: dict):
+    """Slide 15: Quality-Control Pages -- table of pages."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _add_title_bar(slide, "Canvas Maze Animation")
+    _add_title_bar(slide, "Quality-Control Pages")
+    _add_subtitle(slide, "Eight standalone HTML pages in docs/qc/, all 26 sessions, open offline")
 
-    bullets = [
-        "Component: frontend/components/maze_canvas.py -- HTML5 Canvas + JavaScript",
-        "Renders at 60 fps without Streamlit reruns (all playback logic in JS)",
-        "Visual elements:",
-        "  Mouse trajectory trail",
-        "  Bodypart skeleton overlay",
-        "  Head direction arrow",
-        "  Light/dark state indicator",
-        "  Maze grid with dead-end shading",
-        "Controls: play/pause, speed slider, frame scrubber, zoom",
-        "Embedded via st.html(unsafe_allow_javascript=True)",
-        "Data serialised as JSON and injected into JS at render time",
-    ]
-    _add_bullet_box(slide, bullets, font_size=15)
-    _add_notes(slide, slide_data["notes"])
-
-
-def _build_frontend_slide(prs: Presentation, slide_data: dict):
-    """Slide 16: Frontend Dashboard -- table of sections."""
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    _add_title_bar(slide, "Frontend Dashboard -- 67 Pages")
-    _add_subtitle(slide, "Streamlit with st.navigation() for multi-page layout")
-
-    headers = ["Section", "#", "Key Pages", "Purpose"]
     rows = [
-        [
-            "Overview",
-            "7",
-            "Home, Sessions, Animals, Pipeline, Cell Summary",
-            "Project status, metadata",
-        ],
-        [
-            "Pipeline",
-            "16",
-            "Suite2p, Calcium, DLC Training/Inference, Tracking QC, Sync",
-            "Per-stage QC diagnostics",
-        ],
-        [
-            "Explore",
-            "16",
-            "Explorer, Timeline, ROI Gallery, Events, Rastermap, Behaviour",
-            "Interactive data exploration",
-        ],
-        [
-            "Analysis",
-            "23",
-            "HD Tuning, Decoder, Stability, Gain, Anchoring, Maze, Pub Stats",
-            "Scientific analysis",
-        ],
-        ["System", "3", "AWS, Costs, Changelog", "Infrastructure monitoring"],
+        ["qc-tracking.html", "Stage 2b pose tracking"],
+        ["qc-movement.html", "Stage 3 kinematics"],
+        ["qc-behaviour.html", "Route through the maze, from the stage 3 output"],
+        ["qc-syllables.html", "Stage 3b keypoint-MoSeq"],
+        ["qc-rois.html", "Stage 1 Suite2p run and ROI classification"],
+        ["qc-spikes.html", "Stage 4 calcium processing"],
+        ["qc-events.html", "Stage 4 calcium event detection"],
+        ["qc-sync.html", "Stages 0 and 5 synchronisation"],
     ]
     _add_table(
         slide,
-        headers,
+        ["Page", "What it checks"],
         rows,
         top=1.6,
-        col_widths=[1.8, 0.5, 5.5, 4.5],
-        row_height=0.55,
-        body_font_size=12,
+        col_widths=[4.0, 8.3],
+        row_height=0.4,
+        body_font_size=13,
     )
 
     bottom_bullets = [
-        "Data loading: frontend/data.py -- S3 caching with @st.cache_data",
-        "No sidebar filters -- all controls in page body via st.columns()",
-        "No synthetic data -- pages load real data from S3, show messages when unavailable",
+        "Build: scripts/make_qc_reports.py, then scripts/build_qc_reports_html.py",
+        "exclude and primary_exp are shown as labels, not used as filters",
+        "Documentation: docs/qc-reports.md",
     ]
-    _add_bullet_box(slide, bottom_bullets, top=5.2, height=1.5, font_size=13)
+    _add_bullet_box(slide, bottom_bullets, top=5.6, height=1.4, font_size=13)
+    _add_notes(slide, slide_data["notes"])
+
+
+def _build_results_pages_slide(prs: Presentation, slide_data: dict):
+    """Slide 16: Results Pages."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    _add_title_bar(slide, "Results Pages")
+
+    bullets = [
+        "Penk results: docs/results-penk-vs-nonpenk.html",
+        "  Slice recordings and Allen atlas data",
+        "  In vivo part left out until made again from the ROIs of 2026-12-13",
+        "  Built by scripts/build_penk_report_html.py",
+        "Patching review: docs/patching-review/ephys.html and morphology.html",
+        "  Built by scripts/patching_review_{ephys,morph,stats,report}.py",
+        "Written summary: docs/results-penk-vs-nonpenk.md",
+        "  Full log: docs/plan-penk-vs-nonpenk.md",
+        "No synthetic data: pages show real data, or say that there is none",
+    ]
+    _add_bullet_box(slide, bullets, font_size=15)
     _add_notes(slide, slide_data["notes"])
 
 
@@ -1379,7 +1358,7 @@ def _build_source_layout_slide(prs: Presentation, slide_data: dict):
         ("  analysis/", "Stage 6: 19 modules (tuning, decoder, stability, ...)"),
         ("  maze/", "Maze topology + discretization + behavioural + neural"),
         ("  anatomy/", "brainreg registration + injection site rendering"),
-        ("  patching/", "Patch-clamp electrophysiology pipeline (11 modules)"),
+        ("  patching/", "Patch-clamp electrophysiology and morphology"),
         ("  io/", "HDF5 I/O, S3 paths, NWB export, AWS costs"),
     ]
 
@@ -1409,7 +1388,7 @@ def _build_source_layout_slide(prs: Presentation, slide_data: dict):
 
     footer_bullets = [
         "Total: ~75 Python modules (excluding __init__.py)",
-        "Separation of concerns: processing vs analysis vs frontend vs I/O",
+        "Separation of concerns: processing vs analysis vs I/O",
         "No circular imports: strict layering (io -> processing -> analysis)",
     ]
     _add_bullet_box(slide, footer_bullets, top=6.1, height=1.2, font_size=13)
@@ -1422,20 +1401,19 @@ def _build_patching_slide(prs: Presentation, slide_data: dict):
     _add_title_bar(slide, "Patching Pipeline")
 
     bullets = [
-        "Purpose: Patch-clamp electrophysiology + morphology for same cell populations",
-        "11 modules in src/hm2p/patching/:",
-        "  config.py -- pipeline configuration (config/patching.yaml)",
-        "  io.py -- WaveSurfer H5 + SWC file I/O",
-        "  ephys.py -- electrophysiology signal processing",
-        "  protocols.py -- stimulus protocol parsing and response extraction",
-        "  spike_features.py -- AP waveform feature extraction",
-        "  morphology.py -- SWC morphology loading and analysis",
-        "  metrics.py -- intrinsic excitability and passive membrane properties",
-        "  statistics.py -- statistical comparisons (non-parametric)",
-        "  pca.py -- PCA on electrophysiological features",
-        "Frontend: patching_page.py, patching_traces_page.py, patching_morph_page.py",
-        "Data: read-only bind mount at /data/patching/",
-        "Status: processing modules complete; frontend pages functional",
+        "Purpose: Penk+ neurons vs unlabelled (Penk-minus) neighbours in slices",
+        "  Not the virus-labelled Penk-minus CamKII+ population imaged in vivo",
+        "Data: 37 recorded, 28 reconstructed cells, 6 mice; one mouse gave both types",
+        "Modules in src/hm2p/patching/:",
+        "  config, io, run -- configuration, file reading, batch runner",
+        "  ephys, protocols, spike_features, adaptation -- traces and spikes",
+        "  morphology, metrics, pca -- tree measures, table of metrics, PCA",
+        "  statistics, lr_classify -- comparisons, low-rheobase classification",
+        "Review 2026-12-25: docs/patching-review/ephys.html, morphology.html",
+        "  Penk+ cells probably fire faster; not established (one mouse)",
+        "  No evidence of a difference in morphology",
+        "Known problems: input resistance, time constant, three spike-shape values,",
+        "  morphology path. Corrected definitions are in scripts/patching_review_*.py",
     ]
     _add_bullet_box(slide, bullets, font_size=14)
     _add_notes(slide, slide_data["notes"])
@@ -1457,11 +1435,11 @@ def _build_status_slide(prs: Presentation, slide_data: dict):
         ["Stage 1 -- Suite2p extraction", "26/26"],
         ["Stage 2 -- DLC pose estimation", "26/26"],
         ["Stage 3 -- Kinematics", "Code complete"],
-        ["Stage 4 -- Calcium processing", "26/26"],
-        ["Stage 5 -- Sync", "21/21"],
+        ["Stage 4 -- Calcium (FISSA, CASCADE)", "26/26"],
+        ["Stage 5 -- Sync", "26/26"],
         ["Stage 6 -- Analysis (19 modules)", "Code complete"],
-        ["Frontend (67 pages)", "Operational"],
-        ["Patching pipeline (11 modules)", "Complete"],
+        ["QC pages (8)", "All 26 sessions"],
+        ["Patching data", "Reviewed"],
         ["DLC champion model system", "Phases 1-2"],
     ]
     _add_table(
@@ -1483,10 +1461,9 @@ def _build_status_slide(prs: Presentation, slide_data: dict):
 
     pending_headers = ["Component", "Blocker"]
     pending_rows = [
-        ["CASCADE spike inference", "TF 2.3 / Python 3.8"],
-        ["FISSA neuropil subtraction", "scikit-learn < 1.2"],
+        ["Penk in vivo results", "To be made again"],
         ["NWB export (neuroconv)", "Stub only"],
-        ["DLC champion Phase 3", "Partial"],
+        ["DLC champion Phase 3", "analysis.h5 unchecked"],
         ["MoSeq syllables", "Awaiting DLC re-run"],
         ["Snakemake integration", "Scripts used instead"],
     ]
@@ -1517,11 +1494,10 @@ def _build_issues_slide(prs: Presentation, slide_data: dict):
     _add_run(p, "Documentation Inconsistencies", size=14, bold=True, colour=ACCENT_ORANGE)
 
     doc_bullets = [
-        "Count mismatches: README (53 pages), ARCHITECTURE (60), actual (67)",
         "Body part list: PLAN.md lists 5, correct count is 8",
         "8 source modules missing from ARCHITECTURE.md",
         "37 scripts missing from ARCHITECTURE.md",
-        "Undocumented features: W&B, NaviGraph, canvas animation, sync diagnostics",
+        "Undocumented features: W&B, NaviGraph, sync diagnostics",
         "README pynapple example uses wrong dataset names",
     ]
     txb2 = slide.shapes.add_textbox(Inches(0.5), Inches(1.5), Inches(5.8), Inches(3.5))
@@ -1538,10 +1514,9 @@ def _build_issues_slide(prs: Presentation, slide_data: dict):
     _add_run(p, "Technical Debt", size=14, bold=True, colour=ACCENT_RED)
 
     tech_bullets = [
-        "CASCADE not running: primary spike inference blocked by env constraints",
-        "FISSA not running: neuropil subtraction blocked by dependency conflicts",
+        "CASCADE and FISSA run in separate environments",
+        "Patching modules: review findings of 2026-12-25 not fixed in src/",
         "NWB export: stub only -- no data on DANDI",
-        "5 sessions missing sync.h5 (likely timing edge cases)",
         "Stale champion model checklist in PLAN.md",
     ]
     txb4 = slide.shapes.add_textbox(Inches(6.8), Inches(1.5), Inches(5.8), Inches(3.5))
@@ -1564,7 +1539,7 @@ def _build_reference_slide(prs: Presentation, slide_data: dict):
     rows = [
         ["Pipeline source code", "src/hm2p/"],
         ["Tests", "tests/"],
-        ["Frontend", "frontend/app.py, frontend/data.py, frontend/pages/"],
+        ["QC and results pages", "docs/qc/, docs/patching-review/"],
         ["Pipeline runners", "scripts/run_stage{0,3,4,5,6}_*.py"],
         ["DLC workflow scripts", "scripts/*dlc*.py, scripts/launch_dlc_*.py"],
         ["Config files", "config/pipeline.yaml, compute.yaml, sync.yaml"],
@@ -1604,8 +1579,8 @@ SLIDE_BUILDERS = [
     _build_sync_slide,  # 12
     _build_analysis_slide,  # 13
     _build_maze_slide,  # 14
-    _build_canvas_slide,  # 15
-    _build_frontend_slide,  # 16
+    _build_qc_pages_slide,  # 15
+    _build_results_pages_slide,  # 16
     _build_pynapple_slide,  # 17
     _build_aws_slide,  # 18
     _build_orchestration_slide,  # 19

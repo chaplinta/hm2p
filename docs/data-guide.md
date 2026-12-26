@@ -728,7 +728,23 @@ using `fps`. Used to exclude periods where tracking was lost or the mouse left t
 | `hemisphere` | Hemisphere of injection (L/R) |
 | `injection_date` | Virus injection date |
 | `has_serial2p` | Whether a serial section 2P brain atlas exists |
-| `inj_ap`, `inj_ml`, `inj_dv` | Injection coordinates (mm from bregma) |
+| `inj_ap`, `inj_ml`, `inj_dv` | Centre of the painted injection site in Allen CCFv3 atlas coordinates: mm from the anterior, right and dorsal edges of the 25 µm atlas volume (not from bregma). `inj_ml` is mirrored to the right hemisphere; the midline is at 5.6875 |
+
+### `injection_ap.csv`
+
+One row per animal: `animal_id`, `ap_mm`, `notes`. `ap_mm` is the centre of the painted
+injection site along the AP axis of the Allen CCFv3 atlas, in mm from the front edge of the
+atlas volume (larger is further back; not a distance from bregma). It equals `inj_ap` in
+`animals.csv` and is empty for an animal without a painted site.
+
+```python
+from pathlib import Path
+
+from hm2p.anatomy.location import injection_ap_for_session, load_injection_ap
+
+injection_ap = load_injection_ap(Path("metadata/injection_ap.csv"))
+injection_ap_for_session("20220804_13_52_02_1117646", injection_ap)
+```
 
 ---
 

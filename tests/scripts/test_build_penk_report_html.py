@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -17,10 +18,34 @@ def test_load_data(tmp_path: Path) -> None:
     for n in b.REQUIRED:
         (tmp_path / f"{n}.json").write_text(json.dumps({"name": n}))
     data = b.load_data(tmp_path)
-    assert set(data) == set(b.REQUIRED) and data["composites"]["name"] == "composites"
-    (tmp_path / "composites.json").unlink()
+    assert set(data) == set(b.REQUIRED) and data["allen"]["name"] == "allen"
+    with pytest.raises(FileNotFoundError):  # the in vivo files are not there
+        b.load_data(tmp_path, b.REQUIRED + b.IN_VIVO)
+    (tmp_path / "allen.json").unlink()
     with pytest.raises(FileNotFoundError):
         b.load_data(tmp_path)
+
+
+def test_select_part_keeps_one_version() -> None:
+    tpl = (
+        "a<!--IN-VIVO-->\nmaze\n<!--/IN-VIVO-->\n<!--NO-IN-VIVO-->\nnotice\n<!--/NO-IN-VIVO-->\nb"
+        "/*IN-VIVO*/draw();/*/IN-VIVO*/c<!--IN-VIVO-->more<!--/IN-VIVO-->"
+    )
+    assert b.select_part(tpl, in_vivo=True) == "amaze\nbdraw();cmore"
+    assert b.select_part(tpl, in_vivo=False) == "anotice\nbc"
+    with pytest.raises(ValueError):
+        b.select_part("<!--IN-VIVO-->open", in_vivo=True)
+
+
+@pytest.mark.parametrize("in_vivo", [True, False])
+def test_template_parts_are_whole_pages(in_vivo: bool) -> None:
+    page = b.select_part(b.TEMPLATE.read_text(), in_vivo)
+    assert "IN-VIVO" not in page
+    ids = re.findall(r'\bid="([\w-]+)"', page)
+    assert len(ids) == len(set(ids))
+    assert set(re.findall(r'href="#([\w-]+)"', page)) <= set(ids)
+    assert ("event-amplitude" in page) is in_vivo
+    assert "Ex vivo cells</h2>" in page and 'id="allen"' in page
 
 
 def test_json_for_script_handles_nan_and_script_close() -> None:
