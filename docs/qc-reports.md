@@ -1433,9 +1433,9 @@ all zero, as in every recording here.
 ### Stage 6
 
 **Shuffle test.** The significance of a tuning measure is the share of circularly
-shifted copies of the signal that reach it (Muller et al. 1987, doi:10.1523/JNEUROSCI.07-07-01951.1987). The signal was
-shifted over the whole recording and the measure taken from the selected frames
-(moving, and lights on or off). Cells are more active in moving frames with the
+shifted copies of the signal that reach it (Zong et al. 2022). The signal was shifted
+over the whole recording and the measure taken from the selected frames (moving, and
+lights on or off). Cells are more active in moving frames with the
 lights on, so the shifted copies had fewer events in those frames than the
 observed signal, and tuning measures rise as events fall. The signal is now
 shifted among the selected frames only. The boundary, angle and wall-distance tests

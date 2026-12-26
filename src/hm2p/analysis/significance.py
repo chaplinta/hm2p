@@ -11,10 +11,10 @@ measures rise as events fall. With the head direction of another animal, 1.3 % (
 moving frames), 1.5 % (lights on) and 6.7 % (lights off) of somata passed at 5 %
 with the event signal.
 
-Circular shift method follows:
-    Muller et al. 1987. "The effects of changes in the environment on the
-    spatial firing of hippocampal complex-spike cells." J Neurosci
-    7(7):1951-1968. doi:10.1523/JNEUROSCI.07-07-01951.1987
+The time shift of the whole signal along the path, its end wrapped to the start, is
+that of:
+    Zong et al. 2022. "Large-scale two-photon calcium imaging in freely moving
+    mice." Cell 185(7):1240-1256. doi:10.1016/j.cell.2022.02.017
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ from hm2p.analysis.tuning import (
 )
 
 MIN_SHIFT_FRAMES = 200
-"""Shortest shift, about 20 s: shorter ones keep part of the relation (Muller et al. 1987)."""
+"""Shortest shift, about 20 s: shorter ones keep part of the relation (Zong et al. 2022: 30 s)."""
 
 
 def shift_offsets(

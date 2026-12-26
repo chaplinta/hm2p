@@ -31,9 +31,8 @@ Hinman et al. 2019. "Neuronal representation of environmental boundaries in
 egocentric coordinates." Nature Communications 10:2772.
 doi:10.1038/s41467-019-10722-y
 
-Muller et al. 1987. "The effects of changes in the environment on the
-spatial firing of hippocampal complex-spike cells." J Neurosci
-7(7):1951-1968. doi:10.1523/JNEUROSCI.07-07-01951.1987 (circular-shift null)
+Zong et al. 2022. "Large-scale two-photon calcium imaging in freely moving
+mice." Cell 185(7):1240-1256. doi:10.1016/j.cell.2022.02.017 (time-shift null)
 """
 
 from __future__ import annotations
@@ -681,7 +680,7 @@ def ebc_significance(
     """EBC mean resultant length with a circular-shift null.
 
     The signal of the frames used is circularly shifted among them by at least
-    ``min_shift_s`` seconds (Muller et al. 1987), the ratemap and MRL are
+    ``min_shift_s`` seconds (Zong et al. 2022), the ratemap and MRL are
     recomputed for each shift, and the conservative p-value
     ``(#null >= observed + 1) / (n_shuffles + 1)`` is returned. Occupancy is
     fixed across shuffles, so all shuffles are evaluated with one sparse
@@ -838,7 +837,7 @@ def angle_tuning_significance(
     """Circular-shift significance of the angle-tuning modulation index.
 
     The signal of the frames used is shifted among them by at least ``min_shift_s`` s
-    (Muller et al. 1987) and :func:`angle_tuning`'s modulation index is
+    (Zong et al. 2022) and :func:`angle_tuning`'s modulation index is
     recomputed. One-sided conservative p-value and z against the null.
 
     Parameters
