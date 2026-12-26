@@ -29,7 +29,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy import stats
+from scipy import optimize, stats
 
 # Preferred ordering of the two patching cell-type labels. Differences are
 # always reported as ``penkpos - penkneg``.
@@ -320,9 +320,76 @@ def mann_whitney_comparison(
 # ============================================================================
 
 
-#: Below this share of variance the animal effect counts as estimated at zero (the
-#: optimiser stops close to the boundary, not on it).
+#: Below this share of variance the animal effect counts as estimated at zero.
 _SINGULAR_ICC = 1e-3
+
+
+def _random_intercept_fit(
+    y: np.ndarray, x: np.ndarray, groups: np.ndarray
+) -> tuple[float, np.ndarray, np.ndarray]:
+    """Linear model with a random intercept, fitted by restricted maximum likelihood.
+
+    With one random intercept the likelihood depends only on the ratio of the
+    group variance to the residual variance once the other parameters are
+    profiled out, so that ratio is searched on a grid and then refined. A general
+    optimiser can stop away from the maximum when there are few groups.
+
+    Bates et al. 2015. "Fitting Linear Mixed-Effects Models Using lme4." Journal
+    of Statistical Software 67(1). doi:10.18637/jss.v067.i01.
+    Code: https://github.com/lme4/lme4 (profiled likelihood; written out here for
+    the one-intercept case)
+
+    Parameters
+    ----------
+    y : ndarray, shape (n,)
+    x : ndarray, shape (n, p)
+        Design matrix of the fixed effects.
+    groups : ndarray, shape (n,)
+        Group label of each row.
+
+    Returns
+    -------
+    ratio : float
+        Group variance / residual variance, between 1e-6 (none) and 1e3.
+    beta, se : ndarray, shape (p,)
+        Fixed effects and their standard errors at that ratio.
+
+    Raises
+    ------
+    ValueError
+        If the fixed effects leave no residual variance.
+    """
+    n, p = x.shape
+    blocks = [(x[groups == g], y[groups == g]) for g in pd.unique(groups)]
+
+    def solve(ratio: float) -> tuple[float, np.ndarray, np.ndarray]:
+        xx, xy, yy, log_det = np.zeros((p, p)), np.zeros(p), 0.0, 0.0
+        for xb, yb in blocks:
+            shrink = ratio / (1.0 + yb.size * ratio)
+            x_sum, y_sum = xb.sum(axis=0), yb.sum()
+            xx += xb.T @ xb - shrink * np.outer(x_sum, x_sum)
+            xy += xb.T @ yb - shrink * x_sum * y_sum
+            yy += float(yb @ yb - shrink * y_sum**2)
+            log_det += float(np.log1p(yb.size * ratio))
+        beta = np.linalg.solve(xx, xy)
+        resid_var = (yy - float(beta @ xy)) / (n - p)
+        if resid_var <= 1e-12 * yy / n:
+            raise ValueError("no residual variance")
+        loss = (n - p) * np.log(resid_var) + log_det + np.linalg.slogdet(xx)[1]
+        return float(loss), beta, np.sqrt(resid_var * np.diag(np.linalg.inv(xx)))
+
+    def loss(log_ratio: float) -> float:
+        return solve(10.0**log_ratio)[0]
+
+    grid = np.linspace(-6.0, 3.0, 37)
+    best = int(np.argmin([loss(g) for g in grid]))
+    log_ratio = grid[best]
+    if best > 0:
+        bounds = (grid[best - 1], grid[min(best + 1, grid.size - 1)])
+        log_ratio = optimize.minimize_scalar(loss, bounds=bounds, method="bounded").x
+    ratio = float(10.0**log_ratio)
+    _, beta, se = solve(ratio)
+    return ratio, beta, se
 
 
 def mixed_model_comparison(
@@ -349,9 +416,9 @@ def mixed_model_comparison(
     When the animal variance is estimated as zero the fit is ``singular``: the
     model then ignores the animals and its standard error treats cells as
     independent. Its p-value is not reported in that case, because neither a
-    small nor a large one says anything about animals. The same holds for a fit
-    that did not converge. With few animals the remaining p-values are too small,
-    because they come from a normal approximation.
+    small nor a large one says anything about animals. With few animals the
+    remaining p-values are too small, because they come from a normal
+    approximation.
 
     Parameters
     ----------
@@ -370,94 +437,48 @@ def mixed_model_comparison(
         Columns: ``metric``, ``beta`` (fixed-effect coefficient for group),
         ``se``, ``z``, ``lmm_p_supplementary``, ``lmm_p_fdr``, ``lmm_significant``,
         ``icc`` (intraclass correlation — proportion of variance due to animal),
-        ``n_groups`` (number of animals), ``converged``, ``singular``.
+        ``n_groups`` (number of animals), ``converged`` (False when the model
+        could not be fitted), ``singular``.
     """
-    import warnings
-
-    import statsmodels.formula.api as smf
-
     rows: list[dict[str, object]] = []
 
     for metric in metric_cols:
         sub = df[[metric, group_col, random_col]].dropna()
-        groups = sub[group_col].unique()
-        n_random = sub[random_col].nunique()
+        n_random = int(sub[random_col].nunique())
+        row: dict[str, object] = {
+            "metric": metric,
+            "beta": np.nan,
+            "se": np.nan,
+            "z": np.nan,
+            "lmm_p_supplementary": np.nan,
+            "icc": np.nan,
+            "n_groups": n_random,
+            "converged": False,
+            "singular": False,
+        }
+        rows.append(row)
 
         # Need ≥2 cell types and ≥2 animals to fit a mixed model
-        if len(groups) < 2 or n_random < 2 or len(sub) < 5:
-            rows.append(
-                {
-                    "metric": metric,
-                    "beta": np.nan,
-                    "se": np.nan,
-                    "z": np.nan,
-                    "lmm_p_supplementary": np.nan,
-                    "icc": np.nan,
-                    "n_groups": n_random,
-                    "converged": False,
-                    "singular": False,
-                }
-            )
+        if sub[group_col].nunique() < 2 or n_random < 2 or len(sub) < 5:
             continue
 
-        # Rename metric to safe formula name
-        safe = "y"
-        tmp = sub.rename(columns={metric: safe})
-
+        # Intercept and one column per group after the first in sorted order.
+        dummies = pd.get_dummies(sub[group_col], drop_first=True, dtype=float)
+        design = np.column_stack([np.ones(len(sub)), dummies.to_numpy()])
+        values = sub[metric].to_numpy(dtype=float)
         try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                model = smf.mixedlm(
-                    f"{safe} ~ C({group_col})",
-                    data=tmp,
-                    groups=tmp[random_col],
-                )
-                result = model.fit(reml=True, method=["lbfgs", "bfgs", "powell"])
+            ratio, betas, ses = _random_intercept_fit(values, design, sub[random_col].to_numpy())
+        except ValueError:
+            continue
 
-            # Extract fixed effect for cell_type (the non-intercept term)
-            fe_names = [n for n in result.fe_params.index if n != "Intercept"]
-            if fe_names:
-                beta = float(result.fe_params[fe_names[0]])
-                se = float(result.bse_fe[fe_names[0]])
-                z = float(result.tvalues[fe_names[0]])
-                p = float(result.pvalues[fe_names[0]])
-            else:
-                beta = se = z = p = np.nan
-
-            # ICC = var(animal) / (var(animal) + var(residual))
-            var_animal = float(result.cov_re.iloc[0, 0])
-            var_resid = float(result.scale)
-            icc = var_animal / (var_animal + var_resid) if (var_animal + var_resid) > 0 else 0.0
-
-            singular = icc < _SINGULAR_ICC
-            usable = result.converged and not singular
-            rows.append(
-                {
-                    "metric": metric,
-                    "beta": beta,
-                    "se": se if usable else np.nan,
-                    "z": z if usable else np.nan,
-                    "lmm_p_supplementary": p if usable else np.nan,
-                    "icc": icc,
-                    "n_groups": n_random,
-                    "converged": result.converged,
-                    "singular": singular,
-                }
-            )
-        except Exception:
-            rows.append(
-                {
-                    "metric": metric,
-                    "beta": np.nan,
-                    "se": np.nan,
-                    "z": np.nan,
-                    "lmm_p_supplementary": np.nan,
-                    "icc": np.nan,
-                    "n_groups": n_random,
-                    "converged": False,
-                    "singular": False,
-                }
-            )
+        icc = ratio / (1.0 + ratio)  # var(animal) / (var(animal) + var(residual))
+        singular = icc < _SINGULAR_ICC
+        row.update(
+            beta=float(betas[1]), icc=0.0 if singular else icc, converged=True, singular=singular
+        )
+        if not singular:
+            z = float(betas[1] / ses[1])
+            row.update(se=float(ses[1]), z=z, lmm_p_supplementary=2 * float(stats.norm.sf(abs(z))))
 
     result_df = pd.DataFrame(rows)
 

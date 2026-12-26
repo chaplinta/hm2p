@@ -6,10 +6,13 @@ the primary cell-type comparison remains Mann-Whitney U elsewhere.
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
+import pytest
 
-from hm2p.patching.statistics import mixed_model_comparison
+from hm2p.patching.statistics import _random_intercept_fit, mixed_model_comparison
 
 
 def _make_two_group_df(seed: int = 0, n_per_animal: int = 6) -> pd.DataFrame:
@@ -153,5 +156,79 @@ def test_no_p_value_when_the_animal_variance_is_zero() -> None:
     )
     row = mixed_model_comparison(df, ["vm"]).iloc[0]
     assert row["singular"]
-    assert np.isfinite(row["beta"])
+    assert row["icc"] == 0.0
+    assert row["beta"] == pytest.approx(-1.0)  # penk minus nonpenk
     assert np.isnan([row["se"], row["z"], row["lmm_p_supplementary"]]).all()
+
+
+@pytest.mark.parametrize("n_animals", [4, 6])
+@pytest.mark.parametrize("animal_sd", [0.0, 0.5, 2.0])
+@pytest.mark.parametrize("seed", range(4))
+def test_icc_equals_the_analysis_of_variance_estimate(
+    seed: int, animal_sd: float, n_animals: int
+) -> None:
+    """With equal numbers of cells the REML estimate has a closed form.
+
+    The animal variance is (mean square between animals of a type - mean square
+    within animals) / cells per animal, or zero when that is negative.
+    """
+    rng = np.random.default_rng(seed)
+    n_cells = 5
+    values = rng.normal(size=(n_animals, n_cells)) + animal_sd * rng.normal(size=(n_animals, 1))
+    df = pd.DataFrame(
+        {
+            "cell_type": np.repeat(["nonpenk", "penk"], n_animals * n_cells // 2),
+            "animal_id": np.repeat([f"a{i}" for i in range(n_animals)], n_cells),
+            "vm": values.ravel(),
+        }
+    )
+    means = values.mean(axis=1).reshape(2, -1)
+    between = n_cells * ((means - means.mean(axis=1, keepdims=True)) ** 2).sum() / (n_animals - 2)
+    within = values.var(axis=1, ddof=1).mean()
+    animal_var = max((between - within) / n_cells, 0.0)
+
+    row = mixed_model_comparison(df, ["vm"]).iloc[0]
+    assert row["icc"] == pytest.approx(animal_var / (animal_var + within), abs=2e-3)
+    assert row["beta"] == pytest.approx(means[1].mean() - means[0].mean(), abs=1e-3)
+    if not row["singular"]:
+        # Balanced design: the animal means carry all the information on the types.
+        expected_se = np.sqrt(4 * between / (n_animals * n_cells))
+        assert row["se"] == pytest.approx(expected_se, rel=1e-3)
+        assert row["z"] == pytest.approx(row["beta"] / row["se"])
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_no_ratio_has_a_higher_likelihood(seed: int) -> None:
+    """Unequal numbers of cells, checked against the likelihood of statsmodels."""
+    smf = pytest.importorskip("statsmodels.formula.api")
+    from statsmodels.regression.mixed_linear_model import MixedLMParams
+
+    rng = np.random.default_rng(seed)
+    sizes = [3, 9, 6, 2, 8, 9]
+    animal = np.repeat(np.arange(6), sizes)
+    x = (animal >= 3).astype(float)
+    y = rng.normal(size=animal.size) + rng.normal(size=6)[animal] + x
+    ratio, beta, _ = _random_intercept_fit(y, np.column_stack([np.ones_like(x), x]), animal)
+
+    model = smf.mixedlm("y ~ x", pd.DataFrame({"y": y, "x": x}), groups=animal)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model.fit(reml=True)
+
+    def loglike(r: float) -> float:
+        params = MixedLMParams.from_components(fe_params=beta, cov_re=np.array([[r]]))
+        return float(model.loglike(params, profile_fe=True))
+
+    assert loglike(ratio) >= max(loglike(r) for r in np.logspace(-6, 3, 91)) - 1e-6
+
+
+def test_constant_metric_is_not_fitted() -> None:
+    df = pd.DataFrame(
+        {
+            "cell_type": ["penk", "nonpenk"] * 4,
+            "animal_id": ["a", "a", "b", "b"] * 2,
+            "vm": 5.0,
+        }
+    )
+    row = mixed_model_comparison(df, ["vm"]).iloc[0]
+    assert not row["converged"] and np.isnan(row["beta"])

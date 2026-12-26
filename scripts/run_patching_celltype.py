@@ -12,8 +12,8 @@ Penk+ cells, one only Penk- cells and one both, so:
    smallest p-value they could give.
 3. The paired test across animals needs six animals with both types and gives no
    p-value here.
-4. A linear mixed model is supplementary (skipped without statsmodels; no
-   p-value where the animal variance is estimated as zero).
+4. A linear mixed model is supplementary (no p-value where the animal
+   variance is estimated as zero).
 
 It then scores each cell against working thresholds for low-rheobase (LR)
 neurons (see ``hm2p.patching.lr_classify`` for what they are) and runs a PCA axis
@@ -63,6 +63,7 @@ from hm2p.patching.statistics import (  # noqa: E402
     cluster_permutation_comparison,
     compute_summary_stats,
     mann_whitney_comparison,
+    mixed_model_comparison,
     ordered_groups,
 )
 
@@ -170,34 +171,6 @@ def validate_input(df: pd.DataFrame) -> dict[str, Any]:
         "lr_axis_cols": [c for c in LR_AXIS_COLS if c in df.columns],
         "missing": missing,
     }
-
-
-def run_mixed_model(df: pd.DataFrame, metric_cols: Sequence[str]) -> pd.DataFrame | None:
-    """Run the supplementary linear mixed model, or return None if unavailable.
-
-    Parameters
-    ----------
-    df : DataFrame
-        Cell-level metrics table.
-    metric_cols : sequence of str
-        Metrics to fit.
-
-    Returns
-    -------
-    DataFrame or None
-        Output of ``mixed_model_comparison``, or None when statsmodels is not
-        installed.
-    """
-    try:
-        from hm2p.patching.statistics import mixed_model_comparison
-    except ImportError:  # pragma: no cover - defensive, module is always present
-        log.warning("mixed_model_comparison unavailable; skipping LMM")
-        return None
-    try:
-        return mixed_model_comparison(df, list(metric_cols), GROUP_COL, ANIMAL_COL)
-    except ImportError:
-        log.warning("statsmodels not installed; skipping supplementary mixed model")
-        return None
 
 
 def _json_safe(obj: Any) -> Any:
@@ -319,8 +292,6 @@ def format_report(results: dict[str, Any]) -> str:
         "the two cell types, so the LR counts partly restate those differences.",
         "- The mixture BIC bimodality check is descriptive, not a test.",
     ]
-    if results.get("mixed_model") is None:
-        lines.append("- Supplementary mixed model skipped (statsmodels not installed).")
     return "\n".join(lines)
 
 
@@ -351,7 +322,7 @@ def run_analysis(
     -------
     dict
         ``info``, ``summary``, ``mann_whitney``, ``cluster_permutation``,
-        ``animal_level``, ``mixed_model`` (DataFrame or None), ``classified``,
+        ``animal_level``, ``mixed_model``, ``classified``,
         ``enrichment`` and ``lr_axis``.
     """
     info = validate_input(df)
@@ -378,7 +349,7 @@ def run_analysis(
         within_animal=within_animal,
     )
     animal = animal_level_comparison(df, metric_cols, group_col=GROUP_COL, animal_col=ANIMAL_COL)
-    mixed = run_mixed_model(df, metric_cols)
+    mixed = mixed_model_comparison(df, metric_cols, GROUP_COL, ANIMAL_COL)
 
     log.info("LR classification and enrichment")
     classified = classify_lr_rs(df, criteria=LR_CRITERIA, min_criteria_met=min_criteria_met)
@@ -430,8 +401,7 @@ def write_outputs(results: dict[str, Any], output_dir: Path) -> list[Path]:
         "animal_level.csv": results["animal_level"],
         "lr_classification.csv": results["classified"],
     }
-    if results.get("mixed_model") is not None:
-        tables["mixed_model_supplementary.csv"] = results["mixed_model"]
+    tables["mixed_model_supplementary.csv"] = results["mixed_model"]
 
     for name, table in tables.items():
         path = output_dir / name
@@ -521,7 +491,7 @@ def describe_dry_run(info: dict[str, Any], args: argparse.Namespace) -> str:
         f"LR axis metrics: {', '.join(info['lr_axis_cols']) or '(none present)'}",
         "would run: compute_summary_stats, mann_whitney_comparison (descriptive), "
         "cluster_permutation_comparison, animal_level_comparison, "
-        "mixed_model_comparison (if statsmodels), classify_lr_rs, enrichment_test, "
+        "mixed_model_comparison, classify_lr_rs, enrichment_test, "
         "data_driven_lr_axis",
         f"permutations: {args.n_perms}; seed: {args.seed}; min LR criteria: {args.min_criteria}",
         f"would write into: {args.output}",
