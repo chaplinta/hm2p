@@ -920,7 +920,8 @@ page is in its "Summary and assessment" section.
 The spikes page (`docs/qc/qc-spikes.html`) and the three results pages
 (`docs/results-penk-vs-nonpenk.html`, `docs/results-rsp-all-cells.html`,
 `docs/results-rsp-maze-exploration.html`) described outputs of the earlier
-ROIs and were removed; the spikes page is a short notice until stage 4 has
+ROIs and were removed (the first is back since 2026-12-26 with its slice and
+atlas parts only); the spikes page is a short notice until stage 4 has
 been run again. The sync page is kept: its checks concern timing and do not
 depend on the ROIs. `metadata/roi_curation.csv` refers to the earlier ROIs
 and does not apply to the new ones.

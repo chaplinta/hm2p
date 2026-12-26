@@ -1,4 +1,4 @@
-<title>Penk+ RSP neurons in the maze</title>
+<!--IN-VIVO--><title>Penk+ RSP neurons in the maze</title><!--/IN-VIVO--><!--NO-IN-VIVO--><title>Penk+ RSP neurons: slices and atlas</title><!--/NO-IN-VIVO-->
 <meta name="description" content="Results of the Penk+ vs Penk-CamKII+ retrosplenial cortex comparison: intrinsic physiology, calcium event signature, running and light coupling.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -190,6 +190,7 @@ tr.pick[aria-selected="true"] td { background: var(--soft); }
   <nav class="toc" aria-label="Contents">
     <div class="toc-label">Contents</div>
     <ol>
+<!--IN-VIVO-->
       <li><a href="#summary">Summary</a></li>
       <li><a href="#data">Data</a></li>
       <li class="toc-part">Part 1 · Cells</li>
@@ -211,6 +212,13 @@ tr.pick[aria-selected="true"] td { background: var(--soft); }
       <li><a href="#interpretation">Interpretation</a></li>
       <li><a href="#limits">Limitations</a></li>
       <li><a href="#next">Next steps</a></li>
+<!--/IN-VIVO-->
+<!--NO-IN-VIVO-->
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#allen">Allen atlas data</a></li>
+      <li><a href="#physiology">Ex vivo cells</a></li>
+      <li><a href="#limits">Limitations</a></li>
+<!--/NO-IN-VIVO-->
       <li><a href="#methods">Methods and references</a></li>
     </ol>
   </nav>
@@ -218,14 +226,25 @@ tr.pick[aria-selected="true"] td { background: var(--soft); }
   <main>
     <header class="top">
       <div class="eyebrow">hm2p · retrosplenial cortex · cell-type comparison</div>
+<!--IN-VIVO-->
       <h1>Penk+ and Penk⁻CamKII+ neurons in the Rosenberg maze</h1>
       <p class="meta">Two-photon GCaMP7f imaging in freely moving mice, 1 min light / 1 min dark, plus ex vivo whole-cell recordings. Analyses run 2026-09-25 to 2026-10-02. Exploratory results, not peer reviewed. Build __BUILD__.</p>
       <div class="legend" aria-label="Colour key">
         <span><i class="dot penk"></i>Penk+ (Cre-ON, 11 animals)</span>
         <span><i class="dot nonpenk"></i>Penk⁻CamKII+ (Cre-OFF, 4 animals)</span>
       </div>
+<!--/IN-VIVO-->
+<!--NO-IN-VIVO-->
+      <h1>Penk+ neurons in retrosplenial cortex: slice recordings and atlas data</h1>
+      <p class="meta">Ex vivo whole-cell recordings (37 cells, 6 mice) and Allen atlas transcriptomics. Exploratory results, not peer reviewed. Build __BUILD__.</p>
+      <div class="legend" aria-label="Colour key">
+        <span><i class="dot penk"></i>Penk+ (tdTomato-positive)</span>
+        <span><i class="dot nonpenk"></i>Penk⁻ (tdTomato-negative neighbours)</span>
+      </div>
+<!--/NO-IN-VIVO-->
     </header>
 
+<!--IN-VIVO-->
     <div class="pending" role="note">
       <span class="tag lean">Data status</span>
       <p><strong>2026-11-06: data re-run after the 2026-10 QC fixes.</strong> All 26 sessions now use FISSA neuropil subtraction (previously 9 Penk sessions used a fixed coefficient), so Penk+ and Penk⁻CamKII+ are processed identically. Head direction, Suite2p ROIs (true ~9.6 Hz frame rate), CASCADE units and spike-signal MI binning were also corrected. Figures and data-driven tables are from the re-run. Main changes: the event-amplitude and inferred-rate differences are gone, the running and light composites are no longer significant across animals, and the larger dark loss of AHV modulation in Penk⁻ is not present. Hand-typed numbers that could not be recomputed are marked.</p>
@@ -253,7 +272,7 @@ tr.pick[aria-selected="true"] td { background: var(--soft); }
             <tr><td>Animals imaged</td><td class="num">11</td><td class="num">4</td></tr>
             <tr><td>Non-excluded sessions</td><td class="num">16</td><td class="num">7</td></tr>
             <tr><td>Soma ROIs</td><td class="num">314</td><td class="num">155</td></tr>
-            <tr><td>Ex vivo cells (layer 2/3, mostly dysgranular RSP)</td><td class="num">23</td><td class="num">14</td></tr>
+            <tr><td>Ex vivo cells (RSP, mostly layer 2/3 where recorded; Penk⁻ cells are unlabelled neighbours, not Penk⁻CamKII+)</td><td class="num">23</td><td class="num">14</td></tr>
           </tbody>
         </table>
       </div>
@@ -438,7 +457,23 @@ tr.pick[aria-selected="true"] td { background: var(--soft); }
       <p class="caption">Hand-typed numbers in these notes were not recomputed after the 2026-11 re-run; the table and figures above are current.</p>
       <p class="caption">The transcriptomic side of this question is answered with Allen atlas data in the next section.</p>
     </section>
+<!--/IN-VIVO-->
+<!--NO-IN-VIVO-->
+    <div class="pending" role="note">
+      <span class="tag lean">Data status</span>
+      <p><strong>The in vivo results are not on this page.</strong> The two-photon part (calcium events, running, light and maze analyses) was made from ROIs that were replaced on 2026-12-13, and it has not been made again from the current ones. It was taken down then and can return once it has. The two parts here do not depend on the ROIs. The slice recordings were corrected on 2026-12-25; the atlas data are from October 2026.</p>
+    </div>
 
+    <section id="summary">
+      <h2>Summary</h2>
+      <p class="finding">In slices, Penk+ cells probably fire faster than their Penk⁻ neighbours, but the recordings do not establish it. In the Allen atlases, Penk is concentrated in two layer 2/3 cell types and is more common in dysgranular than in granular RSP.</p>
+      <ul class="findings">
+        <li><span class="tag lean">Slices</span><span>Over 37 cells, Penk+ cells reach more spikes per step (21 vs 13.5) and start with a shorter interval (15 vs 54 ms). Both hold inside the one mouse that gave both types (3 vs 6 cells). The other five mice each gave one type only.</span></li>
+        <li><span class="tag null">Slices</span><span>Input resistance, rheobase and adaptation do not differ inside that mouse, so there is no support for Penk+ cells being smaller or adapting more. Dendritic morphology shows no evidence of a difference.</span></li>
+        <li><span class="tag within">Atlas</span><span>Penk is graded within the types that express it, and is anti-correlated with Cxcl14, the marker of the low-rheobase RSP neurons.</span></li>
+      </ul>
+    </section>
+<!--/NO-IN-VIVO-->
     <section id="allen">
       <h2>What the Allen atlases say about Penk in RSP</h2>
       <p class="finding">In Allen's single-cell and spatial atlases, Penk in RSP layer 2/3 excitatory neurons is concentrated in two transcriptomic types and in dysgranular RSP, anti-correlated with the low-rheobase marker Cxcl14, and graded rather than on/off within the cells that express it.</p>
@@ -480,7 +515,7 @@ tr.pick[aria-selected="true"] td { background: var(--soft); }
 
     <section id="physiology">
       <h2>Ex vivo cells</h2>
-      <p class="finding">Penk+ cells fire narrower spikes, reach higher maximal rates, and start with a fast burst that then slows.</p>
+      <p class="finding">Penk+ cells reach higher maximal rates, start firing with a shorter first interval and have narrower spikes. This is suggestive: only one mouse gave both cell types.</p>
       <div class="chart-block">
         <div class="chart-head">
           <span class="chart-title" id="patch-title">Patched cells by mouse</span>
@@ -491,24 +526,28 @@ tr.pick[aria-selected="true"] td { background: var(--soft); }
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Measure (cell medians)</th><th>Penk+</th><th>Penk⁻</th><th>Cliff's δ</th><th>Cell p</th><th>Animal perm p</th></tr></thead>
+          <thead><tr><th>Measure (cell medians)</th><th>Penk+</th><th>Penk⁻</th><th>Cliff's δ</th><th>Cell p</th><th>Mixed mouse, + / −</th><th>δ</th><th>Exact p</th></tr></thead>
           <tbody>
-            <tr><td>Spike half-width (ms)</td><td class="num">1.8</td><td class="num">2.45</td><td class="num">−0.78</td><td class="num">&lt;0.001</td><td class="num">—</td></tr>
-            <tr><td>Maximum spikes per sweep</td><td class="num">20</td><td class="num">13.5</td><td class="num">+0.69</td><td class="num">&lt;0.001</td><td class="num">0.14</td></tr>
-            <tr><td>Input resistance (MΩ)</td><td class="num">150</td><td class="num">119</td><td class="num">+0.37</td><td class="num">ns</td><td class="num">0.23</td></tr>
-            <tr><td>Rheobase (pA)</td><td class="num">70</td><td class="num">90</td><td class="num">−0.30</td><td class="num">ns</td><td class="num">—</td></tr>
-            <tr><td>Last / first ISI, ≥ 6-spike sweep</td><td class="num">3.2</td><td class="num">1.9</td><td class="num">+0.62</td><td class="num">0.002</td><td class="num">0.26</td></tr>
-            <tr><td>Adaptation index</td><td class="num">0.088</td><td class="num">0.051</td><td class="num">+0.48</td><td class="num">0.017</td><td class="num">0.13</td></tr>
-            <tr><td>First ISI, max-spike sweep (ms)</td><td class="num">15</td><td class="num">35</td><td class="num">−0.68</td><td class="num">&lt;0.001</td><td class="num">0.14</td></tr>
+            <tr><td>Maximum spikes in a 1 s step</td><td class="num">21</td><td class="num">13.5</td><td class="num">+0.76</td><td class="num">&lt;0.001</td><td class="num">20 / 14.5</td><td class="num">+1.00</td><td class="num">0.024</td></tr>
+            <tr><td>First ISI, 100 pA above the first spiking step (ms)</td><td class="num">15</td><td class="num">54</td><td class="num">−0.93</td><td class="num">&lt;0.001</td><td class="num">18 / 54</td><td class="num">−0.89</td><td class="num">0.048</td></tr>
+            <tr><td>Spike threshold (mV)</td><td class="num">−39.3</td><td class="num">−35.5</td><td class="num">−0.68</td><td class="num">&lt;0.001</td><td class="num">−38.4 / −34.1</td><td class="num">−0.89</td><td class="num">0.048</td></tr>
+            <tr><td>Spike half-width (ms)</td><td class="num">1.75</td><td class="num">2.38</td><td class="num">−0.81</td><td class="num">&lt;0.001</td><td class="num">1.92 / 2.16</td><td class="num">−0.78</td><td class="num">0.10</td></tr>
+            <tr><td>Capacitance (pF)</td><td class="num">88</td><td class="num">142</td><td class="num">−0.54</td><td class="num">0.007</td><td class="num">122 / 140</td><td class="num">−0.33</td><td class="num">0.55</td></tr>
+            <tr><td>Input resistance (MΩ)</td><td class="num">172</td><td class="num">156</td><td class="num">+0.19</td><td class="num">0.36</td><td class="num">148 / 139</td><td class="num">−0.11</td><td class="num">0.90</td></tr>
+            <tr><td>Rheobase (pA)</td><td class="num">70</td><td class="num">90</td><td class="num">−0.32</td><td class="num">0.11</td><td class="num">90 / 90</td><td class="num">−0.11</td><td class="num">0.88</td></tr>
+            <tr><td>Last / first ISI, ≥ 6-spike sweep</td><td class="num">3.2</td><td class="num">1.9</td><td class="num">+0.62</td><td class="num">0.002</td><td class="num">2.0 / 1.9</td><td class="num">+0.11</td><td class="num">0.90</td></tr>
+            <tr><td>Adaptation index, same sweep</td><td class="num">0.088</td><td class="num">0.051</td><td class="num">+0.48</td><td class="num">0.017</td><td class="num">0.049 / 0.044</td><td class="num">+0.22</td><td class="num">0.71</td></tr>
           </tbody>
         </table>
       </div>
       <div class="prose">
-        <p>Four mice gave only Penk+ cells, one only Penk⁻ cells and one both, so the animal-level comparison is effectively 5 vs 2 mice and cannot reach p below about 0.13. The cell-level effects are large but cannot be separated from mouse identity.</p>
-        <p><strong>Not the low-rheobase type.</strong> The phenotype moves in the direction of the RSP low-rheobase cells of Brennan et al. (2020), but those cells barely adapt, whereas Penk+ cells adapt more than Penk⁻ cells, and absolute values are far apart (input resistance 150 vs ~400 MΩ, half-width 1.8 vs ~0.55 ms). The working description is a smaller, narrower-spiking layer 2/3 pyramid that fires a burst and then adapts.</p>
+        <p>Four mice gave only Penk+ cells, one only Penk⁻ cells and one both (3 Penk+, 6 Penk⁻). The cell-level effects cannot be separated from mouse identity; the last three columns are the one mouse with both types, where the smallest possible p is 0.024. Corrected 2026-12-25 from the patching review (docs/patching-review).</p>
+        <p><strong>Not shown: smaller cells, stronger adaptation.</strong> Input resistance does not differ once its baseline is measured before the step, capacitance differs only weakly inside the mixed mouse, and dendritic tree size followed how much of each cell was imaged. Penk+ cells adapt more over all cells but not inside the mixed mouse.</p>
+        <p><strong>Low-rheobase type: not supported.</strong> Absolute values are far from the RSP low-rheobase cells of Brennan et al. (2020) (input resistance 172 vs ~400 MΩ, half-width 1.75 vs ~0.55 ms), and most patched cells with a recorded location are in dysgranular RSP. The working description is a layer 2/3 pyramid that fires faster from the start of a step and reaches a higher maximal rate than its Penk⁻ neighbours.</p>
       </div>
     </section>
 
+<!--IN-VIVO-->
     <header class="part" id="animals">
       <div class="eyebrow">Part 2</div>
       <h2>Animal level</h2>
@@ -673,7 +712,7 @@ tr.pick[aria-selected="true"] td { background: var(--soft); }
       <ul class="plain">
         <li><strong>Penk+ as a sparse, sustained run-state population.</strong> Seconds-long events that coincide with running, follow the run/still state and persist through a run fit cells that report "the animal is running" rather than a continuous variable. In the maze the signal does not depend on where the run goes, and a 3 s event usually spans several 1–2 s corridor runs, so it marks a bout of travelling rather than a single corridor.</li>
         <li><strong>Penk⁻CamKII+ as more visually coupled.</strong> This fits a mixture of excitatory types that includes cells receiving visual or landmark input, as reported for dysgranular RSP (Jacob et al. 2017). Because the composites were defined post hoc and the groups were labelled with different constructs, this is a lead to confirm.</li>
-        <li><strong>Burst firing and enkephalin (speculative).</strong> Burst-then-adapt firing produces clustered spikes at the start of a drive, the mode generally needed for neuropeptide release, so Penk+ cells could release enkephalin during runs. Nothing here measures peptide release.</li>
+        <li><strong>Burst firing and enkephalin (speculative).</strong> A short first interval produces clustered spikes at the start of a drive, the mode generally needed for neuropeptide release, so Penk+ cells could release enkephalin during runs. Nothing here measures peptide release.</li>
       </ul>
     </section>
 
@@ -682,7 +721,7 @@ tr.pick[aria-selected="true"] td { background: var(--soft); }
       <ul class="plain">
         <li>11 vs 4 animals; most between-group results lean consistently without being significant alone.</li>
         <li>Different constructs (Cre-ON vs Cre-OFF) and a twofold brightness difference; brightness-dependent measures and the light composite are not controlled for construct.</li>
-        <li>Ex vivo cell types come from largely separate mice (effectively 5 vs 2).</li>
+        <li>Ex vivo cell types come from largely separate mice (effectively 5 vs 2); one mouse has both (3 vs 6 cells).</li>
         <li>CASCADE was trained on other cell types; inferred rates partly track brightness.</li>
         <li>Composites are exploratory, and some measures share data (light-on/off from the same transitions; speed and movement during the same events).</li>
         <li>Running and visual flow are confounded in a freely moving animal.</li>
@@ -700,7 +739,19 @@ tr.pick[aria-selected="true"] td { background: var(--soft); }
         <li>Construct-matched labelling (same promoter and indicator, or dual colour in one animal) to remove the brightness confound.</li>
       </ol>
     </section>
-
+<!--/IN-VIVO-->
+<!--NO-IN-VIVO-->
+    <section id="limits">
+      <h2>Limitations</h2>
+      <ul class="plain">
+        <li>Four mice gave only Penk+ cells and one only Penk⁻ cells, so differences over all cells cannot be separated from mouse, recording day or age. The comparison inside one mouse rests on 3 Penk+ cells.</li>
+        <li>Penk⁻ slice cells are unlabelled neighbours in a reporter mouse, not the virus-labelled Penk⁻CamKII+ population imaged in vivo.</li>
+        <li>Layer is not recorded for the mouse with both types. Soma depths of the two types overlap.</li>
+        <li>Atlas detection rates differ between methods and gene panels; compare within a data set.</li>
+        <li>Two or three more mice with both cell types recorded on the same day would settle the slice comparison.</li>
+      </ul>
+    </section>
+<!--/NO-IN-VIVO-->
     <section id="methods">
       <h2>Methods and references</h2>
       <details>
@@ -709,6 +760,7 @@ tr.pick[aria-selected="true"] td { background: var(--soft); }
           <table>
             <thead><tr><th>Analysis</th><th>Code</th><th>Runner</th></tr></thead>
             <tbody>
+<!--IN-VIVO-->
               <tr><td>Event kinetics, feature table</td><td class="path">hm2p.analysis.cell_features</td><td class="path">run_celltype_programme.py h2</td></tr>
               <tr><td>Indicator and expression controls</td><td class="path">hm2p.analysis.indicator_controls</td><td class="path">run_celltype_programme.py ctl</td></tr>
               <tr><td>Light transitions</td><td class="path">hm2p.analysis.transitions</td><td class="path">run_celltype_programme.py h5</td></tr>
@@ -718,8 +770,13 @@ tr.pick[aria-selected="true"] td { background: var(--soft); }
               <tr><td>Egocentric coding</td><td class="path">hm2p.analysis.egocentric</td><td class="path">run_celltype_programme.py ego</td></tr>
               <tr><td>Temporal context</td><td class="path">hm2p.analysis.temporal_context</td><td class="path">run_celltype_programme.py tctx</td></tr>
               <tr><td>Composite scores</td><td>—</td><td class="path">run_celltype_composites.py</td></tr>
-              <tr><td>Ex vivo adaptation</td><td class="path">hm2p.patching.adaptation</td><td class="path">run_patching_adaptation.py</td></tr>
+<!--/IN-VIVO-->
+              <tr><td>Slice metrics and statistics</td><td class="path">docs/patching-review/ephys.html</td><td class="path">patching_review_ephys.py, patching_review_stats.py</td></tr>
+              <tr><td>Slice adaptation (first sweep with ≥ 6 spikes)</td><td class="path">hm2p.patching.adaptation</td><td class="path">run_patching_adaptation.py</td></tr>
+              <tr><td>Allen atlas data</td><td>—</td><td class="path">allen_penk_query.py, make_penk_allen.py</td></tr>
+<!--IN-VIVO-->
               <tr><td>Animal-level statistics, LOAO</td><td class="path">hm2p.analysis.mixed_stats</td><td>all runners</td></tr>
+<!--/IN-VIVO-->
             </tbody>
           </table>
         </div>
@@ -730,18 +787,24 @@ tr.pick[aria-selected="true"] td { background: var(--soft); }
         <div>
           <ul class="plain refs">
             <li>Brennan EKW, Sudhakar SK, Jedrasiak-Cape I, John TT, Ahmed OJ. 2020. "Hyperexcitable Neurons Enable Precise and Persistent Information Encoding in the Superficial Retrosplenial Cortex." Cell Reports 30:1598–1612. doi:10.1016/j.celrep.2019.12.093</li>
+<!--IN-VIVO-->
             <li>Jacob PY, Casali G, Spieser L, Page H, Overington D, Jeffery K. 2017. "An independent, landmark-dominated head-direction signal in dysgranular retrosplenial cortex." Nature Neuroscience 20:173–175. doi:10.1038/nn.4465</li>
             <li>Rupprecht P et al. 2021. "A database and deep learning toolbox for noise-optimized, generalized spike inference from calcium imaging." Nature Neuroscience 24:1324–1337. doi:10.1038/s41593-021-00895-5</li>
             <li>Rubin A, Geva N, Sheintuch L, Ziv Y. 2015. "Hippocampal ensemble dynamics timestamp events in long-term memory." eLife 4:e12247. doi:10.7554/eLife.12247</li>
             <li>Okun M et al. 2015. "Diverse coupling of neurons to populations in sensory cortex." Nature 521:511–515. doi:10.1038/nature14273</li>
             <li>Chaudhuri R, Gerçek B, Pandey B, Peyrache A, Fiete I. 2019. "The intrinsic attractor manifold and population dynamics of a canonical cognitive circuit across waking and sleep." Nature Neuroscience 22:1512–1520. doi:10.1038/s41593-019-0460-x</li>
             <li>Rosenberg M, Zhang T, Perona P, Meister M. 2021. "Mice in a labyrinth show rapid learning, sudden insight, and efficient exploration." eLife 10:e66175. doi:10.7554/eLife.66175</li>
+<!--/IN-VIVO-->
+            <li>Yao Z et al. 2023. "A high-resolution transcriptomic and spatial atlas of cell types in the whole mouse brain." Nature 624:317–332. doi:10.1038/s41586-023-06812-z</li>
+            <li>Zhang M et al. 2023. "Molecularly defined and spatially resolved cell atlas of the whole mouse brain." Nature 624:343–354. doi:10.1038/s41586-023-06808-9</li>
+            <li>Scala F et al. 2021. "Phenotypic variation of transcriptomic cell types in mouse motor cortex." Nature 598:144–150. doi:10.1038/s41586-020-2907-3</li>
+            <li>Gouwens NW et al. 2019. "Classification of electrophysiological and morphological neuron types in the mouse visual cortex." Nature Neuroscience 22:1182–1195. doi:10.1038/s41593-019-0417-0</li>
           </ul>
         </div>
       </details>
     </section>
 
-    <footer>Generated from the hm2p repository. Numbers in tables come from the analysis programme reports; charts are recomputed from animal medians.</footer>
+    <footer>Generated from the hm2p repository.</footer>
   </main>
 </div>
 
@@ -832,24 +895,27 @@ const state = {};
 // ---- 1. patching
 const PATCH_SYMBOLS = ["circle", "square", "diamond", "triangle-up", "cross", "x", "star"];
 function drawPatch(key) {
-  const d = DATA.patching_adaptation, p = d.panels[key];
+  const d = DATA.patching_review, p = d.panels[key];
   const mice = [...new Set(d.cells.map(c => c.animal_id))].sort();
+  const name = { penk: "Penk+", nonpenk: "Penk⁻" }, shapes = [];
   const traces = GROUPS.map((g, gi) => {
     const pts = d.cells.filter(c => c.celltype === g && c[key] !== null && !Number.isNaN(c[key]));
+    shapes.push({ type: "line", x0: gi - 0.26, x1: gi + 0.26, y0: p.median[g], y1: p.median[g], line: { width: 2.5, color: colorOf(g) } });
+    const mixed = pts.map(c => c.animal_id === d.mixed_mouse);
     return {
       type: "scatter", mode: "markers",
       x: pts.map((c, i) => gi + jitter(i, pts.length)), y: pts.map(c => c[key]),
-      marker: { size: 10, color: colorOf(g), opacity: 0.85, symbol: pts.map(c => PATCH_SYMBOLS[mice.indexOf(c.animal_id) % PATCH_SYMBOLS.length]), line: { width: 1, color: css("--surface") } },
+      marker: { size: mixed.map(m => m ? 13 : 9), color: colorOf(g), opacity: 0.85, symbol: pts.map(c => PATCH_SYMBOLS[mice.indexOf(c.animal_id) % PATCH_SYMBOLS.length]), line: { width: mixed.map(m => m ? 2.5 : 1), color: mixed.map(m => css(m ? "--ink" : "--surface")) } },
       customdata: pts.map(c => [c.animal_id, c.cell_index]),
-      hovertemplate: "mouse %{customdata[0]}<br>cell %{customdata[1]}<br>%{y:.3g}<extra>" + LABEL[g] + "</extra>",
+      hovertemplate: "mouse %{customdata[0]}<br>cell %{customdata[1]}<br>%{y:.3g}<extra>" + name[g] + "</extra>",
     };
   });
-  const layout = baseLayout();
+  const layout = baseLayout({ shapes });
   layout.xaxis = Object.assign(layout.xaxis, { tickvals: [0, 1], ticktext: ["Penk+", "Penk⁻"], range: [-0.6, 1.6], showgrid: false, fixedrange: true });
-  layout.yaxis = Object.assign(layout.yaxis, { title: { text: p.label, font: { size: 13 } }, type: key === "matched_sfa_ratio" ? "log" : "linear" });
+  layout.yaxis = Object.assign(layout.yaxis, { title: { text: p.label, font: { size: 13 } } });
   Plotly.react("plot-patch", traces, layout, CONFIG);
   document.getElementById("patch-caption").textContent =
-    `${p.n_cells.penk} Penk+ and ${p.n_cells.nonpenk} Penk⁻ cells; marker shape = mouse. Cliff's δ on cells ${fmt(p.cliffs_delta_cells)}; this cannot be separated from mouse identity.`;
+    `${p.n.penk} Penk+ and ${p.n.nonpenk} Penk⁻ cells; marker shape = mouse, line = median. Large outlined markers are the one mouse with both types. Cliff's δ over all cells ${fmt(p.delta_all)} (cannot be separated from mouse); inside that mouse ${fmt(p.delta_within)}, exact ${fmtP(p.p_within)}.`;
 }
 
 // ---- 2. events
@@ -1234,7 +1300,7 @@ function drawAllen() {
   const shades = [css("--penk"), css("--muted"), css("--nonpenk"), css("--ink")];
   const t = dsets.map((ds, i) => ({ type: "bar", name: ds, x: subs, y: subs.map(sv => { const r = sd.find(q => q.dataset === ds && q.rsp_subdivision === sv); return r ? 100 * r.frac_expressing : null; }),
     marker: { color: shades[i % shades.length] }, hovertemplate: "%{x}: %{y:.0f} %<extra>" + ds + "</extra>" }));
-  const lay = baseLayout({ barmode: "group", showlegend: true, legend: { orientation: "h", y: 1.12, x: 0, font: { size: 11, color: css("--muted") } } });
+  const lay = baseLayout({ barmode: "group", showlegend: true, legend: { orientation: "h", y: -0.14, yanchor: "top", x: 0, font: { size: 11, color: css("--muted") } } });
   lay.yaxis = Object.assign(lay.yaxis, { title: { text: "% expressing Penk", font: { size: 13 } } });
   Plotly.react("plot-al-sd", t, lay, CONFIG);
   const g = A.genes || {};
@@ -1254,35 +1320,41 @@ function fillAllen() {
   const sil = A.tenx.silverman_p;
   const pts = [
     `<li><strong>Two types carry most of it.</strong> Penk is detected in about half of the neurons of two L2/3 IT supertypes and in few of the largest RSP type; together the two hold most Penk-expressing cells. So Penk partly marks a transcriptomic type.</li>`,
-    `<li><strong>Graded within those types.</strong> Among expressing cells, Penk level has one mode (Silverman p = ${fmt(sil)}), and even in the richest type only about half the cells express it. The transcriptomic picture is a type boundary with a graded level on top, matching the in vivo finding that Penk+ cells are a shifted, broader distribution rather than a separate cluster.</li>`,
-    `<li><strong>Not the low-rheobase cells.</strong> Penk is anti-correlated with Cxcl14 (ρ = ${fmt(mk.Cxcl14)}), the marker of the low-rheobase RSP neurons (Brennan et al. 2020), consistent with the ex vivo data that Penk+ cells adapt and are not that type.</li>`,
+    `<li><strong>Graded within those types.</strong> Among expressing cells, Penk level has one mode (Silverman p = ${fmt(sil)}), and even in the richest type only about half the cells express it. The transcriptomic picture is a type boundary with a graded level on top, which leaves room for a shifted, broader distribution rather than a separate cluster.</li>`,
+    `<li><strong>Not the low-rheobase cells.</strong> Penk is anti-correlated with Cxcl14 (ρ = ${fmt(mk.Cxcl14)}), the marker of the low-rheobase RSP neurons (Brennan et al. 2020), consistent with the ex vivo data, where Penk+ cells are far from that type's absolute values.</li>`,
     `<li><strong>Superficial-type markers rise with Penk.</strong> Lamp5 (ρ = ${fmt(mk.Lamp5)}), Stard8 (${fmt(mk.Stard8)}) and Calb1 (${fmt(mk.Calb1)}) increase with Penk; Cux2 slightly decreases (${fmt(mk.Cux2)}). In the spatial data Penk barely changes with layer label (ρ ${rho("layer_ordinal")}), so this is cell identity more than depth within layer 2/3.</li>`,
     `<li><strong>Dysgranular and anterior-dorsal.</strong> Penk-expressing L2/3 IT neurons are more common in dysgranular RSP than granular RSP in every spatial dataset, and Penk increases toward anterior (ρ with CCF anterior-posterior ${rho("x_ccf")}), dorsal (${rho("y_ccf")}) and medial (${rho("ccf_ml_from_midline")}) RSP. Imaging site within RSP could therefore affect which cells were labelled; site is not recorded per session here.</li>`,
   ];
   document.getElementById("allen-points").innerHTML = pts.join("");
   const ps = (A.patchseq && A.patchseq.l23it) || [];
-  document.querySelector("#al-ps-table tbody").innerHTML = [...ps].sort((a, b) => a.p - b.p).map(r =>
+  document.querySelector("#al-ps-table tbody").innerHTML = [...ps].filter(r => r.n).sort((a, b) => a.p - b.p).map(r =>
     `<tr><td>${NICE[r.variable] || r.variable}</td><td class="num">${r.n}</td><td class="num">${fmt(r.rho)}</td><td class="num">${pTxt(r.p)}</td><td class="num">${pTxt(r.q_bh)}</td></tr>`).join("");
   const ct = A.patchseq && A.patchseq.ctdb_penk_cre;
   if (ct && ct.n_cells !== undefined) {
     const where = Object.entries(ct.structures).map(([k, v]) => `${k} (${v})`).join(", ");
-    document.getElementById("al-ctdb").innerHTML = `<p class="caption"><strong>Allen Cell Types Database.</strong> Only ${ct.n_cells} spiny neurons were recorded from the Penk-IRES2-Cre line, all in layer 6a: ${where}. None is in layer 2/3, so they do not inform the cells imaged here; against ${ct.n_other_spiny} spiny neurons from other lines, none of their intrinsic properties differed (all FDR &gt; 0.3).</p>`;
+    document.getElementById("al-ctdb").innerHTML = `<p class="caption"><strong>Allen Cell Types Database.</strong> Only ${ct.n_cells} spiny neurons were recorded from the Penk-IRES2-Cre line, all in layer 6a: ${where}. None is in layer 2/3, so they do not inform the cells studied here; against ${ct.n_other_spiny} spiny neurons from other lines, none of their intrinsic properties differed (all FDR &gt; 0.3).</p>`;
   }
 }
 
 function renderAll() {
   if (!window.Plotly || !DATA) return;
   const jobs = [
-    () => drawCell(state["cell-measure"]), drawRunScatter, drawFracSig, drawMaze, drawMazeDur, drawMazeZ, drawSpecific, drawRunTurn, drawAllen, () => drawShift(state["sf-measure"]), drawAxes,
-    () => drawPatch(state["patch-seg"]), () => drawEv(state["ev-seg"]), () => drawEta(state["eta-seg"]), drawDz,
+    drawAllen, () => drawPatch(state["patch-seg"]),
+    /*IN-VIVO*/
+    () => drawCell(state["cell-measure"]), drawRunScatter, drawFracSig, drawMaze, drawMazeDur, drawMazeZ, drawSpecific, drawRunTurn, () => drawShift(state["sf-measure"]), drawAxes,
+    () => drawEv(state["ev-seg"]), () => drawEta(state["eta-seg"]), drawDz,
     () => drawRs(state["rs-seg"]), drawLt, () => drawLa(state["la-seg"]), () => drawCp(state["cp-seg"]),
+    /*/IN-VIVO*/
   ];
   // One failing chart must not stop the others from drawing.
   jobs.forEach(job => { try { job(); } catch (err) { console.error(err); } });
 }
 
 function init() {
-  const P = DATA.patching_adaptation.panels, E = DATA.event_kinetics.panels, R = DATA.running_state.panels, L = DATA.light_transitions.panels;
+  fillAllen();
+  segmented("patch-seg", Object.entries(DATA.patching_review.panels).map(([k, p]) => [k, p.short]), drawPatch, Object.keys(DATA.patching_review.panels)[0]);
+  state["patch-seg"] = Object.keys(DATA.patching_review.panels)[0];
+  /*IN-VIVO*/
   state["cell-seg"] = "running"; state["cell-measure"] = "step_index";
   segmented("cell-seg", Object.entries(DATA.cell_level.sections).map(([k, v]) => [k, v.split(",")[0].replace("Head direction", "HD and other")]), sec => { fillCellSelect(sec); drawCell(state["cell-measure"]); }, state["cell-seg"]);
   fillCellSelect(state["cell-seg"]);
@@ -1290,11 +1362,8 @@ function init() {
   buildCellTable();
   buildMazeTable();
   fillRunTurn();
-  fillAllen();
   state["sf-measure"] = "running_axis";
   fillContinuumText();
-  state["patch-seg"] = "matched_sfa_ratio";
-  segmented("patch-seg", [["matched_sfa_ratio", "Adaptation"], ["matched_first_isi_ms", "First ISI"], ["max_n_spikes", "Max spikes"]], drawPatch, state["patch-seg"]);
   state["ev-seg"] = "ev_mean_duration_s";
   segmented("ev-seg", [["ev_mean_duration_s", "Duration"], ["ev_mean_iei_s", "Interval"], ["iso_decay_s", "Isolated decay"], ["ev_mean_amplitude", "Amplitude"], ["f_baseline", "Brightness"]], drawEv, state["ev-seg"]);
   state["eta-seg"] = "speed_cm_s";
@@ -1305,6 +1374,7 @@ function init() {
   segmented("la-seg", [["dtl_late_amplitude", "Lights on"], ["ltd_early_amplitude", "Lights off"]], drawLa, state["la-seg"]);
   state["cp-seg"] = "running";
   segmented("cp-seg", [["running", "Running"], ["light", "Light"]], drawCp, state["cp-seg"]);
+  /*/IN-VIVO*/
   renderAll();
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", renderAll);
   new MutationObserver(renderAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });

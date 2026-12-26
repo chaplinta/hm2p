@@ -373,7 +373,11 @@ See [plan-penk-vs-nonpenk.md](plan-penk-vs-nonpenk.md). Implemented in
 - `fdr_correct()` no longer requires statsmodels (numpy Benjamini-Hochberg
   fallback with identical results).
 
-Patching data: `hm2p.patching.statistics.cluster_permutation_comparison()`
-permutes labels within animal (both cell types are recorded in each mouse) and
-`animal_level_comparison()` pairs by animal; the existing cell-level
+Patching data (corrected 2026-12-25): only one of the six mice has both cell
+types (3 Penk+, 6 Penk⁻), so neither animal-level tool works as intended.
+`hm2p.patching.statistics.cluster_permutation_comparison()` permutes labels within
+animal and can therefore only move those nine cells, while the other 28 stay
+fixed; a high p from it is not evidence of no difference. `animal_level_comparison()`
+pairs by animal and has one pair. Report the comparison inside the mixed mouse
+(exact test) next to the pooled one, as in `scripts/patching_review_stats.py`; the cell-level
 Mann-Whitney table is descriptive only.
