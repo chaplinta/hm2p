@@ -1,28 +1,31 @@
 """Save and load analysis results to/from HDF5.
 
-Persists per-cell analysis results for every signal type (dff, deconv, events)
+Persists per-cell analysis results for every signal type (dff, events, spikes)
 so that conclusions can be compared across calcium measures without
 re-running the analysis.
 
 Output format: analysis.h5
     /{signal_type}/activity/{metric}           (n_rois,)
-    /{signal_type}/hd/{condition}/tuning_curve  (n_rois, n_bins)
+    /{signal_type}/hd/bin_centers               (n_bins,)
+    /{signal_type}/hd/{condition}/tuning_curves (n_rois, n_bins)
     /{signal_type}/hd/{condition}/mvl           (n_rois,)
-    /{signal_type}/hd/{condition}/pd            (n_rois,)
-    /{signal_type}/hd/{condition}/width         (n_rois,)
+    /{signal_type}/hd/{condition}/preferred_direction (n_rois,)
+    /{signal_type}/hd/{condition}/tuning_width  (n_rois,)
     /{signal_type}/hd/{condition}/p_value       (n_rois,)
     /{signal_type}/hd/{condition}/significant   (n_rois,)
     /{signal_type}/hd/comparison/{metric}       (n_rois,)
-    /{signal_type}/place/{condition}/rate_map    list of 2D arrays
-    /{signal_type}/place/{condition}/si          (n_rois,)
-    /{signal_type}/place/{condition}/coherence   (n_rois,)
+    /{signal_type}/place/{condition}/spatial_info      (n_rois,)
+    /{signal_type}/place/{condition}/spatial_coherence (n_rois,)
     /{signal_type}/place/{condition}/sparsity    (n_rois,)
     /{signal_type}/place/{condition}/p_value     (n_rois,)
+    /{signal_type}/place/{condition}/significant (n_rois,)
     /{signal_type}/place/comparison/correlation  (n_rois,)
     /{signal_type}/gain/{metric}                 (n_rois,)  — H-N12
     /{signal_type}/junction/{metric}             (n_rois,)  — H-N13
-    /bin_centers_hd                              (n_bins,)
     /params/*                                    analysis parameters as attrs
+
+``significant`` is ``p_value < alpha`` for that cell alone. It is not corrected for
+the number of cells: 5 % of untuned cells have it. Rate maps are not stored.
 """
 
 from __future__ import annotations

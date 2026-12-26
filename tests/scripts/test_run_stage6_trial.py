@@ -134,3 +134,20 @@ def test_transients_of_a_sync_file_reach_the_analysis(tmp_path: Path) -> None:
     masks, onsets, source = event_inputs(sync, 2, 50)
     assert source == "transients"
     assert np.array_equal(masks, tm) and np.flatnonzero(onsets[1]).tolist() == [10]
+
+
+def test_session_with_failed_sync_gets_the_reason_instead_of_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sync_dir, out = tmp_path / "sync", tmp_path / "out"
+    sync_dir.mkdir()
+    with h5py.File(sync_dir / f"{EXP}.sync.h5", "w") as f:
+        f.attrs["sync_status"] = "FAILED_TEMPORAL_OVERLAP"
+        f.attrs["sync_failures"] = "[]"
+    monkeypatch.setattr(rs6.boto3, "client", lambda *a, **k: _FakeS3())
+    argv = ["x", "--session", EXP, "--sync-dir", str(sync_dir), "--local-out", str(out)]
+    monkeypatch.setattr(sys, "argv", argv)
+    rs6.main()
+    with h5py.File(out / f"{EXP}.analysis.h5") as f:
+        assert "FAILED_TEMPORAL_OVERLAP" in str(f.attrs["skipped_reason"])
+        assert "dff" not in f

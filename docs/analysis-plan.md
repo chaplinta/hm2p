@@ -80,12 +80,19 @@ For each cell, compute HD tuning curve = mean signal as a function of head direc
 
 ### Significance testing (bootstrap)
 
-1. Circularly shift the signal relative to HD by a random offset (preserving temporal
-   autocorrelation of both signal and behaviour)
-2. Recompute the tuning metric (e.g. MVL)
-3. Repeat N times (default 1000)
-4. P-value = fraction of shuffled metrics >= observed metric
-5. Significance threshold: p < 0.05 (or user-configurable)
+1. Take the frames that enter the metric (moving, one light condition) and join them
+   end to end
+2. Circularly shift the signal among those frames by a random offset of at least 200
+   frames (preserving temporal autocorrelation of both signal and behaviour)
+3. Recompute the tuning metric (e.g. MVL)
+4. Repeat for N different offsets (default 2000)
+5. P-value = (shuffled metrics >= observed metric + 1) / (N + 1)
+6. Significance threshold: p < 0.05 for one cell (or user-configurable). Counts over
+   cells need a correction for the number of cells (Benjamini-Hochberg)
+
+Until 2026-12-26 the signal was shifted over the whole recording, which made the test
+too strict for light and for all frames; see "Stage 6" under "Corrections to stages 4
+and 6" in [qc-reports.md](qc-reports.md).
 
 **Why circular shift, not frame permutation:** Random frame permutation destroys temporal
 autocorrelation and inflates significance. Circular shift preserves the temporal structure
@@ -230,9 +237,12 @@ using **all available calcium measures**:
 
 | Signal | Source | What it captures |
 |--------|--------|-----------------|
-| `dff` | dF/F0 from ca.h5 | Raw fluorescence changes |
-| `deconv` | Suite2p deconvolved (spks) | Inferred spike rate |
-| `events` | V&H event masks (binary) | Detected calcium transients |
+| `dff` | dF/F0 from ca.h5 | Fluorescence changes |
+| `events` | `transient_masks` (docs/calcium-transients.md) | Detected calcium transients |
+| `spikes` | CASCADE | Expected spikes per imaging frame |
+
+`deconv` and `deconv_norm` (Suite2p) are run only where they are not all zero;
+Suite2p's deconvolution is off in this pipeline, so they are.
 
 Results are saved per signal type so the frontend can directly compare whether
 conclusions (e.g. "ROI 5 is HD-tuned") hold across all measures. Agreement

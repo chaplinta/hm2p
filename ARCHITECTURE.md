@@ -600,31 +600,31 @@ settings `plausibility`, `max_dist_from_centre_mm`, `sheet_orientation_deg`,
 written before 2026-12-04).
 
 ```text
-/session_id          (str attr)
-/signal_type         (str attr) — "dff", "deconv", or "events"
-/roi_ids             (R,) int32   — ROI indices
-/roi_types           (R,) uint8   — 0=soma, 1=dend, 2=artefact
-/roi_keep            (R,) bool    — counts as a cell in the analysis (analysis/cells.py)
-/tuning_curves       (R, B) float32 — HD tuning curve per ROI (B angular bins)
-/pd                  (R,) float32 — preferred direction, degrees
-/mvl                 (R,) float32 — mean vector length
-/rayleigh_p          (R,) float64 — Rayleigh test p-value
-/is_hd               (R,) bool    — classified as HD cell
-/si                  (R,) float32 — spatial / directional information (bits/spike)
-/shuffle_p           (R,) float64 — circular shuffle significance p-value
-/light_pd            (R,) float32 — PD during light-on epochs
-/dark_pd             (R,) float32 — PD during light-off epochs
-/pd_shift            (R,) float32 — PD shift (dark − light), degrees
-/gain_index          (R,) float32 — light/dark gain modulation index
-/mean_rate           (R,) float32 — mean firing rate (active frames)
-/peak_rate           (R,) float32 — peak rate in tuning curve
-/ahv_slope           (R,) float32 — AHV modulation slope
-/speed_slope         (R,) float32 — speed modulation slope
-/decoder_error       (float attr) — population HD decode mean absolute error, degrees
+/roi_types                                 (R,) uint8 — 0=soma, 1=dend, 2=artefact
+/roi_keep                                  (R,) bool  — counts as a cell (analysis/cells.py)
+/params                                    (attrs)    — bin sizes, smoothing, shuffles, alpha
+/{signal}/activity/{metric}                (R,) float32 — event rate, mean signal per condition
+/{signal}/hd/bin_centers                   (B,) float32 — degrees
+/{signal}/hd/{condition}/tuning_curves     (R, B) float32
+/{signal}/hd/{condition}/{metric}          (R,) — mvl, preferred_direction, tuning_width,
+                                                  p_value, significant
+/{signal}/hd/comparison/{metric}           (R,) — correlation, pd_shift, mvl_ratio (dark / light)
+/{signal}/place/{condition}/{metric}       (R,) — spatial_info, spatial_coherence, sparsity,
+                                                  p_value, significant
+/{signal}/place/comparison/correlation     (R,) — light against dark map, on one grid
+/{signal}/gain/{metric}                    (R,) — light against dark peak and range
+/{signal}/junction/{metric}                (R,) — activity and mvl at junctions and corridors
 ```
 
-Root attributes include the DLC provenance triplet: `dlc_model_name`, `dlc_snapshot`,
-`dlc_champion_id`, sourced from the sync.h5 that was the input to Stage 6.
+`{signal}` is `dff`, `events` or `spikes` (`analysis.run.signals_to_analyse`;
+`deconv` and `deconv_norm` only where they are not all zero), `{condition}` is
+`all`, `light` or `dark`. `significant` is `p_value` below `alpha` for that cell
+alone, without correction for the number of cells. A session whose `sync.h5` has a
+`FAILED_` status gets a file with only the attributes `session_id`,
+`skipped_reason` and `sync_status`.
+
+The DLC provenance triplet is `dlc_model_name`, `dlc_snapshot`, `dlc_champion_id`,
+from the `sync.h5` that was the input to Stage 6.
 
 ---
 

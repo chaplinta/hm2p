@@ -39,10 +39,11 @@ def split_conditions(
     dict
         Keys ``"moving_light"``, ``"moving_dark"``, ``"stationary_light"``,
         ``"stationary_dark"`` each mapping to a boolean mask of shape
-        ``(n_frames,)``.  All masks are AND-ed with *active_mask*.
+        ``(n_frames,)``.  All masks are AND-ed with *active_mask*.  A frame
+        without a speed (NaN) is in none of them.
     """
     moving = speed >= speed_threshold
-    stationary = ~moving
+    stationary = speed < speed_threshold
     light = light_on.astype(bool)
     dark = ~light
 

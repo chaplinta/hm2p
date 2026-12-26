@@ -2,7 +2,7 @@
 """Run Stage 6 (analysis.h5) for all sessions in parallel on a short-lived EC2 instance.
 
 Stage 6 reads ``sync.h5`` per session and writes ``analysis.h5`` for every
-signal type present (dff, deconv, deconv_norm, events, events_sd, spikes).
+signal type of ``hm2p.analysis.run.signals_to_analyse`` (dff, events, spikes).
 It takes 8-20 min per session on four cores, so all 26 sessions run here in
 parallel (``--parallel`` sessions at once) on a 16-vCPU instance instead of
 serially in the devcontainer. The instance clones this repository, installs
@@ -58,7 +58,7 @@ def session_ids(csv_path: Path | None = None) -> list[str]:
 def build_user_data(
     exp_ids: list[str],
     parallel: int = 4,
-    n_shuffles: int = 500,
+    n_shuffles: int = 2000,
     git_branch: str = "main",
     bucket: str = DERIVATIVES_BUCKET,
 ) -> str:
@@ -124,7 +124,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--parallel", type=int, default=4)
     ap.add_argument("--sessions", nargs="+", default=None, help="exp_ids (default: all)")
-    ap.add_argument("--n-shuffles", type=int, default=500)
+    ap.add_argument("--n-shuffles", type=int, default=2000)
     ap.add_argument("--branch", default="main")
     ap.add_argument("--instance-type", default=INSTANCE_TYPE)
     ap.add_argument("--dry-run", action="store_true")

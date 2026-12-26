@@ -1429,6 +1429,56 @@ an error). One recording, 20221018_10_56_17, has one.
 **Deconvolution.** `deconv` and `deconv_norm` are left out when Suite2p's `spks.npy` is
 all zero, as in every recording here.
 
+### Stage 6
+
+**Shuffle test.** The significance of a tuning measure is the share of circularly
+shifted copies of the signal that reach it (Muller et al. 1987, doi:10.1523/JNEUROSCI.07-07-01951.1987). The signal was
+shifted over the whole recording and the measure taken from the selected frames
+(moving, and lights on or off). Cells are more active in moving frames with the
+lights on, so the shifted copies had fewer events in those frames than the
+observed signal, and tuning measures rise as events fall. The signal is now
+shifted among the selected frames only. The boundary, angle and wall-distance tests
+of `hm2p.analysis.egocentric` had the same design and are changed in the same way.
+
+Share of counted soma with p of 0.05 or less (393 soma, 23 recordings, files made with the
+corrected stages 3 and 5; the same tests with the behaviour of another animal's
+recording should give 5 %):
+
+| Signal | Frames | Head direction | Another animal | Place | Another animal |
+| --- | --- | --- | --- | --- | --- |
+| events | all | 18.6 % | 5.2 % | 30.0 % | 6.5 % |
+| events | light | 17.0 % | 5.8 % | 23.4 % | 7.5 % |
+| events | dark | 12.2 % | 6.6 % | 20.1 % | 6.7 % |
+| spikes | all | 23.4 % | 6.0 % | 26.5 % | 6.1 % |
+| spikes | light | 21.1 % | 5.6 % | 22.1 % | 6.6 % |
+| spikes | dark | 14.0 % | 7.1 % | 19.8 % | 6.3 % |
+
+"Another animal" is the mean over six partner recordings per recording. Before the
+change, 1.3, 1.5 and 6.7 % (all, light, dark) passed for head direction with another
+animal's behaviour (events). The earlier statement that more cells are tuned in the
+dark than in the light came from the test. After Benjamini-Hochberg correction over
+the 393 soma, 51 are left for head direction and 58 for place (spikes, all frames);
+with one partner recording each, none is left for another animal's behaviour.
+
+A cell that passes for place can owe it to head direction, speed or the walls, and the
+reverse; the test treats each on its own.
+
+**Place maps.** All conditions of a recording use one grid (`place_bin_edges`); the grids
+used to start at the lowest position of each condition's own frames, so light and dark
+maps were compared bin by bin at different places. Smoothing is 3 cm as documented; it
+was 3 bins, 7.5 cm, which is about the width of a corridor.
+
+**Signals.** `dff`, `events` and `spikes` are analysed. `deconv` and `deconv_norm` are all
+zero in these files, and the events of the SD detector are not used, because its
+threshold is not a noise level in FISSA traces that are exactly zero in part of the
+frames.
+
+**Other.** Frames without a speed no longer count as stationary. The number of
+shuffles is 2,000 (it was 500, which could not give a p value below 0.002); all shifts
+are computed at once with a Fourier transform, and a recording takes about one minute
+on one core instead of about an hour. A session
+whose synchronisation failed gets a file with the reason instead of results.
+
 ## Sign-off sheet
 
 `metadata/qc_signoff.csv` records the outcome of the manual check of each

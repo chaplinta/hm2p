@@ -89,21 +89,12 @@ def compute_hd_tuning_curve(
         )
     mask = frames_with_hd(hd_deg, mask)
 
-    hd_mod = np.mod(hd_deg, 360.0)
-
     bin_edges = np.linspace(0.0, 360.0, n_bins + 1)
     bin_centers_deg = 0.5 * (bin_edges[:-1] + bin_edges[1:])
 
-    # Digitize into bins (1-indexed; clip to [1, n_bins])
-    bin_idx = np.digitize(hd_mod[mask], bin_edges) - 1
-    # Handle edge case: value == 360.0 maps to bin n_bins; wrap to 0
-    bin_idx = np.clip(bin_idx, 0, n_bins - 1)
-
-    signal_sum = np.zeros(n_bins, dtype=np.float64)
-    occupancy = np.zeros(n_bins, dtype=np.float64)
-
-    np.add.at(signal_sum, bin_idx, signal[mask])
-    np.add.at(occupancy, bin_idx, 1.0)
+    bin_idx = hd_bin_index(hd_deg[mask], n_bins)
+    signal_sum = np.bincount(bin_idx, weights=signal[mask], minlength=n_bins)
+    occupancy = np.bincount(bin_idx, minlength=n_bins).astype(np.float64)
 
     tuning_curve = np.full(n_bins, np.nan, dtype=np.float64)
     occupied = occupancy > 0
@@ -117,12 +108,18 @@ def compute_hd_tuning_curve(
     return tuning_curve, bin_centers_deg
 
 
+def hd_bin_index(hd_deg: np.ndarray, n_bins: int) -> np.ndarray:
+    """Bin number (0 to n_bins - 1) of finite head directions in degrees."""
+    idx = np.digitize(np.mod(hd_deg, 360.0), np.linspace(0.0, 360.0, n_bins + 1)) - 1
+    return np.clip(idx, 0, n_bins - 1)
+
+
 def _circular_smooth_1d(
     arr: np.ndarray,
     sigma_deg: float,
     bin_width_deg: float,
 ) -> np.ndarray:
-    """Apply 1-D Gaussian smoothing with circular (wrap) boundary.
+    """Apply Gaussian smoothing with circular (wrap) boundary along the last axis.
 
     NaN bins are temporarily replaced with 0 for smoothing, then restored.
     The smoothing is normalised so that NaN neighbours do not dilute the
@@ -135,15 +132,17 @@ def _circular_smooth_1d(
 
     # Pad by wrapping for circular boundary
     pad = int(np.ceil(5 * sigma_bins))
-    arr_padded = np.concatenate([arr_filled[-pad:], arr_filled, arr_filled[:pad]])
-    wgt_padded = np.concatenate([weight[-pad:], weight, weight[:pad]])
+    arr_padded = np.concatenate(
+        [arr_filled[..., -pad:], arr_filled, arr_filled[..., :pad]], axis=-1
+    )
+    wgt_padded = np.concatenate([weight[..., -pad:], weight, weight[..., :pad]], axis=-1)
 
     smoothed_arr = gaussian_filter1d(arr_padded, sigma=sigma_bins, mode="constant", cval=0.0)
     smoothed_wgt = gaussian_filter1d(wgt_padded, sigma=sigma_bins, mode="constant", cval=0.0)
 
     # Trim padding
-    smoothed_arr = smoothed_arr[pad : pad + len(arr)]
-    smoothed_wgt = smoothed_wgt[pad : pad + len(arr)]
+    smoothed_arr = smoothed_arr[..., pad : pad + arr.shape[-1]]
+    smoothed_wgt = smoothed_wgt[..., pad : pad + arr.shape[-1]]
 
     result = np.full_like(arr, np.nan)
     valid = smoothed_wgt > 1e-12
@@ -304,15 +303,63 @@ def peak_to_trough_ratio(tuning_curve: np.ndarray) -> float:
 # ---------------------------------------------------------------------------
 
 
+def place_bin_edges(
+    x: np.ndarray, y: np.ndarray, mask: np.ndarray, bin_size: float = 2.5
+) -> tuple[np.ndarray, np.ndarray]:
+    """Edges of a grid that covers the positions of the selected frames.
+
+    Maps of different conditions of one session can be compared bin by bin only
+    if they are made on the same grid; pass the result to
+    :func:`compute_place_rate_map` as ``bin_edges``.
+
+    Parameters
+    ----------
+    x, y : (n_frames,) float
+        Position in cm.
+    mask : (n_frames,) bool
+        Frames the grid has to cover.
+    bin_size : float
+        Spatial bin width in cm.
+
+    Returns
+    -------
+    bin_edges_x : (nx+1,) float
+    bin_edges_y : (ny+1,) float
+        ``[0, 1]`` each when fewer than two frames have a position.
+    """
+    x, y = np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
+    use = np.asarray(mask, dtype=bool) & np.isfinite(x) & np.isfinite(y)
+    if use.sum() < 2:
+        return np.array([0.0, 1.0]), np.array([0.0, 1.0])
+    edges = []
+    for v in (x[use], y[use]):
+        low, high = float(np.min(v)), float(np.max(v))
+        # At least one bin, also when all positions are the same.
+        high = max(high, low + bin_size)
+        edges.append(np.arange(low, high + bin_size, bin_size))
+    return edges[0], edges[1]
+
+
+def place_bin_index(
+    x: np.ndarray, y: np.ndarray, bin_edges: tuple[np.ndarray, np.ndarray]
+) -> np.ndarray:
+    """Row-major bin number (``iy * nx + ix``) of finite positions; ends clipped in."""
+    nx, ny = len(bin_edges[0]) - 1, len(bin_edges[1]) - 1
+    xi = np.clip(np.digitize(x, bin_edges[0]) - 1, 0, nx - 1)
+    yi = np.clip(np.digitize(y, bin_edges[1]) - 1, 0, ny - 1)
+    return yi * nx + xi
+
+
 def compute_place_rate_map(
     signal: np.ndarray,
     x: np.ndarray,
     y: np.ndarray,
     mask: np.ndarray,
     bin_size: float = 2.5,
-    smoothing_sigma: float = 3.0,
+    smoothing_sigma: float = 1.2,
     min_occupancy_s: float = 0.5,
     fps: float = 9.8,
+    bin_edges: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Compute a 2-D occupancy-normalised place rate map.
 
@@ -327,12 +374,16 @@ def compute_place_rate_map(
     bin_size : float
         Spatial bin width in cm.
     smoothing_sigma : float
-        Gaussian smoothing sigma in bins.  0 disables smoothing.
+        Gaussian smoothing sigma in bins (1.2 bins of 2.5 cm = 3 cm).  0
+        disables smoothing.
     min_occupancy_s : float
         Minimum occupancy in seconds; bins below this are set to NaN.
     fps : float
         Sampling rate (frames per second), used to convert frame counts
         to seconds for the occupancy threshold.
+    bin_edges : (bin_edges_x, bin_edges_y) or None
+        Grid to use (:func:`place_bin_edges`). None makes one from the frames
+        of *mask*, which is not comparable with maps of other frames.
 
     Returns
     -------
@@ -348,42 +399,18 @@ def compute_place_rate_map(
     y = np.asarray(y, dtype=np.float64)
     mask = np.asarray(mask, dtype=bool)
 
-    xm, ym, sm = x[mask], y[mask], signal[mask]
-
-    # Filter out non-finite positions
-    finite = np.isfinite(xm) & np.isfinite(ym)
-    if finite.sum() < 2:
-        return (
-            np.full((1, 1), np.nan),
-            np.zeros((1, 1)),
-            np.array([0.0, 1.0]),
-            np.array([0.0, 1.0]),
-        )
-    xm, ym, sm = xm[finite], ym[finite], sm[finite]
-
-    # Build bin edges — ensure at least one bin even for degenerate ranges
-    x_min, x_max = float(np.min(xm)), float(np.max(xm))
-    y_min, y_max = float(np.min(ym)), float(np.max(ym))
-    # Pad by half a bin if range is zero so we get exactly one bin
-    if x_max - x_min < bin_size:
-        x_max = x_min + bin_size
-    if y_max - y_min < bin_size:
-        y_max = y_min + bin_size
-    bin_edges_x = np.arange(x_min, x_max + bin_size, bin_size)
-    bin_edges_y = np.arange(y_min, y_max + bin_size, bin_size)
-
+    if bin_edges is None:
+        bin_edges = place_bin_edges(x, y, mask, bin_size)
+    bin_edges_x, bin_edges_y = bin_edges
     nx = len(bin_edges_x) - 1
     ny = len(bin_edges_y) - 1
 
-    # Digitise positions
-    xi = np.clip(np.digitize(xm, bin_edges_x) - 1, 0, nx - 1)
-    yi = np.clip(np.digitize(ym, bin_edges_y) - 1, 0, ny - 1)
-
-    signal_sum = np.zeros((ny, nx), dtype=np.float64)
-    occ_frames = np.zeros((ny, nx), dtype=np.float64)
-
-    np.add.at(signal_sum, (yi, xi), sm)
-    np.add.at(occ_frames, (yi, xi), 1.0)
+    use = mask & np.isfinite(x) & np.isfinite(y)
+    if use.sum() < 2:
+        return np.full((ny, nx), np.nan), np.zeros((ny, nx)), bin_edges_x, bin_edges_y
+    idx = place_bin_index(x[use], y[use], bin_edges)
+    signal_sum = np.bincount(idx, weights=signal[use], minlength=nx * ny).reshape(ny, nx)
+    occ_frames = np.bincount(idx, minlength=nx * ny).reshape(ny, nx).astype(np.float64)
 
     occupancy_map = occ_frames / fps  # seconds
 
@@ -398,7 +425,7 @@ def compute_place_rate_map(
 
 
 def _smooth_rate_map(rate_map: np.ndarray, sigma: float) -> np.ndarray:
-    """Gaussian-smooth a 2-D rate map, handling NaN bins correctly.
+    """Gaussian-smooth rate maps over their last two axes, handling NaN bins.
 
     Uses Nadaraya-Watson normalisation so NaN neighbours do not bias
     the estimate.
@@ -407,8 +434,9 @@ def _smooth_rate_map(rate_map: np.ndarray, sigma: float) -> np.ndarray:
     filled = np.where(nan_mask, 0.0, rate_map)
     weight = np.where(nan_mask, 0.0, 1.0)
 
-    smoothed = gaussian_filter(filled, sigma=sigma, mode="constant", cval=0.0)
-    smoothed_w = gaussian_filter(weight, sigma=sigma, mode="constant", cval=0.0)
+    sigmas = (0.0,) * (rate_map.ndim - 2) + (sigma, sigma)
+    smoothed = gaussian_filter(filled, sigma=sigmas, mode="constant", cval=0.0)
+    smoothed_w = gaussian_filter(weight, sigma=sigmas, mode="constant", cval=0.0)
 
     result = np.full_like(rate_map, np.nan)
     valid = smoothed_w > 1e-12

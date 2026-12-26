@@ -64,7 +64,7 @@ def test_user_data_is_valid_bash(tmp_path: Path) -> None:
 
 def test_parser_defaults() -> None:
     args = ls6._build_arg_parser().parse_args([])
-    assert args.parallel == 4 and args.n_shuffles == 500 and not args.wait
+    assert args.parallel == 4 and args.n_shuffles == 2000 and not args.wait
     args = ls6._build_arg_parser().parse_args(["--wait", "--parallel", "6"])
     assert args.wait and args.parallel == 6
 

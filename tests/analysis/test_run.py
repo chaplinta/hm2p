@@ -400,7 +400,7 @@ class TestAnalysisParams:
         assert p.signal_type == "dff"
         assert p.speed_threshold == 2.5
         assert p.hd_n_bins == 36
-        assert p.n_shuffles == 1000
+        assert p.n_shuffles == 2000
         assert p.alpha == 0.05
 
     def test_custom_values(self) -> None:

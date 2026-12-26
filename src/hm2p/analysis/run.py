@@ -1,8 +1,9 @@
-"""Analysis orchestration — load synced data, run activity + tuning analyses.
+"""Analysis of one cell — activity and tuning, all signal types.
 
-Loads ca.h5 + kinematics.h5 (resampled to imaging rate), splits by condition,
-computes HD and place tuning curves with significance, and compares light vs dark.
-Supports multiple signal types and parameter grids for robustness checking.
+Splits the frames of a sync.h5 by condition, computes HD and place tuning with
+significance for each cell and compares light with dark. The runner is
+``scripts/run_stage6_analysis.py``. Supports multiple signal types and parameter
+grids for robustness checking.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ log = logging.getLogger(__name__)
 class AnalysisParams:
     """Configurable analysis parameters for robustness checking."""
 
-    signal_type: str = "dff"  # "dff", "deconv", "events"
+    signal_type: str = "dff"  # see _get_signal
     speed_threshold: float = 2.5  # cm/s
     # HD tuning
     hd_n_bins: int = 36
@@ -30,7 +31,7 @@ class AnalysisParams:
     place_smoothing_sigma: float = 3.0  # cm
     place_min_occupancy_s: float = 0.5
     # Significance
-    n_shuffles: int = 1000
+    n_shuffles: int = 2000  # smallest p value 1 / (n_shuffles + 1)
     alpha: float = 0.05
 
 
@@ -98,6 +99,40 @@ def event_inputs(
     if em is not None and em.shape[0] == n_rois:
         return np.asarray(em)[:, :n_frames].astype(bool), None, "event_masks"
     return None, None, "none"
+
+
+def signals_to_analyse(
+    deconv: np.ndarray | None,
+    event_masks: np.ndarray | None,
+    extra_signals: dict[str, np.ndarray],
+) -> list[str]:
+    """Signal types stage 6 runs, of those the file has.
+
+    ``dff`` always; ``events`` and ``spikes`` where present; ``deconv`` and
+    ``deconv_norm`` only where they hold anything (Suite2p writes an all-zero
+    ``spks.npy`` when its deconvolution is off, as in this pipeline). The events
+    of the SD detector (``events_sd``) are left out: in FISSA traces, which are
+    exactly zero in part of the frames, its threshold does not measure noise.
+
+    Args:
+        deconv: (n_rois, n_frames) or None.
+        event_masks: (n_rois, n_frames) or None.
+        extra_signals: Other signals by name of the dataset.
+
+    Returns:
+        Names for :attr:`AnalysisParams.signal_type`.
+    """
+    signals = ["dff"]
+    if deconv is not None and np.any(deconv):
+        signals.append("deconv")
+    normalised = extra_signals.get("deconv_norm")
+    if normalised is not None and np.any(np.nan_to_num(normalised)):
+        signals.append("deconv_norm")
+    if event_masks is not None:
+        signals.append("events")
+    if "spikes" in extra_signals:
+        signals.append("spikes")
+    return signals
 
 
 def _get_signal(
@@ -208,8 +243,13 @@ def _compute_place_for_condition(
     fps: float,
     params: AnalysisParams,
     rng: np.random.Generator,
+    bin_edges: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> dict:
-    """Compute place tuning + significance for one condition mask."""
+    """Compute place tuning + significance for one condition mask.
+
+    *bin_edges* is the grid of the map; pass the same one for conditions that are
+    compared with each other.
+    """
     from hm2p.analysis.significance import place_tuning_significance
     from hm2p.analysis.tuning import (
         compute_place_rate_map,
@@ -218,15 +258,17 @@ def _compute_place_for_condition(
         spatial_sparsity,
     )
 
+    sigma_bins = params.place_smoothing_sigma / params.place_bin_size
     rate_map, occ_map, bx, by = compute_place_rate_map(
         signal,
         x,
         y,
         condition_mask,
         bin_size=params.place_bin_size,
-        smoothing_sigma=params.place_smoothing_sigma,
+        smoothing_sigma=sigma_bins,
         min_occupancy_s=params.place_min_occupancy_s,
         fps=fps,
+        bin_edges=bin_edges,
     )
     si = spatial_information(rate_map, occ_map)
     coherence = spatial_coherence(rate_map)
@@ -239,10 +281,11 @@ def _compute_place_for_condition(
         condition_mask,
         n_shuffles=params.n_shuffles,
         bin_size=params.place_bin_size,
-        smoothing_sigma=params.place_smoothing_sigma,
+        smoothing_sigma=sigma_bins,
         min_occupancy_s=params.place_min_occupancy_s,
         fps=fps,
         rng=rng,
+        bin_edges=(bx, by),
     )
 
     return {
@@ -357,7 +400,7 @@ def analyze_cell(
         rate_map_correlation,
         tuning_curve_correlation,
     )
-    from hm2p.analysis.tuning import frames_with_hd
+    from hm2p.analysis.tuning import frames_with_hd, place_bin_edges
 
     if params is None:
         params = AnalysisParams()
@@ -425,7 +468,8 @@ def analyze_cell(
             smoothing_sigma_deg=params.hd_smoothing_sigma_deg,
         )
 
-    # --- Place tuning ---
+    # --- Place tuning (one grid, so that the maps can be compared bin by bin) ---
+    edges = place_bin_edges(x_cm, y_cm, moving, params.place_bin_size)
     if moving.sum() > 100:
         result.place_all = _compute_place_for_condition(
             signal,
@@ -435,6 +479,7 @@ def analyze_cell(
             fps,
             params,
             rng,
+            edges,
         )
     if moving_light.sum() > 100:
         result.place_light = _compute_place_for_condition(
@@ -445,6 +490,7 @@ def analyze_cell(
             fps,
             params,
             rng,
+            edges,
         )
     if moving_dark.sum() > 100:
         result.place_dark = _compute_place_for_condition(
@@ -455,6 +501,7 @@ def analyze_cell(
             fps,
             params,
             rng,
+            edges,
         )
 
     # --- Place comparison (light vs dark) ---
@@ -565,128 +612,3 @@ def write_skipped_analysis_h5(
             "sync_status": sync_status,
         },
     )
-
-
-def analyze_session(
-    ca_h5_path: Path,
-    kinematics_h5_path: Path,
-    timestamps_h5_path: Path,
-    params: AnalysisParams | None = None,
-) -> list[CellResult]:
-    """Run analysis for all cells in one session.
-
-    Loads data, resamples kinematics to imaging rate, and calls analyze_cell
-    for each ROI.
-
-    Args:
-        ca_h5_path: Path to ca.h5 (Stage 4 output).
-        kinematics_h5_path: Path to kinematics.h5 (Stage 3 output).
-        timestamps_h5_path: Path to timestamps.h5 (Stage 0 output).
-        params: Analysis parameters.
-
-    Returns:
-        List of CellResult, one per ROI.
-    """
-    from hm2p.io.hdf5 import read_h5
-    from hm2p.sync.align import resample_to_imaging_rate
-
-    if params is None:
-        params = AnalysisParams()
-
-    # Load calcium data
-    ca = read_h5(ca_h5_path)
-    dff = ca["dff"]  # (n_rois, n_frames)
-    deconv = ca.get("spks")
-    event_masks = ca.get("event_masks")
-    fps = float(ca.get("fps_imaging", 9.8))
-
-    # Load kinematics
-    kin = read_h5(kinematics_h5_path)
-
-    # Load timestamps for resampling
-    ts = read_h5(timestamps_h5_path)
-    cam_times = ts["frame_times_camera"]
-    img_times = ts["frame_times_imaging"]
-
-    # Resample kinematics to imaging frame times
-    hd_deg = resample_to_imaging_rate(kin["hd_deg"], cam_times, img_times)
-    x_mm = resample_to_imaging_rate(kin["x_mm"], cam_times, img_times)
-    y_mm = resample_to_imaging_rate(kin["y_mm"], cam_times, img_times)
-    speed = resample_to_imaging_rate(kin["speed_cm_s"], cam_times, img_times)
-    light_on = (
-        resample_to_imaging_rate(
-            kin["light_on"].astype(np.float64),
-            cam_times,
-            img_times,
-        )
-        > 0.5
-    )
-    bad_behav = (
-        resample_to_imaging_rate(
-            kin["bad_behav"].astype(np.float64),
-            cam_times,
-            img_times,
-        )
-        > 0.5
-    )
-    active_mask = ~bad_behav
-
-    # Convert mm to cm for place analysis
-    x_cm = x_mm / 10.0
-    y_cm = y_mm / 10.0
-
-    # Truncate to common length
-    n = min(dff.shape[1], len(hd_deg))
-    dff = dff[:, :n]
-    if deconv is not None:
-        deconv = deconv[:, :n]
-    event_masks, event_onsets, _ = event_inputs(ca, dff.shape[0], n)
-    hd_deg = hd_deg[:n]
-    x_cm = x_cm[:n]
-    y_cm = y_cm[:n]
-    speed = speed[:n]
-    light_on = light_on[:n]
-    active_mask = active_mask[:n]
-
-    # --- Maze node-type masks for junction analysis (H-N13) ---
-    # Requires the maze-registered coordinates written by Stage 3. When absent
-    # (older kinematics.h5), junction metrics are skipped and location_masks
-    # stays None.
-    location_masks = None
-    if "x_maze" in kin and "y_maze" in kin:
-        from hm2p.maze.discretize import discretize_position_fast
-        from hm2p.maze.neural import classify_frames_by_node_type
-        from hm2p.maze.topology import build_rose_maze
-
-        maze = build_rose_maze()
-        x_maze = resample_to_imaging_rate(kin["x_maze"], cam_times, img_times)[:n]
-        y_maze = resample_to_imaging_rate(kin["y_maze"], cam_times, img_times)[:n]
-        cell_indices = discretize_position_fast(x_maze, y_maze, maze)
-        cell_indices[~active_mask] = -1
-        location_masks = classify_frames_by_node_type(cell_indices, maze)
-
-    n_rois = dff.shape[0]
-    log.info("Analyzing %d ROIs, %d frames at %.1f Hz", n_rois, n, fps)
-
-    results = []
-    for i in range(n_rois):
-        log.info("  ROI %d/%d", i + 1, n_rois)
-        r = analyze_cell(
-            roi_idx=i,
-            dff=dff,
-            deconv=deconv,
-            event_masks=event_masks,
-            hd_deg=hd_deg,
-            x_cm=x_cm,
-            y_cm=y_cm,
-            speed=speed,
-            light_on=light_on,
-            active_mask=active_mask,
-            fps=fps,
-            params=params,
-            location_masks=location_masks,
-            event_onsets=event_onsets,
-        )
-        results.append(r)
-
-    return results

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Stage 6 — Run analysis for all sessions and signal types, save results.
 
-Downloads ca.h5, kinematics.h5, and timestamps.h5 from S3, runs the full
-analysis pipeline for each available signal type (dff, deconv, events),
-and uploads analysis.h5 to S3.
+Downloads sync.h5 from S3, runs the analysis for each signal type of
+hm2p.analysis.run.signals_to_analyse (dff, events, spikes) and uploads
+analysis.h5 to S3. A session whose sync.h5 has a FAILED_ status gets a file with
+the reason instead of results.
 
 Usage:
-    python scripts/run_stage6_analysis.py [--session EXP_ID] [--n-shuffles 500]
+    python scripts/run_stage6_analysis.py [--session EXP_ID] [--n-shuffles 2000]
 
 Trial runs (nothing is written to S3):
     ... --local-out <dir>   saves <dir>/<exp_id>.analysis.h5 instead of uploading
@@ -23,7 +24,7 @@ import logging
 import shutil
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import boto3
@@ -35,7 +36,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from s3_utils import s3_upload_with_verify
 
 from hm2p.analysis.cells import counted_cells
-from hm2p.analysis.run import AnalysisParams, analyze_cell, event_inputs
+from hm2p.analysis.run import (
+    AnalysisParams,
+    analyze_cell,
+    check_sync_status,
+    event_inputs,
+    signals_to_analyse,
+    write_skipped_analysis_h5,
+)
 from hm2p.analysis.save import STAGE3_SETTING_KEYS, save_analysis_results
 
 logging.basicConfig(
@@ -78,7 +86,7 @@ def load_h5(path: Path) -> dict:
     """
     import h5py
 
-    def _load_group(grp: "h5py.Group") -> dict:
+    def _load_group(grp: h5py.Group) -> dict:
         out = {}
         for k in grp.keys():
             item = grp[k]
@@ -139,25 +147,14 @@ def run_analysis_all_signals(
 
     # Collect all extra signal arrays (only if shape matches dff)
     extra_signals: dict[str, np.ndarray] = {}
-    for key in ("deconv_norm", "event_masks_sd", "spikes"):
+    for key in ("deconv_norm", "spikes"):
         arr = sync.get(key)
         if arr is not None and arr.ndim >= 2 and arr.shape[0] == n_rois:
             extra_signals[key] = arr
         elif arr is not None:
             log.warning("%s shape %s != dff ROIs %d — skipping", key, arr.shape, n_rois)
 
-    # Determine available signal types
-    signal_types_available = ["dff"]
-    if deconv is not None:
-        signal_types_available.append("deconv")
-    if "deconv_norm" in extra_signals:
-        signal_types_available.append("deconv_norm")
-    if event_masks is not None:
-        signal_types_available.append("events")
-    if "event_masks_sd" in extra_signals:
-        signal_types_available.append("events_sd")
-    if "spikes" in extra_signals:
-        signal_types_available.append("spikes")
+    signal_types_available = signals_to_analyse(deconv, event_masks, extra_signals)
 
     # All kinematics are already resampled to imaging rate in sync.h5
     hd_deg = sync["hd_deg"]
@@ -194,9 +191,8 @@ def run_analysis_all_signals(
     active_mask = active_mask[:n]
 
     # Build per-frame maze node-type masks for the junction analysis (H-N13).
-    # Mirrors analyze_session in analysis/run.py, but reads the maze-registered
-    # coordinates directly from sync.h5 (already at imaging rate). Skipped when
-    # the coordinates are absent.
+    # From the maze-registered coordinates of sync.h5 (already at imaging rate).
+    # Skipped when they are absent.
     location_masks = None
     if x_maze is not None and y_maze is not None:
         from hm2p.maze.discretize import discretize_position_fast
@@ -339,9 +335,14 @@ def deliver_analysis(
 def main():
     parser = argparse.ArgumentParser(description="Stage 6: Analysis pipeline")
     parser.add_argument("--session", help="Single session exp_id to process")
-    parser.add_argument("--n-shuffles", type=int, default=500)
+    parser.add_argument("--n-shuffles", type=int, default=AnalysisParams.n_shuffles)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--force", action="store_true", help="Re-run even if analysis.h5 exists")
+    parser.add_argument(
+        "--include-failed-sync",
+        action="store_true",
+        help="Also analyse sessions whose sync.h5 has a FAILED_ status",
+    )
     parser.add_argument(
         "--local-out",
         type=Path,
@@ -413,6 +414,19 @@ def main():
                 continue
 
             try:
+                s3_key = f"analysis/{sub}/{ses}/analysis.h5"
+                proceed, status, reason = check_sync_status(
+                    sync_path, include_failed_sync=args.include_failed_sync
+                )
+                if not proceed:
+                    log.warning("  SKIP: %s", reason)
+                    skipped.append(exp_id)
+                    if not args.dry_run:
+                        out_path = tmp / "analysis.h5"
+                        write_skipped_analysis_h5(out_path, exp_id, reason, status)
+                        deliver_analysis(s3, out_path, s3_key, exp_id, args.local_out)
+                    continue
+
                 sync = load_h5(sync_path)
 
                 # Forward DLC provenance and the stage 3 settings from the
@@ -448,7 +462,6 @@ def main():
                 )
 
                 # Upload to S3 with verify (or save locally for a trial run)
-                s3_key = f"analysis/{sub}/{ses}/analysis.h5"
                 deliver_analysis(s3, out_path, s3_key, exp_id, args.local_out)
                 completed.append(exp_id)
 
@@ -465,7 +478,7 @@ def main():
         "completed_sessions": completed,
         "failed_sessions": failed,
         "status": "ALL DONE" if not failed else f"{len(completed)} done, {len(failed)} failed",
-        "updated": datetime.now(timezone.utc).isoformat(),
+        "updated": datetime.now(UTC).isoformat(),
     }
     progress_json = json.dumps(progress, indent=2)
     # The progress file on S3 describes the files on S3: a dry run or a trial

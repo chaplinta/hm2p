@@ -18,8 +18,8 @@ The pipeline ``hd_deg`` uses a different convention (see
 ``hm2p.kinematics.compute._vector_angle_deg``): for a facing vector with
 pixel-frame angle ``phi = atan2(dy, dx)``, ``hd_deg = 180 - phi``. Convert
 with :func:`hd_to_frame_heading` before passing pipeline head direction to
-the functions below. Whether +90 deg egocentric is the animal's left or right
-depends on whether the camera image is mirrored and is not assumed here.
+the functions below. In the camera image y points down, so +90 deg egocentric
+is the animal's right (the right ear lies at +87 to +96 deg in all 26 recordings).
 
 References
 ----------
@@ -390,6 +390,9 @@ def _shift_offsets(
 ) -> npt.NDArray[np.int64]:
     """Random circular-shift offsets in ``[min_shift, n_frames - min_shift]``.
 
+    *n_frames* is the number of frames the statistic uses: the signal is shifted
+    among those (see :mod:`hm2p.analysis.significance` for the reason).
+
     Falls back to ``[1, n_frames - 1]`` when the session is too short for the
     requested minimum shift.
     """
@@ -400,12 +403,21 @@ def _shift_offsets(
     return rng.integers(lo, hi, size=n_shuffles, endpoint=True).astype(np.int64)
 
 
-def _shifted_stack(signal: FloatArray, offsets: npt.NDArray[np.int64]) -> FloatArray:
-    """Column 0 is *signal*; column k+1 is ``np.roll(signal, offsets[k])``."""
-    n = signal.size
+def _shifted_stack(
+    signal: FloatArray, offsets: npt.NDArray[np.int64], valid: BoolArray | None = None
+) -> FloatArray:
+    """Column 0 is *signal*; column k+1 is ``np.roll(signal, offsets[k])``.
+
+    With *valid*, only the values of those frames are rolled, among those frames;
+    the other rows are 0.
+    """
+    use = np.ones(signal.size, dtype=bool) if valid is None else valid
+    values = signal[use]
     shifts = np.concatenate([[0], offsets])
-    idx = (np.arange(n)[:, None] - shifts[None, :]) % n
-    return np.asarray(signal[idx], dtype=np.float64)
+    idx = (np.arange(values.size)[:, None] - shifts[None, :]) % max(values.size, 1)
+    out = np.zeros((signal.size, shifts.size), dtype=np.float64)
+    out[use] = values[idx]
+    return out
 
 
 def _min_shift_frames(min_shift_s: float, fps: float) -> int:
@@ -668,7 +680,7 @@ def ebc_significance(
 ) -> dict[str, Any]:
     """EBC mean resultant length with a circular-shift null.
 
-    The signal is circularly shifted relative to the behaviour by at least
+    The signal of the frames used is circularly shifted among them by at least
     ``min_shift_s`` seconds (Muller et al. 1987), the ratemap and MRL are
     recomputed for each shift, and the conservative p-value
     ``(#null >= observed + 1) / (n_shuffles + 1)`` is returned. Occupancy is
@@ -706,9 +718,10 @@ def ebc_significance(
     ind, occ, angles, dists, n_valid = _ebc_setup(
         x, y, heading_deg, walls, m, n_angle_bins, dist_edges, ray_dist
     )
-    n_frames = sig.size
-    offsets = _shift_offsets(n_frames, n_shuffles, _min_shift_frames(min_shift_s, fps), rng)
-    stack = _shifted_stack(np.where(np.isfinite(sig), sig, 0.0), offsets)
+    located = [np.isfinite(np.asarray(v, dtype=np.float64).ravel()) for v in (x, y, heading_deg)]
+    used = m & np.logical_and.reduce(located)
+    offsets = _shift_offsets(n_valid, n_shuffles, _min_shift_frames(min_shift_s, fps), rng)
+    stack = _shifted_stack(sig, offsets, used)
     sums = np.asarray(ind @ stack)
     rms = _ratemaps_from_sums(sums, occ, min_occupancy_frames)
     scores = [ebc_score(rms[k], angles, dists) for k in range(rms.shape[0])]
@@ -824,7 +837,7 @@ def angle_tuning_significance(
 ) -> dict[str, Any]:
     """Circular-shift significance of the angle-tuning modulation index.
 
-    The signal is circularly shifted by at least ``min_shift_s`` seconds
+    The signal of the frames used is shifted among them by at least ``min_shift_s`` s
     (Muller et al. 1987) and :func:`angle_tuning`'s modulation index is
     recomputed. One-sided conservative p-value and z against the null.
 
@@ -850,24 +863,19 @@ def angle_tuning_significance(
     a = np.asarray(angle_deg, dtype=np.float64).ravel()
     m = np.asarray(mask, dtype=bool).ravel()
     obs = angle_tuning(sig, a, m, n_bins, min_occupancy_frames)
-    offsets = _shift_offsets(sig.size, n_shuffles, _min_shift_frames(min_shift_s, fps), rng)
-    stack = _shifted_stack(sig, offsets)[:, 1:]
-    finite = np.isfinite(stack)
-    valid = m & np.isfinite(a)
+    valid = m & np.isfinite(a) & np.isfinite(sig)
+    n_valid = int(valid.sum())
+    offsets = _shift_offsets(n_valid, n_shuffles, _min_shift_frames(min_shift_s, fps), rng)
+    stack = _shifted_stack(sig, offsets, valid)[:, 1:]
     bins = _angle_bins(a, valid, n_bins)
     ind = _indicator(bins, n_bins, sig.size)
-    stack0 = np.where(finite, stack, 0.0)
-    occ = np.asarray(ind @ finite.astype(np.float64))
-    sums = np.asarray(ind @ stack0)
+    occ = np.asarray(ind.sum(axis=1)).ravel()
     with np.errstate(divide="ignore", invalid="ignore"):
-        curves = sums / occ
+        curves = np.asarray(ind @ stack) / occ[:, None]
     curves[occ < max(min_occupancy_frames, 1)] = np.nan
-    sel = valid[:, None] & finite
-    null = np.full(stack.shape[1], np.nan)
-    for k in range(stack.shape[1]):
-        col = stack[sel[:, k], k]
-        sd = float(np.std(col)) if col.size else np.nan
-        null[k] = _modulation(curves[:, k], sd)
+    # The shifted copies hold the same values, so they share one SD.
+    sd = float(np.std(sig[valid])) if n_valid else np.nan
+    null = np.array([_modulation(curves[:, k], sd) for k in range(curves.shape[1])])
     res: dict[str, Any] = _null_summary(obs["modulation_index"], null)
     res.update({k: obs[k] for k in ("curve", "centres", "slope_rho", "slope_sign")})
     return res
@@ -961,24 +969,11 @@ def distance_tuning(
     curve[occ < max(min_occupancy_frames, 1)] = np.nan
     out["curve"] = curve
 
-    offsets = _shift_offsets(sig.size, n_shuffles, _min_shift_frames(min_shift_s, fps), rng)
+    offsets = _shift_offsets(n_valid, n_shuffles, _min_shift_frames(min_shift_s, fps), rng)
     if n_shuffles <= 0:
         offsets = offsets[:0]
-    # Frames used are those valid for the *observed* signal; shifted copies
-    # are evaluated on frames where both d and the shifted signal are finite.
-    stack = _shifted_stack(sig, offsets)[m]
-    dm = dd[m]
-    rhos = np.full(stack.shape[1], np.nan)
-    all_finite = np.isfinite(stack).all(axis=0)
-    if all_finite.any():
-        cols = np.flatnonzero(all_finite)
-        rhos[cols] = _col_corr(_rank_columns(stack[:, cols]), _rank_columns(dm[:, None])[:, 0])
-    for k in np.flatnonzero(~all_finite):
-        ok = np.isfinite(stack[:, k])
-        if ok.sum() >= 3:
-            rhos[k] = _col_corr(
-                _rank_columns(stack[ok, k : k + 1]), _rank_columns(dm[ok, None])[:, 0]
-            )[0]
+    stack = _shifted_stack(sig[valid], offsets)
+    rhos = _col_corr(_rank_columns(stack), _rank_columns(dd[valid][:, None])[:, 0])
     out["rho"] = float(rhos[0])
     summ = _null_summary(float(rhos[0]), rhos[1:], two_sided=True)
     out["p"] = summ["p"]
