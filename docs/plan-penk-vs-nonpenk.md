@@ -40,8 +40,9 @@ central tendency are therefore not the only, or even the best, tests.
   equipment-matched subset is 5 Penk+ and 2 Penk⁻CamKII+ animals and has never
   been analysed.
 - Imaging depth is not recorded in metadata; injections target superficial
-  RSP (DV 0.28–0.57 mm), consistent with layer 2/3. The ex vivo patching cells
-  are RSPd layer 2/3.
+  RSP (DV 0.28–0.57 mm), consistent with layer 2/3. Of the 37 ex vivo patching
+  cells, 23 are logged as RSPd layer 2/3, 4 as layer 1 or RSPagl, and 10 have no
+  layer or subdivision recorded.
 - The two populations are never in the same animal. Every comparison is
   between-animal; the unit of inference is the animal.
 
@@ -66,7 +67,7 @@ equivalence (BF10 0.5–1.2).
 
 ### 2.3 Ex vivo patching (different mice)
 
-37 cells from 6 animals (23 `penkpos`, 14 `penkneg`), RSPd layer 2/3, 50
+37 cells from 6 animals (23 `penkpos`, 14 `penkneg`), 50
 electrophysiological and morphological metrics
 (`results/patching/analysis/metrics.csv`). Cell-level Mann-Whitney with FDR:
 spike half-width 1.90 vs 2.52 ms (Penk+ narrower), maximum spike count 22 vs
@@ -76,6 +77,20 @@ rheobase 80 vs 92 pA, smaller and shallower dendritic trees. With animal as a
 random effect nothing survives (`lmm_animal.csv`): the cell-level analysis
 pseudoreplicates across six mice. PCA was never run and the morphology is
 unused.
+
+**Corrected 2026-12-25** after the patching review
+([ephys](patching-review/ephys.html), [morphology](patching-review/morphology.html)):
+
+- The mixed models are not evidence of no difference. Their random-effect
+  variance was exactly zero in 43 of 49 fits.
+- Input resistance used a baseline window that overlapped the response.
+  Corrected medians are 172 vs 156 MΩ (p = 0.36), and capacitance is 88 vs
+  142 pF, a difference that is weak in the one mouse with both types.
+- The basal-tree and tree-size differences follow how much of each cell was
+  imaged and which mouse it came from.
+- Higher maximal firing, a shorter first interval and a lower spike threshold
+  are also present inside the mixed mouse (3 vs 6 cells). That is suggestive,
+  not established.
 
 ### 2.4 Literature
 
@@ -92,15 +107,22 @@ velocity (Brennan et al. 2020, 2021). They do not fire persistently under
 cholinergic drive, unlike neighbouring regular-spiking cells, which predicts
 state-independent, transient coding (Jedrasiak-Cape et al. 2025).
 
-**The Penk+ patching phenotype differs from Penk⁻ cells in the LR direction,
-but not in LR magnitude** (narrow spikes, high maximal rate, higher input
+**(Revised 2026-12-25, see the end of this paragraph.) The Penk+ patching
+phenotype differs from Penk⁻ cells in the LR direction, but not in LR
+magnitude** (narrow spikes, high maximal rate, higher input
 resistance, lower rheobase, smaller dendritic trees). Absolute values are far
 from Brennan's LR cells (150 vs ~400 MΩ, 1.8 vs ~0.55 ms half-width), most
 patched cells are labelled RSPd (dysgranular), and Penk+ cells adapt more,
 not less, than Penk⁻ cells (see §11, adaptation), whereas LR cells do not
 adapt. The working description is therefore "smaller, more excitable,
 narrower-spiking, burst-then-adapting L2/3 pyramid", not "LR neuron"
-(revised 2026-10-01). Whether Penk marks LR cells has not been established;
+(revised 2026-10-01). *2026-12-25: "smaller" and "burst-then-adapting" are
+withdrawn.* Input resistance, rheobase and tree size do not support a smaller
+cell, and Penk+ cells do not adapt more inside the one mouse with both types
+(last / first ISI 2.0 vs 1.9). What remains is faster firing from the start of a
+step, a higher maximal rate and, less clearly, narrower spikes. The distance from
+LR absolute values and the dysgranular location still argue against "LR neuron";
+the adaptation argument does not. Whether Penk marks LR cells has not been established;
 the Penk-IRES2-Cre line labels a sparse subset of layer 2 and layer 6
 excitatory cells in cortex.
 
@@ -535,6 +557,18 @@ Conclusion: the ex vivo phenotype differs from Penk⁻ in the LR direction
 identity; the existing recordings cannot test either at the animal level; the decisive
 experiment is paired recording of both cell types in the same slices.
 
+**Corrected 2026-12-25** (patching review, [ephys](patching-review/ephys.html)):
+
+- The effect sizes for input resistance and capacitance above come from the
+  overlapping baseline window; corrected values are δ +0.19 (p = 0.36) and −0.54.
+- Two LR thresholds (half-width 2.0 ms, 15 spikes) fall between this data set's
+  own group medians, so the 12 of 23 vs 1 of 14 count is partly circular.
+- The within-animal label permutation can only move the nine cells of the mixed
+  mouse, so it cannot test LR enrichment.
+- Inside the mixed mouse, maximum spike count, first interval, spike threshold
+  and resting potential differ in the same direction as over all cells; input
+  resistance, rheobase and capacitance do not clearly differ.
+
 ### H8 (encoding models; run without forward selection)
 
 Poisson GLMs on binary event frames at 9.6 Hz with HD, AHV, speed, 2-D
@@ -636,8 +670,8 @@ carry session-level structure after centring and is descriptive.
 ### What this changes
 
 - Candidate difference 1 (Penk+ = LR neuron) is not supported: Penk+ cells
-  adapt more than Penk⁻ cells and are far from LR absolute values (§11,
-  adaptation and indicator controls). The next test is
+  are far from LR absolute values. (The argument that they adapt more than Penk⁻
+  cells was withdrawn on 2026-12-25; see §11, adaptation.) The next test is
   H1 (patching re-analysis, `scripts/run_patching_celltype.py`) and the
   CASCADE spike branch for H2.
 - Candidate difference 2 (self-motion vs visual coupling) is half
@@ -705,11 +739,20 @@ initial high-frequency burst and then slow; this matches the bursty in vivo
 statistics and is the firing mode required for neuropeptide release, and it is
 the opposite of the non-adapting LR phenotype.
 
+**Corrected 2026-12-25.** The stronger adaptation is a pooled result that is not
+seen inside the one mouse with both types (3 vs 6 cells: last / first ISI 2.0 vs
+1.9, δ 0.11; adaptation index 0.049 vs 0.044, δ 0.22), nor over all cells 100 pA
+above the first spiking step (adaptation index 0.05 in both, p = 0.39). The short
+first interval does hold at that step (15 vs 54 ms over all cells; 18 vs 54 ms in
+the mixed mouse, exact p = 0.048). Read "burst then slow" as "short first
+interval"; it no longer argues against the LR phenotype.
+
 **Updated reading.** The most robust single-cell difference is longer, rarer
 calcium events in Penk+ cells with unchanged indicator kinetics, consistent
-with burst-then-adapting firing. The lower inferred firing rate and the
-smaller amplitude are partly expression- and rate-related. Neither cell type
-is uniquely tuned to discrete behavioural moments.
+with a burst at the start of firing (stronger adaptation withdrawn, see above).
+The lower inferred firing rate and the smaller amplitude are partly expression-
+and rate-related. Neither cell type is uniquely tuned to discrete behavioural
+moments.
 
 ### Follow-up 2026-10-02: behaviour around events, egocentric coding, temporal context
 

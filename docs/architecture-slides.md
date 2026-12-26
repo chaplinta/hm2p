@@ -1,9 +1,9 @@
 # hm2p Architecture — Slide Deck
 
-> **Note, 2026-12-25:** the Streamlit app was removed. The slides and file paths about the frontend describe the state before that date.
+> **Note, 2026-12-26:** the Streamlit app was removed on 2026-12-25; slides 15 and 16 now describe the pages that replace it, and the patching slide and the CASCADE, FISSA and sync status were corrected. The rest of the deck describes 2026-05-14.
 
 *For a neuroscientist audience. Precise terminology, file paths, module names.*
-*Last updated: 2026-05-14.*
+*Last updated: 2026-12-26 (see the note above).*
 
 ---
 
@@ -118,7 +118,7 @@ s3://hm2p-derivatives/
 - Storage cost: ~$10/month (600 GB raw + ~150 GB derivatives)
 
 **Speaker notes:**
-NeuroBlueprint is a BIDS-inspired folder specification designed for systems neuroscience experiments. It uses `sub-` and `ses-` prefixes throughout. DataShuttle (also from the SWC neuroinformatics unit) handles upload and validation. The separation into two buckets allows different storage tiers — raw data rarely needs re-accessing so it goes to Infrequent Access ($0.0125/GB/month), while derivatives are accessed frequently by the frontend so they stay on Standard ($0.023/GB/month). The `dlc-champion.json` at the bucket root is the single source of truth for which DLC model is current — every derivative that depends on pose data records its `dlc_champion_id` attribute for staleness detection.
+NeuroBlueprint is a BIDS-inspired folder specification designed for systems neuroscience experiments. It uses `sub-` and `ses-` prefixes throughout. DataShuttle (also from the SWC neuroinformatics unit) handles upload and validation. The separation into two buckets allows different storage tiers — raw data rarely needs re-accessing so it goes to Infrequent Access ($0.0125/GB/month), while derivatives are read often by the analysis and QC scripts so they stay on Standard ($0.023/GB/month). The `dlc-champion.json` at the bucket root is the single source of truth for which DLC model is current — every derivative that depends on pose data records its `dlc_champion_id` attribute for staleness detection.
 
 ---
 
@@ -156,7 +156,7 @@ The DAQ file is the timing backbone of the entire pipeline. The SciScan microsco
 - **Status:** 26/26 sessions processed on EC2 g4dn.xlarge
 
 **Speaker notes:**
-The choice to use Cellpose 3 as an anatomical prior (mode 2) is deliberate. In single-plane RSP imaging, dendritic processes pass through the focal plane and look similar to small somata in activity space. The Cellpose prior biases detection toward compact, roughly circular morphologies, reducing false soma detections. Activity statistics then refine the candidate set. The alternative (mode 0, activity-only) is available as a fallback. The soma classifier framework allows both rule-based classification (reproducing the legacy hand-tuned thresholds) and a trained logistic regression model. Manual curation via the ROI Curation frontend page (`roi_curation_page.py`) writes to an append-only CSV — re-labelling never overwrites previous labels, so full provenance is preserved. The roiextractors API means all downstream calcium processing code is extractor-agnostic — switching from Suite2p to CaImAn requires only changing the `extractor` field in `experiments.csv`.
+The choice to use Cellpose 3 as an anatomical prior (mode 2) is deliberate. In single-plane RSP imaging, dendritic processes pass through the focal plane and look similar to small somata in activity space. The Cellpose prior biases detection toward compact, roughly circular morphologies, reducing false soma detections. Activity statistics then refine the candidate set. The alternative (mode 0, activity-only) is available as a fallback. The soma classifier framework allows both rule-based classification (reproducing the legacy hand-tuned thresholds) and a trained logistic regression model. Labels corrected by eye go into the classifier's training tables, not into a list of per-ROI overrides. The roiextractors API means all downstream calcium processing code is extractor-agnostic — switching from Suite2p to CaImAn requires only changing the `extractor` field in `experiments.csv`.
 
 ---
 
@@ -187,7 +187,7 @@ The SuperAnimal TopViewMouse model provides a strong prior for common mouse body
 ## Slide 8: DLC Retraining Workflow
 
 ```text
-1. Tracking QC page -> identify bad frames -> export frame indices
+1. docs/qc/qc-tracking.html -> find the worst recordings and frames
                                               |
 2. Mac: scripts/prepare_retrain_frames.py     v
         Downloads video, extracts PNGs, creates DLC project
@@ -208,7 +208,7 @@ The SuperAnimal TopViewMouse model provides a strong prior for common mouse body
           f. Declare new DLC champion (dlc-champion.json)
           g. Self-terminate
                                               |
-6. Frontend: compare fine-tuned vs previous in Tracking QC page
+6. Mac: scripts/compare_models.py; rebuild and read docs/qc/qc-tracking.html
                                               |
 7. Mac: scripts/run_downstream_pipeline.py    v
         Re-runs Stages 3 -> 3b -> 5 -> 6 for all 26 sessions
@@ -219,7 +219,7 @@ The SuperAnimal TopViewMouse model provides a strong prior for common mouse body
 - **Model comparison:** `scripts/compare_models.py` + `src/hm2p/pose/finetune.py` — non-parametric paired comparison with promotion gate
 
 **Speaker notes:**
-The DLC retraining workflow spans local Mac and cloud EC2. Frame selection uses PCA + k-means to find diverse, underrepresented frames rather than random selection. The `select_hard_frames.py` script clusters all video frames and picks centroids from clusters not yet represented in the training data. After labeling in napari, labeled data goes to S3 and triggers a cloud training run. The key safety feature is that EC2 instances self-terminate on completion (or after 24 hours, or if GPU utilisation drops to 0% for 5 minutes). The champion model system ensures that every derivative (kinematics.h5, sync.h5, analysis.h5) records which DLC model produced it, so the frontend can detect when data is stale after a model update.
+The DLC retraining workflow spans local Mac and cloud EC2. Frame selection uses PCA + k-means to find diverse, underrepresented frames rather than random selection. The `select_hard_frames.py` script clusters all video frames and picks centroids from clusters not yet represented in the training data. After labeling in napari, labeled data goes to S3 and triggers a cloud training run. The key safety feature is that EC2 instances self-terminate on completion (or after 24 hours, or if GPU utilisation drops to 0% for 5 minutes). The champion model system ensures that every derivative (kinematics.h5, sync.h5, analysis.h5) records which DLC model produced it, so stale data can be detected after a model update.
 
 ---
 
@@ -230,16 +230,15 @@ The DLC retraining workflow spans local Mac and cloud EC2. Frame selection uses 
 - **Provenance chain:** every DLC-derived file stamps `dlc_champion_id` as an HDF5 attribute
   - `kinematics.h5` -> `sync.h5` -> `analysis.h5` (inherited through the pipeline)
   - Rendered videos get a `.provenance.json` sidecar
-- **Frontend enforcement:**
-  - `frontend/data.py::get_dlc_champion()` — loads manifest (cached 300s)
-  - `frontend/data.py::is_session_current()` — compares session's stored champion_id vs current
-  - `frontend/data.py::render_champion_staleness_warning()` — shared banner on all DLC-dependent pages
-  - Pages display a warning when data is stale but never hide it — QC must remain possible
+- **Stale-data checks:**
+  - `hm2p.pose.select.is_session_current()` compares a session's stored champion_id with the current one
+  - The tracking, movement and behaviour QC pages show the result per session; stale data is marked, not hidden
+  - Stage 5 refuses a `kinematics.h5` made with another model; nothing checks `analysis.h5` automatically
 - **Key modules:** `src/hm2p/pose/select.py` (compute_champion_id, get_champion_manifest), `scripts/declare_dlc_champion.py`
 - **History:** superseded champions archived to `dlc-champion-history/`
 
 **Speaker notes:**
-The champion model system solves a fundamental provenance problem: when you retrain DLC, all downstream derivatives become stale. Without tracking which model produced which output, you cannot know whether your analysis.h5 reflects the current or a previous model. The champion_id is a deterministic string computed from the model name, architecture, and snapshot — it changes only when the model itself changes. The frontend enforces this by checking every session's stored champion_id against the current manifest before displaying analysis data. Stale sessions show a prominent warning banner but are never hidden, because you may want to compare old vs new results during QC. The `scripts/declare_dlc_champion.py` script is called automatically at the end of a successful training run, so no manual step is needed.
+The champion model system solves a fundamental provenance problem: when you retrain DLC, all downstream derivatives become stale. Without tracking which model produced which output, you cannot know whether your analysis.h5 reflects the current or a previous model. The champion_id is a deterministic string computed from the model name, architecture, and snapshot — it changes only when the model itself changes. The QC pages compare every session's stored champion_id with the current manifest and mark stale sessions without hiding them, because you may want to compare old vs new results during QC. Stage 5 stops if the kinematics come from another model. The `scripts/declare_dlc_champion.py` script is called automatically at the end of a successful training run, so no manual step is needed.
 
 ---
 
@@ -288,7 +287,7 @@ The `movement` library from the SWC/UCL neuroinformatics unit provides the unifi
   - `deconv` / `deconv_norm` (R, T) float32 — Suite2p deconvolved spikes
   - `roi_types` (R,) uint8, `snr` (R,) float32
 - **Stage 4b:** CASCADE can be re-run independently (`scripts/run_cascade.py`) without repeating neuropil/dF/F steps
-- **Status:** 26/26 sessions processed; CASCADE integration deferred (requires tensorflow==2.3, Python 3.8)
+- **Status:** 26/26 sessions processed, including FISSA and CASCADE (both need separate environments)
 
 **Speaker notes:**
 The calcium processing chain follows the standard approach: neuropil subtraction removes the contaminating neuropil fluorescence signal that is mixed into every ROI's trace, dF/F0 normalisation expresses the signal as a fraction of baseline fluorescence, and event/spike detection identifies neural activity from the normalised traces. CASCADE (Rupprecht et al. 2021, Nature Neuroscience) is the primary spike inference method because it outputs calibrated spike rates in physical units (spikes/s), trained on ground-truth simultaneous imaging + electrophysiology datasets. The V&H threshold method is retained as a fallback. The fixed neuropil coefficient of 0.7 is the Suite2p default — FISSA (spatial ICA) is more accurate in densely labelled tissue but requires a separate environment due to dependency conflicts. Stage 4b is separated because CASCADE can be re-run with a different model (e.g., matching a different GCaMP variant or frame rate) without repeating the neuropil subtraction and dF/F computation steps.
@@ -309,7 +308,7 @@ The calcium processing chain follows the standard approach: neuropil subtraction
   - Session classification into 7 `sync_status` tiers (config: `config/sync.yaml`)
 - **Sync report (`sync/report.py`):**
   - Aggregates all sessions into `sync_report.parquet` (one row per session, attrs only — fast)
-  - Frontend: `frontend/pages/sync_report_page.py` + `frontend/components/sync_diag.py`
+  - Page: `docs/qc/qc-sync.html`
 - **Output:** `derivatives/sync/{sub}/{ses}/sync.h5`
   - All kinematics fields resampled to (T,) imaging rate
   - All calcium fields (R, T) copied unchanged
@@ -368,52 +367,49 @@ Every statistical test in the analysis module is non-parametric — this is a ha
   3. **Path familiarity:** activity change with repeated corridor traversals
   4. **Junction choice prediction:** cross-validated logistic decoding of turn choice from pre-junction population vectors
 - **Citation:** Koren Iton A et al. 2025. "NaviGraph: A graph-based framework for multimodal analysis of spatial decision-making." bioRxiv. doi:10.1101/2025.05.18.654725
-- **Frontend:** `maze_page.py` (topology + occupancy), `maze_animation_page.py` (canvas trajectory playback)
+- **Page:** `docs/qc/qc-behaviour.html` (route through the maze, junction choices, measures per recording)
 
 **Speaker notes:**
-The NaviGraph-inspired analyses go beyond standard HD tuning curves by asking how neural activity relates to maze topology. For example, does HD tuning differ at junctions (where the mouse must choose a direction) vs corridors (where the path is constrained)? Do HD cells show different activity patterns at dead-ends (where the mouse must turn around)? The junction choice prediction analysis is particularly interesting for RSP — if pre-junction population vectors predict which way the mouse will turn, this suggests RSP HD activity participates in spatial decision-making, not just passive heading representation. All functions are pure numpy with no I/O — insufficient data returns NaN rather than raising. The maze animation page uses an HTML5 Canvas component (`frontend/components/maze_canvas.py`) that renders the mouse trajectory, skeleton, and HD arrow at 60 fps without Streamlit reruns.
+The NaviGraph-inspired analyses go beyond standard HD tuning curves by asking how neural activity relates to maze topology. For example, does HD tuning differ at junctions (where the mouse must choose a direction) vs corridors (where the path is constrained)? Do HD cells show different activity patterns at dead-ends (where the mouse must turn around)? The junction choice prediction analysis is particularly interesting for RSP — if pre-junction population vectors predict which way the mouse will turn, this suggests RSP HD activity participates in spatial decision-making, not just passive heading representation. All functions are pure numpy with no I/O — insufficient data returns NaN rather than raising.
 
 ---
 
-## Slide 15: Canvas Maze Animation
+## Slide 15: Quality-Control Pages
 
-- **Component:** `frontend/components/maze_canvas.py` — HTML5 Canvas + JavaScript animation
-- **Renders at 60 fps** without Streamlit reruns (all playback logic in JS)
-- **Visual elements:**
-  - Mouse trajectory trail
-  - Bodypart skeleton overlay
-  - Head direction arrow
-  - Light/dark state indicator
-  - Maze grid with dead-end shading
-- **Controls:** play/pause, speed slider, frame scrubber, zoom
-- **Embedded via** `st.html(unsafe_allow_javascript=True)` — falls back to deprecated `st.components.v1.html()` on older Streamlit
-- **Page:** `frontend/pages/maze_animation_page.py`
+- **Eight standalone HTML pages** in `docs/qc/`; each embeds its data and Plotly.js and opens offline
+- **All 26 sessions** are included; `exclude` and `primary_exp` are shown as labels
+
+| Page | What it checks |
+|---|---|
+| `qc-tracking.html` | Stage 2b pose tracking |
+| `qc-movement.html` | Stage 3 kinematics |
+| `qc-behaviour.html` | Route through the maze, from the stage 3 output |
+| `qc-syllables.html` | Stage 3b keypoint-MoSeq |
+| `qc-rois.html` | Stage 1 Suite2p run and ROI classification |
+| `qc-spikes.html` | Stage 4 calcium processing |
+| `qc-events.html` | Stage 4 calcium event detection |
+| `qc-sync.html` | Stages 0 and 5 synchronisation |
+
+- **Build:** `scripts/make_qc_reports.py` (reads S3, summarises, caches), then `scripts/build_qc_reports_html.py`
+- **Documentation:** `docs/qc-reports.md`
 
 **Speaker notes:**
-The canvas animation is a custom Streamlit component that bypasses the standard Streamlit re-render cycle. Streamlit's default behaviour is to re-run the entire Python script on every interaction, which is far too slow for real-time animation. Instead, the maze canvas embeds a self-contained HTML+JS+CSS block that runs at 60 fps in the browser. Data is serialised as JSON and injected into the JS code at render time. Each DOM element gets a unique suffix to avoid collisions when Streamlit re-renders the component. This provides fluid trajectory playback that you can scrub through to identify tracking failures, behavioural artefacts, or interesting behavioural events.
+The QC pages replaced a Streamlit app that was removed on 2026-12-25. Each page is a file that can be opened directly, with no server, and shows every session side by side so that a bad recording stands out. The scripts only read from S3 and cache a summary per session, so an interrupted build resumes. Session sign-off is recorded in the repository and shown on the pages. A session whose input is missing is listed with the error instead of being dropped.
 
 ---
 
-## Slide 16: Frontend Dashboard
+## Slide 16: Results Pages
 
-- **Framework:** Streamlit with `st.navigation()` for multi-page layout
-- **67 pages** registered in navigation across 5 sections:
-
-| Section | Pages | Purpose |
-|---|---|---|
-| Overview (7) | Home, Sessions, Animals, Pipeline, Cell Summary, Literature, Methods | Project status, metadata, references |
-| Pipeline (16) | Suite2p, Calcium, CASCADE, DLC Training, Training QC, Training Fit, Label Review, DLC Inference, DLC Viewer, Tracking QC, Perspective, MoSeq, Sync Report, Z-Drift, Anatomy, Illumination | Per-stage QC and diagnostics |
-| Explore (16) | Explorer, Timeline, ROI Gallery, ROI Viewer, ROI Curation, Events, Event Dynamics, Correlations, Trace Compare, Pop. Activity, Neuropil, Rastermap, MoSeq Explore, MoSeq Exemplars, Behaviour, Maze Animation | Interactive data exploration |
-| Analysis (23) | Hypotheses, Analysis, Compare, Population, Light/Dark, Light Compare, Pub Stats, Maze, HD Tuning, Place Tuning, Decoder, Stability, Drift, Gain, Anchoring, Speed, Pop. Dynamics, AHV, Info Theory, Classify, Signal Quality, QC Report, Patching (x3) | Scientific analysis and figures |
-| System (3) | AWS, Costs, Changelog | Infrastructure monitoring |
-
-- **Data loading:** `frontend/data.py` — S3 caching with `@st.cache_data`, session filtering, DLC champion checks
-- **Authentication:** Google OAuth (optional; disabled in local dev)
-- **No sidebar filters** — all controls in page body via `st.columns()`
-- **No synthetic data** — pages load real data from S3 and show messages when unavailable
+- **Penk results:** `docs/results-penk-vs-nonpenk.html` — slice recordings and Allen atlas data
+  - The in vivo part is left out until it has been made again from the ROIs of 2026-12-13
+  - Built by `scripts/build_penk_report_html.py`
+- **Patching review:** `docs/patching-review/ephys.html` and `docs/patching-review/morphology.html`
+  - Built by `scripts/patching_review_{ephys,morph,stats,report}.py`
+- **Written summaries:** `docs/results-penk-vs-nonpenk.md`, with the full log in `docs/plan-penk-vs-nonpenk.md`
+- **No synthetic data:** pages show real data, or say that there is none
 
 **Speaker notes:**
-The frontend is the primary interface for QC and analysis review. It is not a publication-quality figure generator — it is a real-time dashboard for monitoring pipeline progress, inspecting individual sessions, and verifying analysis results before preparing manuscript figures in separate scripts. The 67 pages are organised into 5 navigation sections. The "Pipeline" section lets you inspect each stage's output for each session (e.g., Suite2p ROI masks, DLC tracking overlays, sync timing diagnostics). The "Explore" section provides interactive tools for deep-diving into individual ROIs, traces, and events. The "Analysis" section presents the scientific results — HD tuning curves, decoder performance, anchoring analysis, etc. Google OAuth restricts access when deployed to a public URL; in local development mode, auth is skipped. All data is loaded from S3 via boto3 with Streamlit's `@st.cache_data` decorator for performance.
+Results pages are standalone HTML files like the QC pages. The Penk page was taken down on 2026-12-13, when the two-photon ROIs were replaced, because its in vivo half was built from the earlier ones. It is back with the two parts that do not depend on the ROIs. The template still holds the in vivo part, which is added with the option `--in-vivo` once its inputs have been made again.
 
 ---
 
@@ -467,7 +463,7 @@ The HDF5 schemas are deliberately designed for zero-friction pynapple loading. A
   - `scripts/launch_dlc_parallel.py` — DLC inference across N parallel shards
   - `scripts/launch_downstream_cpu.py` — CPU stages after pose update
   - `scripts/launch_kpms_ec2.py` — keypoint-MoSeq on EC2
-- **Cost tracking:** `scripts/aws_costs.py`, `src/hm2p/io/aws_cost.py`, `frontend/pages/cost_page.py`
+- **Cost tracking:** `scripts/aws_costs.py`, `src/hm2p/io/aws_cost.py`
 - **One-time processing:** ~$180-380 (all 26 sessions). Ongoing storage: ~$10/month.
 
 **Speaker notes:**
@@ -561,12 +557,12 @@ src/hm2p/
   analysis/      -- Stage 6: 19 modules (tuning, decoder, etc.)
   maze/          -- Maze topology + discretization + behavioural + neural analysis
   anatomy/       -- brainreg registration + injection site rendering
-  patching/      -- Patch-clamp electrophysiology pipeline (11 modules)
+  patching/      -- Patch-clamp electrophysiology and morphology
   io/            -- HDF5 I/O, S3 paths, NWB export, AWS costs
 ```
 
 - **Total:** ~75 Python modules (excluding `__init__.py`)
-- **Separation of concerns:** processing vs analysis vs frontend vs I/O
+- **Separation of concerns:** processing vs analysis vs I/O
 - **No circular imports:** strict layering (io -> processing -> analysis)
 
 **Speaker notes:**
@@ -576,25 +572,22 @@ The module layout follows the pipeline stages, with each stage getting its own p
 
 ## Slide 23: Patching Pipeline
 
-- **Purpose:** Analyse patch-clamp electrophysiology + morphology data for the same cell populations (Penk+ vs CamKII+)
-- **11 modules** in `src/hm2p/patching/`:
-  - `config.py` — pipeline configuration (`config/patching.yaml`)
-  - `io.py` — WaveSurfer H5 + SWC file I/O
-  - `ephys.py` — electrophysiology signal processing
-  - `protocols.py` — stimulus protocol parsing and response extraction
-  - `spike_features.py` — AP waveform feature extraction
-  - `morphology.py` — SWC morphology loading and analysis
-  - `metrics.py` — intrinsic excitability and passive membrane properties
-  - `statistics.py` — statistical comparisons (Penk vs non-Penk, non-parametric)
-  - `pca.py` — PCA on electrophysiological features
-  - `run.py` — batch runner
-  - `plotting/morph_plots.py` — morphology visualisation
-- **Frontend pages:** `patching_page.py`, `patching_traces_page.py`, `patching_morph_page.py`
-- **Data:** read-only bind mount at `/data/patching/`
-- **Status:** processing modules complete; frontend pages functional
+- **Purpose:** compare Penk+ neurons with unlabelled (Penk-minus) neighbours in slices: patch-clamp electrophysiology and dendritic morphology
+- **Data:** 37 recorded and 28 reconstructed cells from 6 Penk-Cre x tdTomato mice; one mouse gave both cell types
+  - The Penk-minus cells are tdTomato-negative neighbours, **not** the virus-labelled Penk-minus CamKII+ population imaged in vivo
+- **Modules** in `src/hm2p/patching/`:
+  - `config.py`, `io.py`, `run.py` — configuration, WaveSurfer H5 and SWC reading, batch runner
+  - `ephys.py`, `protocols.py`, `spike_features.py`, `adaptation.py` — traces, stimulus protocols, spike shape, adaptation
+  - `morphology.py`, `metrics.py`, `pca.py` — tree measures, table of metrics, PCA
+  - `statistics.py`, `lr_classify.py` — group comparisons (non-parametric), low-rheobase classification
+  - `plotting/morph_plots.py` — morphology figures
+- **Review (2026-12-25):** `docs/patching-review/ephys.html`, `docs/patching-review/morphology.html`
+  - Penk+ cells probably fire faster; not established, because it rests on one mouse
+  - No evidence of a difference in morphology
+- **Known problems in the modules:** input-resistance baseline, time constant, three spike-shape values, and the morphology path on the real folder layout. The review scripts (`scripts/patching_review_*.py`) hold corrected definitions
 
 **Speaker notes:**
-The patching pipeline is complementary to the calcium imaging pipeline. While the imaging pipeline measures population-level HD tuning in behaving animals, the patching data provides single-cell biophysical characterisation of the same cell populations — membrane properties (input resistance, capacitance, resting potential), action potential waveforms, intrinsic excitability (f-I curves), and dendritic morphology. The key question is whether Penk+ and CamKII+ neurons differ in their intrinsic properties, which might explain differences in HD tuning observed in the imaging data. All statistical comparisons use non-parametric tests.
+The patching data are complementary to the calcium imaging data but come from different mice and a different comparison group. In slices, Penk+ cells carry tdTomato and are compared with unlabelled neighbours; in vivo, Penk+ cells are compared with a virus-labelled Penk-minus CamKII+ group. Results from one should not be read as results about the other. Four mice gave only Penk+ cells and one only Penk-minus cells, so differences over all cells cannot be separated from mouse, recording day or age; the comparison inside the sixth mouse has 3 Penk+ and 6 Penk-minus cells. All tests are non-parametric.
 
 ---
 
@@ -608,48 +601,45 @@ The patching pipeline is complementary to the calcium imaging pipeline. While th
 | Stage 1 — Suite2p extraction | 26/26 sessions |
 | Stage 2 — DLC pose estimation | 26/26 sessions (SA + HRNet) |
 | Stage 3 — Kinematics | Code complete; awaiting DLC re-run for refresh |
-| Stage 4 — Calcium processing | 26/26 sessions |
-| Stage 5 — Sync | 21/21 sessions processed |
+| Stage 4 — Calcium processing (FISSA, CASCADE) | 26/26 sessions |
+| Stage 5 — Sync | 26/26 sessions |
 | Stage 6 — Analysis (19 modules) | Code complete; awaiting DLC re-run for refresh |
-| Frontend (67 pages) | Operational |
-| Patching pipeline (11 modules) | Complete |
+| QC pages (`docs/qc/`, 8 pages) | Built for all 26 sessions |
+| Patching data | Reviewed 2026-12-25; corrections in the review scripts, not yet in `src/` |
 | DLC champion model system | Phases 1-2 substantially implemented |
 | AWS infrastructure | Operational |
 
 ### Pending
 | Component | Status |
 |---|---|
-| CASCADE spike inference (Stage 4b) | Requires separate conda env (TF 2.3, Python 3.8) |
-| FISSA neuropil subtraction | Requires separate env (scikit-learn < 1.2) |
+| Penk in vivo results | To be made again from the ROIs of 2026-12-13 |
 | NWB export via neuroconv | Stub only |
-| DLC champion Phase 3 (frontend enforcement) | Partially implemented |
+| DLC champion Phase 3 (stale-data checks) | On three QC pages and in Stage 5; `analysis.h5` is not checked |
 | Stage 3b — MoSeq syllables | Docker container ready; awaiting DLC re-run |
 | Snakemake shell commands | Rules defined; direct runner scripts used in practice |
 
 **Speaker notes:**
-The pipeline is functionally complete for all core stages. The main outstanding work is (1) CASCADE spike inference, which requires an isolated Python 3.8 environment due to tensorflow 2.3 constraints, (2) a DLC model re-run to refresh all pose-dependent derivatives with the current model, and (3) NWB export for data archiving on DANDI. The DLC champion model system is substantially implemented in code but the PLAN.md checklist has not been updated to reflect this. The frontend is operational with 67 pages and loads real data from S3. The Snakemake DAG has rules defined but in practice, pipeline stages are run via direct scripts (`run_stage3_kinematics.py`, etc.) rather than through the full Snakemake orchestration.
+The pipeline is functionally complete for all core stages. FISSA and CASCADE have run on all 26 sessions, each in its own environment. The main outstanding work is (1) making the Penk in vivo results again from the current ROIs, (2) a DLC model re-run to refresh all pose-dependent derivatives with the current model, and (3) NWB export for data archiving on DANDI. The DLC champion model system is substantially implemented in code but the PLAN.md checklist has not been updated to reflect this. The Snakemake DAG has rules defined but in practice, pipeline stages are run via direct scripts (`run_stage3_kinematics.py`, etc.) rather than through the full Snakemake orchestration.
 
 ---
 
 ## Slide 25: Known Issues & Documentation Gaps
 
 ### Documentation inconsistencies (as of 2026-05-14)
-- **Count mismatches:** README.md says "53 pages" and "17 modules"; ARCHITECTURE.md says "60 pages" and "20 modules"; actual counts are 67 pages and 19 modules
 - **Body part list:** PLAN.md Section 1.2C still lists only 5 bodyparts; CLAUDE.md correctly lists 8
 - **8 source modules missing from ARCHITECTURE.md source tree:** `pose/select.py`, `pose/finetune.py`, `pose/dedup.py`, `calcium/qc.py`, `maze/neural.py`, `sync/diagnostics.py`, `sync/report.py`, `extraction/curation.py`
 - **37 scripts missing from ARCHITECTURE.md scripts section**
-- **Undocumented features:** W&B integration, NaviGraph analyses, canvas maze animation, sync diagnostics system, ROI curation workflow, per-bodypart RMSE, frame selection tools
+- **Undocumented features:** W&B integration, NaviGraph analyses, sync diagnostics system, ROI curation workflow, per-bodypart RMSE, frame selection tools
 - **Stale champion model checklist:** PLAN.md shows Phases 1-4 all unchecked but Phase 1 and Phase 2 are substantially implemented
 
 ### Technical debt
-- **CASCADE not yet running:** primary spike inference method not integrated due to env constraints
-- **FISSA not yet running:** optional neuropil subtraction blocked by dependency conflicts
+- **CASCADE and FISSA need separate environments:** both run, but outside the main one (`docs/manual-installs.md`)
+- **Patching modules:** the problems found by the review of 2026-12-25 are not fixed in `src/hm2p/patching/`
 - **NWB export:** stub only — no data archived on DANDI yet
-- **5 sessions missing sync.h5:** only 21/26 processed (likely timing issues in remaining 5)
 - **README pynapple example:** uses wrong dataset names (`hd` instead of `hd_deg`, `speed` instead of `speed_cm_s`)
 
 **Speaker notes:**
-The documentation gaps are a maintenance issue, not a technical one — the code is ahead of the docs. The most critical gap is the bodypart list in PLAN.md, which lists only the original 5 SuperAnimal keypoints instead of the current 8 (which include nose_tip, head_midpoint, and neck). The README pynapple example has incorrect dataset names that would cause KeyError if copy-pasted. The CASCADE and FISSA integration are blocked by Python version and dependency conflicts — both require isolated environments (Docker containers) that are defined but not yet integrated into the main workflow. The 5 missing sync.h5 sessions need investigation — they likely have timing edge cases that the sync validation catches.
+The documentation gaps are a maintenance issue, not a technical one — the code is ahead of the docs. The most critical gap is the bodypart list in PLAN.md, which lists only the original 5 SuperAnimal keypoints instead of the current 8 (which include nose_tip, head_midpoint, and neck). The README pynapple example has incorrect dataset names that would cause KeyError if copy-pasted. CASCADE and FISSA have conflicting Python and library versions, so each runs in its own environment outside the main one.
 
 ---
 
@@ -659,7 +649,7 @@ The documentation gaps are a maintenance issue, not a technical one — the code
 |---|---|
 | Pipeline source code | `src/hm2p/` |
 | Tests | `tests/` |
-| Frontend | `frontend/app.py`, `frontend/data.py`, `frontend/pages/`, `frontend/components/` |
+| QC and results pages | `docs/qc/`, `docs/patching-review/`, `docs/results-penk-vs-nonpenk.html` |
 | Pipeline runner scripts | `scripts/run_stage{0,3,4,5,6}_*.py` |
 | DLC workflow scripts | `scripts/*dlc*.py`, `scripts/launch_dlc_*.py` |
 | Config files | `config/pipeline.yaml`, `config/compute.yaml`, `config/sync.yaml`, `config/patching.yaml` |
@@ -674,4 +664,4 @@ The documentation gaps are a maintenance issue, not a technical one — the code
 | Legacy code (read-only) | `old-pipeline/` |
 
 **Speaker notes:**
-This reference slide is for quick lookup during discussions. The key entry points are: `frontend/app.py` to run the dashboard (`streamlit run frontend/app.py`), the `scripts/run_stage*.py` files to run individual pipeline stages, and `CLAUDE.md` for the complete set of project rules and constraints. The `docs/` directory contains 41 topic-specific markdown files covering everything from DLC retraining procedures to statistical strategy to neuropil analysis literature review. The legacy pipeline code in `old-pipeline/` is read-only reference — it is never modified.
+This reference slide is for quick lookup during discussions. The key entry points are: the pages in `docs/qc/` to look at the data, the `scripts/run_stage*.py` files to run individual pipeline stages, and `CLAUDE.md` for the complete set of project rules and constraints. The `docs/` directory contains 41 topic-specific markdown files covering everything from DLC retraining procedures to statistical strategy to neuropil analysis literature review. The legacy pipeline code in `old-pipeline/` is read-only reference — it is never modified.
