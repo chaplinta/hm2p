@@ -588,6 +588,40 @@ def test_select_champion_h5_underscore_snapshot_separator():
     assert result == key_underscore
 
 
+def test_select_champion_h5_number_is_matched_whole():
+    """Snapshot 10 does not match the file of snapshot 100."""
+    ten = "pose/s/a/vDLC_HrnetW32_p_shuffle1_snapshot_best-10.h5"
+    hundred = "pose/s/a/vDLC_HrnetW32_p_shuffle1_snapshot_best-100.h5"
+    champion = "dlc-20261226-hrnetw32-snap10"
+    assert select_champion_h5([hundred, ten], champion) == ten
+    with pytest.raises(ChampionMismatchError):
+        select_champion_h5([hundred], champion)
+
+
+def test_select_champion_h5_leading_zero():
+    """A file numbered 090 belongs to snapshot 90."""
+    key = "pose/s/a/vDLC_HrnetW32_p_shuffle1_snapshot-best-090.h5"
+    assert select_champion_h5([key], "dlc-20261226-hrnetw32-snap90") == key
+
+
+@pytest.mark.parametrize(
+    ("snapshot", "expected"), [("110", _FT_110), ("290", _FT_290), ("55", _FT_290)]
+)
+def test_s3_prefers_the_current_model(snapshot, expected):
+    """The declared model wins over a higher snapshot; without its file the highest is used."""
+    client = _make_s3_client([_FT_110, _FT_290])
+    missing = client.exceptions.NoSuchKey
+    manifest = {"champion_id": f"dlc-20261226-hrnetw32-snap{snapshot}"}
+
+    def get_object(Bucket, Key):  # noqa: N803
+        if Key != "dlc-champion.json":
+            raise missing()
+        return {"Body": MagicMock(read=lambda: json.dumps(manifest).encode())}
+
+    client.get_object.side_effect = get_object
+    assert select_best_dlc_h5_s3(client, "b", "pose/sub-1/ses-A/") == expected
+
+
 def test_select_champion_h5_ignores_non_h5():
     """Non-.h5 files are filtered out before matching."""
     keys = ["pose/s/a/data.csv", "pose/s/a/video.mp4", _FT_290]

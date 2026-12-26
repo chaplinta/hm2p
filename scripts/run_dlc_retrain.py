@@ -871,6 +871,7 @@ def _apply_sa_training_settings(pytorch_cfg_path: Path, *, epochs: int, lr: floa
     affine.setdefault("p", 0.7)
     train_aug["gaussian_noise"] = 10.0
     train_aug["motion_blur"] = True
+    train_aug["hflip"] = None
 
     enable_location_refinement(pcfg)
     milestones = (80, 110) if epochs <= 120 else (160, 190)

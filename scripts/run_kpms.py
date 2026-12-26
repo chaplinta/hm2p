@@ -43,6 +43,12 @@ os.environ["JAX_PLATFORMS"] = "cpu"
 
 import numpy as np
 
+from hm2p.pose.select import (
+    ChampionMismatchError,
+    load_champion_manifest,
+    select_champion_h5_s3,
+)
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)-8s %(message)s",
@@ -100,6 +106,13 @@ def convert_madlc_to_single(h5_path: Path, bodyparts: list[str]) -> Path:
     import pandas as pd
 
     df = pd.read_hdf(h5_path)
+    names = set(df.columns.get_level_values("bodyparts"))
+    if "nose_tip" in names and "nose" not in names:
+        # Networks trained on the project's own keypoint names call it "nose_tip".
+        df = df.rename(columns={"nose_tip": "nose"}, level="bodyparts")
+        h5_path = h5_path.with_name(h5_path.stem + "_nose.h5")
+        if df.columns.nlevels == 3:
+            df.to_hdf(h5_path, key="df_with_missing", mode="w")
 
     # Check if already single-animal format (3 levels)
     if df.columns.nlevels == 3:
@@ -823,6 +836,8 @@ def main():
         # S3 mode: download ALL DLC outputs for joint model fitting.
         # --skip-existing only affects per-session upload, NOT download.
         s3 = get_s3_client()
+        champion_id = load_champion_manifest(s3, args.s3_bucket)["champion_id"]
+        log.info("DeepLabCut model: %s", champion_id)
 
         # Load experiments
         metadata_dir = Path("metadata")
@@ -846,26 +861,13 @@ def main():
             # because kpms fits ONE joint model across all sessions
             pose_prefix = f"pose/{sub}/{ses}/"
             try:
-                resp = s3.list_objects_v2(
-                    Bucket=args.s3_bucket,
-                    Prefix=pose_prefix,
-                )
-                h5_keys = [
-                    obj["Key"]
-                    for obj in resp.get("Contents", [])
-                    if obj["Key"].endswith(".h5") and not obj["Key"].endswith("_single.h5")
-                ]
-            except Exception:
-                log.warning("No pose data for %s", exp_id)
+                pose_key = select_champion_h5_s3(s3, args.s3_bucket, pose_prefix, champion_id)
+            except ChampionMismatchError as e:
+                log.error("%s: %s", exp_id, e)
                 continue
 
-            if not h5_keys:
-                log.warning("No DLC .h5 found for %s at %s", exp_id, pose_prefix)
-                continue
-
-            # Download first matching DLC file
             local_h5 = tmpdir / f"{exp_id}.h5"
-            if download_s3_file(s3, args.s3_bucket, h5_keys[0], local_h5):
+            if download_s3_file(s3, args.s3_bucket, pose_key, local_h5):
                 # Convert multi-animal DLC to single-animal format
                 try:
                     converted = convert_madlc_to_single(local_h5, args.bodyparts)

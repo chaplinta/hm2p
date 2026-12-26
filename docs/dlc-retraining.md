@@ -219,10 +219,10 @@ without a copy of the label files.
 uv run --script scripts/upload_dlc_labels.py --dry-run   # check first
 uv run --script scripts/upload_dlc_labels.py             # upload to S3
 
-# Launch GPU retraining on EC2, then inference on all 26 sessions.
-# Read "Pipeline dependency" below first: every later stage has to be re-run.
-uv run python scripts/launch_dlc_finetune_ec2.py
 ```
+
+Then train and run the network as described under "SuperAnimal fine-tuning". Read
+"Pipeline dependency" below first: every later stage has to be re-run.
 
 ## Version control strategy
 
@@ -269,16 +269,10 @@ DLC Training (Stage 2a) --> DLC Inference (Stage 2b) --> Kinematics (Stage 3) --
 
 Stage 4 (Calcium) is independent and does not need re-running.
 
-## SuperAnimal fine-tuning (memory-replay path)
+## SuperAnimal fine-tuning
 
-`scripts/run_dlc_retrain.py --sa-finetune` runs an alternative training
-path that warm-starts from the SuperAnimal-TopViewMouse HRNet-W32 release
-weights via DeepLabCut's
-`build_weight_init` + `create_training_dataset(weight_init=...)` API.
-The legacy ImageNet HRNet path (`--sa-finetune` not set) remains the
-default; SA fine-tuning is opt-in.
-
-### Method
+`scripts/run_dlc_retrain.py --sa-finetune` starts from the SuperAnimal-TopViewMouse
+HRNet-W32 weights, output layer included, and trains on the labelled frames.
 
 > Ye S, Filippova A, Lauer J, Schneider S, Vidal M, Qiu T, Mathis A,
 > Mathis MW. 2024. "SuperAnimal pretrained pose estimation models for
@@ -287,53 +281,37 @@ default; SA fine-tuning is opt-in.
 > Code: https://github.com/DeepLabCut/DeepLabCut.
 > Weights: [SuperAnimal-TopViewMouse on HuggingFace](https://huggingface.co/mwmathis/DeepLabCutModelZoo-SuperAnimal-TopViewMouse).
 
-The memory-replay protocol uses the SA model's own zero-shot predictions
-(confidence > 0.7) as pseudo-labels for the SA-TVM channels we did not
-label. This prevents catastrophic forgetting of those channels and lets
-the encoder + decoder keep learning from the full 27-channel signal
-while we train only on the 8 channels we care about (Ye 2024 Methods
-§"Memory replay fine tuning"; Fig. 1d).
+Settings (`hm2p.pose.dlc_finetune`), changed on 2026-12-26:
 
-### When to use it
+- **Location refinement is on.** The network finds keypoints on a grid of 4 px (about
+  3 mm); refinement adds the offset within the grid cell (Insafutdinov et al. 2016,
+  doi:10.1007/978-3-319-46466-4_3; Mathis et al. 2018, doi:10.1038/s41593-018-0209-y).
+  It was described before but never switched on, so all earlier positions are
+  multiples of 4 px.
+- **The learning rate is set where DeepLabCut reads it.** The 5e-5 given before was
+  ignored and 1e-5 used.
+- **No memory replay** (Ye et al. 2024). It had been requested but had no effect,
+  because DeepLabCut needs bounding boxes for it that this network does not give.
+- Images are not mirrored, which would exchange the ears.
 
-Use `--sa-finetune` when expecting better OOD generalisation (small
-high-curvature keypoints like nose, ambiguous boundary keypoints like
-tail). The legacy ImageNet path stays competitive once enough labels
-exist; the SA path's relative gain shrinks with data per Ye 2024
-Tables S3-S4. Both shuffles can coexist on the same DLC project — the
-SA path lives on a parallel shuffle, so the legacy snap-110 stays in
-place until the operator promotes the SA model.
-
-### Operating procedure
+### Procedure
 
 ```bash
-# Step 0 — sanity (run once on EC2):
-uv run python -c "
-import dlclibrary
-print(dlclibrary.list_available_models())
-print(dlclibrary.list_available_detectors())
-"
-
-# Step 1 — labels already on S3 (no change to existing flow).
-uv run python scripts/upload_dlc_labels.py
-
-# Step 2 — launch SA fine-tune. Defaults: 120 epochs, batch_size 8,
-# lr 5e-5, frozen BN. EBS root volume bumps to 120 GB.
-uv run python scripts/launch_dlc_finetune_ec2.py --sa-finetune
-
-# Step 3 — after the EC2 run self-terminates and pose-finetuned/
-# lands on S3, run the comparison locally:
-uv run python scripts/compare_models.py \
-    --baseline-id  dlc-20260430-hrnetw32-snap110 \
-    --candidate-id <new id; from dlc-champion.json> \
-    --labels-dir   sourcedata/trackers/dlc/hm2p-retrain-tristan-2026-03-20/labeled-data/ \
-    --output       verdict.json --upload-s3
-
-# Exit code: 0 = passes the v2 §4.6 promotion gate, keep the new
-# champion. 2 = gate failed; roll back via declare_dlc_champion.py
-# with the previous champion's identifiers (the prior manifest is
-# archived under dlc-champion-history/).
+# 1. Train on a GPU machine; hold out whole recordings for the test.
+python scripts/launch_dlc_finetune_ec2.py --train-only --run-id 20261226-a \
+    --test-sessions 20211028_11_25_50_1115465 20220408_15_01_57_1116663
+# 2. Scores: dlc-retrain/runs/<run-id>/models/_per_bodypart_eval.json
+# 3. Run the network on all 26 videos (can be split over machines with
+#    --part infer-1 --sessions ...).
+python scripts/launch_dlc_finetune_ec2.py --infer-only --run-id 20261226-a
+# 4. Make these pose files the ones in use.
+python scripts/promote_finetuned_pose.py --run-id 20261226-a --dry-run
+python scripts/promote_finetuned_pose.py --run-id 20261226-a
+# 5. Run stages 3, 3b, 5 and 6 again.
 ```
+
+A run writes to `dlc-retrain/runs/<run-id>/` only. Nothing on S3 is deleted, and the
+pose files in use change only in step 4.
 
 ### Recommended manual QC step
 

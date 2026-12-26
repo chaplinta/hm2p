@@ -64,9 +64,11 @@ if TYPE_CHECKING:
 # (one session holds a 4 x 4 px placeholder in the ``_raw`` fields).
 MIN_ROI_SIDE_PX: float = 100.0
 
-MAZE_SIZE_MM: tuple[float, float] = (500.0, 347.0)
-"""Footprint of the maze in mm, long side first, from the laser-cut drawing
-(docs/camera-specs.md).
+MAZE_SIZE_MM: tuple[float, float] = (500.0, 350.0)
+"""Footprint of the maze in mm, long side first.
+
+The laser-cut drawing (docs/camera-specs.md) gives 500 x 347 mm; the outline in the
+26 videos times the hand-measured pixel size gives a median of 499 x 353 mm.
 
 ``mm_per_pix`` of ``meta.txt`` was measured by hand in each recording from holes
 25 mm apart, over 29 to 32 whole pixels. It ranges from 0.781 to 0.862 mm per
@@ -74,7 +76,7 @@ pixel although the maze has the same size in the image: the outline differs by
 0.9 % (SD) between recordings, the hand measurement by 3 %. The scale is therefore
 taken from the outline and the drawing. The hand measurements agree with it on
 average: together they give a maze square of 70.9 mm (median over 26 recordings,
-bootstrap 95 % interval 70.0 to 72.2), the drawing gives 70.4 mm.
+bootstrap 95 % interval 70.0 to 72.2); 500 x 350 mm gives 70.7 mm.
 """
 
 ROI_FROM_RAW = "raw"  # ``_raw`` fields minus the crop offset

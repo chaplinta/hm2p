@@ -5,9 +5,9 @@ calls are mocked. These tests focus on:
 
 - argparse plumbing (``--sa-finetune``, ``--epochs`` default resolution)
 - pre-condition checks (``default_net_type`` rewrite, conversion table,
-  detector fallback chain, model availability)
-- pytorch_config.yaml augmentation patch
-- ``train_network`` kwargs match v2 plan §4.3
+  model availability)
+- settings written into ``pytorch_config.yaml``
+- where a run writes on S3
 """
 
 from __future__ import annotations
@@ -35,27 +35,27 @@ import run_dlc_retrain as rdr  # noqa: E402
 class TestArgparse:
     def test_sa_finetune_flag_parses(self):
         parser = rdr._build_arg_parser()
-        args = parser.parse_args(["--sa-finetune"])
+        args = parser.parse_args(["--run-id", "r", "--sa-finetune"])
         assert args.sa_finetune is True
 
     def test_sa_finetune_default_off(self):
         parser = rdr._build_arg_parser()
-        args = parser.parse_args([])
+        args = parser.parse_args(["--run-id", "r"])
         assert args.sa_finetune is False
 
     def test_epochs_default_none(self):
         parser = rdr._build_arg_parser()
-        args = parser.parse_args([])
+        args = parser.parse_args(["--run-id", "r"])
         assert args.epochs is None
 
     def test_explicit_epochs_honoured(self):
         parser = rdr._build_arg_parser()
-        args = parser.parse_args(["--sa-finetune", "--epochs", "200"])
+        args = parser.parse_args(["--run-id", "r", "--sa-finetune", "--epochs", "200"])
         assert args.epochs == 200
 
     def test_compatible_with_infer_only(self):
         parser = rdr._build_arg_parser()
-        args = parser.parse_args(["--sa-finetune", "--infer-only"])
+        args = parser.parse_args(["--run-id", "r", "--sa-finetune", "--infer-only"])
         assert args.sa_finetune is True
         assert args.infer_only is True
 
@@ -157,32 +157,6 @@ class TestValidateConversionTable:
 
 
 # ---------------------------------------------------------------------------
-# _resolve_sa_detector
-# ---------------------------------------------------------------------------
-
-
-class TestResolveDetector:
-    def test_v2_preferred_when_both_available(self):
-        assert (
-            rdr._resolve_sa_detector(
-                ["fasterrcnn_resnet50_fpn", "fasterrcnn_resnet50_fpn_v2", "other"]
-            )
-            == "fasterrcnn_resnet50_fpn_v2"
-        )
-
-    def test_falls_back_to_base(self):
-        assert rdr._resolve_sa_detector(["fasterrcnn_resnet50_fpn"]) == "fasterrcnn_resnet50_fpn"
-
-    def test_raises_when_neither(self):
-        with pytest.raises(RuntimeError, match="Available detectors"):
-            rdr._resolve_sa_detector(["yolov5", "ssd"])
-
-    def test_raises_when_empty(self):
-        with pytest.raises(RuntimeError):
-            rdr._resolve_sa_detector([])
-
-
-# ---------------------------------------------------------------------------
 # _validate_sa_model_available
 # ---------------------------------------------------------------------------
 
@@ -233,41 +207,110 @@ class TestCheckInputSize:
 
 
 # ---------------------------------------------------------------------------
-# _apply_sa_augmentation_patch
+# _apply_sa_training_settings
 # ---------------------------------------------------------------------------
 
 
-class TestAugmentationPatch:
-    def test_writes_v2_values(self, tmp_path: Path):
-        path = tmp_path / "pytorch_config.yaml"
-        path.write_text(
-            yaml.dump(
-                {
-                    "data": {
-                        "train": {
-                            "affine": {"rotation": 45, "scaling": [0.5, 2.0]},
-                            "gaussian_noise": 30,
-                        },
-                    },
-                    # NB: model.backbone.* should NOT be touched.
-                    "model": {"backbone": {"model_name": "hrnet_w32_sa"}},
+def _pytorch_config(**extra) -> dict:
+    """The parts of a ``pytorch_config.yaml`` that the settings touch."""
+    return {
+        "data": {
+            "train": {
+                "input_size": [256, 256],
+                "affine": {"rotation": 45, "scaling": [0.5, 2.0]},
+                "gaussian_noise": 30,
+                "hflip": True,
+            }
+        },
+        "model": {
+            "backbone": {"model_name": "sa_hrnet_w32"},
+            "heads": {
+                "bodypart": {
+                    "heatmap_config": {"channels": [32, 8], "kernel_size": [1], "strides": [1]},
+                    "predictor": {"location_refinement": False},
+                    "target_generator": {"generate_locref": False},
+                    "criterion": {"heatmap": {"weight": 1.0}},
                 }
-            )
-        )
-        rdr._apply_sa_augmentation_patch(path)
-        new = yaml.safe_load(path.read_text())
-        assert new["data"]["train"]["affine"]["rotation"] == 30
-        assert new["data"]["train"]["affine"]["scaling"] == [0.7, 1.3]
-        assert new["data"]["train"]["gaussian_noise"] == 10.0
-        # Backbone block left alone.
-        assert new["model"]["backbone"]["model_name"] == "hrnet_w32_sa"
+            },
+        },
+        "runner": {"optimizer": {"type": "AdamW", "params": {"lr": 1e-5}}},
+        "train_settings": {"dataloader_workers": 0},
+        **extra,
+    }
 
-    def test_creates_train_block_if_missing(self, tmp_path: Path):
+
+class TestTrainingSettings:
+    def _apply(self, tmp_path: Path, epochs: int = 200, lr: float = 5e-5) -> dict:
         path = tmp_path / "pytorch_config.yaml"
-        path.write_text(yaml.dump({"unrelated": "bits"}))
-        rdr._apply_sa_augmentation_patch(path)
-        new = yaml.safe_load(path.read_text())
-        assert new["data"]["train"]["affine"]["rotation"] == 30
+        path.write_text(yaml.dump(_pytorch_config()))
+        rdr._apply_sa_training_settings(path, epochs=epochs, lr=lr)
+        return yaml.safe_load(path.read_text())
+
+    def test_augmentation_without_mirroring(self, tmp_path: Path):
+        train = self._apply(tmp_path)["data"]["train"]
+        assert train["affine"]["rotation"] == 30
+        assert train["affine"]["scaling"] == [0.7, 1.3]
+        assert train["gaussian_noise"] == 10.0
+        assert not train["hflip"]
+
+    def test_location_refinement_and_learning_rate(self, tmp_path: Path):
+        new = self._apply(tmp_path, lr=2e-5)
+        head = new["model"]["heads"]["bodypart"]
+        assert head["predictor"]["location_refinement"] is True
+        assert new["runner"]["optimizer"]["params"]["lr"] == 2e-5
+        assert new["runner"]["scheduler"]["params"]["milestones"] == [160, 190]
+
+    def test_backbone_left_alone(self, tmp_path: Path):
+        new = self._apply(tmp_path)
+        assert new["model"]["backbone"] == {"model_name": "sa_hrnet_w32"}
+        assert new["train_settings"]["dataloader_workers"] == rdr.DATALOADER_WORKERS
+
+
+# ---------------------------------------------------------------------------
+# Where a run writes
+# ---------------------------------------------------------------------------
+
+
+class TestRunId:
+    @pytest.fixture(autouse=True)
+    def _restore(self, monkeypatch):
+        monkeypatch.setattr(rdr, "_run", dict(rdr._run))
+
+    def test_outputs_and_logs(self):
+        assert rdr.set_run_id("20261226-a", "infer-1") == "dlc-retrain/runs/20261226-a"
+        assert rdr.out_prefix() == "dlc-retrain/runs/20261226-a"
+        s3 = MagicMock()
+        rdr.update_progress(s3, "training")
+        key = s3.upload_file.call_args.args[2]
+        assert key == "dlc-retrain/runs/20261226-a/logs/infer-1/_retrain_progress.json"
+
+    @pytest.mark.parametrize("name", ["", "a/b", "a b", "../x"])
+    def test_unsafe_names_raise(self, name):
+        with pytest.raises(ValueError, match="valid name"):
+            rdr.set_run_id(name)
+        with pytest.raises(ValueError, match="valid name"):
+            rdr.set_run_id("a", name)
+
+    def test_list_keys_reads_every_page(self):
+        s3 = MagicMock()
+        s3.get_paginator.return_value.paginate.return_value = [
+            {"Contents": [{"Key": "a"}]},
+            {},
+            {"Contents": [{"Key": "b"}]},
+        ]
+        assert rdr._list_keys(s3, "x/") == ["a", "b"]
+
+    def test_trained_run_is_not_trained_again(self, monkeypatch):
+        rdr.set_run_id("20261226-a")
+        monkeypatch.setattr(rdr, "_list_keys", lambda s3, prefix: [f"{prefix}snapshot.pt"])
+        with pytest.raises(FileExistsError, match="another --run-id"):
+            rdr.train(MagicMock(), sa_finetune=True)
+
+
+def test_no_delete_calls_in_the_script():
+    source = Path(rdr.__file__).read_text()
+    assert "delete_object" not in source
+    assert "s3 rm" not in source
 
 
 # ---------------------------------------------------------------------------
@@ -277,14 +320,12 @@ class TestAugmentationPatch:
 
 def test_build_sa_notes_format():
     notes = rdr._build_sa_notes(
-        detector="fasterrcnn_resnet50_fpn_v2",
         conversion_array=[0, 1, 2, 26, 7, 8, 9, 13],
         epochs=120,
         lr=5e-5,
         batch_size=8,
     )
-    assert "init: superanimal_topviewmouse_hrnet_w32 (memory replay)" in notes
-    assert "fasterrcnn_resnet50_fpn_v2" in notes
+    assert "init: superanimal_topviewmouse_hrnet_w32 (no memory replay)" in notes
     assert "epochs: 120" in notes
     assert "lr: 5e-05" in notes
     assert "bs: 8" in notes
@@ -324,37 +365,44 @@ def _make_minimal_project(tmp_path: Path) -> tuple[Path, Path, Path]:
     shuffle_dir = work / "dlc-models-pytorch" / "iteration-0" / "shuffle2" / "train"
     shuffle_dir.mkdir(parents=True)
     pcfg = shuffle_dir / "pytorch_config.yaml"
-    pcfg.write_text(
-        yaml.dump(
-            {
-                "data": {
-                    "train": {
-                        "input_size": [256, 256],
-                        "affine": {"rotation": 45, "scaling": [0.7, 1.4]},
-                    },
-                },
-                "model": {"backbone": {"model_name": "sa_hrnet_w32"}},
-            }
-        )
-    )
+    pcfg.write_text(yaml.dump(_pytorch_config()))
     return work, cfg_path, pcfg
 
 
 class TestTrainSaFinetune:
-    def test_calls_build_weight_init_with_correct_kwargs(self, tmp_path: Path, monkeypatch):
+    @pytest.fixture(autouse=True)
+    def _without_deeplabcut(self, monkeypatch):
+        self.hooks = MagicMock()
+        monkeypatch.setattr(rdr, "install_hooks", self.hooks)
+        monkeypatch.setattr(rdr, "_create_stratified_split", MagicMock(return_value=True))
+
+    def test_stops_when_the_split_by_recording_fails(self, tmp_path: Path, monkeypatch):
         work, cfg, _ = _make_minimal_project(tmp_path)
+        dlc_mock, dlclib_mock = MagicMock(), MagicMock()
+        dlc_mock.create_training_dataset.return_value = 2
+        dlclib_mock.get_available_models.return_value = ["hrnet_w32"]
+        monkeypatch.setitem(sys.modules, "deeplabcut", dlc_mock)
+        monkeypatch.setitem(sys.modules, "deeplabcut.modelzoo", dlc_mock.modelzoo)
+        monkeypatch.setitem(
+            sys.modules,
+            "deeplabcut.modelzoo.weight_initialization",
+            dlc_mock.modelzoo.weight_initialization,
+        )
+        monkeypatch.setitem(sys.modules, "dlclibrary", dlclib_mock)
+        monkeypatch.setattr(rdr, "_create_stratified_split", MagicMock(return_value=False))
+        with pytest.raises(RuntimeError, match="split by recording"):
+            rdr._train_sa_finetune(MagicMock(), work, cfg, epochs=120, batch_size=8)
+        self.hooks.assert_called_once()
+        dlc_mock.train_network.assert_not_called()
+
+    def test_calls_build_weight_init_with_correct_kwargs(self, tmp_path: Path, monkeypatch):
+        work, cfg, pcfg = _make_minimal_project(tmp_path)
 
         # Mock DLC primitives.
         build_weight_init = MagicMock(return_value="WI_OBJECT")
         create_dataset = MagicMock(return_value=2)
         train_network = MagicMock()
         list_models = MagicMock(return_value=["hrnet_w32", "resnet_50"])
-        list_detectors = MagicMock(
-            return_value=[
-                "fasterrcnn_resnet50_fpn_v2",
-                "fasterrcnn_resnet50_fpn",
-            ]
-        )
 
         # Patch via sys.modules — `import deeplabcut` inside the function
         # will hit the mock.
@@ -364,7 +412,6 @@ class TestTrainSaFinetune:
         dlc_mock.modelzoo.weight_initialization.build_weight_init = build_weight_init
         dlclib_mock = MagicMock()
         dlclib_mock.get_available_models = list_models
-        dlclib_mock.get_available_detectors = list_detectors
         monkeypatch.setitem(sys.modules, "deeplabcut", dlc_mock)
         monkeypatch.setitem(sys.modules, "dlclibrary", dlclib_mock)
         # The "from deeplabcut.modelzoo.weight_initialization import ..."
@@ -390,8 +437,7 @@ class TestTrainSaFinetune:
         assert kwargs["super_animal"] == "superanimal_topviewmouse"
         assert kwargs["model_name"] == "hrnet_w32"
         assert kwargs["with_decoder"] is True
-        assert kwargs["memory_replay"] is True
-        assert kwargs["detector_name"] == "fasterrcnn_resnet50_fpn_v2"
+        assert kwargs["memory_replay"] is False
         assert kwargs["cfg"] == str(cfg)
 
         # create_training_dataset called with weight_init + net_type.
@@ -406,12 +452,8 @@ class TestTrainSaFinetune:
         assert tn_kwargs["epochs"] == 120
         assert tn_kwargs["save_epochs"] == 10
         assert tn_kwargs["batch_size"] == 8
-        upd = tn_kwargs["pytorch_cfg_updates"]
-        assert upd["train_settings.optimizer.params.lr"] == pytest.approx(5e-5)
-        assert upd["model.backbone.freeze_bn_stats"] is True
-        assert upd["train_settings.scheduler.type"] == "MultiStepLR"
-        assert upd["train_settings.scheduler.params.milestones"] == [80, 110]
-        assert upd["train_settings.scheduler.params.gamma"] == pytest.approx(0.1)
+        new = yaml.safe_load(pcfg.read_text())
+        assert new["runner"]["optimizer"]["params"]["lr"] == pytest.approx(5e-5)
 
     def test_skips_manual_backbone_rewrite(self, tmp_path: Path, monkeypatch):
         work, cfg, pcfg = _make_minimal_project(tmp_path)
@@ -423,9 +465,6 @@ class TestTrainSaFinetune:
         dlc_mock.train_network = MagicMock()
         dlclib_mock = MagicMock()
         dlclib_mock.get_available_models = MagicMock(return_value=["hrnet_w32", "resnet_50"])
-        dlclib_mock.get_available_detectors = MagicMock(
-            return_value=["fasterrcnn_resnet50_fpn_v2"]
-        )
         for name, mod in [
             ("deeplabcut", dlc_mock),
             ("deeplabcut.modelzoo", dlc_mock.modelzoo),
@@ -449,9 +488,6 @@ class TestTrainSaFinetune:
         dlc_mock.train_network = MagicMock()
         dlclib_mock = MagicMock()
         dlclib_mock.get_available_models = MagicMock(return_value=["hrnet_w32", "resnet_50"])
-        dlclib_mock.get_available_detectors = MagicMock(
-            return_value=["fasterrcnn_resnet50_fpn_v2"]
-        )
         for name, mod in [
             ("deeplabcut", dlc_mock),
             ("deeplabcut.modelzoo", dlc_mock.modelzoo),
@@ -505,9 +541,6 @@ class TestTrainSaFinetune:
         dlc_mock.train_network = MagicMock()
         dlclib_mock = MagicMock()
         dlclib_mock.get_available_models = MagicMock(return_value=["hrnet_w32", "resnet_50"])
-        dlclib_mock.get_available_detectors = MagicMock(
-            return_value=["fasterrcnn_resnet50_fpn_v2"]
-        )
         for name, mod in [
             ("deeplabcut", dlc_mock),
             ("deeplabcut.modelzoo", dlc_mock.modelzoo),
@@ -519,7 +552,7 @@ class TestTrainSaFinetune:
         notes_path = work / "_sa_finetune_notes.txt"
         assert notes_path.exists()
         content = notes_path.read_text()
-        assert "memory replay" in content
+        assert "no memory replay" in content
         assert "epochs: 120" in content
 
 
@@ -544,12 +577,4 @@ def test_project_bodyparts_order():
         "mid_back",
         "mouse_center",
         "tail_base",
-    )
-
-
-def test_sa_detector_candidates_order():
-    """v2 first, base fallback (per architect open-question #3)."""
-    assert rdr.SA_DETECTOR_CANDIDATES == (
-        "fasterrcnn_resnet50_fpn_v2",
-        "fasterrcnn_resnet50_fpn",
     )

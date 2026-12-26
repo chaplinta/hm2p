@@ -65,7 +65,7 @@ def enable_location_refinement(pcfg: MutableMapping[str, Any]) -> None:
         if not heatmap:
             raise ValueError(f"head {name!r} has no heatmap_config")
         channels = list(heatmap["channels"])
-        locref = {
+        locref: dict[str, Any] = {
             "channels": [*channels[:-1], 2 * channels[-1]],
             "kernel_size": list(heatmap["kernel_size"]),
             "strides": list(heatmap["strides"]),
