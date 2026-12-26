@@ -86,7 +86,8 @@ neuropil_coefficient: 0.7        # F_corr = F - coeff * Fneu (fixed method only)
 
 # Baseline F0 method for primary dF/F computation.
 # Both methods are always computed and stored in ca.h5 for sensitivity comparison.
-# rolling    — Gaussian-smooth → rolling-min → rolling-max (Suite2p method).
+# rolling    — Gaussian-smooth (10 s, as in the legacy pipeline; Suite2p: 10 frames)
+#              → rolling-min → rolling-max.
 #              Tracks the very bottom of the trace; may bias dF/F upward for
 #              highly active cells.
 # percentile — Sliding-window 8th percentile (Jia et al. 2011,

@@ -335,8 +335,15 @@ against the max z-projection of the imaging stack. Frames with correlation below
 **Neuropil correction:** `F_corr = F − neucoeff × Fneu` where `neucoeff = 0.7` (Suite2p
 default, stored in `ops["neucoeff"]`).
 
+**Detector dark level:** the recorded values sit on a constant offset, which the
+legacy pipeline and this one up to 2026-12-26 left in. Stage 4 now estimates it per
+recording and subtracts it from `F` and `Fneu` before dF/F0 is computed
+(`hm2p.calcium.dark_level`; "Stage 4" under "Corrections" in
+[qc-reports.md](qc-reports.md)). `F_raw` and `Fneu_raw` in `ca.h5` stay as recorded.
+
 **dF/F0 computation:** F0 is a sliding-window estimate using a minimum filter followed by
-a Gaussian-smoothed maximum filter — equivalent to Suite2p's baseline estimation.
+a maximum filter on a Gaussian-smoothed trace, as in Suite2p. The smoothing is that of
+the legacy pipeline (10 s); Suite2p's own setting is 10 frames (about 1 s).
 
 ### ROI Classification — Soma vs Dendrite
 

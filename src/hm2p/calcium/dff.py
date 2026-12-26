@@ -2,9 +2,10 @@
 
 Two baseline methods are available (configured via config/pipeline.yaml f0_method):
 
-    rolling    — Gaussian-smooth → rolling-min → rolling-max (Suite2p method;
-                 default). Tracks the very bottom of the trace; may underestimate
-                 F0 for highly active cells, biasing dF/F upward.
+    rolling    — Gaussian-smooth → rolling-min → rolling-max (default; Suite2p's
+                 method with the longer smoothing of the legacy pipeline).
+                 Tracks the very bottom of the trace; may underestimate F0 for
+                 highly active cells, biasing dF/F upward.
 
     percentile — Sliding-window percentile (Jia et al. 2011). More robust for
                  active cells; stored alongside rolling baseline for sensitivity
@@ -41,8 +42,11 @@ def compute_baseline(
 ) -> np.ndarray:
     """Estimate baseline F0 via rolling min–max of Gaussian-smoothed trace.
 
-    Implements Suite2p's ``dcnv.preprocess`` baseline algorithm
-    (Pachitariu et al. 2017, doi:10.1101/061507):
+    The steps are those of Suite2p's ``dcnv.preprocess`` baseline "maximin"
+    (Pachitariu et al. 2017, doi:10.1101/061507). The smoothing differs: Suite2p
+    takes its ``sig_baseline`` of 10 as frames (1 s here), the legacy pipeline
+    (``S2PData.get_f0``) and this function as seconds. With 10 s the baseline
+    rises with the activity of a cell.
 
       1. Gaussian-smooth each trace (sigma = ``gaussian_sigma_s``) to
          attenuate fast calcium transients.

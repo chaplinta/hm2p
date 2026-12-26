@@ -183,17 +183,74 @@ class TestFissaProvenance:
             output_path=out,
             neuropil_method="fissa",
             precomputed_F_corr=F_corr,
+            dark_level=30.0,
         )
         from hm2p.calcium.dff import DFF_CLIP_HIGH, DFF_CLIP_LOW, compute_baseline
 
         with h5py.File(out, "r") as f:
-            assert f.attrs["dff_denominator"] == "F0 of F_raw"
+            assert f.attrs["dff_denominator"] == "F0 of F_raw - dark_level"
             dff = f["dff"][:]
             F0c = f["F0_rolling"][:]
             fps = float(f.attrs["fps_imaging"])
-        F0_raw = compute_baseline(F, fps=fps, window_s=60.0, gaussian_sigma_s=10.0)
+            assert f.attrs["dark_level"] == 30.0
+            np.testing.assert_array_equal(f["F_raw"][:], F)  # stored as recorded
+        F0_raw = compute_baseline(F - 30.0, fps=fps, window_s=60.0, gaussian_sigma_s=10.0)
         expected = np.clip((F_corr - F0c) / np.maximum(F0_raw, 1.0), DFF_CLIP_LOW, DFF_CLIP_HIGH)
         np.testing.assert_allclose(dff, expected, rtol=1e-4, atol=1e-5)
+
+
+class TestDarkLevelInRun:
+    def test_coefficient_methods_subtract_it_from_both_traces(self, tmp_path: Path) -> None:
+        """An offset in F and Fneu must not change the corrected trace or dF/F."""
+        from hm2p.io.hdf5 import read_h5
+
+        out = []
+        for offset in (0.0, 40.0):
+            d = tmp_path / f"o{offset:.0f}"
+            suite2p_dir = d / "suite2p"
+            _write_suite2p_plane0(suite2p_dir, n_rois=4, n_cells=4, n_frames=200)
+            for name in ("F.npy", "Fneu.npy"):
+                path = suite2p_dir / "plane0" / name
+                np.save(path, np.load(path) + np.float32(offset))
+            _write_timestamps(d / "ts.h5", n_frames=200)
+            run(
+                suite2p_dir,
+                d / "ts.h5",
+                session_id="t",
+                output_path=d / "ca.h5",
+                neuropil_method="fixed",
+                dark_level=offset,
+            )
+            out.append(read_h5(d / "ca.h5"))
+        np.testing.assert_allclose(out[0]["F_corr"], out[1]["F_corr"], atol=1e-3)
+        np.testing.assert_allclose(out[0]["dff"], out[1]["dff"], atol=1e-3)
+        assert not np.allclose(out[0]["F_raw"], out[1]["F_raw"])
+
+
+class TestImagingTimes:
+    def _files(self, d: Path, n_times: int) -> tuple[Path, Path]:
+        _write_suite2p_plane0(d / "suite2p", n_rois=3, n_cells=3, n_frames=200)
+        _write_timestamps(d / "ts.h5", n_frames=n_times)
+        return d / "suite2p", d / "ts.h5"
+
+    def test_extra_times_are_trimmed_and_counted(self, tmp_path: Path) -> None:
+        from hm2p.io.hdf5 import read_attrs, read_h5
+
+        s2p, ts = self._files(tmp_path, 201)
+        run(s2p, ts, session_id="t", output_path=tmp_path / "ca.h5")
+        assert len(read_h5(tmp_path / "ca.h5")["frame_times"]) == 200
+        assert read_attrs(tmp_path / "ca.h5")["n_extra_imaging_times"] == 1
+
+    def test_many_extra_or_missing_times_are_refused(self, tmp_path: Path) -> None:
+        from pandera.errors import SchemaError
+
+        s2p, ts = self._files(tmp_path / "a", 210)
+        with pytest.raises(ValueError, match="210 imaging times for 200 frames"):
+            run(s2p, ts, session_id="t", output_path=tmp_path / "ca.h5")
+        s2p, ts = self._files(tmp_path / "b", 190)
+        with pytest.raises((SchemaError, ValueError)):
+            run(s2p, ts, session_id="t", output_path=tmp_path / "ca.h5")
+        assert not (tmp_path / "ca.h5").exists()
 
 
 class TestCalciumRun:
@@ -559,6 +616,7 @@ def _write_suite2p_with_stat(
                 "std": 1.0,
                 "ypix": np.array([0, 1, 2], dtype=int),
                 "xpix": np.array([0, 1, 2], dtype=int),
+                "lam": np.ones(3, dtype=np.float32),
             }
         )
     np.save(plane / "stat.npy", np.array(stat, dtype=object), allow_pickle=True)
@@ -810,6 +868,7 @@ class TestRoiTypeEncoding:
                 "std": 1.0,
                 "ypix": np.array([0, 1, 2], dtype=int),
                 "xpix": np.array([0, 1, 2], dtype=int),
+                "lam": np.ones(3, dtype=np.float32),
             }
             for _ in range(n_rois)
         ]
@@ -881,6 +940,7 @@ class TestRoiTypeEncoding:
                 "std": 1.0,
                 "ypix": np.array([0], dtype=int),
                 "xpix": np.array([0], dtype=int),
+                "lam": np.ones(1, dtype=np.float32),
             },
             {  # Soma shape, but Suite2p rejected
                 "radius": 6.0,
@@ -892,6 +952,7 @@ class TestRoiTypeEncoding:
                 "std": 1.0,
                 "ypix": np.array([0, 1, 2], dtype=int),
                 "xpix": np.array([0, 1, 2], dtype=int),
+                "lam": np.ones(3, dtype=np.float32),
             },
         ]
         np.save(plane / "stat.npy", np.array(stat, dtype=object), allow_pickle=True)

@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
 """Re-run Stage 4 from FISSA traces already stored in ca.h5 (no re-registration).
 
-For sessions whose ca.h5 ``F_corr`` is genuine FISSA output (the 17 sessions
-reprocessed through the EC2 FISSA bridge in 2026-06), this re-derives
-everything downstream of neuropil correction with the current code:
+For sessions whose ca.h5 ``F_corr`` is FISSA output, this re-derives everything downstream of neuropil correction with the current code:
 
 1. download Suite2p plane0 (stat, F, Fneu, iscell, ops) and timestamps.h5;
-2. classify ROIs with the imaging frame rate from timestamps.h5
-   (the stored labels were computed at 29.97 Hz);
+2. keep the stored ROI labels, flags and frame mask of stage 1;
 3. ``hm2p.calcium.run.run(neuropil_method="fissa", precomputed_F_corr=F_corr)``
-   — dF/F relative to the raw-trace baseline, events, roi_qc;
-4. upload ca.h5 (and roi_class.npy / roi_class_prob.npy to the Suite2p
-   prefix). CASCADE ``spikes`` are not in the new file; re-run
+   — dF/F relative to the raw-trace baseline above the dark level, events,
+   transients, roi_qc;
+4. upload ca.h5. CASCADE ``spikes`` are not in the new file; re-run
    ``scripts/launch_cascade_ec2.py --overwrite`` afterwards.
 
 A session is refused if its stored F_corr is coefficient subtraction
@@ -41,7 +38,17 @@ sys.path.insert(0, str(REPO / "src"))
 
 log = logging.getLogger("rerun_stage4")
 BUCKET = "hm2p-derivatives"
-PLANE_FILES = ("stat.npy", "F.npy", "Fneu.npy", "iscell.npy", "ops.npy")
+PLANE_FILES = (
+    "stat.npy",
+    "F.npy",
+    "Fneu.npy",
+    "iscell.npy",
+    "ops.npy",
+    "roi_class.npy",
+    "roi_class_prob.npy",
+    "hm2p_roi_flags.npz",
+    "hm2p_frame_mask.npy",
+)
 LINEAR_R2_MIN = 0.99  # coefficient subtraction gives R^2 = 1 for every ROI
 
 
@@ -73,8 +80,6 @@ def looks_like_fissa(F_corr: np.ndarray, F_raw: np.ndarray, Fneu: np.ndarray) ->
 
 def process(s3, exp_id: str, work: Path, upload: bool) -> dict:  # pragma: no cover - S3 I/O
     from hm2p.calcium.run import run
-    from hm2p.extraction.roi_classify import classify_session
-    from hm2p.extraction.run_suite2p import fps_from_timestamps
 
     sub, ses = parse_exp_id(exp_id)
     plane = work / exp_id / "suite2p" / "plane0"
@@ -90,8 +95,8 @@ def process(s3, exp_id: str, work: Path, upload: bool) -> dict:  # pragma: no co
         Fneu = f["Fneu_raw"][:]
     if not looks_like_fissa(F_corr, F_raw, Fneu):
         raise ValueError(f"{exp_id}: stored F_corr is not FISSA-like; refusing to relabel")
-    fps = fps_from_timestamps(ts)
-    cls = classify_session(plane, fps=fps)
+    if not np.array_equal(F_raw, np.load(plane / "F.npy")):
+        raise ValueError(f"{exp_id}: stored F_corr belongs to another stage 1 run")
     out = work / exp_id / "ca.h5"
     run(
         suite2p_dir=plane.parent,
@@ -103,13 +108,8 @@ def process(s3, exp_id: str, work: Path, upload: bool) -> dict:  # pragma: no co
     )
     if upload:
         s3.upload_file(str(out), BUCKET, f"calcium/{sub}/{ses}/ca.h5")
-        for f in ("roi_class.npy", "roi_class_prob.npy"):
-            s3.upload_file(str(plane / f), BUCKET, f"ca_extraction/{sub}/{ses}/suite2p/plane0/{f}")
     return {
         "exp_id": exp_id,
-        "fps": fps,
-        "n_soma": cls["n_soma"],
-        "n_dend": cls["n_dend"],
         "uploaded": upload,
     }
 

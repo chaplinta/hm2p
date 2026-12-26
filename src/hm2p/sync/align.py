@@ -567,6 +567,8 @@ def run(
                 )
                 s2p_off_by_one_fix_applied = int(len(dst_times) == n_imaging + 1)
                 dst_times = dst_times[:n_imaging]
+            elif int((ca_attrs or {}).get("n_extra_imaging_times", 0)) == 1:
+                s2p_off_by_one_fix_applied = 1  # trimmed by stage 4 already
     else:
         src_times = None
         dst_times = None

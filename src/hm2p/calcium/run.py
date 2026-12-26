@@ -16,6 +16,9 @@ Both F0_rolling and F0_percentile baselines are always stored in ca.h5.
 The primary ``dff`` array is computed from the method chosen by ``f0_method``
 (default ``rolling``).
 
+The detector's offset (``hm2p.calcium.dark_level``) is subtracted before anything
+is computed from the traces.
+
 Raw arrays F_raw and Fneu_raw are also stored alongside the corrected traces
 so that neuropil subtraction can be re-derived without re-running extraction.
 """
@@ -28,6 +31,9 @@ from pathlib import Path
 import numpy as np
 
 log = logging.getLogger(__name__)
+
+MAX_EXTRA_IMAGING_TIMES = 5
+"""Imaging pulses beyond the saved frames that are trimmed; as in stage 5."""
 
 
 def load_suite2p(suite2p_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -86,6 +92,7 @@ def run(
     run_cascade: bool = False,
     cascade_model: str = "Global_EXC_10Hz_smoothing200ms",
     transient_threshold_sd: float = 5.0,
+    dark_level: float | None = None,
 ) -> None:
     """Stage 4 pipeline: Suite2p output → neuropil subtraction → dF/F0 → ca.h5.
 
@@ -113,7 +120,8 @@ def run(
         Default "estimated" (per-ROI coefficient). "fissa" needs
         ``precomputed_F_corr`` or the FISSA inputs below and raises if they are
         missing or FISSA fails (no fallback). For "fissa", dF/F divides by the
-        baseline of the raw ROI trace (attribute ``dff_denominator``).
+        baseline of the raw ROI trace above the dark level (attribute
+        ``dff_denominator``).
     neuropil_coefficient : float
         Fixed neuropil subtraction coefficient (used only when
         neuropil_method="fixed"; default 0.7).
@@ -156,11 +164,16 @@ def run(
         If True, run CASCADE spike inference and write 'spikes' array.
     cascade_model : str
         CASCADE pre-trained model name. Ignored if run_cascade=False.
+    dark_level : float or None
+        Detector offset in raw counts, subtracted from F and Fneu before anything
+        is computed from them. None (default) estimates it from the recording
+        (``hm2p.calcium.dark_level``). Stored as attribute ``dark_level``.
     transient_threshold_sd : float
         Threshold of the transient detector in noise SDs
         (``hm2p.calcium.transients``). Its output is written beside the
         event masks of ``hm2p.calcium.events``.
     """
+    from hm2p.calcium.dark_level import DarkLevel, estimate_dark_level
     from hm2p.calcium.dff import (
         compute_baseline,
         compute_baseline_percentile,
@@ -172,7 +185,7 @@ def run(
         subtract_fissa_from_movie,
         subtract_fixed_coefficient,
     )
-    from hm2p.io.hdf5 import read_h5, write_h5
+    from hm2p.io.hdf5 import read_h5, validate_ca_h5, write_h5
 
     # --- Load Suite2p arrays ---
     # Process ALL ROIs (not just iscell=True) so dendrites and other
@@ -190,8 +203,12 @@ def run(
     plane_dir = suite2p_dir / "plane0"
     ops_path = plane_dir / "ops.npy"
     bad_imaging_frames: np.ndarray | None = None
+    mean_image: np.ndarray | None = None
+    stat_path = plane_dir / "stat.npy"
+    stat = np.load(stat_path, allow_pickle=True) if stat_path.exists() else None
     if ops_path.exists():
         ops = np.load(ops_path, allow_pickle=True).item()
+        mean_image = ops.get("meanImg")
         n_total_frames = F.shape[1]
         badframes_idx = ops.get("badframes", None)
         if badframes_idx is not None and len(badframes_idx) > 0:
@@ -273,6 +290,12 @@ def run(
     ts = read_h5(timestamps_h5)
     frame_times = ts["frame_times_imaging"].astype(np.float64)
 
+    # The scan can emit more pulses than frames were saved (one session: one).
+    n_extra_times = max(0, len(frame_times) - F.shape[1])
+    if n_extra_times > MAX_EXTRA_IMAGING_TIMES:
+        raise ValueError(f"{len(frame_times)} imaging times for {F.shape[1]} frames")
+    frame_times = frame_times[: F.shape[1]]
+
     # Infer fps from frame times; fall back to median diff if only 1 frame
     if len(frame_times) > 1:
         fps = float(1.0 / np.median(np.diff(frame_times)))
@@ -283,6 +306,15 @@ def run(
     # Store raw traces before any correction so subtraction can be re-derived.
     F_raw = F.copy()
     Fneu_raw = Fneu.copy()
+
+    # The detector's offset is not light (hm2p.calcium.dark_level). F_raw and
+    # Fneu_raw are stored as recorded; everything computed from them is not.
+    if dark_level is None:
+        dark = estimate_dark_level(F_raw, stat, mean_image, bad_imaging_frames)
+    else:
+        dark = DarkLevel(float(dark_level), float("nan"), float("nan"))
+    F = (F_raw - dark.value).astype(np.float32)
+    Fneu = (Fneu_raw - dark.value).astype(np.float32)
 
     neuropil_coeff_used: float | None = None
 
@@ -358,7 +390,9 @@ def run(
     # by iscell here would silently misalign the ROI axis: consumers indexing
     # ``deconv[i]`` and ``dff[i]`` together would read different ROIs.
     spks_path = plane_dir / "spks.npy"
-    if spks_path.exists():
+    # Stage 1 runs without deconvolution and Suite2p then writes zeros, which are
+    # not a signal: the arrays are left out.
+    if spks_path.exists() and np.any(np.load(spks_path, mmap_mode="r")):
         spks_all = np.load(spks_path).astype(np.float32)
         deconv = spks_all
         # Normalize per ROI by max (matching legacy pipeline: deconv / max)
@@ -399,14 +433,14 @@ def run(
     dff_denominator = "F0 of F_corr"
     if neuropil_method == "fissa":
         F0_raw_rolling = compute_baseline(
-            F_raw, fps=fps, window_s=dff_baseline_window_s, gaussian_sigma_s=dff_gaussian_sigma_s
+            F, fps=fps, window_s=dff_baseline_window_s, gaussian_sigma_s=dff_gaussian_sigma_s
         )
         F0_raw_percentile = compute_baseline_percentile(
-            F_raw, fps=fps, window_s=dff_baseline_window_s, percentile=8.0
+            F, fps=fps, window_s=dff_baseline_window_s, percentile=8.0
         )
         den_primary = F0_raw_percentile if f0_method == "percentile" else F0_raw_rolling
         den_percentile = F0_raw_percentile
-        dff_denominator = "F0 of F_raw"
+        dff_denominator = "F0 of F_raw - dark_level"
 
     dff, dff_n_clipped = compute_dff_with_clip_counts(F_corr, F0_primary, den_primary)
     dff_percentile, _ = compute_dff_with_clip_counts(F_corr, F0_percentile, den_percentile)
@@ -425,8 +459,8 @@ def run(
 
     qc_datasets = compute_roi_qc(
         dff=dff,
-        F_raw=F_raw,
-        Fneu_raw=Fneu_raw,
+        F_raw=F,
+        Fneu_raw=Fneu,
         event_results=batch_result.events,
         event_masks=batch_result.event_masks,
         fps=fps,
@@ -575,6 +609,10 @@ def run(
         "neuropil_method": neuropil_method,
         "f0_method": f0_method,
         "dff_denominator": dff_denominator,
+        "dark_level": dark.value,
+        "dark_level_from_noise": dark.from_noise,
+        "dark_level_darkest_pixels": dark.darkest_pixels,
+        "n_extra_imaging_times": n_extra_times,
     }
     if neuropil_coeff_used is not None:
         attrs["neuropil_coefficient"] = neuropil_coeff_used
@@ -594,4 +632,5 @@ def run(
         if n_tiff_init is not None:
             attrs["n_tiff_frames"] = int(n_tiff_init)
 
+    validate_ca_h5(datasets)
     write_h5(output_path, datasets, attrs=attrs)

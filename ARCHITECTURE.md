@@ -136,7 +136,7 @@ flowchart LR
 | 3 | Kinematics | CPU | `kinematics.h5` | HD, position, speed, AHV, light_on, bad_behav |
 | 3b | Syllables (optional) | CPU | `syllables.npz` | keypoint-MoSeq (AR-HMM) or VAME — zero-label segmentation |
 | 4 | Calcium Processing | CPU | `ca.h5` | Neuropil subtraction → dF/F → CASCADE spike inference |
-| 4b | CASCADE | CPU | `ca.h5` (spikes) | Calibrated spike rates (spikes/s) via cascade2p; can be re-run independently of neuropil/dF/F steps |
+| 4b | CASCADE | CPU | `ca.h5` (spikes) | Expected spikes per imaging frame via cascade2p; can be re-run independently of neuropil/dF/F steps |
 | 5 | Synchronisation | CPU | `sync.h5` | Resample behaviour to imaging frame times |
 | 6 | Analysis | CPU | `analysis.h5` | HD tuning, significance, decoding, stability, gain |
 
@@ -520,7 +520,7 @@ Attributes: `session_id`, `fps_imaging`
 /roi_types           (R,) uint8   — 0=soma, 1=dend, 2=artefact
 /roi_keep            (R,) bool    — counts as a cell in the analysis (analysis/cells.py)
 /dff                 (R, T) float32 — dF/F0 per ROI per frame
-/spikes              (R, T) float32 — CASCADE spike rate, spikes/s (written by Stage 4b)
+/spikes              (R, T) float32 — CASCADE expected spikes per imaging frame (× fps = spikes/s; written by Stage 4b)
 /event_masks         (R, T) float32 — Voigts & Harnett binary event mask
 /event_masks_sd      (R, T) float32 — SD-threshold events (Zong et al. 2022)
 /transients/*        (N,) one row per transient: roi, peak_frame, onset_frame, end_frame,
@@ -578,7 +578,7 @@ Key datasets at imaging rate T (all kinematics signals resampled from camera rat
 /bp_{kp}_x_maze      (T,) float32 — per-bodypart x in maze coords
 /bp_{kp}_y_maze      (T,) float32 — per-bodypart y in maze coords
 /dff                 (R, T) float32 — dF/F0, copied from ca.h5
-/spikes              (R, T) float32 — CASCADE spike rate, copied from ca.h5
+/spikes              (R, T) float32 — CASCADE expected spikes per imaging frame, copied from ca.h5
 /event_masks         (R, T) float32 — Voigts & Harnett events, copied from ca.h5
 /event_masks_sd      (R, T) float32 — SD-threshold events, copied from ca.h5
 /transients/*, /transients_roi/*, /transient_masks — copied from ca.h5

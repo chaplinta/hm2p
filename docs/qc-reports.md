@@ -1389,6 +1389,46 @@ twice the local baseline SD for more than 0.75 s (after Low et al. 2014). The
 SD-threshold events were not examined beyond their count (a median of 112 per
 soma).
 
+## Corrections to stages 4 and 6 (2026-12-26)
+
+Code changes from the review of 2026-12-24. The stored files are from before them
+until the stages are run again.
+
+### Stage 4
+
+**Dark level.** Without light the detector still reports a constant number of counts.
+dF/F divides by the resting brightness, so an offset left in makes dF/F too small, most
+in dim cells and by a factor that differs between recordings. No recording with the
+laser off is available, so the offset is estimated from each recording
+(`hm2p.calcium.dark_level`): the variance of an ROI trace grows in proportion to the
+light it receives (photon transfer; Janesick 2007, doi:10.1117/3.725073), and the
+line through all ROIs (Theil-Sen; Sen 1968) meets zero variance at the offset. The
+darkest pixels of the mean image are the upper limit. `ca.h5` records `dark_level`,
+`dark_level_from_noise` and `dark_level_darkest_pixels`.
+
+Noise that does not depend on the light would make the estimate too low. Split into halves of
+the frames or of the ROIs, the estimates agree within about 1 to 3 counts, except in
+20221115_13_27_42 (11 and 21 counts from the two halves of the ROIs).
+
+Local run of all 26 recordings with the stored FISSA traces (counted soma):
+
+| | 2021 (10 recordings) | 2022 (16 recordings) |
+| --- | --- | --- |
+| Dark level, counts | 29 to 52 | 8 to 18 |
+| dF/F after / before (99th percentile, median cell) | 1.24 to 1.58 | 1.16 to 2.80 |
+
+The median over recordings is 1.46. The raw traces, FISSA traces, labels and `keep`
+flags are identical to the stored files, and the number of transients is almost unchanged
+(24,279 against 24,256), because the detector measures against the noise of the same
+trace. Amplitudes, areas and anything in units of dF/F change, and differently between
+recordings. CASCADE takes dF/F as its input, so the spike rates have to be made again.
+
+**Imaging times.** Times without a frame are trimmed at the end (at most five; more is
+an error). One recording, 20221018_10_56_17, has one.
+
+**Deconvolution.** `deconv` and `deconv_norm` are left out when Suite2p's `spks.npy` is
+all zero, as in every recording here.
+
 ## Sign-off sheet
 
 `metadata/qc_signoff.csv` records the outcome of the manual check of each
@@ -1537,4 +1577,6 @@ pose file:
 - Rupprecht P, Carta S, Hoffmann A, et al. 2021. "A database and deep learning toolbox for noise-optimized, generalized spike inference from calcium imaging." Nature Neuroscience 24:1324–1337. doi:10.1038/s41593-021-00895-5. https://github.com/HelmchenLabSoftware/Cascade
 - Savitzky A, Golay MJE. 1964. "Smoothing and differentiation of data by simplified least squares procedures." Analytical Chemistry 36:1627–1639. doi:10.1021/ac60214a047. Implementation: `scipy.signal.savgol_filter`.
 - Mukamel EA, Nimmerjahn A, Schnitzer MJ. 2009. "Automated analysis of cellular signals from large-scale calcium imaging data." Neuron 63:747–760. doi:10.1016/j.neuron.2009.08.009.
+- Janesick JR. 2007. "Photon Transfer." SPIE Press. doi:10.1117/3.725073.
+- Sen PK. 1968. "Estimates of the regression coefficient based on Kendall's tau." Journal of the American Statistical Association 63:1379–1389. doi:10.1080/01621459.1968.10480934. Implementation: `scipy.stats.theilslopes`.
 - Dombeck DA, Harvey CD, Tian L, Looger LL, Tank DW. 2010. "Functional imaging of hippocampal place cells at cellular resolution during virtual navigation." Nature Neuroscience 13:1433–1440. doi:10.1038/nn.2648
