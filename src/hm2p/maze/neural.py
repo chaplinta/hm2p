@@ -16,8 +16,8 @@ All functions are pure numpy — no I/O, no logging side-effects, no HDF5.
 Insufficient data returns NaN (never raises).
 
 Inspired by:
-    Koren Iton A, Iton E, Michaelson DM, Blinder P. 2025. "NaviGraph: A
-    graph-based framework for multimodal analysis of spatial
+    Koren Iton A, Iton E, Bikovski L, Michaelson DM, Blinder P. 2025.
+    "NaviGraph: A graph-based framework for multimodal analysis of spatial
     decision-making." bioRxiv. doi:10.1101/2025.05.18.654725
 """
 

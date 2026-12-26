@@ -3,7 +3,7 @@
 All functions are pure numpy — no I/O, no classes.
 
 Circular shift method follows:
-    Muller et al. 1987. "The effects of changes in the environment on the
+    Muller & Kubie 1987. "The effects of changes in the environment on the
     spatial firing of hippocampal complex-spike cells." J Neurosci
     7(7):1951-1968. doi:10.1523/JNEUROSCI.07-07-01951.1987
 """
@@ -68,7 +68,7 @@ def circular_shift_significance(
     # Minimum shift of 20 seconds (at ~10 Hz = ~200 frames) to break
     # the signal-behaviour relationship while preserving temporal
     # autocorrelation. Shifts < 20s preserve too much correlation,
-    # making the null distribution too wide (Muller et al. 1987).
+    # making the null distribution too wide (Muller & Kubie 1987).
     min_shift = min(200, n_frames // 4)
     max_shift = n_frames - min_shift
     if max_shift <= min_shift:

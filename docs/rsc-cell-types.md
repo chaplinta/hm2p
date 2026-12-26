@@ -166,11 +166,11 @@ Predictions only. "Light versus dark" refers to the 1 min on / 1 min off protoco
 
 Alexander et al. 2020. "Egocentric boundary vector tuning of the retrosplenial cortex." Science Advances 6:eaaz2322. doi:10.1126/sciadv.aaz2322
 
-Alexander et al. 2023. "Rethinking retrosplenial cortex: Perspectives and predictions." Neuron 111:150–175. PMID 36460006 (review; DOI not confirmed)
+Alexander et al. 2023. "Rethinking retrosplenial cortex: Perspectives and predictions." Neuron 111:150–175. doi:10.1016/j.neuron.2022.11.006 (review)
 
 Alexander & Nitz 2015. "Retrosplenial cortex maps the conjunction of internal and external spaces." Nature Neuroscience 18:1143–1151. doi:10.1038/nn.4058
 
-Alexander & Nitz 2017. "Spatially periodic activation patterns of retrosplenial cortex encode route sub-spaces and distance traveled." Current Biology 27(11). Preprint doi:10.1101/100537 (journal DOI not confirmed)
+Alexander & Nitz 2017. "Spatially periodic activation patterns of retrosplenial cortex encode route sub-spaces and distance traveled." Current Biology 27(11):1551–1560. doi:10.1016/j.cub.2017.04.036 (preprint doi:10.1101/100537)
 
 Brennan et al. 2020. "Hyperexcitable neurons enable precise and persistent information encoding in the superficial retrosplenial cortex." Cell Reports 30:1598–1612. doi:10.1016/j.celrep.2019.12.093
 
@@ -200,7 +200,7 @@ Park et al. 2024. "Egocentric neural representation of geometric vertex in the r
 
 Powell et al. 2020. "Stable encoding of visual cues in the mouse retrosplenial cortex." Cerebral Cortex 30:4424–4437. doi:10.1093/cercor/bhaa030
 
-Sit & Goard 2023. "Coregistration of heading to visual cues in retrosplenial cortex." Nature Communications 14. doi:10.1038/s41467-023-37704-5
+Sit & Goard 2023. "Coregistration of heading to visual cues in retrosplenial cortex." Nature Communications 14:1992. doi:10.1038/s41467-023-37704-5
 
 van der Goes et al. 2024. "Coordinated head direction representations in mouse anterodorsal thalamic nucleus and retrosplenial cortex." eLife. doi:10.7554/eLife.82952
 

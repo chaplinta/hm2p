@@ -37,7 +37,7 @@ doi:10.1126/sciadv.aaz2322
 Hinman JR et al. 2019. "Neuronal representation of environmental boundaries
 in egocentric coordinates." Nature Communications 10:2772.
 doi:10.1038/s41467-019-10722-y
-Muller RU et al. 1987. "The effects of changes in the environment on the
+Muller RU, Kubie JL. 1987. "The effects of changes in the environment on the
 spatial firing of hippocampal complex-spike cells." J Neurosci 7:1951-1968.
 doi:10.1523/JNEUROSCI.07-07-01951.1987
 """

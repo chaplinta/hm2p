@@ -16,8 +16,9 @@ References:
     Tukey, J. W. 1977. *Exploratory Data Analysis* — MAD and median for
     outlier-robust dispersion estimation (foundation for the
     non-parametric thresholds used here).
-    Pnevmatikakis et al. 2017. "Frame-count alignment in two-photon
-    pipelines." Neuron 89(2):285. doi:10.1016/j.neuron.2015.11.037.
+    Pnevmatikakis et al. 2016. "Simultaneous Denoising, Deconvolution, and
+    Demixing of Calcium Imaging Data." Neuron 89(2):285-299.
+    doi:10.1016/j.neuron.2015.11.037.
 """
 
 from __future__ import annotations

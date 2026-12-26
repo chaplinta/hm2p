@@ -259,7 +259,7 @@ Nature Neuroscience 24:1324-1337. doi:10.1038/s41593-021-00895-5
 
 Weinreb C et al. 2024. "Keypoint-MoSeq: parsing behavior by linking
 point tracking to pose dynamics." Nature Methods.
-doi:10.1038/s41592-023-02159-1
+doi:10.1038/s41592-024-02318-2
 
 Zagha E et al. 2022. "The importance of accounting for movement when
 relating neuronal activity to sensory and cognitive processes."

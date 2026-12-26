@@ -176,7 +176,7 @@ After splitting, report:
 
 - Kennard & Stone 1969. "Computer aided design of experiments."
   Technometrics 11(1):137-148. (maximin distance — for training sets)
-- Snee 1977. "Validation of regression models." Technometrics
+- Snee 1977. "Validation of regression models: methods and examples." Technometrics
   19(4):415-428. (DUPLEX algorithm)
 - Glazner et al. 2025. "Find the Leak, Fix the Split." arXiv:2511.13944.
   (cluster-based splitting for video-derived data)

@@ -31,7 +31,7 @@ Hinman et al. 2019. "Neuronal representation of environmental boundaries in
 egocentric coordinates." Nature Communications 10:2772.
 doi:10.1038/s41467-019-10722-y
 
-Muller et al. 1987. "The effects of changes in the environment on the
+Muller & Kubie 1987. "The effects of changes in the environment on the
 spatial firing of hippocampal complex-spike cells." J Neurosci
 7(7):1951-1968. doi:10.1523/JNEUROSCI.07-07-01951.1987 (circular-shift null)
 """
@@ -669,7 +669,7 @@ def ebc_significance(
     """EBC mean resultant length with a circular-shift null.
 
     The signal is circularly shifted relative to the behaviour by at least
-    ``min_shift_s`` seconds (Muller et al. 1987), the ratemap and MRL are
+    ``min_shift_s`` seconds (Muller & Kubie 1987), the ratemap and MRL are
     recomputed for each shift, and the conservative p-value
     ``(#null >= observed + 1) / (n_shuffles + 1)`` is returned. Occupancy is
     fixed across shuffles, so all shuffles are evaluated with one sparse
@@ -825,7 +825,7 @@ def angle_tuning_significance(
     """Circular-shift significance of the angle-tuning modulation index.
 
     The signal is circularly shifted by at least ``min_shift_s`` seconds
-    (Muller et al. 1987) and :func:`angle_tuning`'s modulation index is
+    (Muller & Kubie 1987) and :func:`angle_tuning`'s modulation index is
     recomputed. One-sided conservative p-value and z against the null.
 
     Parameters

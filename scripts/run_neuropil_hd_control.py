@@ -26,7 +26,7 @@ Kerr et al. 2005. "Imaging input and output of neocortical networks in vivo."
     PNAS 102(39):14063-14068. doi:10.1073/pnas.0506029102
 Margetts-Smith et al. 2025. bioRxiv 2025.02.06.636939v1 (ubiquitous ATN->RSP).
 Pachitariu et al. 2017. "Suite2p." doi:10.1101/061507 (F0 estimation).
-Muller et al. 1987. J Neurosci 7(7):1951-1968 (circular-shift null).
+Muller & Kubie 1987. J Neurosci 7(7):1951-1968 (circular-shift null).
 """
 
 from __future__ import annotations
