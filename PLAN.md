@@ -717,9 +717,7 @@ Notebooks
    `scripts/verify_s3_upload.sh`.
 4. ✅ **Stage 0 — Ingest** — TDMS parser → `timestamps.h5`; 26/26 sessions on S3.
 5. ✅ **Stage 1 — Suite2p extraction** — 26/26 sessions processed on EC2 g4dn.xlarge.
-   `extraction/suite2p.py` (extractor class + post-hoc soma/dendrite ROI classification),
-   `extraction/run_suite2p.py` (wraps `suite2p.run_s2p()`), `extraction/base.py` (abstract
-   interface). CaImAn extractor also implemented. Results on S3 at
+   `extraction/run_suite2p.py` (wraps `suite2p.run_s2p()`). Results on S3 at
    `s3://hm2p-derivatives/ca_extraction/{sub}/{ses}/suite2p/`.
 6. ✅ **Stage 2 — DLC pose estimation** — 26/26 sessions completed. DLC 3.0rc13 PyTorch
    backend with SuperAnimal TopViewMouse + HRNet-W32 + FasterRCNN detector. Videos
@@ -736,8 +734,8 @@ Notebooks
 9. ✅ **Stage 5 — Sync** — 21/21 sessions processed. `sync/align.py` resamples behaviour
    → imaging frame times. sync.h5 on S3 for all 21 sessions.
 10. ✅ **Stage 6 — Analysis** — 20 analysis modules: activity, tuning, significance,
-    comparison, decoder, stability, population, ahv, information, classify, gain,
-    anchoring, speed, cache, mixed_stats, celltype_dynamics, rastermap_analysis, run, save,
+    comparison, decoder, population, ahv, information, gain,
+    anchoring, speed, cache, mixed_stats, celltype_dynamics, run, save,
     plus maze analysis module. Multi-signal analysis (dF/F, deconv, events). Awaiting DLC
     re-run for refresh.
 11. ✅ **Snakemake DAG** — `workflow/Snakefile` + 6 stage rules (`workflow/rules/*.smk`)
@@ -759,7 +757,7 @@ Notebooks
 19. ✅ **Security tooling** — bandit, checkov, detect-secrets, pip-audit, vulture
     integrated in CI + pre-commit hooks. SG lockdown, S3 access logging, Google auth.
 20. ✅ **Patching pipeline** — 11 modules complete (config, io, ephys, protocols,
-    spike_features, morphology, metrics, statistics, pca, run, plotting/morph_plots) under
+    spike_features, morphology, metrics, statistics, pca, run) under
     `src/hm2p/patching/`.
 
 ### Cloud Infrastructure

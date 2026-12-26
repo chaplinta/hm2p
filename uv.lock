@@ -934,7 +934,6 @@ analysis = [
     { name = "duckdb", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
     { name = "nemos", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
     { name = "pycatch22", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
-    { name = "rastermap", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
     { name = "ripser", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
     { name = "statsmodels", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
 ]
@@ -998,7 +997,6 @@ requires-dist = [
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0" },
     { name = "pytest-github-actions-annotate-failures", marker = "extra == 'dev'", specifier = ">=0.2" },
     { name = "pyyaml", specifier = ">=6.0" },
-    { name = "rastermap", marker = "extra == 'analysis'", specifier = ">=0.9" },
     { name = "rich", specifier = ">=13.7,<14.0" },
     { name = "ripser", marker = "extra == 'analysis'", specifier = ">=0.6" },
     { name = "roiextractors", specifier = ">=0.5.10,<1.0" },
@@ -3064,23 +3062,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/72/2a/dfdb8c59f126cb9d4276dadd5e60b048f33e2ecad2d918b0b9664348dbea/rapidyaml-0.10.0-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:aa4f830fb975aec60b83fea2d8a3da83d9c048bc8bcd504d1a07e86269905493", size = 245434, upload-time = "2025-09-30T20:33:54.626Z" },
     { url = "https://files.pythonhosted.org/packages/1c/7f/9ab81215822ac8185f9c8e77a5426a0fcdaf28f6946517db2ddcea26ea82/rapidyaml-0.10.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:f6658af299e5576dbf99e8a76952aacafc2f003b95398d7d5939a8bea0a63b9e", size = 252927, upload-time = "2025-09-30T20:33:55.631Z" },
     { url = "https://files.pythonhosted.org/packages/6c/3f/d8705e7764860784503f2dc67cb8b04edb3576a571ae0060d1ffb97ad3eb/rapidyaml-0.10.0-cp313-cp313-manylinux_2_5_i686.manylinux1_i686.manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:f8f495fc2babad5b692f46d6838904f9c93e87a9c7d3cbad4ac178f060144947", size = 261451, upload-time = "2025-09-30T20:33:56.975Z" },
-]
-
-[[package]]
-name = "rastermap"
-version = "1.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "natsort", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
-    { name = "numba", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
-    { name = "numpy", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
-    { name = "scikit-learn", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
-    { name = "scipy", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
-    { name = "tqdm", marker = "sys_platform == 'darwin' or sys_platform == 'linux'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/31/db/e0ed0068934fb588a8e934ebeafb39adbcf9d709a56cb3cb83b3e72be959/rastermap-1.0.tar.gz", hash = "sha256:e71fb30346737ecde596cae27ab8be066988d1bf8d1b54601bbb99e72021e2e8", size = 169907, upload-time = "2024-10-18T20:05:13.127Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c0/c8/01a9eafcc8e2c074c494824f33cc688f6ad4ac98964b6ca5d8c2368246b0/rastermap-1.0-py3-none-any.whl", hash = "sha256:c7ec55d625bc88cf97df50d5a2e068869e5790091ea595120f497cc7fab9370a", size = 90535, upload-time = "2024-10-18T20:05:11.694Z" },
 ]
 
 [[package]]

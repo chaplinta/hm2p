@@ -279,7 +279,6 @@ instructions (local macOS and devcontainer).
 | Stage 5 — Sync (`sync/align.py`) | Done — awaiting DLC re-run for refresh |
 | Stage 6 — Analysis (`analysis/`, 17 modules) | Done — awaiting DLC re-run for refresh |
 | Perspective correction (`kinematics/perspective.py`) | Done — integrated into Stage 3 |
-| Suite2p extractor (`extraction/suite2p.py`) | Done |
 | CaImAn extractor (`extraction/caiman.py`) | Done |
 | S3 data upload (26 sessions) | Done |
 | EC2 cloud run infrastructure | Done |
