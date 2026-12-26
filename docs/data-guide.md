@@ -13,7 +13,9 @@ track variants). Two-photon GCaMP calcium imaging recorded simultaneously with o
 behavioural video.
 
 **Brain region:** Retrosplenial cortex (RSP) and nearby cortex. **Not** subiculum or
-postsubiculum. Injection coordinates: AP ~7.2–8.2, ML ~5.0–5.2, DV ~0.28–0.57 mm.
+postsubiculum. Injection sites in Allen atlas coordinates (mm from the anterior, right
+and dorsal edges of the atlas volume, not from bregma; midline at ML 5.69): AP ~7.1–8.2,
+ML ~4.9–5.2, DV ~0.29–0.57. See [injection-sites.md](injection-sites.md).
 
 **Cell types recorded:**
 
