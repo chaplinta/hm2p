@@ -88,7 +88,7 @@ higher with the f6mm lens.
 
 | Parameter | Value |
 |-----------|-------|
-| Overall footprint | ~500 × 347 mm (50 × 35 cm) |
+| Overall footprint | 500 × 350 mm (drawing: 500 × 347 mm) |
 | Grid | 7 columns × 5 rows (23 accessible cells) |
 | Cell size | ~71 × 69 mm (~7 cm corridors) |
 | Wall height | 120 mm (12 cm) above floor |

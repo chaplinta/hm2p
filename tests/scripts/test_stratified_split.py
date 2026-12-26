@@ -705,28 +705,30 @@ class TestSplitCLIArgs:
 
     def test_split_clusters_default(self):
         parser = rdr._build_arg_parser()
-        args = parser.parse_args([])
+        args = parser.parse_args(["--run-id", "r"])
         assert args.split_clusters == 12
 
     def test_split_clusters_custom(self):
         parser = rdr._build_arg_parser()
-        args = parser.parse_args(["--split-clusters", "8"])
+        args = parser.parse_args(["--run-id", "r", "--split-clusters", "8"])
         assert args.split_clusters == 8
 
     def test_n_test_sessions_default(self):
         parser = rdr._build_arg_parser()
-        args = parser.parse_args([])
+        args = parser.parse_args(["--run-id", "r"])
         assert args.n_test_sessions == 4
 
     def test_n_test_sessions_custom(self):
         parser = rdr._build_arg_parser()
-        args = parser.parse_args(["--n-test-sessions", "5"])
+        args = parser.parse_args(["--run-id", "r", "--n-test-sessions", "5"])
         assert args.n_test_sessions == 5
 
     def test_compatible_with_existing_args(self):
         parser = rdr._build_arg_parser()
         args = parser.parse_args(
             [
+                "--run-id",
+                "r",
                 "--sa-finetune",
                 "--epochs",
                 "200",

@@ -27,7 +27,7 @@ Camera height: H = 700mm above maze floor
 Camera position: off-center (~64mm right, ~32mm above maze center)
 Camera optical center in cropped frame: ~(532, 251) px
 
-Maze: ~500 × 347 mm (7×5 grid, 23 accessible cells)
+Maze: 500 × 350 mm (7×5 grid, 23 accessible cells)
 Wall height: 120 mm (12 cm), 9mm clear acrylic
 Corridor width: ~71 mm
 

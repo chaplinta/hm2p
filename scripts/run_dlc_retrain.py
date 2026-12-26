@@ -1,31 +1,30 @@
 #!/usr/bin/env python3
-"""DLC retraining + re-inference — runs on EC2.
+"""DeepLabCut training and inference, run on EC2.
 
-Downloads labeled data from S3, fine-tunes DLC, then re-runs inference
-on all 26 sessions. Called by the EC2 user-data script
-(launch_dlc_finetune_ec2.py).
+Reads the labels from ``s3://hm2p-derivatives/dlc-retrain/`` (``config.yaml`` and
+``labeled-data/``), trains the network, and runs it on the overhead videos. Started by
+the user-data script of ``launch_dlc_finetune_ec2.py``.
+
+Everything a run writes goes under ``dlc-retrain/runs/<run-id>/``: weights, scores,
+logs and pose files (``pose/<sub>/<ses>/``). A run deletes nothing on S3 and does not
+touch the pose files in use. ``scripts/promote_finetuned_pose.py --run-id <run-id>``
+puts the pose files of a run into use after they have been checked.
 
 Two training paths:
 
-- **ImageNet HRNet (default):** trains HRNet-W32 from ImageNet weights
-  (current main path). 400 epochs.
-- **SuperAnimal memory-replay (``--sa-finetune``):** warm-starts from
-  the SuperAnimal-TopViewMouse HRNet-W32 release using DLC's
-  ``build_weight_init`` + ``create_training_dataset(weight_init=...)``
-  + ``train_network`` API. Memory-replay protocol per
-  Ye S, Filippova A, Lauer J, Schneider S, Vidal M, Qiu T, Mathis A,
-  Mathis MW. 2024. "SuperAnimal pretrained pose estimation models for
-  behavioral analysis." *Nature Communications* 15:5165.
-  doi:10.1038/s41467-024-48792-2.
-  Code: https://github.com/DeepLabCut/DeepLabCut. 120 epochs, Adam
-  lr 5e-5, frozen BN running stats, step LR decay at 90/110.
+- **SuperAnimal fine-tuning (``--sa-finetune``), the one in use:** starts from the
+  SuperAnimal-TopViewMouse HRNet-W32 weights, output layer included. Ye S, Filippova A, Lauer J, Schneider S,
+  Vidal M, Qiu T, Mathis A, Mathis MW. 2024. "SuperAnimal pretrained pose estimation
+  models for behavioral analysis." *Nature Communications* 15:5165.
+  doi:10.1038/s41467-024-48792-2. Code: https://github.com/DeepLabCut/DeepLabCut.
+  With location refinement and without memory replay (``hm2p.pose.dlc_finetune``).
+- **ImageNet HRNet (default):** HRNet-W32 from ImageNet weights.
 
 Usage (on EC2)::
 
-    python scripts/run_dlc_retrain.py --train --infer
-    python scripts/run_dlc_retrain.py --train-only
-    python scripts/run_dlc_retrain.py --infer-only
-    python scripts/run_dlc_retrain.py --sa-finetune
+    python scripts/run_dlc_retrain.py --sa-finetune --train-only --run-id 20261226-a
+    python scripts/run_dlc_retrain.py --infer-only --run-id 20261226-a
+    python scripts/run_dlc_retrain.py --eval-only --run-id 20261226-a
 """
 
 from __future__ import annotations
@@ -35,7 +34,9 @@ import csv
 import datetime
 import json
 import logging
+import os
 import pickle
+import re
 import shutil
 import subprocess
 import sys
@@ -47,13 +48,42 @@ from pathlib import Path
 import boto3
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+from hm2p.pose.dlc_finetune import (  # noqa: E402
+    enable_location_refinement,
+    install_hooks,
+    set_learning_rate,
+)
+
 logger = logging.getLogger(__name__)
 
 REGION = "ap-southeast-2"
 DERIVATIVES_BUCKET = "hm2p-derivatives"
 RAWDATA_BUCKET = "hm2p-rawdata"
-RETRAIN_PREFIX = "dlc-retrain"
-FINETUNED_PREFIX = "pose-finetuned"
+RETRAIN_PREFIX = "dlc-retrain"  # labels and project configuration (read only)
+
+_run: dict[str, str] = {"prefix": RETRAIN_PREFIX, "logs": RETRAIN_PREFIX}
+
+
+def set_run_id(run_id: str, part: str = "local") -> str:
+    """Send all outputs of this process to ``dlc-retrain/runs/<run_id>/``.
+
+    ``part`` names this process; its progress and error files go to ``logs/<part>/``
+    of the run, so that several machines can work on one run. Returns the S3 prefix,
+    without a slash at the end. Raises ``ValueError`` for a name with characters other
+    than letters, digits, ``.``, ``_`` and ``-``.
+    """
+    for name in (run_id, part):
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
+            raise ValueError(f"not a valid name: {name!r}")
+    _run["prefix"] = f"{RETRAIN_PREFIX}/runs/{run_id}"
+    _run["logs"] = f"{_run['prefix']}/logs/{part}"
+    return _run["prefix"]
+
+
+def out_prefix() -> str:
+    """S3 prefix that this process writes to (see :func:`set_run_id`)."""
+    return _run["prefix"]
 
 
 def get_instance_id() -> str:
@@ -81,7 +111,7 @@ def update_progress(s3, status: str, **extra: object) -> None:
     tmp = Path("/tmp/_retrain_progress.json")
     tmp.write_text(json.dumps(progress, indent=2))
     try:
-        s3.upload_file(str(tmp), DERIVATIVES_BUCKET, f"{RETRAIN_PREFIX}/_retrain_progress.json")
+        s3.upload_file(str(tmp), DERIVATIVES_BUCKET, f"{_run['logs']}/_retrain_progress.json")
     except Exception as e:
         print(f"  WARNING: progress update failed (non-fatal): {e}")
 
@@ -114,7 +144,7 @@ def _compute_per_bodypart_rmse(s3, work: Path, config_path: Path) -> None:
     - ``per_frame``: per-frame detail with ground-truth and predicted
       coordinates, pixel errors, and train/test split labels
 
-    Uploads to ``s3://hm2p-derivatives/dlc-retrain/models/_per_bodypart_eval.json``.
+    Uploads to ``models/_per_bodypart_eval.json`` of the run.
     """
     import pickle
 
@@ -482,10 +512,10 @@ def _compute_per_bodypart_rmse(s3, work: Path, config_path: Path) -> None:
     out = work / "_per_bodypart_eval.json"
     out.write_text(json.dumps(result, indent=2))
     s3.upload_file(
-        str(out), DERIVATIVES_BUCKET, f"{RETRAIN_PREFIX}/models/_per_bodypart_eval.json"
+        str(out), DERIVATIVES_BUCKET, f"{out_prefix()}/models/_per_bodypart_eval.json"
     )
     print(
-        f"  Uploaded to s3://{DERIVATIVES_BUCKET}/{RETRAIN_PREFIX}/models/_per_bodypart_eval.json"
+        f"  Uploaded to s3://{DERIVATIVES_BUCKET}/{out_prefix()}/models/_per_bodypart_eval.json"
     )
 
 
@@ -694,9 +724,11 @@ def _push_bodypart_rmse_to_wandb(work: Path) -> None:
 # SA-finetune helpers (Ye et al. 2024, doi:10.1038/s41467-024-48792-2)
 # ---------------------------------------------------------------------------
 
-#: Detector candidate order: prefer the v2 model (DLC ≥ 3.0 default), fall
-#: back to the original. The probe is performed by ``_resolve_sa_detector``.
-SA_DETECTOR_CANDIDATES = ("fasterrcnn_resnet50_fpn_v2", "fasterrcnn_resnet50_fpn")
+#: Learning rate of the SA fine-tune path.
+DEFAULT_SA_LR = 5e-5
+
+#: Processes that prepare training images.
+DATALOADER_WORKERS = 6
 
 #: Conversion-array indices (project bodyparts -> SA-TVM keypoint indices).
 #: Mirrors the 8-keypoint identity-mapping confirmed in v2 plan §3.
@@ -763,36 +795,6 @@ def _validate_sa_conversion_table(config_path: Path) -> None:
         )
 
 
-def _resolve_sa_detector(available_detectors: list[str]) -> str:
-    """Resolve the SA detector name via the candidate list.
-
-    Parameters
-    ----------
-    available_detectors
-        Output of ``dlclibrary.get_available_detectors("superanimal_topviewmouse")``.
-
-    Returns
-    -------
-    str
-        The first detector name in :data:`SA_DETECTOR_CANDIDATES` that is
-        actually available in DLC.
-
-    Raises
-    ------
-    RuntimeError
-        When neither candidate is present, with the available list inlined
-        in the message so the operator can update the candidate order.
-    """
-    for name in SA_DETECTOR_CANDIDATES:
-        if name in available_detectors:
-            return name
-    raise RuntimeError(
-        f"None of {list(SA_DETECTOR_CANDIDATES)!r} are present in "
-        f"dlclibrary.get_available_detectors('superanimal_topviewmouse'). "
-        f"Available detectors: {available_detectors!r}"
-    )
-
-
 def _validate_sa_model_available(available_models: list[str]) -> None:
     """Assert the SA-TVM HRNet-W32 model is exposed by dlclibrary.
 
@@ -840,21 +842,22 @@ def _check_sa_input_size(pytorch_cfg_path: Path) -> bool:
     return False
 
 
-def _apply_sa_augmentation_patch(pytorch_cfg_path: Path, *, epochs: int = 120) -> None:
-    """Apply v2 §4.3 augmentation + head tweaks to the SA shuffle's pytorch_config.
+def _apply_sa_training_settings(pytorch_cfg_path: Path, *, epochs: int, lr: float) -> None:
+    """Write augmentation, location refinement and learning rate into ``pytorch_config.yaml``.
 
-    Edits the augmentation block, enables the locref (location refinement)
-    head for sub-pixel precision, and sets a weighted heatmap target
-    generator that upweights ear keypoints (indices 1, 2 = left_ear,
-    right_ear). Accurate ear tracking is critical for HD angle computation.
+    Images are not mirrored: that would exchange the left and the right ear, from
+    which head direction is computed. Brightness jitter is added by
+    :func:`hm2p.pose.dlc_finetune.install_hooks`.
 
     Parameters
     ----------
     pytorch_cfg_path
         Path to the shuffle's ``pytorch_config.yaml``.
     epochs
-        Training epochs — used to set scheduler milestones appropriately.
-        If epochs <= 120, milestones are [80, 110]. If > 120, [160, 190].
+        Training epochs. The learning rate drops tenfold at epochs 160 and 190, or at
+        80 and 110 when training for 120 epochs or fewer.
+    lr
+        Learning rate up to the first drop.
     """
     import yaml
 
@@ -868,27 +871,20 @@ def _apply_sa_augmentation_patch(pytorch_cfg_path: Path, *, epochs: int = 120) -
     affine.setdefault("p", 0.7)
     train_aug["gaussian_noise"] = 10.0
     train_aug["motion_blur"] = True
-    train_aug.setdefault("horizontal_flip", {"p": 0.5})
-    train_aug.setdefault("vertical_flip", {"p": 0.5})
-    train_aug.setdefault(
-        "brightness_contrast",
-        {"brightness_limit": 0.15, "contrast_limit": 0.10, "p": 0.5},
-    )
+    train_aug["hflip"] = None
 
-    # Scheduler milestones: adapt to epoch count.
-    milestones = [80, 110] if epochs <= 120 else [160, 190]
-    train_settings = pcfg.setdefault("train_settings", {})
-    scheduler = train_settings.setdefault("scheduler", {})
-    scheduler["type"] = "MultiStepLR"
-    scheduler.setdefault("params", {})["milestones"] = milestones
-    scheduler["params"]["gamma"] = 0.1
+    enable_location_refinement(pcfg)
+    milestones = (80, 110) if epochs <= 120 else (160, 190)
+    set_learning_rate(pcfg, lr, milestones)
+    # Augmentation runs on the CPU; in the main process it held up the GPU.
+    pcfg["train_settings"]["dataloader_workers"] = DATALOADER_WORKERS
+    pcfg["train_settings"]["dataloader_pin_memory"] = True
 
     with open(pytorch_cfg_path, "w") as f:
         yaml.dump(pcfg, f)
     print(
-        f"  SA augmentation patch applied: rot=±30°, scale=0.7-1.3, "
-        f"noise=10, brightness/contrast=±15%/±10%, flip H+V, "
-        f"locref=True, ear_weight=3.0, milestones={milestones}."
+        f"  Settings: location refinement on, lr {lr:g} (tenfold drops at {milestones}), "
+        "rotation 30 deg, scale 0.7-1.3, noise 10, brightness 15 %, contrast 10 %"
     )
 
 
@@ -901,7 +897,8 @@ def _inject_wandb_logger(
     """Add W&B logger config to pytorch_config.yaml.
 
     DLC 3.x has native WandbLogger support via its logger registry.
-    This injects the config block so training logs live to W&B.
+    This injects the config block so training logs live to W&B. Without
+    ``WANDB_API_KEY`` in the environment nothing is added.
 
     Parameters
     ----------
@@ -916,6 +913,9 @@ def _inject_wandb_logger(
     """
     import yaml
 
+    if not os.environ.get("WANDB_API_KEY"):
+        print("  No WANDB_API_KEY: training is logged to files only")
+        return
     with open(pytorch_cfg_path) as f:
         pcfg = yaml.safe_load(f)
     logger_cfg: dict = {
@@ -935,7 +935,6 @@ def _inject_wandb_logger(
 
 def _build_sa_notes(
     *,
-    detector: str,
     conversion_array: list[int],
     epochs: int,
     lr: float,
@@ -948,11 +947,10 @@ def _build_sa_notes(
     """
     return (
         "Auto-declared by run_dlc_retrain.py (SA fine-tune). "
-        f"init: superanimal_topviewmouse_hrnet_w32 (memory replay). "
+        f"init: superanimal_topviewmouse_hrnet_w32 (no memory replay). "
         f"conversion_array: {conversion_array}. "
-        f"detector: {detector}. "
         f"epochs: {epochs}; lr: {lr:g}; bs: {batch_size}; "
-        f"freeze_bn_stats: True."
+        f"freeze_bn_stats: True; location refinement: on."
     )
 
 
@@ -966,13 +964,15 @@ def _train_sa_finetune(
     split_clusters: int = 12,
     n_test_sessions: int = 4,
     run_name: str | None = None,
+    lr: float = DEFAULT_SA_LR,
+    test_sessions: list[str] | None = None,
 ) -> Path:
-    """SuperAnimal memory-replay fine-tune (Ye et al. 2024).
+    """SuperAnimal fine-tune (Ye et al. 2024).
 
     Runs the SA-finetune training path on a fresh shuffle. Pre-condition
     checks fail loud and fast (config.yaml `default_net_type`,
-    SA conversion table coverage, dlclibrary detector + model
-    availability). Augmentation patch is applied to the new shuffle's
+    SA conversion table coverage, model availability). The training
+    settings are written into the new shuffle's
     pytorch_config.yaml; backbone keys are left untouched.
 
     The SA snapshot, conversion-array channel slicing, and weight init
@@ -988,14 +988,13 @@ def _train_sa_finetune(
     import deeplabcut
     import dlclibrary
 
-    print("=== SA-finetune training path (memory replay) ===")
+    print("=== SA-finetune training path ===")
+    install_hooks()
     update_progress(s3, "Training (SA): pre-flight checks")
 
     _ensure_default_net_type_hrnet(config_path)
     _validate_sa_conversion_table(config_path)
     _validate_sa_model_available(dlclibrary.get_available_models("superanimal_topviewmouse"))
-    detector = _resolve_sa_detector(dlclibrary.get_available_detectors("superanimal_topviewmouse"))
-    print(f"  Resolved SA detector: {detector}")
 
     update_progress(s3, "Training (SA): build_weight_init")
     from deeplabcut.modelzoo.weight_initialization import build_weight_init
@@ -1004,9 +1003,9 @@ def _train_sa_finetune(
         cfg=str(config_path),
         super_animal="superanimal_topviewmouse",
         model_name="hrnet_w32",
-        detector_name=detector,
+        detector_name=None,  # only needed for memory replay
         with_decoder=True,
-        memory_replay=True,  # patched by patch_dlc_memory_replay.py on EC2
+        memory_replay=False,  # see hm2p.pose.dlc_finetune
     )
 
     update_progress(s3, "Training (SA): create_training_dataset")
@@ -1028,33 +1027,35 @@ def _train_sa_finetune(
 
     # Overwrite DLC's random split with session-level stratified holdout.
     metadata_csv = Path(__file__).resolve().parent.parent / "metadata" / "experiments.csv"
-    _create_stratified_split(
+    if not _create_stratified_split(
         work,
         metadata_csv,
         n_clusters=split_clusters,
         n_test_sessions=n_test_sessions,
-    )
+        test_sessions=test_sessions,
+    ):
+        raise RuntimeError(
+            "the split by recording failed; with DeepLabCut's random split, frames of one "
+            "recording would be in both the training and the test set"
+        )
 
     # Locate the new shuffle's pytorch_config.yaml and apply the
     # augmentation patch. The 256x256 input-size check is a soft
     # warning per pitfall #1.
     pytorch_cfgs = sorted(work.rglob("pytorch_config.yaml"))
-    if pytorch_cfgs:
-        # Use the most recently-modified one (DLC's create_training_dataset
-        # writes the new shuffle last).
-        latest = max(pytorch_cfgs, key=lambda p: p.stat().st_mtime)
-        _check_sa_input_size(latest)
-        _apply_sa_augmentation_patch(latest, epochs=epochs)
-        _inject_wandb_logger(
-            latest,
-            run_name or _default_run_name(),
-            tags=["sa-finetune", "hrnet-w32", "memory-replay"],
-        )
-    else:
-        print("  WARNING: no pytorch_config.yaml found post-create_training_dataset")
+    if not pytorch_cfgs:
+        raise FileNotFoundError("create_training_dataset wrote no pytorch_config.yaml")
+    # Use the most recently-modified one (DLC's create_training_dataset
+    # writes the new shuffle last).
+    latest = max(pytorch_cfgs, key=lambda p: p.stat().st_mtime)
+    _check_sa_input_size(latest)
+    _apply_sa_training_settings(latest, epochs=epochs, lr=lr)
+    _inject_wandb_logger(
+        latest,
+        run_name or _default_run_name(),
+        tags=["sa-finetune", "hrnet-w32"],
+    )
 
-    lr = 5e-5
-    milestones = [80, 110] if epochs <= 120 else [160, 190]
     update_progress(s3, f"Training (SA): {epochs} epochs (lr={lr:g})")
     deeplabcut.train_network(
         str(config_path),
@@ -1063,19 +1064,12 @@ def _train_sa_finetune(
         save_epochs=10,
         displayiters=100,
         batch_size=batch_size,
-        pytorch_cfg_updates={
-            "train_settings.optimizer.params.lr": lr,
-            "model.backbone.freeze_bn_stats": True,
-            "train_settings.scheduler.type": "MultiStepLR",
-            "train_settings.scheduler.params.milestones": milestones,
-            "train_settings.scheduler.params.gamma": 0.1,
-        },
+        pytorch_cfg_updates={"model.backbone.freeze_bn_stats": True},
     )
     update_progress(s3, "Training (SA): train_network complete")
 
     # Stash a notes file the eventual declare_champion call will pick up.
     notes_text = _build_sa_notes(
-        detector=detector,
         conversion_array=SA_CONVERSION_ARRAY,
         epochs=epochs,
         lr=lr,
@@ -1159,6 +1153,7 @@ def _create_stratified_split(
     *,
     n_clusters: int = 12,
     n_test_sessions: int = 4,
+    test_sessions: list[str] | None = None,
 ) -> bool:
     """Overwrite DLC's random train/test split with a session-level holdout.
 
@@ -1182,6 +1177,9 @@ def _create_stratified_split(
         Number of k-means clusters for pose-space grouping.
     n_test_sessions
         Number of primary non-excluded sessions to hold out as test.
+    test_sessions
+        Recordings (``exp_id``) to hold out. When given, nothing is selected. Needed
+        to compare two networks: the selection depends on the flags in the sheet.
 
     Returns
     -------
@@ -1218,7 +1216,7 @@ def _create_stratified_split(
         ):
             primary_non_excluded.add(eid)
 
-    if len(primary_non_excluded) < n_test_sessions:
+    if test_sessions is None and len(primary_non_excluded) < n_test_sessions:
         print(
             f"  WARNING: only {len(primary_non_excluded)} primary non-excluded sessions "
             f"(need {n_test_sessions}) — skipping stratified split"
@@ -1322,8 +1320,15 @@ def _create_stratified_split(
         session_cluster_counts[sid] = counts
 
     # ── Step 5: Select test sessions via KL divergence minimisation ─────────
-    # Candidates: primary non-excluded sessions that have labeled data.
-    candidates = sorted(primary_non_excluded & set(unique_sessions))
+    # Candidates: primary non-excluded sessions that have labeled data, or the
+    # sessions given (then there is only one combination).
+    if test_sessions is None:
+        candidates = sorted(primary_non_excluded & set(unique_sessions))
+    else:
+        if unlabelled := sorted(set(test_sessions) - set(unique_sessions)):
+            raise ValueError(f"no labelled frames for {unlabelled}")
+        candidates = sorted(set(test_sessions))
+        n_test_sessions = len(candidates)
 
     if len(candidates) < n_test_sessions:
         print(
@@ -1469,8 +1474,8 @@ def _upload_eval_results_json(s3, work: Path, config_path: Path, epochs: int) ->
 
     Reads the CombinedEvaluation-results.csv (or per-snapshot CSV) written
     by ``deeplabcut.evaluate_network()`` and uploads a structured JSON to
-    ``s3://hm2p-derivatives/dlc-retrain/_eval_results.json`` so that
-    training metrics can be read without running inference.
+    ``_eval_results.json`` of the run, so that training metrics can be read without
+    running inference.
     """
     import yaml
 
@@ -1569,7 +1574,7 @@ def _upload_eval_results_json(s3, work: Path, config_path: Path, epochs: int) ->
 
     s3.put_object(
         Bucket=DERIVATIVES_BUCKET,
-        Key="dlc-retrain/_eval_results.json",
+        Key=f"{out_prefix()}/_eval_results.json",
         Body=json.dumps(eval_results, indent=2),
         ContentType="application/json",
     )
@@ -1579,13 +1584,19 @@ def _upload_eval_results_json(s3, work: Path, config_path: Path, epochs: int) ->
     )
 
 
+def _list_keys(s3, prefix: str) -> list[str]:
+    """Return all keys of the derivatives bucket that start with ``prefix``."""
+    pages = s3.get_paginator("list_objects_v2").paginate(Bucket=DERIVATIVES_BUCKET, Prefix=prefix)
+    return [obj["Key"] for page in pages for obj in page.get("Contents", [])]
+
+
 def _upload_model_artifacts(s3, work: Path) -> None:
     """Upload trained model weights + eval CSVs to S3.
 
     Shared post-training step for both the ImageNet HRNet path and the
     SA-finetune path. Walks ``work/dlc-models-pytorch/`` (or
     ``dlc-models/`` for legacy TF runs) and uploads all files under
-    ``s3://{DERIVATIVES_BUCKET}/{RETRAIN_PREFIX}/models/``.
+    ``models/`` of the run. Nothing is deleted.
     """
     print("Uploading model weights + training metadata to S3...")
     # Upload training-datasets/ so --eval-only can reconstruct the DLC project.
@@ -1595,21 +1606,10 @@ def _upload_model_artifacts(s3, work: Path) -> None:
         for f in td_dir.rglob("*"):
             if f.is_file():
                 rel = f.relative_to(work)
-                key = f"{RETRAIN_PREFIX}/{rel}"
+                key = f"{out_prefix()}/{rel}"
                 s3.upload_file(str(f), DERIVATIVES_BUCKET, key)
                 n_td += 1
         print(f"  Uploaded {n_td} training-dataset files")
-
-    # Nuke the ENTIRE models/ prefix on S3 before uploading fresh.
-    # Prevents stale snapshots / architecture mismatches from previous runs.
-    print("  Deleting entire models/ prefix from S3...")
-    _paginator = s3.get_paginator("list_objects_v2")
-    for _page in _paginator.paginate(
-        Bucket=DERIVATIVES_BUCKET, Prefix=f"{RETRAIN_PREFIX}/models/"
-    ):
-        for _obj in _page.get("Contents", []):
-            s3.delete_object(Bucket=DERIVATIVES_BUCKET, Key=_obj["Key"])
-    print("  Done.")
 
     for model_dir_name in ("dlc-models-pytorch", "dlc-models"):
         dlc_train_dir = work / model_dir_name
@@ -1620,10 +1620,10 @@ def _upload_model_artifacts(s3, work: Path) -> None:
         for f in dlc_train_dir.rglob("*"):
             if f.is_file():
                 rel = f.relative_to(dlc_train_dir)
-                key = f"{RETRAIN_PREFIX}/models/{rel}"
+                key = f"{out_prefix()}/models/{rel}"
                 s3.upload_file(str(f), DERIVATIVES_BUCKET, key)
                 n_files += 1
-        print(f"  Uploaded {n_files} files to s3://{DERIVATIVES_BUCKET}/{RETRAIN_PREFIX}/models/")
+        print(f"  Uploaded {n_files} files to s3://{DERIVATIVES_BUCKET}/{out_prefix()}/models/")
 
         # Upload eval CSVs with flat keys to prevent nested directory issues.
         # Search only known DLC output directories for eval CSVs.
@@ -1636,7 +1636,7 @@ def _upload_model_artifacts(s3, work: Path) -> None:
             if not _eval_search_dir.exists():
                 continue
             for _eval_csv in _eval_search_dir.rglob("*results*.csv"):
-                _eval_key = f"{RETRAIN_PREFIX}/models/eval/{_eval_csv.name}"
+                _eval_key = f"{out_prefix()}/models/eval/{_eval_csv.name}"
                 s3.upload_file(str(_eval_csv), DERIVATIVES_BUCKET, _eval_key)
                 _eval_uploaded += 1
                 print(f"  Uploaded eval: eval/{_eval_csv.name}")
@@ -1649,7 +1649,7 @@ def _upload_model_artifacts(s3, work: Path) -> None:
             s3.upload_file(
                 str(notes_path),
                 DERIVATIVES_BUCKET,
-                f"{RETRAIN_PREFIX}/models/_sa_finetune_notes.txt",
+                f"{out_prefix()}/models/_sa_finetune_notes.txt",
             )
         return
     print("  WARNING: no model directory found")
@@ -1665,6 +1665,8 @@ def train(
     split_clusters: int = 12,
     n_test_sessions: int = 4,
     run_name: str | None = None,
+    lr: float = DEFAULT_SA_LR,
+    test_sessions: list[str] | None = None,
 ) -> Path:
     """Download labels from S3, fine-tune DLC, upload model weights.
 
@@ -1682,7 +1684,7 @@ def train(
     batch_size
         Training batch size (default 8).
     sa_finetune
-        When True, runs the SuperAnimal memory-replay fine-tune path
+        When True, runs the SuperAnimal fine-tune path
         (Ye et al. 2024). When False, runs the legacy ImageNet HRNet
         path. Mutually exclusive at the API level — both paths share
         the same S3 download / upload scaffolding.
@@ -1695,6 +1697,10 @@ def train(
         Number of k-means clusters for the stratified train/test split.
     n_test_sessions
         Number of primary non-excluded sessions to hold out as the test set.
+    lr
+        Learning rate of the SA fine-tune path.
+    test_sessions
+        Recordings (``exp_id``) to hold out instead of a selection by the script.
     """
     import deeplabcut
 
@@ -1704,21 +1710,10 @@ def train(
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True, exist_ok=True)
 
-    # Delete stale training-datasets from S3 so DLC builds a fresh
-    # dataset from the current labels instead of reusing a cached shuffle.
-    # NOTE: models/ is NOT deleted here — it is nuke-and-replaced by
-    # _upload_model_artifacts() AFTER training succeeds. This way, if
-    # training crashes before uploading, the previous model weights
-    # survive on S3 and --infer-only still works.
-    print("Cleaning stale training-datasets from S3...")
-    _paginator = s3.get_paginator("list_objects_v2")
-    for _stale_prefix in [
-        f"{RETRAIN_PREFIX}/training-datasets/",
-    ]:
-        for _page in _paginator.paginate(Bucket=DERIVATIVES_BUCKET, Prefix=_stale_prefix):
-            for _obj in _page.get("Contents", []):
-                s3.delete_object(Bucket=DERIVATIVES_BUCKET, Key=_obj["Key"])
-    print("  Done.")
+    if _list_keys(s3, f"{out_prefix()}/models/"):
+        raise FileExistsError(
+            f"{out_prefix()}/models/ already holds a trained network; use another --run-id"
+        )
 
     # Download ONLY config.yaml and labeled-data/ from S3 (not models/,
     # training-datasets/, or any other artifacts that could contaminate
@@ -1773,7 +1768,7 @@ def train(
     print(f"Config: {config_path}")
     print(f"Bodyparts: {cfg.get('bodyparts', [])}")
     print(f"Epochs: {epochs}")
-    print(f"Mode: {'SA fine-tune (memory replay)' if sa_finetune else 'ImageNet HRNet'}")
+    print(f"Mode: {'SA fine-tune' if sa_finetune else 'ImageNet HRNet'}")
 
     # Remove fully-unlabeled frames from the WORK COPY of CollectedData.
     # These are frames with PNGs but no labels — DLC would interpret them
@@ -1829,6 +1824,8 @@ def train(
             split_clusters=split_clusters,
             n_test_sessions=n_test_sessions,
             run_name=run_name,
+            lr=lr,
+            test_sessions=test_sessions,
         )
         # SA path runs train_network internally; the shared post-training
         # block (evaluation + uploads) follows below.
@@ -1858,12 +1855,17 @@ def train(
 
     # Overwrite DLC's random split with session-level stratified holdout.
     metadata_csv = Path(__file__).resolve().parent.parent / "metadata" / "experiments.csv"
-    _create_stratified_split(
+    if not _create_stratified_split(
         work,
         metadata_csv,
         n_clusters=split_clusters,
         n_test_sessions=n_test_sessions,
-    )
+        test_sessions=test_sessions,
+    ):
+        raise RuntimeError(
+            "the split by recording failed; with DeepLabCut's random split, frames of one "
+            "recording would be in both the training and the test set"
+        )
 
     update_progress(s3, "Training: dataset created")
 
@@ -2025,17 +2027,25 @@ def _download_session_video(  # noqa: ANN001
         print(f"  Downloaded {filename}")
 
 
-def infer(s3, config_path: Path, skip_failed: bool = False) -> None:
-    """Run inference on all 26 sessions with the fine-tuned model.
+def infer(s3, config_path: Path, only: list[str] | None = None) -> list[str]:
+    """Run the network of this run on the overhead videos.
+
+    Pose files go to ``pose/<sub>/<ses>/`` of the run, not to the pose files in use.
+    A recording that already has pose files in this run is left out, so that a run
+    can be resumed.
 
     Parameters
     ----------
     s3 : boto3 S3 client
     config_path : Path
         Local path to the DLC config.yaml.
-    skip_failed : bool
-        If True, promote completed sessions even if some failed.
-        If False (default), auto-promote is skipped when any session fails.
+    only : list[str] | None
+        Recordings (``exp_id``) to process; all recordings of the sheet when None.
+
+    Returns
+    -------
+    list[str]
+        Recordings that failed.
     """
     import deeplabcut
 
@@ -2054,6 +2064,11 @@ def infer(s3, config_path: Path, skip_failed: bool = False) -> None:
                 }
             )
 
+    if only is not None:
+        if unknown := sorted(set(only) - {s["exp_id"] for s in sessions}):
+            raise ValueError(f"not in the sheet: {unknown}")
+        sessions = [s for s in sessions if s["exp_id"] in only]
+
     total = len(sessions)
     completed: list[str] = []
     failed: list[str] = []
@@ -2070,7 +2085,7 @@ def infer(s3, config_path: Path, skip_failed: bool = False) -> None:
         # Skip sessions that already have results
         existing_resp = s3.list_objects_v2(
             Bucket=DERIVATIVES_BUCKET,
-            Prefix=f"{FINETUNED_PREFIX}/{sub}/{ses_id}/",
+            Prefix=f"{out_prefix()}/pose/{sub}/{ses_id}/",
             MaxKeys=1,
         )
         if existing_resp.get("Contents"):
@@ -2127,14 +2142,11 @@ def infer(s3, config_path: Path, skip_failed: bool = False) -> None:
                 ],
                 capture_output=True,
             )
-            if sub_path.exists() and sub_path.stat().st_size > 1000:
-                dlc_video = sub_path
-                print(f"  Subsampled to 30fps: {sub_path.name}")
-            else:
-                print(f"  WARNING: ffmpeg failed (rc={ffmpeg_result.returncode}), using original")
-                if ffmpeg_result.stderr:
-                    print(f"  stderr: {ffmpeg_result.stderr.decode()[-300:]}")
-                dlc_video = video
+            if ffmpeg_result.returncode or not sub_path.exists():
+                # Without it the network would run on every frame, and stage 3 would
+                # give the poses the wrong times.
+                raise RuntimeError(f"ffmpeg failed: {ffmpeg_result.stderr.decode()[-300:]}")
+            print(f"  Subsampled to 30fps: {sub_path.name}")
 
             # Signal GPU watchdog (first session only)
             Path("/tmp/gpu_processing_active").touch()
@@ -2145,20 +2157,16 @@ def infer(s3, config_path: Path, skip_failed: bool = False) -> None:
             print("  Running DLC inference (batch_size=32)...")
             deeplabcut.analyze_videos(
                 str(config_path),
-                [str(dlc_video)],
+                [str(sub_path)],
                 destfolder=str(out_dir),
                 batch_size=32,
             )
-
-            # Labelled video rendering is handled separately by
-            # render_dlc_videos.py on a CPU instance after promotion
-            # (faster: downscales to 416x304, no DLC dependency needed).
 
             # Upload results via boto3
             out_files = list(out_dir.rglob("*"))
             out_files = [f for f in out_files if f.is_file()]
             if out_files:
-                s3_prefix = f"{FINETUNED_PREFIX}/{sub}/{ses_id}"
+                s3_prefix = f"{out_prefix()}/pose/{sub}/{ses_id}"
                 for f in out_files:
                     key = f"{s3_prefix}/{f.name}"
                     # Rename labelled video to standard name for viewer page
@@ -2219,209 +2227,14 @@ def infer(s3, config_path: Path, skip_failed: bool = False) -> None:
     try:
         s3.put_object(
             Bucket=DERIVATIVES_BUCKET,
-            Key=f"{RETRAIN_PREFIX}/_inference_errors.json",
+            Key=f"{_run['logs']}/_inference_errors.json",
             Body=errors_payload,
         )
         print(f"  Error summary uploaded ({len(error_records)} error(s))")
     except Exception as e:
         print(f"  WARNING: could not upload _inference_errors.json: {e}")
 
-    # Auto-promote: declare champion FIRST, then copy pose-finetuned/ → pose/
-    # on S3. If champion declaration fails, promotion is aborted — this
-    # prevents pose/ from containing files that do not match any manifest.
-    if failed and not skip_failed:
-        print(
-            f"\nSkipping auto-promote: {len(failed)} session(s) failed — "
-            f"{failed}.\n"
-            f"To promote the {len(completed)} successful session(s), pass "
-            f"--skip-failed or run promote_finetuned_pose.py --skip-failed."
-        )
-        return
-
-    if failed and skip_failed:
-        print(
-            f"\nAuto-promoting {len(completed)} completed session(s). "
-            f"Skipping {len(failed)} failed session(s): {failed}"
-        )
-
-    # Only promote sessions that completed successfully
-    sessions_to_promote = [s for s in sessions if s["exp_id"] in completed]
-
-    # --- Step 1: Declare champion FIRST (before copying files to pose/) ---
-    # If declaration fails, STOP — do not promote. This is the
-    # declare-before-promote contract: the manifest must point at the
-    # model before any files appear in pose/.
-    print("\n=== Declaring new DLC champion (before promotion) ===")
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))  # noqa
-    from hm2p.pose.select import extract_architecture, extract_dlc_provenance
-
-    # Find one finetuned h5 from pose-finetuned/ to read identifiers.
-    sample = sessions_to_promote[0]
-    sample_prefix = f"{FINETUNED_PREFIX}/{sample['sub']}/{sample['ses']}/"
-    sample_resp = s3.list_objects_v2(Bucket=DERIVATIVES_BUCKET, Prefix=sample_prefix)
-    h5_filenames = [
-        obj["Key"].split("/")[-1]
-        for obj in sample_resp.get("Contents", [])
-        if obj["Key"].endswith(".h5")
-        and "_single" not in obj["Key"].split("/")[-1]
-        and "_filtered" not in obj["Key"].split("/")[-1]
-        and ("Hrnet" in obj["Key"] or "Resnet" in obj["Key"])
-    ]
-    if not h5_filenames:
-        print(
-            f"ERROR: No finetuned .h5 found under {sample_prefix}. "
-            f"Cannot declare champion — aborting promotion."
-        )
-        return
-    h5_filename = h5_filenames[0]
-    model_name, snapshot = extract_dlc_provenance(h5_filename)
-    architecture = extract_architecture(h5_filename)
-    if architecture is None:
-        print(
-            f"ERROR: Could not extract architecture from {h5_filename!r}. "
-            f"Cannot declare champion — aborting promotion."
-        )
-        return
-
-    notes_lines = [
-        "Auto-declared by run_dlc_retrain.py.",
-        f"Sessions promoted: {len(sessions_to_promote)}; failed: {len(failed)}; total: {total}.",
-    ]
-    # If the SA-finetune training path stashed a notes file on S3,
-    # prepend its contents (init source, conversion array, etc.).
-    try:
-        sa_notes_obj = s3.get_object(
-            Bucket=DERIVATIVES_BUCKET,
-            Key=f"{RETRAIN_PREFIX}/models/_sa_finetune_notes.txt",
-        )
-        sa_notes = sa_notes_obj["Body"].read().decode("utf-8").strip()
-        if sa_notes:
-            notes_lines.insert(0, sa_notes)
-    except Exception:
-        # ImageNet path leaves no notes file — that's expected.
-        pass
-    notes = " ".join(notes_lines)
-
-    try:
-        sys.path.insert(0, str(Path(__file__).resolve().parent))  # noqa
-        from declare_dlc_champion import declare_champion  # noqa
-
-        champion_manifest = declare_champion(
-            model_name=model_name,
-            architecture=architecture,
-            snapshot=snapshot,
-            training_run_id=run_id,
-            notes=notes,
-            s3_client=s3,
-            bucket=DERIVATIVES_BUCKET,
-        )
-        champion_id = champion_manifest.get("champion_id", "unknown")
-        print(f"  Champion declared: {champion_id}")
-    except Exception:
-        print(
-            "ERROR: champion declaration failed (see traceback). "
-            "Aborting promotion — pose/ files will NOT be updated. "
-            "Fix the issue and run scripts/declare_dlc_champion.py manually, "
-            "then scripts/promote_finetuned_pose.py to promote."
-        )
-        traceback.print_exc()
-        return
-
-    # --- Step 2: Delete existing files from pose/ before copying new ones ---
-    # This prevents stale files from a previous model coexisting with the
-    # new champion's output.
-    print(f"\nPromoting {len(sessions_to_promote)} finetuned sessions → pose/ on S3...")
-    for ses in sessions_to_promote:
-        sub, ses_id = ses["sub"], ses["ses"]
-        dst_prefix = f"pose/{sub}/{ses_id}/"
-
-        # Delete all existing files under pose/{sub}/{ses}/
-        paginator = s3.get_paginator("list_objects_v2")
-        keys_to_delete: list[str] = []
-        for page in paginator.paginate(Bucket=DERIVATIVES_BUCKET, Prefix=dst_prefix):
-            for obj in page.get("Contents", []):
-                keys_to_delete.append(obj["Key"])
-        if keys_to_delete:
-            # Batch delete (up to 1000 at a time per S3 API)
-            for i in range(0, len(keys_to_delete), 1000):
-                batch = keys_to_delete[i : i + 1000]
-                s3.delete_objects(
-                    Bucket=DERIVATIVES_BUCKET,
-                    Delete={"Objects": [{"Key": k} for k in batch]},
-                )
-            print(f"  {sub}/{ses_id}: deleted {len(keys_to_delete)} old file(s)")
-
-        # Copy new files from pose-finetuned/ → pose/
-        src_prefix = f"{FINETUNED_PREFIX}/{sub}/{ses_id}/"
-        resp = s3.list_objects_v2(Bucket=DERIVATIVES_BUCKET, Prefix=src_prefix)
-        n_copied = 0
-        for obj in resp.get("Contents", []):
-            src_key = obj["Key"]
-            dst_key = src_key.replace(FINETUNED_PREFIX, "pose", 1)
-            s3.copy_object(
-                Bucket=DERIVATIVES_BUCKET,
-                CopySource={"Bucket": DERIVATIVES_BUCKET, "Key": src_key},
-                Key=dst_key,
-            )
-            n_copied += 1
-        print(f"  {sub}/{ses_id}: promoted ({n_copied} file(s))")
-
-    # --- Step 3: Verify promotion — champion's file exists in pose/ ---
-    print("\n=== Verifying promotion ===")
-    from hm2p.pose.select import select_champion_h5_s3
-
-    verification_failures: list[str] = []
-    for ses in sessions_to_promote:
-        sub, ses_id = ses["sub"], ses["ses"]
-        pose_prefix = f"pose/{sub}/{ses_id}/"
-        try:
-            verified_key = select_champion_h5_s3(
-                s3,
-                DERIVATIVES_BUCKET,
-                pose_prefix,
-                champion_id,
-            )
-            print(f"  {sub}/{ses_id}: verified ({Path(verified_key).name})")
-        except Exception as e:
-            print(f"  {sub}/{ses_id}: VERIFICATION FAILED — {e}")
-            verification_failures.append(ses["exp_id"])
-    if verification_failures:
-        print(
-            f"\nWARNING: {len(verification_failures)} session(s) failed "
-            f"post-promotion verification: {verification_failures}"
-        )
-
-    update_progress(
-        s3,
-        "Promoted to pose/",
-        completed=len(completed),
-        total=total,
-        promoted=len(sessions_to_promote),
-        failed=len(failed),
-        failed_sessions=failed,
-        champion_id=champion_id,
-    )
-    print("Promotion complete.")
-
-    update_progress(
-        s3,
-        "Inference + promotion complete. Launching CPU instance for downstream + render.",
-        completed=len(completed),
-        total=total,
-        champion_id=champion_id,
-    )
-
-    # Launch a CPU instance for downstream stages + video rendering.
-    # These don't need GPU — running them on the GPU instance wastes money.
-    print("\n=== Launching CPU instance for downstream + render ===")
-    try:
-        subprocess.run(
-            ["python3", "scripts/launch_downstream_cpu.py"],
-            check=True,
-        )
-    except Exception as e:
-        print(f"WARNING: could not launch CPU instance: {e}")
-        print("Run manually: python3 scripts/launch_downstream_cpu.py")
+    return failed
 
 
 def _build_arg_parser() -> argparse.ArgumentParser:
@@ -2446,21 +2259,47 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="Training epochs (DLC 3.0 PyTorch). Default depends on the "
-        "training path: 400 for ImageNet HRNet, 120 for --sa-finetune.",
+        "training path: 400 for ImageNet HRNet, 200 for --sa-finetune.",
     )
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument(
         "--sa-finetune",
         action="store_true",
-        help="Use SuperAnimal-TopViewMouse memory-replay fine-tune instead of "
+        help="Start from the SuperAnimal-TopViewMouse weights instead of "
         "the legacy ImageNet HRNet path. Per Ye et al. 2024, "
         "doi:10.1038/s41467-024-48792-2.",
     )
     parser.add_argument(
-        "--skip-failed",
-        action="store_true",
-        help="Promote completed sessions even if some inference sessions failed. "
-        "By default auto-promotion is skipped if any session fails.",
+        "--run-id",
+        required=True,
+        help="Name of the run. All outputs go to dlc-retrain/runs/<run-id>/ on S3.",
+    )
+    parser.add_argument(
+        "--part",
+        default="local",
+        help="Name of this process; its progress and error files go to logs/<part>/ of the run.",
+    )
+    parser.add_argument(
+        "--lr",
+        type=float,
+        default=DEFAULT_SA_LR,
+        help="Learning rate of the SuperAnimal path, before two tenfold drops "
+        f"(default {DEFAULT_SA_LR:g}).",
+    )
+    parser.add_argument(
+        "--test-sessions",
+        nargs="+",
+        default=None,
+        metavar="EXP_ID",
+        help="Recordings to hold out, to compare networks on the same frames. "
+        "Default: selected by the script.",
+    )
+    parser.add_argument(
+        "--sessions",
+        nargs="+",
+        default=None,
+        metavar="EXP_ID",
+        help="Recordings to run the network on (default: all).",
     )
     parser.add_argument(
         "--bodyparts",
@@ -2505,7 +2344,7 @@ def _default_run_name() -> str:
 def resolve_epochs(epochs: int | None, *, sa_finetune: bool) -> int:
     """Resolve the default ``--epochs`` based on the training path.
 
-    Per design §2.1: 120 for SA fine-tune, 400 for ImageNet HRNet. When
+    200 for the SA fine-tune, 400 for ImageNet HRNet. When
     the operator passes ``--epochs`` explicitly, that value is honoured
     for both paths.
     """
@@ -2518,6 +2357,7 @@ def main() -> None:
     parser = _build_arg_parser()
     args = parser.parse_args()
     epochs = resolve_epochs(args.epochs, sa_finetune=args.sa_finetune)
+    print(f"Outputs: s3://{DERIVATIVES_BUCKET}/{set_run_id(args.run_id, args.part)}/")
 
     s3 = boto3.client("s3", region_name=REGION)
 
@@ -2570,11 +2410,11 @@ def main() -> None:
         print("Downloading model weights...")
         _n_eval_model = 0
         for _eval_m_page in _eval_paginator.paginate(
-            Bucket=DERIVATIVES_BUCKET, Prefix=f"{RETRAIN_PREFIX}/models/"
+            Bucket=DERIVATIVES_BUCKET, Prefix=f"{out_prefix()}/models/"
         ):
             for _eval_m_obj in _eval_m_page.get("Contents", []):
                 _eval_m_key = _eval_m_obj["Key"]
-                _eval_m_rel = _eval_m_key[len(f"{RETRAIN_PREFIX}/models/") :]
+                _eval_m_rel = _eval_m_key[len(f"{out_prefix()}/models/") :]
                 if not _eval_m_rel or _eval_m_rel.startswith("_"):
                     continue
                 # Skip nested models/models/ keys
@@ -2608,7 +2448,9 @@ def main() -> None:
             bodyparts=bp_override,
             split_clusters=args.split_clusters,
             n_test_sessions=args.n_test_sessions,
-            run_name=args.run_name,
+            run_name=args.run_name or args.run_id,
+            lr=args.lr,
+            test_sessions=args.test_sessions,
         )
 
     if do_infer:
@@ -2626,11 +2468,11 @@ def main() -> None:
             paginator = s3.get_paginator("list_objects_v2")
             n_model = 0
             for page in paginator.paginate(
-                Bucket=DERIVATIVES_BUCKET, Prefix=f"{RETRAIN_PREFIX}/models/"
+                Bucket=DERIVATIVES_BUCKET, Prefix=f"{out_prefix()}/models/"
             ):
                 for obj in page.get("Contents", []):
                     key = obj["Key"]
-                    rel = key[len(f"{RETRAIN_PREFIX}/models/") :]
+                    rel = key[len(f"{out_prefix()}/models/") :]
                     if not rel or rel.startswith("_") or rel.startswith("models/"):
                         continue
                     dest = work / "dlc-models-pytorch" / rel
@@ -2646,11 +2488,11 @@ def main() -> None:
             print("Downloading training-datasets metadata...")
             n_td = 0
             for page in paginator.paginate(
-                Bucket=DERIVATIVES_BUCKET, Prefix=f"{RETRAIN_PREFIX}/training-datasets/"
+                Bucket=DERIVATIVES_BUCKET, Prefix=f"{out_prefix()}/training-datasets/"
             ):
                 for obj in page.get("Contents", []):
                     key = obj["Key"]
-                    rel = key[len(f"{RETRAIN_PREFIX}/") :]
+                    rel = key[len(f"{out_prefix()}/") :]
                     dest = work / rel
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     s3.download_file(DERIVATIVES_BUCKET, key, str(dest))
@@ -2666,7 +2508,8 @@ def main() -> None:
             with open(config_path, "w") as f:
                 yaml.dump(cfg, f)
 
-        infer(s3, config_path, skip_failed=args.skip_failed)
+        if infer(s3, config_path, only=args.sessions):
+            sys.exit(1)
 
 
 if __name__ == "__main__":

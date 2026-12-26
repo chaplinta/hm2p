@@ -227,8 +227,8 @@ keypoint and of the camera:
   the displacement itself, all 26 recordings).
 - *Camera.* About 514 mm above the floor with the 4 mm lens and 907 mm with the
   6 mm lens, from the scale and the focal length.
-- *Scale.* From the maze outline in the image and the size of the maze in the
-  laser-cut drawing (500 x 347 mm), not from the hand measurement in `meta.txt`,
+- *Scale.* From the maze outline in the image and the known size of the maze
+  (500 x 350 mm), not from the hand measurement in `meta.txt`,
   which varies by 3 % between recordings of the same maze.
 
 Until 2026-12-25 the nose, the head midpoint and the neck were not corrected at

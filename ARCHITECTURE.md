@@ -116,7 +116,7 @@ flowchart LR
     SYN -->|Stage 6| ANAL["analysis.h5\nHD tuning · significance\ndecoding · stability"]
 
     PSE -.->|"QC: bad frames"| RETRAIN["DLC retrain\nlabel frames → fine-tune on AWS"]
-    RETRAIN -.->|"pose-finetuned/"| PSE
+    RETRAIN -.->|"promote a run"| PSE
 
     style TS  fill:#fef3c7,stroke:#d97706
     style KIN fill:#dcfce7,stroke:#16a34a
@@ -376,9 +376,9 @@ hm2p-v2/
 │   │                              # DLC retraining workflow (see DLC Retraining Pipeline section):
 │   ├── prepare_retrain_frames.py  # Extract frames + create DLC project for labeling
 │   ├── upload_dlc_labels.py       # Upload labeled data + config to S3
-│   ├── launch_dlc_finetune_ec2.py  # Launch g4dn for DLC training + re-inference
+│   ├── launch_dlc_finetune_ec2.py  # Launch a GPU machine: DLC training or inference
 │   ├── run_dlc_retrain.py         # Training + re-inference script (runs on EC2)
-│   ├── promote_finetuned_pose.py  # Copy pose-finetuned/ → pose/ after QC
+│   ├── promote_finetuned_pose.py  # Copy the pose files of a run → pose/, declare the model
 │   ├── declare_dlc_champion.py    # Declare new project-wide DLC champion model
 │   ├── promote_dlc_model.py      # Write per-session promoted.json after QC
 │   ├── render_dlc_videos.py      # Render DLC-overlaid videos + .provenance.json sidecars
@@ -801,9 +801,9 @@ s3://hm2p-derivatives/
   dlc-retrain/
     labeled-data/{sub}_{ses}/     ← PNG frames + CollectedData CSV/H5
     config.yaml                   ← DLC project config
-    models/iteration-0/           ← fine-tuned model weights
-    _retrain_progress.json        ← training + inference progress
-  pose-finetuned/{sub}/{ses}/     ← re-inference results (before promotion)
+    runs/<run-id>/models/         ← weights and scores of one training
+    runs/<run-id>/pose/{sub}/{ses}/  ← its pose files (before promotion)
+    runs/<run-id>/logs/<part>/    ← log and progress of each machine
 ```
 
 ### Scripts
@@ -812,9 +812,9 @@ s3://hm2p-derivatives/
 |--------|---------|---------|
 | `scripts/prepare_retrain_frames.py` | Mac | Downloads video, extracts frames, creates DLC project, copies frames into labeled-data |
 | `scripts/upload_dlc_labels.py` | Mac | Uploads labeled data + config to S3 |
-| `scripts/launch_dlc_finetune_ec2.py` | Mac | Launches g4dn.xlarge for training + re-inference |
+| `scripts/launch_dlc_finetune_ec2.py` | Mac | Launches g5.2xlarge for training or for inference |
 | `scripts/run_dlc_retrain.py` | EC2 | Training + re-inference (called by user-data) |
-| `scripts/promote_finetuned_pose.py` | Mac | Copies pose-finetuned → pose on S3 after QC |
+| `scripts/promote_finetuned_pose.py` | Mac | Copies the pose files of a run to `pose/` and declares the model |
 
 ### Workflow
 
@@ -830,19 +830,14 @@ s3://hm2p-derivatives/
 4. Mac: uv run python scripts/upload_dlc_labels.py
         → uploads labeled-data + config.yaml to S3
                                            ↓
-5. Mac: uv run python scripts/launch_dlc_finetune_ec2.py
-        → launches g4dn.xlarge which runs run_dlc_retrain.py:
-          a. Downloads labels from S3
-          b. Runs deeplabcut.create_training_dataset(superanimal_transfer=True)
-          c. Runs deeplabcut.train_network()
-          d. Uploads model weights to S3
-          e. Re-runs inference on all 26 sessions → pose-finetuned/
-          f. Calls promote_dlc_model.py → writes pose/{sub}/{ses}/promoted.json
-          g. Calls declare_dlc_champion.py → writes dlc-champion.json (auto)
-          h. Self-terminates
+5. Mac: python scripts/launch_dlc_finetune_ec2.py --train-only --run-id <run-id>
+        → a GPU machine runs run_dlc_retrain.py, uploads weights and scores, terminates
+   Mac: python scripts/launch_dlc_finetune_ec2.py --infer-only --run-id <run-id>
+        → pose files of all 26 recordings in dlc-retrain/runs/<run-id>/pose/
                                            ↓
-6. Rebuild the tracking QC page and compare fine-tuned vs previous
-             (champion manifest already written)
+6. Compare on the held-out recordings, then
+   Mac: python scripts/promote_finetuned_pose.py --run-id <run-id>
+        → copies them to pose/ and writes dlc-champion.json
                                            ↓
 7. Mac: uv run python scripts/run_downstream_pipeline.py
         → re-runs Stages 3 → 3b → 5 → 6 for all 26 sessions

@@ -3,12 +3,10 @@
 
 Writes ``s3://hm2p-derivatives/dlc-champion.json`` with the fields defined
 in ``docs/dlc-champion-model.md``. Archives the previous champion manifest
-to ``dlc-champion-history/{old_champion_id}.json`` and clears the
-``pipeline_rerun.json`` marker.
+to ``dlc-champion-history/{old_champion_id}.json``. Nothing is deleted.
 
-This script is normally invoked **automatically** at the end of a
-successful ``run_dlc_retrain.py`` job. The ``declare_champion()`` function
-is the importable entry point used by that hook. The CLI exists for manual
+``scripts/promote_finetuned_pose.py`` calls :func:`declare_champion` after copying
+the pose files of a run. The command line exists for manual
 re-declaration (e.g. to add a ``--note`` annotation or re-write the
 manifest after a metadata correction).
 
@@ -24,14 +22,6 @@ Manual invocation::
         --training-run-id retrain-20260423T142500Z \\
         [--note "manual re-declare; ID unchanged"] \\
         [--dry-run]
-
-Auto invocation (from ``run_dlc_retrain.py``)::
-
-    from declare_dlc_champion import declare_champion
-    declare_champion(
-        model_name=..., architecture=..., snapshot=...,
-        training_run_id=..., notes=...,
-    )
 """
 
 from __future__ import annotations
@@ -60,7 +50,6 @@ REGION = "ap-southeast-2"
 DERIVATIVES_BUCKET = "hm2p-derivatives"
 HISTORY_PREFIX = "dlc-champion-history"
 PROMOTIONS_LOG_KEY = f"{HISTORY_PREFIX}/promotions.log"
-PIPELINE_RERUN_KEY = "pipeline_rerun.json"
 TRAINING_S3_PREFIX = "dlc-retrain/models/"
 
 logging.basicConfig(
@@ -136,7 +125,6 @@ def declare_champion(
        ``dlc-champion-history/{old_champion_id}.json``.
     3. Write the new manifest to ``dlc-champion.json``.
     4. Append a one-line summary to ``dlc-champion-history/promotions.log``.
-    5. Delete ``pipeline_rerun.json`` if present (clears in-flight marker).
 
     Parameters
     ----------
@@ -200,7 +188,6 @@ def declare_champion(
         log.info("[DRY RUN] would write to s3://%s/%s", bucket, CHAMPION_MANIFEST_KEY)
         log.info("[DRY RUN] would archive previous manifest (if present)")
         log.info("[DRY RUN] would append to s3://%s/%s", bucket, PROMOTIONS_LOG_KEY)
-        log.info("[DRY RUN] would delete s3://%s/%s (if present)", bucket, PIPELINE_RERUN_KEY)
         return new_manifest
 
     # Archive previous manifest if present.
@@ -242,14 +229,6 @@ def declare_champion(
         ContentType="text/plain",
     )
     log.info("Appended promotion to s3://%s/%s", bucket, PROMOTIONS_LOG_KEY)
-
-    # Delete pipeline_rerun.json if present — handing off from "in-flight"
-    # to "post-run stale" is the responsibility of this script.
-    try:
-        s3_client.delete_object(Bucket=bucket, Key=PIPELINE_RERUN_KEY)
-        log.info("Cleared in-flight marker s3://%s/%s", bucket, PIPELINE_RERUN_KEY)
-    except Exception:
-        log.debug("No %s to clear (or delete failed)", PIPELINE_RERUN_KEY)
 
     return new_manifest
 
