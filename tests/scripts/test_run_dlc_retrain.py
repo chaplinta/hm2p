@@ -578,3 +578,68 @@ def test_project_bodyparts_order():
         "mouse_center",
         "tail_base",
     )
+
+
+# ---------------------------------------------------------------------------
+# infer
+# ---------------------------------------------------------------------------
+
+
+class TestInfer:
+    EXP = "20210823_16_59_50_1114353"
+    OUT = "dlc-retrain/runs/r1/pose/sub-1114353/ses-20210823T165950/"
+
+    @pytest.fixture
+    def network(self, monkeypatch):
+        """A network that writes one pose file; ffmpeg succeeds and writes the 30 fps video."""
+        monkeypatch.setattr(rdr, "_run", dict(rdr._run))
+        rdr.set_run_id("r1", "infer")
+        monkeypatch.setattr(rdr, "get_instance_id", lambda: "local")
+        dlc = MagicMock()
+        dlc.analyze_videos.side_effect = lambda _cfg, _videos, destfolder, **_kw: (
+            Path(destfolder) / "pose.h5"
+        ).write_text("x")
+        monkeypatch.setitem(sys.modules, "deeplabcut", dlc)
+        self.returncode = 0
+
+        def ffmpeg(command, **_kw):
+            if self.returncode == 0:
+                Path(command[-1]).write_text("video")
+            return MagicMock(returncode=self.returncode, stderr=b"no codec")
+
+        monkeypatch.setattr(rdr.subprocess, "run", ffmpeg)
+        return dlc
+
+    def _s3(self, done: bool = False) -> MagicMock:
+        s3 = MagicMock()
+
+        def listing(Bucket, Prefix, **_kw):  # noqa: N803
+            if Prefix.endswith("/behav/"):
+                return {"Contents": [{"Key": f"{Prefix}overhead-cropped.mp4"}]}
+            return {"Contents": [{"Key": f"{Prefix}pose.h5"}]} if done else {}
+
+        s3.list_objects_v2.side_effect = listing
+        s3.download_file.side_effect = lambda _b, _k, dest: Path(dest).write_text("video")
+        return s3
+
+    def test_writes_to_the_run_only(self, network, tmp_path: Path):
+        s3 = self._s3()
+        assert rdr.infer(s3, tmp_path / "config.yaml", [self.EXP]) == []
+        keys = [c.args[2] for c in s3.upload_file.call_args_list]
+        assert f"{self.OUT}pose.h5" in keys
+        assert all(k.startswith("dlc-retrain/runs/r1/") for k in keys)
+        assert network.analyze_videos.call_args.args[1][0].endswith("_30fps.mp4")
+
+    def test_finished_recording_is_left_out(self, network, tmp_path: Path):
+        assert rdr.infer(self._s3(done=True), tmp_path / "config.yaml", [self.EXP]) == []
+        network.analyze_videos.assert_not_called()
+
+    def test_failed_conversion_is_a_failure(self, network, tmp_path: Path):
+        """The full-rate video must not be used instead."""
+        self.returncode = 1
+        assert rdr.infer(self._s3(), tmp_path / "config.yaml", [self.EXP]) == [self.EXP]
+        network.analyze_videos.assert_not_called()
+
+    def test_unknown_recording_raises(self, network, tmp_path: Path):
+        with pytest.raises(ValueError, match="not in the sheet"):
+            rdr.infer(self._s3(), tmp_path / "config.yaml", ["nope"])

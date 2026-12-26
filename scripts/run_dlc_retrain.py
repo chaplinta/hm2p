@@ -2142,14 +2142,11 @@ def infer(s3, config_path: Path, only: list[str] | None = None) -> list[str]:
                 ],
                 capture_output=True,
             )
-            if sub_path.exists() and sub_path.stat().st_size > 1000:
-                dlc_video = sub_path
-                print(f"  Subsampled to 30fps: {sub_path.name}")
-            else:
-                print(f"  WARNING: ffmpeg failed (rc={ffmpeg_result.returncode}), using original")
-                if ffmpeg_result.stderr:
-                    print(f"  stderr: {ffmpeg_result.stderr.decode()[-300:]}")
-                dlc_video = video
+            if ffmpeg_result.returncode or not sub_path.exists():
+                # Without it the network would run on every frame, and stage 3 would
+                # give the poses the wrong times.
+                raise RuntimeError(f"ffmpeg failed: {ffmpeg_result.stderr.decode()[-300:]}")
+            print(f"  Subsampled to 30fps: {sub_path.name}")
 
             # Signal GPU watchdog (first session only)
             Path("/tmp/gpu_processing_active").touch()
@@ -2160,7 +2157,7 @@ def infer(s3, config_path: Path, only: list[str] | None = None) -> list[str]:
             print("  Running DLC inference (batch_size=32)...")
             deeplabcut.analyze_videos(
                 str(config_path),
-                [str(dlc_video)],
+                [str(sub_path)],
                 destfolder=str(out_dir),
                 batch_size=32,
             )
