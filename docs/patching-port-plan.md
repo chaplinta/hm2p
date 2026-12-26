@@ -144,8 +144,8 @@ Brain Project, BSD-3 license).
 | `extract_waveform(trace, spike_time_idx, sr, pre_ms, post_ms) -> tuple[np.ndarray, np.ndarray]` | `sumSpikeWaveforms.m` lines 40-50 | Extract a window around the spike. Return (time_ms, voltage). Pre=7ms, post=20ms. |
 
 **Citation required:**
-- eFEL: Van Geit et al. 2016. "BluePyOpt: Leveraging open source software and cloud computing for neuroscience optimization problems." Frontiers in Neuroinformatics. doi:10.3389/fninf.2016.00017. GitHub: https://github.com/BlueBrain/eFEL
-- PANDORA (original): Gunay et al. 2009. "Channel density distributions explain spiking variability in the globus pallidus." J Neurosci. doi:10.1523/JNEUROSCI.2929-09.2009. GitHub: https://github.com/cengique/pandora-matlab
+- eFEL: Van Geit et al. 2016. "BluePyOpt: Leveraging Open Source Software and Cloud Infrastructure to Optimise Model Parameters in Neuroscience." Frontiers in Neuroinformatics. doi:10.3389/fninf.2016.00017. GitHub: https://github.com/BlueBrain/eFEL
+- PANDORA (original): Günay et al. 2008. "Channel density distributions explain spiking variability in the globus pallidus: a combined physiology and computer simulation database approach." J Neurosci 28(30):7476–7491. doi:10.1523/JNEUROSCI.4198-07.2008. GitHub: https://github.com/cengique/pandora-matlab
 
 ### 2.6 `morphology.py` — Morphology Processing
 

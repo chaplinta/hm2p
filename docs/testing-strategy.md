@@ -226,12 +226,11 @@ make typecheck    # mypy
 Seven modules had no importer in `src/`, `scripts/`, `frontend/` or `workflow/`
 (checked 2026-11-28) and their test files were removed on that date. Three of
 the modules were then deleted (`analysis/celltype_dynamics.py`,
-`extraction/caiman.py`, `io/nwb.py`). Three are still in the repository without
-tests:
+`extraction/caiman.py`, `io/nwb.py`). `anatomy/injection.py` and
+`anatomy/register.py` were rewritten with tests on 2026-12-26. One is still in the
+repository without tests:
 
 - `src/hm2p/analysis/cache.py`
-- `src/hm2p/anatomy/injection.py`
-- `src/hm2p/anatomy/register.py`
 
 Also removed on 2026-11-28: `tests/frontend/test_remaining_pages.py` (file-exists
 and compile checks for 42 Streamlit pages) and seven import-only test functions

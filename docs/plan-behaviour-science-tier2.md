@@ -70,7 +70,7 @@ than gradual representational failure.
   our mice have experienced multiple light-dark transitions. An
   immediate strategy switch would suggest the mouse detects darkness
   and preemptively restricts its range, consistent with the rodent
-  "thigmotaxis" / anxiety response (Avni et al. 2006, Behav Processes).
+  "thigmotaxis" / anxiety response (Avni et al. 2006, Behav Brain Res).
 
 - **Grid cell expansion.** Barry et al. (2012, PNAS) showed that grid
   cells expand in scale in novel environments and gradually compress
@@ -216,7 +216,7 @@ coverage drop.
   Abandoning peripheral corridors is the opposite strategy, suggesting
   that darkness reverses or attenuates the exploratory drive.
 
-- **Avni et al. (2006, Behav Processes).** In an open field in
+- **Avni et al. (2006, Behav Brain Res).** In an open field in
   darkness, mice shifted from directional to positional progression,
   reducing the spatial extent of their trajectories. Peripheral
   corridors in a maze are the analogue of far-wall regions in an open
@@ -311,13 +311,13 @@ negative and meaningful (Spearman rho < -0.4).
 
 ### Literature Support
 
-- **Fischer et al. (2020, Curr Biol).** RSP neurons integrate visual
+- **Fischer et al. (2020, eLife).** RSP neurons integrate visual
   and self-motion cues, with cells varying in their reliance on each
   cue type. If this variation exists at the animal level (some animals'
   RSP populations are more visually anchored than others), behavioural
   consequences should follow.
 
-- **Muir et al. (2022, Nat Commun).** Flexible cue anchoring strategies
+- **Asumbisa et al. (2022, Nat Commun).** Flexible cue anchoring strategies
   enable stable HD coding even in blind animals. This suggests that
   individual differences in HD stability are not purely about visual
   cue availability but also about the efficiency of alternative
@@ -325,7 +325,7 @@ negative and meaningful (Spearman rho < -0.4).
   stronger non-visual anchoring should be behaviourally "darkness-
   resistant."
 
-- **Gobbo et al. (2026, bioRxiv).** Navigational strategy shapes
+- **Gobbo et al. (2026, Nat Commun).** Navigational strategy shapes
   hippocampal representations. If animals differ in their navigational
   strategy (allocentric vs egocentric), this could produce correlated
   individual differences in both HD stability and behavioural coverage.
@@ -433,7 +433,7 @@ light-dark transitions.
 
 ### Literature Support
 
-- **Schmitzer-Torbert & Redish (2002, Behav Neurosci).** Path
+- **Schmitzer-Torbert & Redish (2002, Arch Ital Biol).** Path
   stereotypy in rats on a multiple-T maze developed within a single
   session. Rats rapidly converge on stereotyped routes after initial
   variability. Our question is whether the same process occurs within
@@ -605,7 +605,7 @@ become more stereotyped in darkness?
   rapidly in a multiple-T maze. Post-dead-end turns may become
   stereotyped as a form of procedural learning.
 
-- **Innate heuristics and escape route learning.** Campagner et al.
+- **Innate heuristics and escape route learning.** Claudi et al.
   (2022, Curr Biol) showed that mice learn escape routes rapidly
   and execute them with high fidelity. Dead-end returns to a familiar
   junction may use a similar memory system.
@@ -725,7 +725,7 @@ without overfitting.
 
 ### Literature Support
 
-- **Bhakti et al. (2024, eLife).** Used HMMs with distinct navigation
+- **Lee et al. (2024, eLife).** Used HMMs with distinct navigation
   strategies as latent states. Our cell-type Markov model is simpler
   (no latent states) but addresses a related question: whether
   transitions between topological categories (not individual locations)
@@ -967,21 +967,22 @@ of head-direction neurons during drift and reorientation." Nature 615,
 892--899.
 
 Avni R, Zadicario P, Eilam D. 2006. "Exploration in a dark open
-field: a shift from directional to positional progression." Behav
-Processes 72, 232--240.
+field: a shift from directional to positional progression and a proposed
+model of acquiring spatial information." Behav Brain Res 171, 313--323.
+doi:10.1016/j.bbr.2006.04.006
 
 Barry C, Ginzberg LL, O'Keefe J, Burgess N. 2012. "Grid cell firing
 patterns signal environmental novelty by expansion." PNAS 109,
 17687--17692.
 
-Bhakti B et al. 2024. "Stochastic characterization of navigation
-strategies in an automated variant of the Barnes maze." eLife 13,
-e88648.
+Lee JY et al. 2024. "Stochastic characterization of navigation
+strategies in an automated variant of the Barnes maze." eLife 12,
+RP88648. doi:10.7554/eLife.88648
 
 Bourin M, Hascoet M. 2003. "The mouse light/dark box test." Eur J
 Pharmacol 463, 55--65.
 
-Campagner D et al. 2022. "Innate heuristics and fast learning support
+Claudi F et al. 2022. "Innate heuristics and fast learning support
 escape route selection in mice." Curr Biol 32, 2980--2987.
 
 Eilam D, Golani I. 1989. "Home base behavior of rats (Rattus
@@ -989,16 +990,17 @@ norvegicus) exploring a novel environment." Behav Brain Res 34,
 199--211.
 
 Fischer LF, Mojica Soto-Albors R, Buck F, Harnett MT. 2020.
-"Representation of visual landmarks in retrosplenial cortex." Curr
-Biol 30, 1757--1770.
+"Representation of visual landmarks in retrosplenial cortex." eLife 9,
+e51458. doi:10.7554/eLife.51458
 
 Fonio E, Benjamini Y, Golani I. 2009. "Freedom of movement and the
 stability of its unfolding in free exploration of mice." PNAS 106,
 21335--21340.
 
 Gobbo F et al. 2026. "Navigational strategy dictates hippocampal
-representation of space in an everyday memory task." bioRxiv.
-doi:10.1101/2025.05.10.653115.
+representation of space in an everyday memory task." Nat Commun 17,
+11070. doi:10.1038/s41467-026-77885-3 (bioRxiv
+doi:10.1101/2025.05.10.653115).
 
 Koren Iton A et al. 2025. "NaviGraph: A graph-based framework for
 multimodal analysis of spatial decision-making." bioRxiv.
@@ -1008,9 +1010,9 @@ Lever C, Wills T, Cacucci F, Burgess N, O'Keefe J. 2002. "Long-term
 plasticity in hippocampal place-cell representation of environmental
 geometry." Nature 416, 90--94.
 
-Muir GM et al. 2022. "Flexible cue anchoring strategies enable stable
+Asumbisa K et al. 2022. "Flexible cue anchoring strategies enable stable
 head direction coding in both sighted and blind animals." Nat Commun
-13, 5604.
+13, 5483.
 
 Peyrache A, Lacroix MM, Petersen PC, Buzsaki G. 2015. "Internally
 organized mechanisms of the head direction sense." Nat Neurosci 18,
@@ -1021,12 +1023,12 @@ show rapid learning, sudden insight, and efficient exploration." eLife
 10, e66175.
 
 Schmitzer-Torbert N, Redish AD. 2002. "Development of path stereotypy
-in a single day in rats on a multiple-T maze." Behav Neurosci 116,
-1058--1070.
+in a single day in rats on a multiple-T maze." Arch Ital Biol 140,
+295--301.
 
 Stackman RW, Taube JS. 1997. "Firing properties of head direction
-cells in the rat anterior thalamic nucleus: dependence on behavioral
-factors." J Neurosci 17, 9020--9037.
+cells in the rat anterior thalamic nucleus: dependence on vestibular
+input." J Neurosci 17, 4349--4358. doi:10.1523/JNEUROSCI.17-11-04349.1997
 
 Zugaro MB, Arleo A, Berthoz A, Wiener SI. 2003. "Rapid spatial
 reorientation and head direction cells." J Neurosci 23, 3478--3482.

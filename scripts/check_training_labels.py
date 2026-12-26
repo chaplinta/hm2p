@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12,<3.13"
+# dependencies = [
+#     "numpy",
+#     "pandas",
+#     "tables",
+# ]
+# ///
 """List training labels that look wrong (exchanged ears, misplaced keypoints, ...).
 
 Reads the label files of the DeepLabCut project; changes nothing. See
@@ -6,17 +14,25 @@ Reads the label files of the DeepLabCut project; changes nothing. See
 labelling guide.
 
 Usage (from the repository root):
-    PYTHONPATH=src python scripts/check_training_labels.py
-    PYTHONPATH=src python scripts/check_training_labels.py --min-failed 2
-    PYTHONPATH=src python scripts/check_training_labels.py --csv label-checks.csv
+    uv run --script scripts/check_training_labels.py
+    uv run --script scripts/check_training_labels.py --min-failed 2
+    uv run --script scripts/check_training_labels.py --csv label-checks.csv
 """
 
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
-from hm2p.pose.label_checks import CHECKS, check_labels, read_label_folder, summarise
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from hm2p.pose.label_checks import (  # noqa: E402
+    CHECKS,
+    check_labels,
+    read_label_folder,
+    summarise,
+)
 
 LABELED_DATA = Path("sourcedata/trackers/dlc/hm2p-retrain-tristan-2026-03-20/labeled-data")
 

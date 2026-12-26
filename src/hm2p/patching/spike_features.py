@@ -6,15 +6,15 @@ from patch-clamp recordings.
 Citations
 ---------
 eFEL:
-    Van Geit et al. 2016. "BluePyOpt: Leveraging open source software and cloud
-    computing for neuroscience optimization problems." Frontiers in Neuroinformatics.
+    Van Geit et al. 2016. "BluePyOpt: Leveraging Open Source Software and Cloud
+    Infrastructure to Optimise Model Parameters in Neuroscience." Frontiers in Neuroinformatics.
     doi:10.3389/fninf.2016.00017
     GitHub: https://github.com/BlueBrain/eFEL
 
 PANDORA (original MATLAB toolbox replaced by this module):
-    Gunay et al. 2009. "Channel density distributions explain spiking variability
-    in the globus pallidus: a data-driven approach." J Neurosci.
-    doi:10.1523/JNEUROSCI.2929-09.2009
+    Günay et al. 2008. "Channel density distributions explain spiking variability
+    in the globus pallidus: a combined physiology and computer simulation database
+    approach." J Neurosci 28(30):7476-7491. doi:10.1523/JNEUROSCI.4198-07.2008
     GitHub: https://github.com/cengique/pandora-matlab
 
 Spike detection (Berg 2006) used in the original MATLAB pipeline:

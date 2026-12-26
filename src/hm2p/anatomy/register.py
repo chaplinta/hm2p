@@ -16,6 +16,7 @@ Cell. doi:10.1016/j.cell.2020.04.007
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 import structlog
@@ -23,34 +24,28 @@ import structlog
 logger = structlog.get_logger(__name__)
 
 
-def find_signal_channel(brain_dir: Path) -> Path:
-    """Find the green (signal) channel TIFF in a brain directory.
+def find_signal_channels(brains_dir: Path, channel: str = "green") -> list[Path]:
+    """List the volumes of one channel in the folder of sorted brains.
 
-    Searches for files containing ``'green'`` (case-insensitive) in
-    the filename within *brain_dir* and its subdirectories.
+    The folder is flat: one TIFF per brain and channel, for example
+    ``ds_TC_1118213_221201_123256_25_25_ch03_chan_3_green.tif``. It also holds a
+    ``green/`` subfolder with a second copy of the green volumes, so
+    subfolders are not searched.
 
     Args:
-        brain_dir: Directory containing whole-brain TIFF volumes.
+        brains_dir: Folder with the downsampled whole-brain TIFFs.
+        channel: Channel name to look for in the file name (case-insensitive).
 
     Returns:
-        Path to the green-channel TIFF file.
-
-    Raises:
-        FileNotFoundError: If no file with 'green' in the name is found.
-        RuntimeError: If multiple green-channel files are found.
+        Sorted paths. Empty if there are none.
     """
-    matches: list[Path] = []
-    for p in brain_dir.rglob("*"):
-        if p.is_file() and "green" in p.name.lower():
-            matches.append(p)
-
-    if len(matches) == 0:
-        raise FileNotFoundError(f"No file with 'green' in the name found under {brain_dir}")
-    if len(matches) > 1:
-        raise RuntimeError(f"Multiple green-channel files found under {brain_dir}: {matches}")
-
-    logger.info("found_signal_channel", path=str(matches[0]))
-    return matches[0]
+    return sorted(
+        p
+        for p in brains_dir.iterdir()
+        if p.is_file()
+        and p.suffix.lower() in (".tif", ".tiff")
+        and p.stem.lower().endswith(channel.lower())
+    )
 
 
 def run_brainreg(
@@ -59,18 +54,23 @@ def run_brainreg(
     voxel_size: tuple[float, float, float] = (25.0, 25.0, 25.0),
     orientation: str = "psl",
     atlas: str = "allen_mouse_25um",
+    additional: Sequence[Path] = (),
 ) -> Path:
-    """Run brainreg registration on a signal channel TIFF.
+    """Run brainreg registration on one whole-brain TIFF.
 
     Calls the ``brainreg`` CLI via :func:`subprocess.run`.  The output
     directory is created if it does not exist.
 
     Args:
-        signal_path: Path to the signal-channel TIFF volume.
+        signal_path: Volume that is registered to the atlas.
         output_dir: Directory where brainreg writes its output.
         voxel_size: Isotropic voxel dimensions in micrometres (X, Y, Z).
-        orientation: Three-letter BrainGlobe orientation code.
+        orientation: Three-letter BrainGlobe orientation code. brainreg cannot
+            detect a mirrored volume, so a wrong left/right letter swaps the
+            hemispheres without an error.
         atlas: BrainGlobe atlas name.
+        additional: Further channels of the same brain, warped with the
+            transform found for *signal_path*.
 
     Returns:
         The *output_dir* path (same as the input argument).
@@ -99,6 +99,8 @@ def run_brainreg(
         atlas,
         "--save-original-orientation",
     ]
+    if additional:
+        cmd += ["--additional", *(str(p) for p in additional)]
 
     logger.info(
         "running_brainreg",
@@ -120,60 +122,42 @@ def batch_register(
     output_dir: Path,
     voxel_size: tuple[float, float, float] = (25.0, 25.0, 25.0),
     orientation: str = "psl",
+    channel: str = "green",
 ) -> list[dict]:
-    """Register all brains in a directory.
+    """Register every brain in the folder of sorted brains.
 
-    Iterates over subdirectories of *brains_dir*, finds the green
-    signal channel in each, and runs brainreg.  Each brain's output
-    is placed in a subdirectory of *output_dir* named after the signal
-    file (without extension).
+    Runs brainreg on each volume of *channel* directly in *brains_dir*. The
+    output goes to a subfolder of *output_dir* named after the file. A brain that
+    fails is recorded and the others are still run.
 
     Args:
-        brains_dir: Parent directory containing one subdirectory per brain.
-        output_dir: Parent directory for all registration outputs.
-        voxel_size: Isotropic voxel dimensions in micrometres.
+        brains_dir: Folder with the downsampled whole-brain TIFFs (see
+            :func:`find_signal_channels`).
+        output_dir: Parent folder for the registration outputs.
+        voxel_size: Voxel dimensions in micrometres.
         orientation: Three-letter BrainGlobe orientation code.
+        channel: Channel to register.
 
     Returns:
-        List of dicts with keys ``brain_dir``, ``signal_path``,
-        ``output_dir``, ``status`` (``"success"`` or ``"error"``),
-        and ``error`` (error message string, only on failure).
+        One dict per brain with keys ``signal_path``, ``output_dir``, ``status``
+        (``"success"`` or ``"error"``) and, on failure, ``error``.
     """
+    signal_paths = find_signal_channels(brains_dir, channel)
+    if not signal_paths:
+        logger.warning("no_brain_volumes", brains_dir=str(brains_dir), channel=channel)
+        return []
+
     results: list[dict] = []
-
-    subdirs = sorted(p for p in brains_dir.iterdir() if p.is_dir())
-
-    if not subdirs:
-        logger.warning("no_brain_directories", brains_dir=str(brains_dir))
-        return results
-
-    for brain_subdir in subdirs:
-        result: dict = {"brain_dir": str(brain_subdir)}
+    for signal_path in signal_paths:
+        out = output_dir / signal_path.stem
+        result: dict = {"signal_path": str(signal_path), "output_dir": str(out)}
         try:
-            signal_path = find_signal_channel(brain_subdir)
-            result["signal_path"] = str(signal_path)
-
-            base_name = signal_path.stem
-            out = output_dir / base_name
-            result["output_dir"] = str(out)
-
-            run_brainreg(
-                signal_path,
-                out,
-                voxel_size=voxel_size,
-                orientation=orientation,
-            )
+            run_brainreg(signal_path, out, voxel_size=voxel_size, orientation=orientation)
             result["status"] = "success"
-
-        except Exception as exc:
+        except (OSError, subprocess.CalledProcessError) as exc:
             result["status"] = "error"
             result["error"] = str(exc)
-            logger.error(
-                "batch_register_error",
-                brain_dir=str(brain_subdir),
-                error=str(exc),
-            )
-
+            logger.error("batch_register_error", signal=str(signal_path), error=str(exc))
         results.append(result)
 
     logger.info(

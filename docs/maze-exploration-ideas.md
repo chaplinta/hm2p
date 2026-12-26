@@ -117,14 +117,14 @@ shapes the directional representation, not just passively receiving HD from
 ADn.
 
 **Visual-motor integration for path integration.**
-Fischer et al. (2020) Curr Biol (actually Mao, Molina, Bonin & McNaughton):
+Mao et al. (2020) Curr Biol:
 RSP neurons show position-tracking sequences driven by the conjunction of
 vision and locomotion. Optic flow can override locomotion signals, suggesting
 RSP performs cue integration rather than pure path integration. This is
 directly relevant — our light/dark manipulation separates these inputs.
 
 **Coordinated HD across regions.**
-Bicknell, van der Goes et al. (2024) eLife: Simultaneous ADn-RSP recordings
+van der Goes, Voigts et al. (2024) eLife: Simultaneous ADn-RSP recordings
 show nearly synchronous HD representation between thalamus and cortex during
 cue rotation and in darkness. The coordination is maintained without vision,
 consistent with strong feedforward drive from ADn to RSP. However, the bias
@@ -139,7 +139,7 @@ ambiguity over time. This positions RSP as a site for active inference about
 location, not just passive sensory relay.
 
 **Projection-specific RSP circuits.**
-Han et al. (2024) Mol Psychiatry: Two RSP projection pathways have distinct
+Lin et al. (2024) Mol Psychiatry: Two RSP projection pathways have distinct
 functions. M2-projecting RSP neurons (receiving dorsal subiculum, ADn, LD/LP
 thalamus, somatosensory input) are required for object-location memory AND
 place-action association. AD-projecting RSP neurons (receiving anterior
@@ -158,7 +158,7 @@ imaging location within RSP matters for what signals we expect.
 RSP-lesioned rats show impaired spatial working memory, difficulty using
 landmarks for navigation, and slower alternation learning. RSP firing
 patterns represent upcoming goal locations as animals approach choice points
-(Mao et al. 2017 Curr Biol), suggesting RSP contributes to prospective
+(Miller et al. 2019 Curr Biol), suggesting RSP contributes to prospective
 navigation planning. Lesioned animals use shortcuts faster (reduced
 inhibition of alternative routes?) but make more errors with environmental
 changes, suggesting RSP stabilises navigation strategies.
@@ -170,7 +170,8 @@ cells that receive preferential input from anterior thalamus and dorsal
 subiculum. These LR neurons can transform HD signals into angular velocity
 signals through their biophysical properties.
 
-Transcriptomic studies (Chen et al. 2023 Cell Reports; J Neurosci 2024):
+Transcriptomic studies (Sullivan et al. 2023 Cell Reports; Brooks et al. 2025
+J Neurosci):
 RSG contains unique cell types not found elsewhere in cortex. Penk
 (proenkephalin) is expressed in specific RSP subpopulations, but its
 functional role is poorly characterised. The transcriptomic identity of
@@ -408,7 +409,7 @@ turn at an upcoming junction, before the turn occurs?
 
 **What would this show:**
 - Above-chance prediction = RSP carries prospective navigation information,
-  consistent with Mao et al. (2017) showing RSP represents upcoming goal
+  consistent with Miller et al. (2019) showing RSP represents upcoming goal
   locations at choice points.
 - Cell-type difference in prediction accuracy = different populations
   contribute differently to prospective coding.
@@ -859,28 +860,31 @@ with B and C as supplementary or "data not shown."
 - Jacob et al. (2017). "An independent, landmark-dominated head-direction
   signal in dysgranular retrosplenial cortex." Nat Neurosci 20, 173-175.
   doi:10.1038/nn.4465
-- Fischer/Mao et al. (2020). "Vision and Locomotion Combine to Drive Path
+- Mao et al. (2020). "Vision and Locomotion Combine to Drive Path
   Integration Sequences in Mouse Retrosplenial Cortex." Curr Biol 30,
   1680-1688. doi:10.1016/j.cub.2020.02.070
-- van der Goes, Bicknell et al. (2024). "Coordinated head direction
+- van der Goes, Voigts et al. (2024). "Coordinated head direction
   representations in mouse anterodorsal thalamic nucleus and retrosplenial
   cortex." eLife 13, e82952. doi:10.7554/eLife.82952
 - Voigts, Kanitscheider et al. (2025). "Spatial reasoning via recurrent
   neural dynamics in mouse retrosplenial cortex." Nat Neurosci 28,
   1293-1299. doi:10.1038/s41593-025-01944-z
-- Han et al. (2024). "Projection-specific circuits of retrosplenial cortex
+- Lin et al. (2024). "Projection-specific circuits of retrosplenial cortex
   with differential contributions to spatial cognition." Mol Psychiatry.
   doi:10.1038/s41380-024-02819-8
 - Brennan et al. (2020). "Hyperexcitable Neurons Enable Precise and
   Persistent Information Encoding in the Superficial Retrosplenial Cortex."
-  Cell Rep 30, 1067-1078.
-- Alexander et al. (2023). "Coregistration of heading to visual cues in
-  retrosplenial cortex." Nat Commun 14, 2184. doi:10.1038/s41467-023-37704-5
-- Bicknell & Brennan (2021). "Thalamus and claustrum control parallel layer
+  Cell Rep 30, 1598-1612. doi:10.1016/j.celrep.2019.12.093
+- Sit & Goard (2023). "Coregistration of heading to visual cues in
+  retrosplenial cortex." Nat Commun 14, 1992. doi:10.1038/s41467-023-37704-5
+- Brennan et al. (2021). "Thalamus and claustrum control parallel layer
   1 circuits in retrosplenial cortex." eLife 10, e62207.
-- Mao et al. (2017). "Retrosplenial cortical representations of space and
-  future goal locations develop with learning." Nat Neurosci.
+  doi:10.7554/eLife.62207
+- Miller et al. (2019). "Retrosplenial cortical representations of space and
+  future goal locations develop with learning." Curr Biol 29, 2083-2090.
+  doi:10.1016/j.cub.2019.05.034
 - Mitchell et al. (2018). "Retrosplenial cortex and its role in spatial
   cognition." Brain Neurosci Adv 2. doi:10.1177/2398212818757098
-- Chen et al. (2023). "Sharp cell-type-identity changes differentiate the
+- Sullivan et al. (2023). "Sharp cell-type-identity changes differentiate the
   retrosplenial cortex from the neocortex." Cell Rep 42, 112206.
+  doi:10.1016/j.celrep.2023.112206

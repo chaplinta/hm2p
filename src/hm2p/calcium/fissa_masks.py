@@ -17,7 +17,7 @@ format ``fissa.Experiment`` expects (a list of 2-D bool arrays, height × width)
 
 References
 ----------
-Keemink SW, Lowe SC, Pakan JMP, Dylda E, van Rossum MCW, Bhatt DH. 2018.
+Keemink SW, Lowe SC, Pakan JMP, Dylda E, van Rossum MCW, Rochefort NL. 2018.
 "FISSA: A neuropil decontamination toolbox for calcium imaging signals."
 Scientific Reports 8:3493. doi:10.1038/s41598-018-21640-2
 https://github.com/rochefort-lab/fissa

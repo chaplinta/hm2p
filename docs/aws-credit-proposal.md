@@ -174,6 +174,6 @@ resources and may be accessed during the registration stage.
 - Rupprecht P et al. 2021. Nature Neuroscience 24:1324-1337.
   doi:10.1038/s41593-021-00895-5
 - Weinreb C et al. 2024. Nature Methods.
-  doi:10.1038/s41592-023-02159-1
+  doi:10.1038/s41592-024-02318-2
 - Zagha E et al. 2022. J Neuroscience 42(8):1375-1382.
   doi:10.1523/JNEUROSCI.1919-21.2021

@@ -8,7 +8,8 @@ References
 Berg, R. W. 2006. spike_times — action potential detection by threshold
 crossing. www.berg-lab.net
 
-Chen, C. & Bhatt, D. H. & Bhatt, D. & Bhatt, D. & Bhatt, D. 2000.
+Chen & Regehr 2000. "Developmental remodeling of the retinogeniculate synapse."
+Neuron 28(3):955-966. doi:10.1016/S0896-6273(00)00166-5
 Filter parameters: 4-pole Butterworth at 1 kHz for current traces,
 500 Hz for minis.
 """
