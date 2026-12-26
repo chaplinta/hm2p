@@ -29,7 +29,7 @@ GCaMP expression, so only non-Penk (CamKII+) cells are labelled. This is a clean
 approach to label two non-overlapping populations in the same brain region.
 
 Some animals also received Flp-dependent viruses (A160.1 + A83). GCaMP: `7f` for most;
-`8f` for animal 1116663 only.
+`8f` for animal 1115816 only.
 
 **Imaging planes:** There is a **single imaging plane** per session. Within this plane,
 both soma (compact, round) and dendrite segment (elongated) ROIs are detected by Suite2p
@@ -723,7 +723,7 @@ using `fps`. Used to exclude periods where tracking was lost or the mouse left t
 | `dob` | Date of birth |
 | `sex` | m/f |
 | `strain` | Mouse strain — all animals are Penk-Cre line (some also Rbp4) |
-| `gcamp` | GCaMP variant: `7f` = GCaMP7f (most), `8f` = GCaMP8f (animal 1116663) |
+| `gcamp` | GCaMP variant: `7f` = GCaMP7f (most), `8f` = GCaMP8f (animal 1115816) |
 | `celltype` | `"penk"` = Penk+ RSP cells (virus ADD3); `"nonpenk"` = CamKII+ RSP cells (virus 344) |
 | `virus_id` | Virus identifier — ADD3 (Penk-driven GCaMP7f), 344 (CamKII-driven GCaMP7f), A122, A160.1+A83 (Flp-dependent) |
 | `hemisphere` | Hemisphere of injection (L/R) |

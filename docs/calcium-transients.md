@@ -143,9 +143,11 @@ All 26 recordings were read on sheets of example traces (up to eight ROIs, two
 - a few ROIs have slowly wandering traces without sharp transients (their FISSA
   trace never reaches its floor); the rule marks their slow humps. A median
   `rise_s` above 1 s is one sign of such an ROI;
-- the one GCaMP8f animal has the same median half-decay as the GCaMP7f animals
-  (0.33 against 0.32 s in soma), so the indicators are not told apart at this
-  frame rate.
+- the one GCaMP8f animal (1115816, 4 counted soma) has a median half-decay of
+  0.18 s, against 0.29 s over the counted soma of the GCaMP7f animals. Three
+  GCaMP7f animals are as low (0.18 to 0.19 s), so a cell's decay does not tell
+  the indicators apart. (Until 2026-12-25 the animal sheet had the indicators of
+  1115816 and 1116663 exchanged, and this point compared the wrong animal.)
 
 ## Adding the table to existing files
 
