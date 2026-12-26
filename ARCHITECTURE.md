@@ -136,7 +136,7 @@ flowchart LR
 | 3 | Kinematics | CPU | `kinematics.h5` | HD, position, speed, AHV, light_on, bad_behav |
 | 3b | Syllables (optional) | CPU | `syllables.npz` | keypoint-MoSeq (AR-HMM) or VAME — zero-label segmentation |
 | 4 | Calcium Processing | CPU | `ca.h5` | Neuropil subtraction → dF/F → CASCADE spike inference |
-| 4b | CASCADE | CPU | `ca.h5` (spikes) | Calibrated spike rates (spikes/s) via cascade2p; can be re-run independently of neuropil/dF/F steps |
+| 4b | CASCADE | CPU | `ca.h5` (spikes) | Expected spikes per imaging frame via cascade2p; can be re-run independently of neuropil/dF/F steps |
 | 5 | Synchronisation | CPU | `sync.h5` | Resample behaviour to imaging frame times |
 | 6 | Analysis | CPU | `analysis.h5` | HD tuning, significance, decoding, stability, gain |
 
@@ -513,7 +513,7 @@ Attributes: `session_id`, `fps_imaging`
 /roi_types           (R,) uint8   — 0=soma, 1=dend, 2=artefact
 /roi_keep            (R,) bool    — counts as a cell in the analysis (analysis/cells.py)
 /dff                 (R, T) float32 — dF/F0 per ROI per frame
-/spikes              (R, T) float32 — CASCADE spike rate, spikes/s (written by Stage 4b)
+/spikes              (R, T) float32 — CASCADE expected spikes per imaging frame (× fps = spikes/s; written by Stage 4b)
 /event_masks         (R, T) float32 — Voigts & Harnett binary event mask
 /event_masks_sd      (R, T) float32 — SD-threshold events (Zong et al. 2022)
 /transients/*        (N,) one row per transient: roi, peak_frame, onset_frame, end_frame,
@@ -541,6 +541,12 @@ Root attributes include the DLC provenance triplet copied from kinematics.h5:
 `remaining_turn_deg` and `maze_inside_frac` are copied as well (absent when
 the kinematics were written before 2026-12-04).
 
+Behaviour is read at the middle of the scan of each imaging frame, half a frame
+period (about 52 ms) before `frame_times`, which is the last scan line
+(`hm2p.sync.align.scan_midpoints`). Wrapped angles (`hd_ears`, `hd_head_neck`,
+`hd_nose_head`, `hd_nose_neck`) are interpolated along the shorter way round and
+stored in 0 to 360.
+
 `hd_reason`, `head_reason` and `body_reason` (uint8) are resampled as
 categories, not interpolated: a code is non-zero exactly where `hd_deg`,
 `x_head_mm` or `x_body_mm` is missing at imaging rate.
@@ -548,7 +554,7 @@ categories, not interpolated: a code is non-zero exactly where `hd_deg`,
 Key datasets at imaging rate T (all kinematics signals resampled from camera rate N):
 
 ```text
-/frame_times         (T,) float64 — imaging frame timestamps in seconds
+/frame_times         (T,) float64 — imaging frame timestamps in seconds (last scan line, as in ca.h5)
 /hd_deg              (T,) float32 — fused HD resampled to imaging rate, degrees
 /ahv_deg_s           (T,) float32 — AHV resampled to imaging rate, deg/s
 /x_mm                (T,) float32 — body x position, mm (alias for x_body_mm)
@@ -565,7 +571,7 @@ Key datasets at imaging rate T (all kinematics signals resampled from camera rat
 /bp_{kp}_x_maze      (T,) float32 — per-bodypart x in maze coords
 /bp_{kp}_y_maze      (T,) float32 — per-bodypart y in maze coords
 /dff                 (R, T) float32 — dF/F0, copied from ca.h5
-/spikes              (R, T) float32 — CASCADE spike rate, copied from ca.h5
+/spikes              (R, T) float32 — CASCADE expected spikes per imaging frame, copied from ca.h5
 /event_masks         (R, T) float32 — Voigts & Harnett events, copied from ca.h5
 /event_masks_sd      (R, T) float32 — SD-threshold events, copied from ca.h5
 /transients/*, /transients_roi/*, /transient_masks — copied from ca.h5
@@ -587,31 +593,31 @@ settings `plausibility`, `max_dist_from_centre_mm`, `sheet_orientation_deg`,
 written before 2026-12-04).
 
 ```text
-/session_id          (str attr)
-/signal_type         (str attr) — "dff", "deconv", or "events"
-/roi_ids             (R,) int32   — ROI indices
-/roi_types           (R,) uint8   — 0=soma, 1=dend, 2=artefact
-/roi_keep            (R,) bool    — counts as a cell in the analysis (analysis/cells.py)
-/tuning_curves       (R, B) float32 — HD tuning curve per ROI (B angular bins)
-/pd                  (R,) float32 — preferred direction, degrees
-/mvl                 (R,) float32 — mean vector length
-/rayleigh_p          (R,) float64 — Rayleigh test p-value
-/is_hd               (R,) bool    — classified as HD cell
-/si                  (R,) float32 — spatial / directional information (bits/spike)
-/shuffle_p           (R,) float64 — circular shuffle significance p-value
-/light_pd            (R,) float32 — PD during light-on epochs
-/dark_pd             (R,) float32 — PD during light-off epochs
-/pd_shift            (R,) float32 — PD shift (dark − light), degrees
-/gain_index          (R,) float32 — light/dark gain modulation index
-/mean_rate           (R,) float32 — mean firing rate (active frames)
-/peak_rate           (R,) float32 — peak rate in tuning curve
-/ahv_slope           (R,) float32 — AHV modulation slope
-/speed_slope         (R,) float32 — speed modulation slope
-/decoder_error       (float attr) — population HD decode mean absolute error, degrees
+/roi_types                                 (R,) uint8 — 0=soma, 1=dend, 2=artefact
+/roi_keep                                  (R,) bool  — counts as a cell (analysis/cells.py)
+/params                                    (attrs)    — bin sizes, smoothing, shuffles, alpha
+/{signal}/activity/{metric}                (R,) float32 — event rate, mean signal per condition
+/{signal}/hd/bin_centers                   (B,) float32 — degrees
+/{signal}/hd/{condition}/tuning_curves     (R, B) float32
+/{signal}/hd/{condition}/{metric}          (R,) — mvl, preferred_direction, tuning_width,
+                                                  p_value, significant
+/{signal}/hd/comparison/{metric}           (R,) — correlation, pd_shift, mvl_ratio (dark / light)
+/{signal}/place/{condition}/{metric}       (R,) — spatial_info, spatial_coherence, sparsity,
+                                                  p_value, significant
+/{signal}/place/comparison/correlation     (R,) — light against dark map, on one grid
+/{signal}/gain/{metric}                    (R,) — light against dark peak and range
+/{signal}/junction/{metric}                (R,) — activity and mvl at junctions and corridors
 ```
 
-Root attributes include the DLC provenance triplet: `dlc_model_name`, `dlc_snapshot`,
-`dlc_champion_id`, sourced from the sync.h5 that was the input to Stage 6.
+`{signal}` is `dff`, `events` or `spikes` (`analysis.run.signals_to_analyse`;
+`deconv` and `deconv_norm` only where they are not all zero), `{condition}` is
+`all`, `light` or `dark`. `significant` is `p_value` below `alpha` for that cell
+alone, without correction for the number of cells. A session whose `sync.h5` has a
+`FAILED_` status gets a file with only the attributes `session_id`,
+`skipped_reason` and `sync_status`.
+
+The DLC provenance triplet is `dlc_model_name`, `dlc_snapshot`, `dlc_champion_id`,
+from the `sync.h5` that was the input to Stage 6.
 
 ---
 

@@ -255,7 +255,8 @@ class TestCrossChannelScalars:
         a = np.linspace(0, 6, 600, dtype=np.float64)
         c = cross_channel_scalars(a, a)
         assert c.overlap_s == pytest.approx(6.0)
-        assert c.start_offset_ms == pytest.approx(0.0)
+        # The first imaging frame began one period before its time stamp.
+        assert c.start_offset_ms == pytest.approx(-6000.0 / 599)
         assert c.end_offset_ms == pytest.approx(0.0)
 
     def test_disjoint(self) -> None:
@@ -263,14 +264,24 @@ class TestCrossChannelScalars:
         img = np.linspace(10, 15, 50, dtype=np.float64)
         c = cross_channel_scalars(cam, img)
         assert c.overlap_s == 0.0
-        assert c.start_offset_ms == pytest.approx(10000.0)
+        assert c.start_offset_ms == pytest.approx(10000.0 - 5000.0 / 49)
 
     def test_partial_overlap(self) -> None:
         cam = np.linspace(0, 10, 1000, dtype=np.float64)
         img = np.linspace(5, 15, 100, dtype=np.float64)
         c = cross_channel_scalars(cam, img)
         assert c.overlap_s == pytest.approx(5.0)
-        assert c.start_offset_ms == pytest.approx(5000.0)
+        assert c.start_offset_ms == pytest.approx(5000.0 - 10000.0 / 99)
+
+    def test_started_together(self) -> None:
+        """Frame stamps one period after the camera start mean no offset."""
+        cam = 0.01 * np.arange(1000)
+        img = 0.1037 * np.arange(1, 90)
+        assert cross_channel_scalars(cam, img).start_offset_ms == pytest.approx(0.0)
+        assert cross_channel_scalars(cam, img[:1]).start_offset_ms == pytest.approx(103.7)
+
+    def test_end_offset(self) -> None:
+        c = cross_channel_scalars(np.linspace(0, 10, 1000), np.linspace(5, 15, 100))
         assert c.end_offset_ms == pytest.approx(5000.0)
 
     def test_empty_inputs(self) -> None:

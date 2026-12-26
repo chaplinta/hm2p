@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import inspect
 import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from hm2p.kinematics.compute import run
+from hm2p.kinematics.maze_frame import scale_from_outline
+
 # Add scripts to path so we can import the module
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
 
 from run_stage3_kinematics import (
     _extract_dlc_provenance,
+    config_kwargs,
     max_dist_kwargs,
     parse_bad_behav_times,
     parse_meta_frame,
@@ -52,6 +57,23 @@ class TestPlausibilityKwargs:
     def test_bad_override_raises(self, item):
         with pytest.raises(ValueError):
             plausibility_kwargs(True, [item])
+
+
+class TestConfigKwargs:
+    def test_pipeline_yaml_and_defaults_of_run_agree(self):
+        kwargs = config_kwargs()
+        params = inspect.signature(run).parameters
+        assert set(kwargs) <= set(params)
+        for name in ("confidence_threshold", "gap_fill_frames", "speed_active_threshold"):
+            assert kwargs[name] == params[name].default, name
+        assert kwargs["plausibility"] == params["plausibility"].default
+
+    def test_values_come_from_the_file(self, tmp_path):
+        path = tmp_path / "pipeline.yaml"
+        path.write_text("pose_gap_fill_frames: 9\npose_plausibility: null\n")
+        kwargs = config_kwargs(path)
+        assert kwargs["gap_fill_frames"] == 9
+        assert kwargs["plausibility"] is None
 
 
 class TestMaxDistKwargs:
@@ -214,7 +236,9 @@ class TestParseMetaTxt:
         meta = tmp_path / "meta.txt"
         self._write_meta(meta, 0.1234, self.CORNERS)
         mm_per_pix, result_corners, camera_center, maze_rot = parse_meta_txt(meta)
-        assert mm_per_pix == pytest.approx(0.1234)
+        # from the outline, not the hand-measured value
+        assert mm_per_pix == pytest.approx(scale_from_outline(np.array(self.CORNERS)))
+        assert parse_meta_frame(meta)[1]["scale_mm_per_px_meta"] == pytest.approx(0.1234)
         np.testing.assert_allclose(result_corners, np.array(self.CORNERS))
         assert isinstance(mm_per_pix, float) and isinstance(result_corners, np.ndarray)
         assert result_corners.shape == (4, 2)
@@ -237,12 +261,12 @@ class TestParseMetaTxt:
         _, result_corners, _, _ = parse_meta_txt(meta)
         np.testing.assert_allclose(result_corners, np.array(self.CORNERS))
 
-    def test_fractional_corners_and_zero_scale(self, tmp_path):
+    def test_fractional_corners(self, tmp_path):
         meta = tmp_path / "meta.txt"
         corners = [[10.5, 20.3], [630.7, 22.1], [628.9, 460.2], [9.4, 458.6]]
         self._write_meta(meta, 0.0, corners)
         mm_per_pix, result_corners, _, _ = parse_meta_txt(meta)
-        assert mm_per_pix == 0.0
+        assert mm_per_pix == pytest.approx(scale_from_outline(np.array(corners)))
         np.testing.assert_allclose(result_corners, np.array(corners), atol=1e-10)
 
     def test_turned_video_and_frame_details(self, tmp_path):
@@ -254,7 +278,8 @@ class TestParseMetaTxt:
         with pytest.raises(ValueError, match="neither 0 nor 180"):
             parse_meta_frame(meta)  # a turned video needs the sheet orientation of 90
         mm_per_pix, frame = parse_meta_frame(meta, 90.0)
-        assert mm_per_pix == pytest.approx(0.8)
+        assert mm_per_pix == pytest.approx(frame["scale_mm_per_px"])
+        assert frame["scale_mm_per_px_meta"] == pytest.approx(0.8)
         assert frame["rotation_deg"] == pytest.approx(0.0)
         assert frame["video_turned"] is True and frame["roi_source"] == "raw"
         np.testing.assert_allclose(
@@ -317,7 +342,7 @@ class TestParseMetaTxt:
         )
         meta.write_text(content)
         mm_per_pix, corners, _, _ = parse_meta_txt(meta)
-        assert mm_per_pix == pytest.approx(0.25)
+        assert mm_per_pix == pytest.approx(scale_from_outline(corners))
         assert corners.shape == (4, 2)
 
 

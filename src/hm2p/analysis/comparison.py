@@ -94,15 +94,18 @@ def rate_map_correlation(
     -------
     float
         Spearman rank r.  Returns NaN if fewer than 3 valid bins in common.
+
+    Raises
+    ------
+    ValueError
+        If the maps have different shapes: they were made on different grids and
+        their bins do not correspond
+        (:func:`hm2p.analysis.tuning.place_bin_edges`).
     """
+    if map_a.shape != map_b.shape:
+        raise ValueError(f"rate maps on different grids: {map_a.shape} and {map_b.shape}")
     a = map_a.ravel()
     b = map_b.ravel()
-
-    # Handle mismatched sizes (different spatial bin counts between halves)
-    if len(a) != len(b):
-        n = min(len(a), len(b))
-        a = a[:n]
-        b = b[:n]
 
     valid = ~np.isnan(a) & ~np.isnan(b)
 

@@ -35,6 +35,64 @@ _BOOL_KEYS: frozenset[str] = frozenset({"light_on", "bad_behav", "active"})
 # Keys that are categorical integers (use nearest-neighbour, keep dtype)
 _CATEGORICAL_KEYS: frozenset[str] = frozenset({"syllable_id", "move_state"})
 
+# Angles stored wrapped (they jump by 360 degrees); hd_deg is unwrapped and is
+# interpolated like any other signal.
+_CIRCULAR_KEYS: frozenset[str] = frozenset(
+    {"hd_ears", "hd_head_neck", "hd_nose_head", "hd_nose_neck"}
+)
+
+
+def scan_midpoints(frame_end_times: np.ndarray) -> np.ndarray:
+    """Middle of the scan of each imaging frame.
+
+    Stage 0 stamps an imaging frame with the time of its last scan line
+    (``hm2p.ingest.daq``), so the frame was collected during the frame period
+    before its time stamp. Behaviour belongs to the middle of that window, half a
+    period (about 52 ms) earlier than the stamp.
+
+    Args:
+        frame_end_times: (T,) times of the last line of each frame (s).
+
+    Returns:
+        (T,) times half a (median) frame period earlier. Fewer than two frames
+        have no period and are returned unchanged.
+    """
+    t = np.asarray(frame_end_times, dtype=np.float64)
+    if t.size < 2:
+        return t.copy()
+    return t - 0.5 * float(np.median(np.diff(t)))
+
+
+def resample_angle_to_imaging_rate(
+    degrees: np.ndarray, src_times: np.ndarray, dst_times: np.ndarray
+) -> np.ndarray:
+    """Interpolate a wrapped angle along the shorter way round.
+
+    Linear interpolation of a wrapped angle gives a value on the opposite side
+    where the two neighbours lie either side of the jump (359 and 1 give 180).
+
+    Args:
+        degrees: (N,) angle in degrees, wrapped to any 360-degree range; NaN where
+            missing.
+        src_times: (N,) source times (s).
+        dst_times: (T,) times to interpolate at (s).
+
+    Returns:
+        (T,) angle in [0, 360); NaN where either neighbour is missing.
+    """
+    a = np.asarray(degrees, dtype=np.float64)
+    if a.size < 2:
+        return np.mod(resample_to_imaging_rate(a, src_times, dst_times), 360.0)
+    right = np.clip(np.searchsorted(src_times, dst_times, side="left"), 1, a.size - 1)
+    left = right - 1
+    step = src_times[right] - src_times[left]
+    w = np.clip((dst_times - src_times[left]) / np.where(step > 0, step, 1.0), 0.0, 1.0)
+    turn = np.mod(a[right] - a[left] + 180.0, 360.0) - 180.0
+    out = a[left] + w * turn
+    # A frame time on a source time takes that value, also beside a gap.
+    out = np.where(w == 0.0, a[left], np.where(w == 1.0, a[right], out))
+    return np.mod(out, 360.0)
+
 
 def resample_to_imaging_rate(
     values: np.ndarray,
@@ -161,6 +219,10 @@ _KIN_PROVENANCE_KEYS: tuple[str, ...] = (
     "remaining_turn_deg",
     "maze_inside_frac",
     "plausibility",
+    # Added on 2026-12-25 with the corrected frame times, scale and perspective.
+    "frame_times_source",
+    "camera_height_mm",
+    "bad_behav_annotation",
 )
 
 
@@ -313,6 +375,7 @@ def _build_diagnostics(
     ca_attrs: dict | None,
     cfg: dict,
     s2p_off_by_one_fix_applied: int,
+    kin_attrs: dict | None = None,
 ) -> tuple[object, str, list[str], list[str], dict]:
     """Run the diagnostics module against a session's loaded data.
 
@@ -370,11 +433,13 @@ def _build_diagnostics(
         )
         n_tiff_frames = int(ca["dff"].shape[1])
 
-    # Pose decimation diagnostics from kinematics.h5 attrs (if present).
+    # Camera frames per pose frame, and whether each pose frame could be given
+    # the time of the camera frame it shows. Stage 3 spreads the pose frames
+    # evenly ("even") when it could not.
     kin_pose_decimation_ratio = 1.0
-    kin_pose_decimation_uniform = 1
-    # Future kinematics.h5 versions can record these as attrs; for now,
-    # they default to "uniform decimation" (no warning).
+    if cam_times is not None and kin is not None and len(kin["frame_times"]):
+        kin_pose_decimation_ratio = len(cam_times) / len(kin["frame_times"])
+    kin_pose_decimation_uniform = 0 if (kin_attrs or {}).get("frame_times_source") == "even" else 1
 
     scalars = build_scalars(
         timestamps_present=timestamps_present,
@@ -408,8 +473,11 @@ def run(
 ) -> None:
     """End-to-end Stage 5: kinematics.h5 + ca.h5 + timestamps.h5 → sync.h5.
 
-    Resamples kinematics from camera rate to imaging rate by linear
-    interpolation (continuous signals) or nearest-neighbour (booleans).
+    Resamples kinematics from camera rate to the middle of the scan of each
+    imaging frame (:func:`scan_midpoints`) by linear interpolation (continuous
+    signals), interpolation along the shorter way round (wrapped angles) or
+    nearest neighbour (booleans and codes). ``frame_times`` itself keeps the time
+    of the last scan line, as in ca.h5 and timestamps.h5.
     Combines with calcium arrays (already at imaging rate). Computes
     sync diagnostics from the timestamps.h5 pulse trains and classifies
     the session into a ``sync_status`` tier per
@@ -433,7 +501,7 @@ def run(
         config_path: Path to ``config/sync.yaml``; defaults to packaged
             thresholds when missing.
     """
-    from hm2p.io.hdf5 import read_attrs, read_h5, write_h5
+    from hm2p.io.hdf5 import read_attrs, read_h5, validate_kinematics_h5, write_h5
     from hm2p.sync.diagnostics import load_config
 
     cfg = load_config(config_path)
@@ -491,14 +559,16 @@ def run(
         dst_times = ca["frame_times"]
         if "dff" in ca:
             n_imaging = ca["dff"].shape[1]
-            if len(dst_times) == n_imaging + 1:
+            if len(dst_times) > n_imaging:
                 log.info(
-                    "Suite2p off-by-one trim: dst_times had %d entries for %d dF/F columns",
-                    len(dst_times),
+                    "Trimmed %d imaging times without a dF/F column (%d columns)",
+                    len(dst_times) - n_imaging,
                     n_imaging,
                 )
+                s2p_off_by_one_fix_applied = int(len(dst_times) == n_imaging + 1)
                 dst_times = dst_times[:n_imaging]
-                s2p_off_by_one_fix_applied = 1
+            elif int((ca_attrs or {}).get("n_extra_imaging_times", 0)) == 1:
+                s2p_off_by_one_fix_applied = 1  # trimmed by stage 4 already
     else:
         src_times = None
         dst_times = None
@@ -513,7 +583,14 @@ def run(
         ca_attrs=ca_attrs,
         cfg=cfg,
         s2p_off_by_one_fix_applied=s2p_off_by_one_fix_applied,
+        kin_attrs=provenance_attrs,
     )
+    if dst_times is not None and ca is not None and "dff" in ca:
+        n_missing = ca["dff"].shape[1] - len(dst_times)
+        if n_missing > 0 and not status.startswith("FAILED_"):
+            # dF/F columns without a time cannot be aligned.
+            status = "FAILED_FRAME_COUNT_MISMATCH"
+            failures = [*failures, f"frame_count_mismatch: {n_missing} dF/F columns have no time"]
 
     # --- Stub path: FAILED_* sessions get only the classification ---
     if status.startswith("FAILED_"):
@@ -543,7 +620,10 @@ def run(
         )
         return
 
+    validate_kinematics_h5(kin)
     datasets: dict[str, np.ndarray] = {}
+    imaging_times = dst_times
+    dst_times = scan_midpoints(imaging_times)
 
     # Resample kinematics to imaging rate
     for key, arr in kin.items():
@@ -565,6 +645,10 @@ def run(
             for col in range(arr.shape[1]):
                 resampled[:, col] = resample_to_imaging_rate(arr[:, col], src_times, dst_times)
             datasets[key] = resampled
+        elif key in _CIRCULAR_KEYS:
+            datasets[key] = resample_angle_to_imaging_rate(arr, src_times, dst_times).astype(
+                np.float32
+            )
         else:
             datasets[key] = resample_to_imaging_rate(arr, src_times, dst_times).astype(np.float32)
 
@@ -581,7 +665,7 @@ def run(
     # Copy calcium arrays (already at imaging rate).
     for key, arr in ca.items():
         if key == "frame_times":
-            datasets["frame_times"] = dst_times
+            datasets["frame_times"] = imaging_times
         else:
             datasets[key] = arr
 
@@ -592,27 +676,16 @@ def run(
     # explicitly to ``n_frames`` (truncate when long, pad with False when
     # short) and log a warning so the upstream mismatch is auditable.
     n_frames = len(dst_times)
-    bad_imaging = datasets.get("bad_imaging_frames")
-    bad_behav = datasets.get("bad_behav")
-    bad_imaging_t = (
-        _align_mask_to_length(bad_imaging, n_frames, "bad_imaging_frames")
-        if bad_imaging is not None
-        else None
-    )
-    bad_behav_t = (
-        _align_mask_to_length(bad_behav, n_frames, "bad_behav") if bad_behav is not None else None
-    )
-    if bad_imaging_t is not None and bad_behav_t is not None:
-        datasets["bad_frames"] = bad_imaging_t | bad_behav_t
-    elif bad_imaging_t is not None:
-        datasets["bad_frames"] = bad_imaging_t
-    elif bad_behav_t is not None:
-        datasets["bad_frames"] = bad_behav_t
+    datasets["bad_frames"] = _align_mask_to_length(datasets["bad_behav"], n_frames, "bad_behav")
+    if "bad_imaging_frames" in datasets:
+        datasets["bad_frames"] = datasets["bad_frames"] | _align_mask_to_length(
+            datasets["bad_imaging_frames"], n_frames, "bad_imaging_frames"
+        )
 
     # Build root attrs: start from ca.h5, overlay kinematics provenance
     # (read once at the top of run() so the same dict is used for full and
     # stub paths), then sync_status + diag attrs.
-    from hm2p.io.hdf5 import SYNC_STATUS_VERSION_CURRENT
+    from hm2p.io.hdf5 import SYNC_STATUS_VERSION_CURRENT, validate_sync_h5
     from hm2p.sync.diagnostics import encode_codes_json
 
     attrs = dict(read_attrs(ca_h5))
@@ -620,6 +693,8 @@ def run(
         if value is not None:
             attrs[key] = value
     attrs["session_id"] = session_id
+    attrs["frame_times_reference"] = "last scan line of the frame"
+    attrs["behaviour_sampled_at"] = "middle of the scan of the frame"
     attrs["sync_status"] = status
     attrs["sync_status_version"] = SYNC_STATUS_VERSION_CURRENT
     attrs["sync_warnings"] = encode_codes_json(warnings)
@@ -627,5 +702,6 @@ def run(
     for k, v in diag_attrs.items():
         attrs[f"sync_diag/{k}"] = v
 
+    validate_sync_h5(datasets, attrs=attrs)
     log.info("sync written: session=%s status=%s n_warnings=%d", session_id, status, len(warnings))
     write_h5(output_path, datasets, attrs=attrs)

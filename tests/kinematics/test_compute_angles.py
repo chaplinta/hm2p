@@ -10,8 +10,12 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import xarray as xr
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from hm2p.kinematics.compute import (
+    _unwrap_and_smooth,
+    compute_ahv,
     compute_body_position,
     compute_body_position_unweighted,
     compute_hd_multi,
@@ -22,6 +26,7 @@ from hm2p.kinematics.compute import (
     compute_head_speed,
     compute_locomotion_speed,
     compute_neck_angle,
+    median_filter_dataset,
 )
 
 ALL_KEYPOINTS = [
@@ -359,3 +364,57 @@ def test_body_position_unweighted_no_body_all_nan() -> None:
     x, y = compute_body_position_unweighted(ds, scale_mm_per_px=0.5)
     assert np.all(np.isnan(x))
     assert np.all(np.isnan(y))
+
+
+class TestGapsInHeadDirection:
+    """Gaps while the head crosses 0/360."""
+
+    @staticmethod
+    def _turn(start: float, stop: float, n: int, gap: slice) -> np.ndarray:
+        angle = np.mod(np.linspace(start, stop, n), 360.0)
+        angle[gap] = np.nan
+        return angle
+
+    def test_gap_across_zero_is_filled_the_short_way(self) -> None:
+        # the head turns from 340 to 380 (= 20) degrees; frames 15-24 are missing
+        out = _unwrap_and_smooth(self._turn(340.0, 380.0, 41, slice(15, 25)))
+        assert np.isnan(out[15:25]).all()
+        # a fill through 180 would pull the frames beside the gap away
+        np.testing.assert_allclose(out[:15], np.linspace(340, 380, 41)[:15], atol=0.6)
+        np.testing.assert_allclose(out[25:], np.linspace(340, 380, 41)[25:], atol=0.6)
+
+    def test_angular_velocity_beside_the_gap(self) -> None:
+        t = np.arange(41) / 30.0
+        ahv = compute_ahv(self._turn(340.0, 380.0, 41, slice(15, 25)), t)
+        ok = ~np.isnan(ahv)
+        np.testing.assert_allclose(ahv[ok], 30.0, atol=8.0)
+
+    @given(
+        start=st.floats(0, 360),
+        rate=st.floats(-8, 8),
+        first=st.integers(8, 20),
+        length=st.integers(1, 12),
+    )
+    @settings(max_examples=60, deadline=None)
+    def test_steady_turn_with_a_gap_keeps_its_angle(
+        self, start: float, rate: float, first: int, length: int
+    ) -> None:
+        true = start + rate * np.arange(50)
+        angle = np.mod(true, 360.0)
+        angle[first : first + length] = np.nan
+        out = _unwrap_and_smooth(angle)
+        ok = ~np.isnan(out)
+        assert (~ok).sum() == length
+        error = (out[ok] - true[ok] + 180) % 360 - 180
+        assert np.abs(error).max() < abs(rate) + 0.01
+
+
+def test_median_filter_keeps_the_neighbours_of_a_missing_frame() -> None:
+    ds = _make_ds(n_frames=20)
+    before = ds.position.values.copy()
+    ds.position.values[8, :, 0, 0] = np.nan
+    out = median_filter_dataset(ds, window=3).position.values
+    assert np.isnan(out[8, :, 0, 0]).all()
+    assert np.isfinite(out[[0, 7, 9, 19], :, 0, 0]).all()
+    assert np.isnan(out).sum() == 2
+    np.testing.assert_allclose(out[1:7, :, 0, 0], before[1:7, :, 0, 0])

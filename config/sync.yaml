@@ -12,7 +12,7 @@
 hard:
   # |img_pulses − tiff_frames| after off-by-1 fix
   frame_count_diff_max: 5
-  # cross_overlap_s / max(cam_duration, img_duration)
+  # cross_overlap_s / img_duration
   temporal_overlap_min_frac: 0.95
   # cam_duration / img_duration
   truncation_min_frac: 0.5
@@ -27,7 +27,7 @@ warn:
   drift_ppm_max: 100
   # |median(diff(light_on)) − expected_period_s|
   light_period_tolerance_s: 10.0
-  # |img[0] − cam[0]|
+  # |start of the first imaging frame − cam[0]|
   cross_start_offset_ms_max: 50.0
   # cross_overlap_s / max_duration upper warn band (just below 1.0)
   temporal_overlap_warn_frac: 0.99

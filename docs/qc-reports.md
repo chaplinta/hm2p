@@ -421,6 +421,19 @@ stay; 1 was missing without the rules.
   smoothed and below the limit. One cause is the body position changing
   when one of its three keypoints is missing in a frame.
 
+Times (corrected on 2026-12-25; the stored files are older). An imaging time
+stamp is the last scan line of its frame, so stage 5 now reads the behaviour at
+the middle of the scan, half a frame period (52 ms) earlier. Before that it was
+read at the stamp, and the pose frames were 40 ms late at the start of a
+recording and right at the end (`docs/hd-computation.md`, "Time of each frame").
+A check that uses neither rule: the brain image moves when the head turns. The
+lag between turning speed and image movement (rank correlation against lag,
+averaged over the 26 recordings, peak read per quarter of the recording) drifted
+by -20 ms from the first to the last quarter with the old times (95 % interval
+-30 to -8, bootstrap over recordings) and by 4 ms (-7 to 18) with the new ones.
+The imaging frame in which the lights switch is the right one at 809 of 809
+switches (370 before; the others were one frame early).
+
 Stages 5 and 6 (prepared 2026-12-04; run on files with these gaps on 2026-12-06, see
 "Re-run of stages 3, 5 and 6").
 Stage 5 interpolates a signal linearly between the two camera frames either
@@ -661,7 +674,7 @@ beside them.
 | Check | Definition | Warning / problem |
 | --- | --- | --- |
 | Stored status | `sync_status` in `sync.h5` | — / a FAILED status |
-| Other stored warnings | `sync_warnings` without `cross_start_offset_high` (carried by every session: imaging starts one frame period after the camera) | any / — |
+| Other stored warnings | `sync_warnings` without `cross_start_offset_high` (carried by every stored file: the first imaging time stamp is the end of the first frame) | any / — |
 | Pulses − frames | imaging pulses in `timestamps.h5` minus frames in `sync.h5` | 1 / more than 1 |
 | Imaging frames with camera | imaging frame times inside the camera pulse train | — / below 100 % |
 | Imaging start | first imaging frame time minus first camera pulse, in imaging frame periods | more than 0.5 from 1 / — |
@@ -1377,6 +1390,96 @@ twice the local baseline SD for more than 0.75 s (after Low et al. 2014). The
 SD-threshold events were not examined beyond their count (a median of 112 per
 soma).
 
+## Corrections to stages 4 and 6 (2026-12-26)
+
+Code changes from the review of 2026-12-24. The stored files are from before them
+until the stages are run again.
+
+### Stage 4
+
+**Dark level.** Without light the detector still reports a constant number of counts.
+dF/F divides by the resting brightness, so an offset left in makes dF/F too small, most
+in dim cells and by a factor that differs between recordings. No recording with the
+laser off is available, so the offset is estimated from each recording
+(`hm2p.calcium.dark_level`): the variance of an ROI trace grows in proportion to the
+light it receives (photon transfer; Janesick 2007, doi:10.1117/3.725073), and the
+line through all ROIs (Theil-Sen; Sen 1968) meets zero variance at the offset. The
+darkest pixels of the mean image are the upper limit. `ca.h5` records `dark_level`,
+`dark_level_from_noise` and `dark_level_darkest_pixels`.
+
+Noise that does not depend on the light would make the estimate too low. Split into halves of
+the frames or of the ROIs, the estimates agree within about 1 to 3 counts, except in
+20221115_13_27_42 (11 and 21 counts from the two halves of the ROIs).
+
+Local run of all 26 recordings with the stored FISSA traces (counted soma):
+
+| | 2021 (10 recordings) | 2022 (16 recordings) |
+| --- | --- | --- |
+| Dark level, counts | 29 to 52 | 8 to 18 |
+| dF/F after / before (99th percentile, median cell) | 1.24 to 1.58 | 1.16 to 2.80 |
+
+The median over recordings is 1.46. The raw traces, FISSA traces, labels and `keep`
+flags are identical to the stored files, and the number of transients is almost unchanged
+(24,279 against 24,256), because the detector measures against the noise of the same
+trace. Amplitudes, areas and anything in units of dF/F change, and differently between
+recordings. CASCADE takes dF/F as its input, so the spike rates have to be made again.
+
+**Imaging times.** Times without a frame are trimmed at the end (at most five; more is
+an error). One recording, 20221018_10_56_17, has one.
+
+**Deconvolution.** `deconv` and `deconv_norm` are left out when Suite2p's `spks.npy` is
+all zero, as in every recording here.
+
+### Stage 6
+
+**Shuffle test.** The significance of a tuning measure is the share of circularly
+shifted copies of the signal that reach it (Zong et al. 2022). The signal was shifted
+over the whole recording and the measure taken from the selected frames (moving, and
+lights on or off). Cells are more active in moving frames with the
+lights on, so the shifted copies had fewer events in those frames than the
+observed signal, and tuning measures rise as events fall. The signal is now
+shifted among the selected frames only. The boundary, angle and wall-distance tests
+of `hm2p.analysis.egocentric` had the same design and are changed in the same way.
+
+Share of counted soma with p of 0.05 or less (393 soma, 23 recordings, files made with the
+corrected stages 3 and 5; the same tests with the behaviour of another animal's
+recording should give 5 %):
+
+| Signal | Frames | Head direction | Another animal | Place | Another animal |
+| --- | --- | --- | --- | --- | --- |
+| events | all | 18.6 % | 5.2 % | 30.0 % | 6.5 % |
+| events | light | 17.0 % | 5.8 % | 23.4 % | 7.5 % |
+| events | dark | 12.2 % | 6.6 % | 20.1 % | 6.7 % |
+| spikes | all | 23.4 % | 6.0 % | 26.5 % | 6.1 % |
+| spikes | light | 21.1 % | 5.6 % | 22.1 % | 6.6 % |
+| spikes | dark | 14.0 % | 7.1 % | 19.8 % | 6.3 % |
+
+"Another animal" is the mean over six partner recordings per recording. Before the
+change, 1.3, 1.5 and 6.7 % (all, light, dark) passed for head direction with another
+animal's behaviour (events). The earlier statement that more cells are tuned in the
+dark than in the light came from the test. After Benjamini-Hochberg correction over
+the 393 soma, 51 are left for head direction and 58 for place (spikes, all frames);
+with one partner recording each, none is left for another animal's behaviour.
+
+A cell that passes for place can owe it to head direction, speed or the walls, and the
+reverse; the test treats each on its own.
+
+**Place maps.** All conditions of a recording use one grid (`place_bin_edges`); the grids
+used to start at the lowest position of each condition's own frames, so light and dark
+maps were compared bin by bin at different places. Smoothing is 3 cm as documented; it
+was 3 bins, 7.5 cm, which is about the width of a corridor.
+
+**Signals.** `dff`, `events` and `spikes` are analysed. `deconv` and `deconv_norm` are all
+zero in these files, and the events of the SD detector are not used, because its
+threshold is not a noise level in FISSA traces that are exactly zero in part of the
+frames.
+
+**Other.** Frames without a speed no longer count as stationary. The number of
+shuffles is 2,000 (it was 500, which could not give a p value below 0.002); all shifts
+are computed at once with a Fourier transform, and a recording takes about one minute
+on one core instead of about an hour. A session
+whose synchronisation failed gets a file with the reason instead of results.
+
 ## Sign-off sheet
 
 `metadata/qc_signoff.csv` records the outcome of the manual check of each
@@ -1525,4 +1628,6 @@ pose file:
 - Rupprecht P, Carta S, Hoffmann A, et al. 2021. "A database and deep learning toolbox for noise-optimized, generalized spike inference from calcium imaging." Nature Neuroscience 24:1324–1337. doi:10.1038/s41593-021-00895-5. https://github.com/HelmchenLabSoftware/Cascade
 - Savitzky A, Golay MJE. 1964. "Smoothing and differentiation of data by simplified least squares procedures." Analytical Chemistry 36:1627–1639. doi:10.1021/ac60214a047. Implementation: `scipy.signal.savgol_filter`.
 - Mukamel EA, Nimmerjahn A, Schnitzer MJ. 2009. "Automated analysis of cellular signals from large-scale calcium imaging data." Neuron 63:747–760. doi:10.1016/j.neuron.2009.08.009.
+- Janesick JR. 2007. "Photon Transfer." SPIE Press. doi:10.1117/3.725073.
+- Sen PK. 1968. "Estimates of the regression coefficient based on Kendall's tau." Journal of the American Statistical Association 63:1379–1389. doi:10.1080/01621459.1968.10480934. Implementation: `scipy.stats.theilslopes`.
 - Dombeck DA, Harvey CD, Tian L, Looger LL, Tank DW. 2010. "Functional imaging of hippocampal place cells at cellular resolution during virtual navigation." Nature Neuroscience 13:1433–1440. doi:10.1038/nn.2648

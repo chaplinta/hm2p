@@ -191,7 +191,7 @@ class PipelineConfig(BaseSettings):
         return params_from_mapping(self.movement_state)
 
     speed_active_threshold_cm_s: float = Field(
-        default=2.0,
+        default=0.5,
         description="Speed threshold (cm/s) above which the mouse is considered active.",
     )
 

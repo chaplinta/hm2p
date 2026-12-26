@@ -64,6 +64,19 @@ if TYPE_CHECKING:
 # (one session holds a 4 x 4 px placeholder in the ``_raw`` fields).
 MIN_ROI_SIDE_PX: float = 100.0
 
+MAZE_SIZE_MM: tuple[float, float] = (500.0, 347.0)
+"""Footprint of the maze in mm, long side first, from the laser-cut drawing
+(docs/camera-specs.md).
+
+``mm_per_pix`` of ``meta.txt`` was measured by hand in each recording from holes
+25 mm apart, over 29 to 32 whole pixels. It ranges from 0.781 to 0.862 mm per
+pixel although the maze has the same size in the image: the outline differs by
+0.9 % (SD) between recordings, the hand measurement by 3 %. The scale is therefore
+taken from the outline and the drawing. The hand measurements agree with it on
+average: together they give a maze square of 70.9 mm (median over 26 recordings,
+bootstrap 95 % interval 70.0 to 72.2), the drawing gives 70.4 mm.
+"""
+
 ROI_FROM_RAW = "raw"  # ``_raw`` fields minus the crop offset
 ROI_FROM_STORED = "stored"  # ``x1 .. y4`` as stored
 ROI_FROM_STORED_UNSWAPPED = "stored_unswapped"  # ``x1 .. y4`` with x and y exchanged back
@@ -142,7 +155,8 @@ def parse_behav_meta(meta_path: Path) -> dict[str, Any]:
     Returns:
         Dict with keys
 
-        - ``scale_mm_per_px``: float
+        - ``scale_mm_per_px``: float, as measured by hand (not used for
+          positions, see :data:`MAZE_SIZE_MM`)
         - ``crop``: (x, y, width, height) of the crop in sensor pixels;
           width and height are None when absent
         - ``roi_stored``: (4, 2) float64, ``x1 .. y4``
@@ -206,6 +220,28 @@ def remaining_turn_deg(sheet_orientation_deg: float, video_turned: bool) -> floa
     return left
 
 
+def scale_from_outline(corners: np.ndarray, size_mm: tuple[float, float] = MAZE_SIZE_MM) -> float:
+    """Millimetres per pixel from the maze outline and the size of the maze.
+
+    Args:
+        corners: (4, 2) maze corners in pixels, in the order [top-left,
+            top-right, bottom-right, bottom-left].
+        size_mm: Long and short side of the maze in mm.
+
+    Returns:
+        mm per pixel, from the area of the maze over the area of the outline
+        (mean width times mean height).
+    """
+    c = np.asarray(corners, dtype=np.float64)
+    if c.shape != (4, 2):
+        raise ValueError(f"corners must have shape (4, 2), got {c.shape}")
+    width = (np.hypot(*(c[1] - c[0])) + np.hypot(*(c[2] - c[3]))) / 2
+    height = (np.hypot(*(c[3] - c[0])) + np.hypot(*(c[2] - c[1]))) / 2
+    if not width * height > 0:
+        raise ValueError("the maze outline has no area")
+    return float(np.sqrt(size_mm[0] * size_mm[1] / (width * height)))
+
+
 def maze_frame_from_meta(
     meta: dict[str, Any], sheet_orientation_deg: float = 0.0
 ) -> dict[str, Any]:
@@ -232,6 +268,8 @@ def maze_frame_from_meta(
           rotation stage 3 applies to keypoints, corners and camera centre
         - ``video_turned``: True if the crop is taller than wide, i.e. the
           video is the crop turned 90 degrees counter-clockwise
+        - ``scale_mm_per_px``: mm per pixel from the outline
+          (:func:`scale_from_outline`)
         - ``roi_source``: which fields the outline was taken from
           (``ROI_FROM_*``)
 
@@ -282,5 +320,6 @@ def maze_frame_from_meta(
         "remaining_turn_deg": left,
         "rotation_deg": left + tilt,
         "video_turned": bool(turned),
+        "scale_mm_per_px": scale_from_outline(corners),
         "roi_source": source,
     }

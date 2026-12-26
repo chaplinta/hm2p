@@ -4,11 +4,11 @@ Projects keypoint pixel positions from their true 3D height above the maze
 floor down to the ground plane, removing parallax displacement caused by the
 off-axis camera geometry.
 
-The overhead Basler acA1300-200um camera is mounted ~700 mm above the maze
-floor but is not centred over it. Keypoints at height *h* above the floor
-appear displaced radially outward from the camera axis by a factor of
-``H / (H - h)``. This module corrects that displacement per bodypart using
-estimated heights (walking mouse with 2P miniscope).
+The overhead Basler acA1300-200um camera is mounted above the maze (about 0.5 m
+with the 4 mm lens, 0.9 m with the 6 mm lens) but is not centred over it.
+Keypoints at height *h* above the floor appear displaced radially outward from
+the camera axis by a factor of ``H / (H - h)``. This module corrects that
+displacement per bodypart using their heights (walking mouse with 2P miniscope).
 
 References
 ----------
@@ -28,7 +28,8 @@ if TYPE_CHECKING:
 
 # ── Camera constants ─────────────────────────────────────────────────────
 DEFAULT_CAMERA_HEIGHT_MM: float = 700.0
-"""Distance from camera sensor to maze floor (mm)."""
+"""Camera height used when none is given (mm). Stage 3 passes the height of the
+recording, :func:`camera_height_from_scale`."""
 
 UNCROPPED_WIDTH: int = 1280
 """Full sensor width (pixels) for the Basler acA1300-200um."""
@@ -36,30 +37,72 @@ UNCROPPED_WIDTH: int = 1280
 UNCROPPED_HEIGHT: int = 1024
 """Full sensor height (pixels)."""
 
-# ── Per-bodypart height estimates (mm above maze floor) ──────────────────
-BODYPART_HEIGHTS: dict[str, float] = {
-    "tail_base": 10.0,
-    "mid_back": 20.0,
-    "mouse_center": 20.0,
-    "left_ear": 25.0,
-    "right_ear": 25.0,
-    "nose": 20.0,
-}
-"""Height estimates for a walking mouse without 2P implant."""
+EFFECTIVE_FOCAL_PX: dict[str, float] = {"f4mm": 634.0, "f6mm": 1099.0}
+"""Focal length of each lens in pixels of the tracked video.
 
+Nominal focal length over the 4.8 um pixel of the sensor, times the factor by
+which the legacy removal of the lens distortion shrank the image
+(``old-pipeline/scripts/mov/mov_undistort.py``: OpenCV
+``getOptimalNewCameraMatrix`` with ``alpha = 1``, which gives 650 of 854 px for
+the 4 mm lens and 875 of 996 px for the 6 mm lens from the files in
+``sourcedata/calibration/``). The nominal focal lengths are used because the
+boards of the 6 mm calibration all lie at one distance, which leaves its focal
+length poorly determined.
+"""
+
+# ── Keypoint heights (mm above maze floor) ───────────────────────────────
 BODYPART_HEIGHTS_IMPLANT: dict[str, float] = {
+    "nose_tip": 19.0,
+    "head_midpoint": 19.0,
+    "left_ear": 17.5,
+    "right_ear": 17.5,
+    "neck": 19.0,
+    "mid_back": 18.0,
+    "mouse_center": 15.0,
     "tail_base": 10.0,
-    "mid_back": 20.0,
-    "mouse_center": 20.0,
-    "left_ear": 40.0,
-    "right_ear": 40.0,
-    "nose": 35.0,
 }
-"""Height estimates for a mouse with 2P miniscope + headstage (~15 mm added
-to head keypoints)."""
+"""Heights of the eight keypoints of the pipeline, for mice with the miniscope.
+
+The differences between keypoints are measured. A keypoint that is higher than
+another is displaced against it, outward from the camera centre, in proportion to
+the distance from that centre. This was fitted in all 26 recordings on 2026-12-25
+(frames with every keypoint above likelihood 0.8; offsets in the frame of the
+body fitted at the same time), with the camera heights of
+:func:`camera_height_from_scale`. Height relative to the head midpoint, median and
+interquartile range over recordings, in mm: nose tip -0.3 (1.8), left ear -1.3
+(2.2), right ear -1.5 (2.2), neck -0.2 (1.9), mid back -0.9 (1.9), body centre
+-3.9 (3.6), tail base -8.8 (2.9). The two lenses agree (tail base -8.6 and -9.9,
+body centre -3.9 and -3.9).
+
+The common level is not measured: the tail base is taken to be 10 mm above the
+floor. An error of 5 mm in it moves all keypoints together by 1 % of their
+distance from the camera centre, at most about 4 mm at the far end of the maze.
+"""
 
 
 # ── Core functions ───────────────────────────────────────────────────────
+
+
+def camera_height_from_scale(scale_mm_per_px: float, lens: str) -> float:
+    """Height of the camera above the maze floor, in mm.
+
+    A pinhole camera at height ``H`` with focal length ``f`` (pixels) shows the
+    floor at ``H / f`` mm per pixel. The two lenses show the maze at the same size,
+    so the camera hung higher with the longer one: about 514 mm with the 4 mm and
+    907 mm with the 6 mm lens.
+
+    Args:
+        scale_mm_per_px: Millimetres per pixel at the floor
+            (:func:`hm2p.kinematics.maze_frame.scale_from_outline`).
+        lens: ``lens`` column of experiments.csv, a key of
+            :data:`EFFECTIVE_FOCAL_PX`.
+
+    Raises:
+        ValueError: For an unknown lens.
+    """
+    if lens not in EFFECTIVE_FOCAL_PX:
+        raise ValueError(f"unknown lens {lens!r}, expected one of {sorted(EFFECTIVE_FOCAL_PX)}")
+    return float(scale_mm_per_px) * EFFECTIVE_FOCAL_PX[lens]
 
 
 def correct_perspective(
@@ -122,7 +165,8 @@ def correct_dataset_perspective(
 
     Iterates over each keypoint in the Dataset's ``position`` DataArray,
     looks up its estimated height, and applies :func:`correct_perspective`.
-    Keypoints not listed in *bodypart_heights* are left unchanged.
+    Keypoints not listed in *bodypart_heights* are left unchanged; the eight
+    keypoints of the pipeline are all listed in the default.
 
     Args:
         ds: movement xarray.Dataset with ``position`` DataArray having

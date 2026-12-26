@@ -507,9 +507,10 @@ def render_session(
 
         # Build frame index mapping
         raw_fps = cap.get(cv2.CAP_PROP_FPS) or 100.0
-        target_raw_frames = [
-            round(i * raw_fps / OUTPUT_FPS) for i in range(n_dlc_frames)
-        ]
+        # the raw frame that frame i of the 30 fps copy given to DLC shows
+        from hm2p.pose.video_frames import source_frames
+
+        target_raw_frames = source_frames(n_dlc_frames, round(raw_fps), OUTPUT_FPS).tolist()
         needed_raw = {}
         for dlc_idx, raw_idx in enumerate(target_raw_frames):
             needed_raw[raw_idx] = dlc_idx

@@ -187,7 +187,7 @@ Do not pin to old versions without a documented compatibility reason.
 | 2P preprocessing + extraction | Suite2p (default), CaImAn — pluggable via `extractor` field |
 | Unified extraction API | **roiextractors** — same interface regardless of extractor |
 | Neuropil subtraction | Fixed coefficient (default) or **FISSA** (spatial ICA) |
-| Spike inference | **CASCADE** — calibrated spikes/s from dF/F (primary); V&H threshold (fallback) |
+| Spike inference | **CASCADE** — expected spikes per imaging frame from dF/F (primary); V&H threshold (fallback) |
 | Pose estimation | DeepLabCut (default), SLEAP, LightningPose — pluggable via `tracker` field |
 | Unified kinematics | **movement** (neuroinformatics.dev) — same xarray.Dataset regardless of tracker |
 | Behavioural syllables | **VAME** (v0.7+ movement-native, zero labels) or **keypoint-MoSeq** (AR-HMM) |

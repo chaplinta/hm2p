@@ -37,7 +37,7 @@ def _write_metadata(metadata_dir: Path) -> None:
         f"animal_id,celltype,gcamp,virus_id\n{_ANIMAL_ID},penk,7f,ADD3\n"
     )
     (metadata_dir / "experiments.csv").write_text(
-        f"exp_id,orientation,bad_behav_times\n{_SESSION_ID},0.0,\n"
+        f"exp_id,orientation,bad_behav_times,lens\n{_SESSION_ID},0.0,,f4mm\n"
     )
 
 

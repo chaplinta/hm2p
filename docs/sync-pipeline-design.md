@@ -235,7 +235,7 @@ attr — no point in HDF5 datasets).
 | `pulse_count_diff` | int32 | `img_n_pulses − n_tiff_frames` (-9999 if no TIFF) |
 | `pulse_count_diff_after_off_by_one` | int32 | After applying SciScan off-by-1 fix |
 | `cross_overlap_s` | float64 | Overlapping duration of cam and img |
-| `cross_start_offset_ms` | float64 | `img[0] − cam[0]` (cam zeroed to 0 in Stage 0; expected ~0 ms) |
+| `cross_start_offset_ms` | float64 | Start of the first imaging frame (`img[0]` minus one frame period, because the stamp is the last scan line) minus `cam[0]`; about −0.7 ms in all sessions |
 | `cross_end_offset_ms` | float64 | `img[-1] − cam[-1]` |
 | `light_n_on` | int32 | Light-on edge count |
 | `light_n_off` | int32 | Light-off edge count |
@@ -312,7 +312,7 @@ Order matters; first match wins:
 | `light_period_drift` | `\|light_period_median_s − 120\| > T_LIGHT_PERIOD_WARN` | 10 s |
 | `light_count_mismatch` | `\|light_n_on − light_n_off\| > 1` | hard-coded |
 | `light_phase_unknown` | `light_first_state_at_t0 == -1` | flagged whenever no edges in first 60 s |
-| `non_uniform_pose_decimation` | `kin_pose_decimation_uniform == 0` | from kinematics.h5 |
+| `non_uniform_pose_decimation` | `kin_pose_decimation_uniform == 0` | `frame_times_source` of kinematics.h5 is `even` |
 | `missing_tiff_frame_count` | `n_tiff_frames == -1` | informational |
 | `cross_start_offset_high` | `\|cross_start_offset_ms\| > T_CROSS_OFFSET_WARN` | 50 ms |
 | `s2p_off_by_one_fix_applied` | `s2p_off_by_one_fix_applied == 1` | informational |
@@ -338,7 +338,7 @@ warn:
   cv_img_max: 0.005               # imaging ISI CV
   drift_ppm_max: 100              # linear drift slope
   light_period_tolerance_s: 10    # |median(diff(light_on)) − 120|
-  cross_start_offset_ms_max: 50   # |img[0] − cam[0]|
+  cross_start_offset_ms_max: 50   # |start of the first imaging frame − cam[0]|
   temporal_overlap_warn_frac: 0.99
   digital_saturation_margin: 0.05 # max < 1−margin or min > margin → non_saturated
   duplicate_pulse_isi_frac: 0.25  # min_isi < frac × median → duplicate pulses

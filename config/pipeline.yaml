@@ -51,7 +51,8 @@ pose_plausibility:
   max_head_speed_cm_s: 150.0
   max_ahv_deg_s: 1500.0
   gate_pad_frames: 2             # ... with this many frames either side
-speed_active_threshold_cm_s: 2.0 # cm/s above → active state
+speed_active_threshold_cm_s: 0.5 # cm/s above → `active` (frame-by-frame speed, for older
+                                 # readers; new code uses movement_state)
 # Movement state per frame: still, on the spot, travelling
 # (hm2p.kinematics.movement_states; docs/qc-reports.md, "Movement states").
 movement_state:
@@ -85,7 +86,8 @@ neuropil_coefficient: 0.7        # F_corr = F - coeff * Fneu (fixed method only)
 
 # Baseline F0 method for primary dF/F computation.
 # Both methods are always computed and stored in ca.h5 for sensitivity comparison.
-# rolling    — Gaussian-smooth → rolling-min → rolling-max (Suite2p method).
+# rolling    — Gaussian-smooth (10 s, as in the legacy pipeline; Suite2p: 10 frames)
+#              → rolling-min → rolling-max.
 #              Tracks the very bottom of the trace; may bias dF/F upward for
 #              highly active cells.
 # percentile — Sliding-window 8th percentile (Jia et al. 2011,

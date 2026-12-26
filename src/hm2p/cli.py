@@ -90,7 +90,8 @@ def kinematics(
     """Compute kinematics from pose output → kinematics.h5 (Stage 3)."""
     from hm2p.kinematics.compute import run as kin_run
     from hm2p.kinematics.maze_frame import maze_frame_from_meta, parse_behav_meta
-    from hm2p.session import parse_bad_behav_times
+    from hm2p.kinematics.perspective import camera_height_from_scale
+    from hm2p.session import bad_behav_annotation, parse_bad_behav_times
 
     cfg, ses = _load_session(session)
 
@@ -143,14 +144,17 @@ def kinematics(
         # the part of the sheet orientation that the tracked video does not
         # already have, plus the tilt of the maze (hm2p.kinematics.maze_frame)
         orientation_deg=frame["rotation_deg"],
-        scale_mm_per_px=meta["scale_mm_per_px"],
+        scale_mm_per_px=frame["scale_mm_per_px"],
         maze_corners_px=frame["maze_corners_px"],
         camera_center_px=frame["camera_center_px"],
+        camera_height_mm=camera_height_from_scale(frame["scale_mm_per_px"], ses.lens),
         extra_attrs={
             "sheet_orientation_deg": float(ses.orientation),
             "maze_roi_source": frame["roi_source"],
             "video_turned": bool(frame["video_turned"]),
             "remaining_turn_deg": float(frame["remaining_turn_deg"]),
+            "scale_mm_per_px_meta": float(meta["scale_mm_per_px"]),
+            "bad_behav_annotation": bad_behav_annotation(ses.bad_behav_times),
         },
         bad_behav_intervals=bad_behav_intervals,
         output_path=out_path,

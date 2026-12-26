@@ -750,6 +750,36 @@ class TestKinematicsRun:
         finally:
             _remove_mock_movement()
 
+    def test_run_on_a_30_fps_copy_uses_the_camera_times_of_its_frames(
+        self, tmp_path: Path
+    ) -> None:
+        from hm2p.io.hdf5 import read_attrs, read_h5
+        from hm2p.pose.video_frames import source_frames
+
+        ts_h5 = tmp_path / "timestamps.h5"
+        self._write_timestamps(ts_h5, n_cam=1000)
+        camera_times = read_h5(ts_h5)["frame_times_camera"]
+        kept = source_frames(400, 100, 30)
+        n_pose = int(np.count_nonzero(kept < 1000))
+        out_h5 = tmp_path / "kinematics.h5"
+        self._setup_mocks(self._make_pose_ds(n_pose))
+        try:
+            run(
+                pose_path=tmp_path / "fake_pose.h5",
+                timestamps_h5=ts_h5,
+                session_id="test_session",
+                tracker="dlc",
+                orientation_deg=0.0,
+                scale_mm_per_px=0.811,
+                maze_corners_px=np.array([[149, 72], [764, 82], [757, 509], [143, 500]], float),
+                bad_behav_intervals=[],
+                output_path=out_h5,
+            )
+            np.testing.assert_allclose(read_h5(out_h5)["frame_times"], camera_times[kept[:n_pose]])
+            assert read_attrs(out_h5)["frame_times_source"] == "ffmpeg"
+        finally:
+            _remove_mock_movement()
+
     def test_run_output_lengths(self, tmp_path: Path) -> None:
         from hm2p.io.hdf5 import read_h5
 
