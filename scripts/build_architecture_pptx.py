@@ -1412,8 +1412,8 @@ def _build_patching_slide(prs: Presentation, slide_data: dict):
         "Review 2026-12-25: docs/patching-review/ephys.html, morphology.html",
         "  Penk+ cells probably fire faster; not established (one mouse)",
         "  No evidence of a difference in morphology",
-        "Known problems: input resistance, time constant, three spike-shape values,",
-        "  morphology path. Corrected definitions are in scripts/patching_review_*.py",
+        "Modules corrected 2026-12-26: ephys equals the review in 37 of 37 cells,",
+        "  tree measures equal the 2022 MATLAB values in 28 of 28",
     ]
     _add_bullet_box(slide, bullets, font_size=14)
     _add_notes(slide, slide_data["notes"])
@@ -1439,7 +1439,7 @@ def _build_status_slide(prs: Presentation, slide_data: dict):
         ["Stage 5 -- Sync", "26/26"],
         ["Stage 6 -- Analysis (19 modules)", "Code complete"],
         ["QC pages (8)", "All 26 sessions"],
-        ["Patching data", "Reviewed"],
+        ["Patching data", "Reviewed, corrected"],
         ["DLC champion model system", "Phases 1-2"],
     ]
     _add_table(
@@ -1515,7 +1515,6 @@ def _build_issues_slide(prs: Presentation, slide_data: dict):
 
     tech_bullets = [
         "CASCADE and FISSA run in separate environments",
-        "Patching modules: review findings of 2026-12-25 not fixed in src/",
         "NWB export: stub only -- no data on DANDI",
         "Stale champion model checklist in PLAN.md",
     ]

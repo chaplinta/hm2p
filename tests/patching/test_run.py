@@ -16,12 +16,14 @@ from hm2p.patching.run import (
     _build_ephys_data,
     _build_morph_data,
     _extract_active_features,
+    cell_folders,
     load_metadata,
     process_cell,
     run_pca_analysis,
     run_pipeline,
     run_statistics,
 )
+from hm2p.patching.spike_features import Spike
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -103,6 +105,20 @@ class TestLoadMetadata:
         with pytest.raises(FileNotFoundError, match="cells.csv"):
             load_metadata(tmp_config)
 
+    def test_dates_stay_text_and_latin1_is_read(self, tmp_config: PatchConfig):
+        meta = tmp_config.metadata_dir
+        (meta / "animals.csv").write_text(
+            "animal_id,date_slice,date_confocal\nA,220121,220124\nB,211217,\n"
+        )
+        (meta / "cells.csv").write_bytes(
+            "cell_index,animal_id,slice_id,hemisphere,Orientation\n"
+            "1,A,S1,L,58\xb0\n2,A,S1,R,0\xb0\n3,A,S2,L,0\xb0\n4,B,S1,,\n".encode("latin-1")
+        )
+        df = load_metadata(tmp_config)
+        assert df["date_slice"].tolist() == ["220121"] * 3 + ["211217"]
+        assert df["date_confocal"].iloc[0] == "220124"  # not 220124.0
+        assert df["both_hemispheres"].tolist() == [True, True, False, False]
+
     def test_empty_csvs(self, tmp_config: PatchConfig):
         pd.DataFrame({"animal_id": []}).to_csv(
             tmp_config.metadata_dir / "animals.csv", index=False
@@ -161,7 +177,7 @@ class TestBuildEphysData:
         passive_result = MagicMock()
         passive_result.rmp = -64.0
         passive_result.rin = 200.0
-        passive_result.tau = np.array([15.0, 16.0, np.nan])
+        passive_result.tau = 15.5
 
         rheo_result = MagicMock()
         rheo_result.rheo_current = 0.05
@@ -177,8 +193,9 @@ class TestBuildEphysData:
         }
 
         data = _build_ephys_data(protocols)
-        assert data["passive"]["RMP"] == -64.0
+        assert data["passive"]["RMP"] == -65.0  # from the IV recording
         assert data["passive"]["rin"] == 200.0
+        assert data["passive"]["tau"] == 15.5
         assert data["rheobase"] == 0.05
         assert data["max_spike_rate"] == 5.0
         assert data["passive"]["sag"] == pytest.approx(11.0)
@@ -192,6 +209,15 @@ class TestBuildEphysData:
         assert data["passive"]["RMP"] == -65.0
         assert np.isnan(data["rheobase"])
         assert data["max_spike_rate"] == 2.0
+
+    def test_rmp_without_an_iv_recording(self):
+        rheo, passive = MagicMock(rmp=-71.0, rheo_current=50.0), MagicMock(rmp=-64.0)
+        assert _build_ephys_data({"passive": passive, "rheobase": rheo})["passive"]["RMP"] == -71.0
+        assert _build_ephys_data({"passive": passive})["passive"]["RMP"] == -64.0
+
+    def test_sag_that_could_not_be_measured(self):
+        data = _build_ephys_data({"sag": MagicMock(sag_ratio=np.array([np.nan, np.nan]))})
+        assert np.isnan(data["passive"]["sag"])
 
     def test_empty_protocols(self):
         data = _build_ephys_data({})
@@ -208,39 +234,29 @@ class TestExtractActiveFeatures:
     def test_no_rheobase_returns_none(self):
         assert _extract_active_features({}) is None
 
-    def test_no_spikes_returns_none(self):
-        rheo = MagicMock()
-        rheo.spike_counts = np.array([0, 0, 0])
-        assert _extract_active_features({"rheobase": rheo}) is None
-
-    @patch("hm2p.patching.run.extract_spike_features")
-    def test_returns_active_dict(self, mock_esf):
-        mock_esf.return_value = {
-            "min_vm": -70.0,
-            "peak_vm": 30.0,
-            "max_vm_slope": 200.0,
-            "half_vm": -10.0,
-            "amplitude": 90.0,
-            "max_ahp": -75.0,
-            "half_width": 0.8,
-            "spike_time": 100.0,
+    def test_first_spike_of_the_rheobase_step(self):
+        spike = Spike(
+            peak_index=100,
+            threshold_index=90,
+            threshold=-40.0,
+            peak=35.0,
+            trough=-48.0,
+            amplitude=75.0,
+            half_width=1.8,
+            upstroke=150.0,
+            downstroke=-45.0,
+            ahp=8.0,
+        )
+        assert _extract_active_features({"rheobase": MagicMock(first_spike=spike)}) == {
+            "threshold": -40.0,
+            "minVm": -48.0,
+            "peakVm": 35.0,
+            "maxVmSlope": 150.0,
+            "minVmSlope": -45.0,
+            "amplitude": 75.0,
+            "maxAHP": 8.0,
+            "halfWidth": 1.8,
         }
-
-        rheo = MagicMock()
-        rheo.spike_counts = np.array([0, 2, 3])
-        rheo.traces = np.random.randn(4000, 3)
-
-        result = _extract_active_features({"rheobase": rheo})
-        assert result is not None
-        assert result["peakVm"] == 30.0
-        assert result["halfWidth"] == 0.8
-
-    @patch("hm2p.patching.run.extract_spike_features", return_value=None)
-    def test_no_features_returns_none(self, mock_esf):
-        rheo = MagicMock()
-        rheo.spike_counts = np.array([1])
-        rheo.traces = np.random.randn(4000, 1)
-        assert _extract_active_features({"rheobase": rheo}) is None
 
 
 # ---------------------------------------------------------------------------
@@ -259,39 +275,67 @@ class TestBuildMorphData:
         result = _build_morph_data(tmp_path)
         assert result is None
 
-    @patch("hm2p.patching.run.compute_surface_distance")
-    @patch("hm2p.patching.run.compute_sholl")
-    @patch("hm2p.patching.run.compute_tree_stats")
-    @patch("hm2p.patching.run.soma_subtract")
-    @patch("hm2p.patching.run.load_morphology")
-    def test_with_soma_and_apical(
-        self, mock_load, mock_sub, mock_stats, mock_sholl, mock_surf, tmp_path: Path
-    ):
-        nodes = pd.DataFrame(
-            {
-                "id": [1, 2],
-                "type": [1, 3],
-                "x": [0.0, 10.0],
-                "y": [0.0, 5.0],
-                "z": [0.0, 0.0],
-                "radius": [1.0, 0.5],
-                "parent_id": [-1, 1],
-            }
+    def test_from_files(self, tmp_path: Path):
+        """Tracing 100 um below a flat pia, apical up (image y runs down)."""
+        surface = "".join(
+            f"{i + 1} 3 {x} 0 0 1 {i if i else -1}\n" for i, x in enumerate(range(0, 401, 2))
         )
-        edges = np.array([[1, 2]])
-        tree = {"nodes": nodes, "edges": edges}
+        files = {
+            "Soma": "1 1 200 100 20 5 -1\n",
+            "Apical_tree": "1 3 200 100 20 1 -1\n2 3 200 70 20 1 1\n3 3 200 40 20 1 2\n",
+            "Basal1": "1 3 200 100 20 1 -1\n2 3 180 130 20 1 1\n",
+            "Basal2": "1 3 200 100 20 1 -1\n2 3 220 130 20 1 1\n",
+            "Surface": surface,
+        }
+        for name, text in files.items():
+            (tmp_path / f"{name}.swc").write_text(text)
+        out = _build_morph_data(tmp_path)
+        assert out is not None
+        assert out["depth_pial"] == pytest.approx(100.0)
+        assert out["n_basal_trees"] == 2
+        assert out["apical_stats"]["total_length"] == pytest.approx(60.0)
+        assert out["apical_surface_dist"]["dist_superficial"] == pytest.approx(40.0)
+        assert out["basal_surface_dist"]["dist_deep"] == pytest.approx(130.0)
+        assert out["basal_stats"]["max_path_length"] == pytest.approx(np.hypot(20, 30))
+        # Sholl circles are centred on the soma and given as radii.
+        assert out["basal_sholl"] == {"peak_crossings": 2, "peak_distance": 1.0}
+        assert out["apical_sholl"]["peak_crossings"] == 1
 
-        mock_load.return_value = {"soma": tree, "apical": tree}
-        mock_sub.return_value = {"soma": tree, "apical": tree}
-        mock_stats.return_value = {"total_length": 100.0}
-        mock_sholl.return_value = np.array([0, 3, 5, 2, 1])
-        # No surface — surface_dist shouldn't be called
+    def test_without_surface_or_dendrites(self, tmp_path: Path):
+        (tmp_path / "Soma.swc").write_text("1 1 0 0 0 5 -1\n")
+        out = _build_morph_data(tmp_path)
+        assert out is not None
+        assert "depth_pial" not in out
+        assert out["apical_stats"] == {} and out["basal_sholl"] == {}
 
-        result = _build_morph_data(tmp_path)
-        assert result is not None
-        assert result["apical_stats"]["total_length"] == 100.0
-        assert result["apical_sholl"]["peak_crossings"] == 5
-        assert result["n_basal_trees"] == 0  # no Basal*.swc files
+
+# ---------------------------------------------------------------------------
+# cell_folders
+# ---------------------------------------------------------------------------
+
+
+class TestCellFolders:
+    ROW = {
+        "ephys_id": "SW0002 ",
+        "good_morph": 1,
+        "date_slice": "220121",
+        "date_confocal": "220124",
+        "slice_id": "S1",
+        "hemisphere": "L",
+        "cell_slice_id": 2,
+        "both_hemispheres": True,
+    }
+
+    def test_folders(self, tmp_config: PatchConfig):
+        ephys, morph = cell_folders(pd.Series(self.ROW), tmp_config)
+        assert ephys == tmp_config.ephys_dir / "220121" / "SW0002"
+        expected = Path("220124/220121_S1/220121_S1_L/Tracing/Cell2")
+        assert morph == tmp_config.morph_dir / expected
+
+    @pytest.mark.parametrize("ephys_id", ["", " ", np.nan])
+    def test_nothing_recorded(self, tmp_config: PatchConfig, ephys_id: object):
+        row = pd.Series({**self.ROW, "ephys_id": ephys_id, "good_morph": 0})
+        assert cell_folders(row, tmp_config) == (None, None)
 
 
 # ---------------------------------------------------------------------------
@@ -331,6 +375,7 @@ class TestProcessCell:
             {
                 "cell_index": 3,
                 "ephys_id": "e003",
+                "date_slice": "220121",
                 "good_morph": False,
                 "animal_id": "A001",
                 "slice_id": "s1",
@@ -363,7 +408,8 @@ class TestProcessCell:
                 "cell_index": 4,
                 "ephys_id": "",
                 "good_morph": True,
-                "morph_id": "m004",
+                "date_slice": "220121",
+                "date_confocal": "220124",
                 "animal_id": "A002",
                 "slice_id": "s2",
                 "cell_slice_id": "cs4",
@@ -386,6 +432,7 @@ class TestProcessCell:
             {
                 "cell_index": 5,
                 "ephys_id": "e005",
+                "date_slice": "220121",
                 "good_morph": False,
                 "animal_id": "A001",
             }
@@ -403,7 +450,11 @@ class TestProcessCell:
                 "cell_index": 6,
                 "ephys_id": "",
                 "good_morph": True,
-                "morph_id": "m006",
+                "date_slice": "220121",
+                "date_confocal": "220124",
+                "slice_id": "s1",
+                "hemisphere": "L",
+                "cell_slice_id": 1,
                 "animal_id": "A001",
             }
         )
@@ -492,6 +543,13 @@ class TestRunPipeline:
         saved = pd.read_csv(csv_path)
         assert len(saved) == 1
 
+    @patch("hm2p.patching.run.process_cell")
+    def test_given_cells_without_saving(self, mock_process, tmp_config: PatchConfig):
+        mock_process.return_value = {"cell_index": 7, "animal_id": "A"}
+        some = pd.DataFrame({"cell_index": [7], "animal_id": ["A"]})
+        assert len(run_pipeline(tmp_config, some, save=False)) == 1
+        assert not (tmp_config.analysis_dir / "metrics.csv").exists()
+
 
 # ---------------------------------------------------------------------------
 # run_statistics
@@ -524,59 +582,42 @@ class TestRunStatistics:
 
 
 class TestRunPcaAnalysis:
-    @patch("hm2p.patching.pca", create=True)
-    def test_runs_all_subsets(self, mock_pca_module, tmp_config: PatchConfig):
-        mock_scores = pd.DataFrame({"PC1": [0.1], "PC2": [0.2]})
-        mock_result = MagicMock()
-        mock_result.scores = mock_scores
-        mock_pca_module.run_pca = MagicMock(return_value=mock_result)
+    @staticmethod
+    def _table() -> pd.DataFrame:
+        rng = np.random.default_rng(0)
+        cols = ["ephys_passive_RMP", "ephys_passive_rin", "morph_api_width", "morph_api_len"]
+        df = pd.DataFrame(rng.normal(size=(8, 4)), columns=cols)
+        df.insert(0, "cell_index", range(1, 9))
+        df.insert(1, "cell_type", ["penkpos", "penkneg"] * 4)
+        df.loc[2, "morph_api_width"] = np.nan
+        return df
 
-        metrics_df = pd.DataFrame(
-            {
-                "ephys_passive_RMP": [-65.0],
-                "morph_soma_area": [150.0],
-            }
-        )
+    def test_scores_keep_the_cell_they_belong_to(self, tmp_config: PatchConfig):
+        run_pca_analysis(self._table(), tmp_config)
+        out = tmp_config.analysis_dir / "pca"
+        ephys = pd.read_csv(out / "pca_ephys.csv")
+        assert ephys["cell_index"].tolist() == list(range(1, 9))
+        combined = pd.read_csv(out / "pca_all.csv")
+        assert combined["cell_index"].tolist() == [1, 2, 4, 5, 6, 7, 8]
+        assert {"cell_type", "PC1"} <= set(combined.columns)
+        loadings = pd.read_csv(out / "pca_all_loadings.csv")
+        assert "morph_api_len" not in set(loadings["metric"])  # follows the imaged range
+        assert set(loadings["metric"]) == {
+            "ephys_passive_RMP",
+            "ephys_passive_rin",
+            "morph_api_width",
+        }
+        variance = pd.read_csv(out / "pca_ephys_variance.csv")
+        assert variance["explained_variance"].sum() == pytest.approx(1.0)
 
-        with patch.dict(
-            "sys.modules",
-            {"hm2p.patching.pca": mock_pca_module},
-        ):
-            run_pca_analysis(metrics_df, tmp_config)
+    def test_a_subset_without_data_does_not_stop_the_others(self, tmp_config: PatchConfig):
+        table = self._table()
+        table["morph_api_width"] = np.nan
+        run_pca_analysis(table, tmp_config)
+        out = tmp_config.analysis_dir / "pca"
+        assert (out / "pca_ephys.csv").exists()
+        assert not (out / "pca_morph.csv").exists()
 
-        pca_dir = tmp_config.analysis_dir / "pca"
-        assert (pca_dir / "pca_ephys.csv").exists()
-        assert (pca_dir / "pca_morph.csv").exists()
-        assert (pca_dir / "pca_all.csv").exists()
-        assert mock_pca_module.run_pca.call_count == 3
-
-    @patch("hm2p.patching.pca", create=True)
-    def test_one_subset_failure_doesnt_stop_others(self, mock_pca_module, tmp_config: PatchConfig):
-        ok_scores = pd.DataFrame({"PC1": [0.1]})
-        ok_result = MagicMock()
-        ok_result.scores = ok_scores
-
-        def side_effect(df, metric_cols=None):
-            # Fail when ONLY morph columns are passed (not the "all" subset)
-            if metric_cols and all(c.startswith("morph_") for c in metric_cols):
-                raise ValueError("not enough data")
-            return ok_result
-
-        mock_pca_module.run_pca = MagicMock(side_effect=side_effect)
-        metrics_df = pd.DataFrame(
-            {
-                "ephys_passive_RMP": [-65.0],
-                "morph_soma_area": [150.0],
-            }
-        )
-
-        with patch.dict(
-            "sys.modules",
-            {"hm2p.patching.pca": mock_pca_module},
-        ):
-            run_pca_analysis(metrics_df, tmp_config)
-
-        pca_dir = tmp_config.analysis_dir / "pca"
-        assert (pca_dir / "pca_ephys.csv").exists()
-        assert not (pca_dir / "pca_morph.csv").exists()  # failed
-        assert (pca_dir / "pca_all.csv").exists()
+    def test_missing_columns_are_skipped(self, tmp_config: PatchConfig):
+        run_pca_analysis(self._table().filter(regex="cell|ephys"), tmp_config)
+        assert not (tmp_config.analysis_dir / "pca" / "pca_morph.csv").exists()

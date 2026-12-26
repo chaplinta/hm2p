@@ -44,7 +44,9 @@ class PatchConfig(BaseSettings):
 
     metadata_dir: Path = Field(..., description="Directory containing animals.csv and cells.csv")
     morph_dir: Path = Field(..., description="Root directory for confocal morphology data")
-    ephys_dir: Path = Field(..., description="Root directory for WaveSurfer H5 ephys files")
+    ephys_dir: Path = Field(
+        ..., description="Root of the WaveSurfer H5 files: <ephys_dir>/<date_slice>/<ephys_id>/"
+    )
     processed_dir: Path = Field(..., description="Directory for intermediate processed outputs")
     analysis_dir: Path = Field(
         ..., description="Directory for final analysis outputs (metrics, plots)"

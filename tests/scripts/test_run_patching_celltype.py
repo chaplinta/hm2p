@@ -180,7 +180,6 @@ class TestRunAnalysis:
             "classified",
             "enrichment",
             "lr_axis",
-            "reference",
         ):
             assert key in results
 
@@ -214,7 +213,6 @@ class TestWriteOutputs:
             "cluster_permutation.csv",
             "animal_level.csv",
             "lr_classification.csv",
-            "reference_comparison.csv",
             "lr_enrichment.json",
             "lr_axis.json",
             "report.md",
@@ -243,10 +241,12 @@ class TestFormatReport:
     def test_contains_key_sections(self, results: dict) -> None:
         text = rpc.format_report(results)
         assert "# Penk+ vs Penk- cell-type programme" in text
-        assert "Cluster permutation (primary" in text
-        assert "Animal-level paired Wilcoxon" in text
-        assert "descriptive, pseudoreplicated" in text
-        assert "Brennan" in text
+        assert "6 of 6 animals have both cell types" in text
+        assert "Permutation inside the animals with both types (6 used)" in text
+        assert "smallest possible" in text
+        assert "Mann-Whitney over all cells (descriptive)" in text
+        assert "not values from Brennan" in text
+        assert "diff=nan" not in text
         assert "ephys_passive_rin" in text
 
     def test_notes_missing_mixed_model(self, results: dict) -> None:
@@ -302,7 +302,6 @@ class TestDescribeDryRun:
             "classify_lr_rs",
             "enrichment_test",
             "data_driven_lr_axis",
-            "compare_to_reference",
         ):
             assert name in text
         assert "permutations: 7" in text

@@ -7,10 +7,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import stats as scipy_stats
 
 from hm2p.patching import statistics as stats_mod
 from hm2p.patching.statistics import (
-    _animal_level_shuffle,
     _benjamini_hochberg,
     _median_difference,
     _multipletests_fn,
@@ -25,8 +25,10 @@ from hm2p.patching.statistics import (
     mann_whitney_comparison,
     ordered_groups,
     per_animal_differences,
+    permutation_p_value,
     save_stats_summary,
     spearman_correlation,
+    within_animal_labelings,
 )
 
 # ---------------------------------------------------------------------------
@@ -172,7 +174,9 @@ class TestMannWhitneyComparison:
 
     def test_output_columns(self, two_group_df: pd.DataFrame) -> None:
         result = mann_whitney_comparison(two_group_df, ["metric_a"])
-        assert set(result.columns) == {"metric", "statistic", "p_value", "p_fdr", "significant"}
+        assert {"metric", "statistic", "p_value", "p_fdr", "significant", "median_diff"} <= set(
+            result.columns
+        )
 
     def test_nan_metric_handled(self) -> None:
         df = pd.DataFrame(
@@ -562,14 +566,30 @@ class TestPermutationHelpers:
         seen = {tuple(_within_animal_shuffle(is_first, groups, rng)) for _ in range(50)}
         assert len(seen) > 1
 
-    def test_animal_level_shuffle_keeps_animals_together(self) -> None:
-        animal_codes = np.array([0, 0, 1, 1, 2, 2])
-        animal_is_first = np.array([True, False, True])
-        rng = np.random.default_rng(0)
-        permuted = _animal_level_shuffle(animal_codes, animal_is_first, rng)
-        for code in (0, 1, 2):
-            assert len(set(permuted[animal_codes == code])) == 1
-        assert permuted.sum() == 4
+    def test_all_labelings_are_listed_once(self) -> None:
+        is_first = np.array([True, False, False, True, False])
+        groups = [np.array([0, 1, 2]), np.array([3, 4])]
+        labelings, exact = within_animal_labelings(is_first, groups, 100, np.random.default_rng(0))
+        assert exact and labelings.shape == (3 * 2, 5)
+        assert len({tuple(row) for row in labelings}) == 6
+        assert (labelings[:, :3].sum(axis=1) == 1).all()
+        assert (labelings[:, 3:].sum(axis=1) == 1).all()
+        assert any((row == is_first).all() for row in labelings)
+
+    def test_random_labelings_when_there_are_too_many(self) -> None:
+        is_first = np.arange(20) < 10
+        labelings, exact = within_animal_labelings(
+            is_first, [np.arange(20)], 50, np.random.default_rng(0)
+        )
+        assert not exact and labelings.shape == (50, 20)
+        assert (labelings.sum(axis=1) == 10).all()
+
+    def test_p_value(self) -> None:
+        null = np.array([-3.0, -1.0, 0.0, 1.0, 2.0])
+        assert permutation_p_value(2.0, null, exact=True) == (2 / 5, 1 / 5)
+        assert permutation_p_value(2.0, null, exact=False) == (3 / 6, 1 / 6)
+        assert np.isnan(permutation_p_value(np.nan, null, exact=True)).all()
+        assert np.isnan(permutation_p_value(1.0, np.zeros(0), exact=True)).all()
 
 
 # ---------------------------------------------------------------------------
@@ -590,6 +610,62 @@ class TestClusterPermutationComparison:
         assert row["n_animals"] == 6
         assert row["cliffs_delta"] > 0.5
         assert row["cles"] > 0.75
+
+    def test_only_animals_with_both_types_count(self) -> None:
+        """One mixed animal: the test is the exact comparison of its 3 and 6 cells."""
+        df = pd.DataFrame(
+            {
+                "animal_id": ["a"] * 10 + ["b"] * 10 + ["mixed"] * 9,
+                "cell_type": ["penkpos"] * 10
+                + ["penkneg"] * 10
+                + ["penkpos"] * 3
+                + ["penkneg"] * 6,
+                "metric": [*range(10), *range(100, 110), 27.0, 28.0, 29.0, *range(6)],
+            }
+        )
+        row = cluster_permutation_comparison(df, ["metric"], rng=0).iloc[0]
+        assert row["n_animals"] == 3 and row["n_animals_used"] == 1
+        assert row["exact"] and row["n_labelings"] == 84
+        assert row["observed_diff"] == pytest.approx(28.0 - 2.5)  # inside the mixed animal
+        assert row["pooled_diff"] < 0  # the other animals point the other way
+        # Complete separation: only this labeling and its mirror image are as extreme.
+        assert row["observed_delta"] == pytest.approx(1.0)
+        assert row["p_perm"] == pytest.approx(2 / 84)
+        assert row["p_min"] == pytest.approx(2 / 84)
+
+    def test_equals_the_exact_mann_whitney_test_in_one_animal(self) -> None:
+        rng = np.random.default_rng(4)
+        df = pd.DataFrame(
+            {
+                "animal_id": "a",
+                "cell_type": ["penkpos"] * 3 + ["penkneg"] * 6,
+                "metric": rng.normal(size=9),
+            }
+        )
+        row = cluster_permutation_comparison(df, ["metric"]).iloc[0]
+        x = df["metric"].to_numpy()
+        expected = scipy_stats.mannwhitneyu(x[:3], x[3:], method="exact").pvalue
+        assert row["p_perm"] == pytest.approx(expected)
+        assert row["observed_delta"] == pytest.approx(cliffs_delta(x[:3], x[3:]))
+
+    def test_no_animal_with_both_types(self) -> None:
+        df = _make_nested_df(seed=0)
+        df["animal_id"] = df["animal_id"] + df["cell_type"]
+        row = cluster_permutation_comparison(df, ["metric"], rng=0).iloc[0]
+        assert row["n_animals_used"] == 0
+        assert np.isnan([row["observed_diff"], row["observed_delta"], row["p_perm"]]).all()
+        assert np.isfinite(row["pooled_diff"])
+
+    def test_animal_offsets_do_not_matter(self) -> None:
+        df = _make_nested_df(seed=0, effect=2.0)
+        shifted = df.copy()
+        shifted["metric"] += shifted["animal_id"].map(
+            {a: 100.0 * i for i, a in enumerate(df["animal_id"].unique())}
+        )
+        a = cluster_permutation_comparison(df, ["metric"], n_perms=200, rng=3).iloc[0]
+        b = cluster_permutation_comparison(shifted, ["metric"], n_perms=200, rng=3).iloc[0]
+        assert b["observed_diff"] == pytest.approx(a["observed_diff"])
+        assert b["p_perm"] == a["p_perm"]
 
     def test_null_effect_gives_large_p(self) -> None:
         df = _make_nested_df(seed=1, effect=0.0, n_per_type=6)
@@ -616,7 +692,8 @@ class TestClusterPermutationComparison:
             df, ["metric"], n_perms=500, rng=0, within_animal=False
         )
         assert out.iloc[0]["observed_diff"] > 3.0
-        assert out.iloc[0]["p_perm"] < 0.15  # only C(6,3)=20 distinct animal splits
+        assert out.iloc[0]["n_labelings"] == 20  # C(6, 3)
+        assert out.iloc[0]["p_perm"] == pytest.approx(2 / 20)  # and its mirror image
         assert not bool(out.iloc[0]["within_animal"])
 
     def test_columns_present(self) -> None:
@@ -791,21 +868,6 @@ class TestAnimalLevelComparison:
             animal_level_comparison(_make_nested_df(), [])
 
 
-class TestClusterPermutationDegenerateNull:
-    def test_all_nan_null_gives_nan_p(self, monkeypatch) -> None:
-        """Defensive path: if no permutation yields a finite statistic, p is NaN."""
-        df = _make_nested_df(seed=0, effect=2.0)
-        monkeypatch.setattr(
-            stats_mod,
-            "_within_animal_shuffle",
-            lambda is_first, groups, rng: np.ones_like(is_first, dtype=bool),
-        )
-        out = cluster_permutation_comparison(df, ["metric"], n_perms=10, rng=0)
-        assert np.isfinite(out.iloc[0]["observed_diff"])
-        assert np.isnan(out.iloc[0]["p_perm"])
-        assert np.isnan(out.iloc[0]["null_sd"])
-
-
 def test_cluster_permutation_between_animal_has_p_floor() -> None:
     """Animal-level shuffling with one mixed mouse cannot give p below 1/n_assignments."""
     import numpy as np
@@ -838,8 +900,53 @@ def test_cluster_permutation_between_animal_has_p_floor() -> None:
         df, ["m"], n_perms=3000, within_animal=False, rng=np.random.default_rng(1)
     )
     row = out.iloc[0]
-    assert row["n_mixed_animals"] == 1
-    assert "observed_diff_animal_labels" in out.columns
-    # 6 animals, 2 labelled penkneg -> C(6,2)=15 assignments; the observed one is
-    # among them, so p cannot be smaller than about 1/15
-    assert row["p_perm"] >= 1 / 15 - 0.02
+    # The mixed animal takes the label of its majority: 4 against 2 animals.
+    assert row["n_animals_used"] == 6
+    assert row["n_labelings"] == 15 and row["exact"]
+    assert row["p_perm"] >= 1 / 15
+    assert row["p_min"] >= 1 / 15
+
+
+def test_between_animals_leaves_out_a_tie() -> None:
+    """An animal with as many cells of each type has no majority label."""
+    df = pd.DataFrame(
+        {
+            "animal_id": ["a", "b", "c", "tie", "tie"],
+            "cell_type": ["penkpos", "penkpos", "penkneg", "penkpos", "penkneg"],
+            "metric": [1.0, 2.0, 5.0, 3.0, 4.0],
+        }
+    )
+    row = cluster_permutation_comparison(df, ["metric"], within_animal=False).iloc[0]
+    assert row["n_animals"] == 4 and row["n_animals_used"] == 3
+    assert row["observed_diff"] == pytest.approx(1.5 - 5.0)
+
+
+def test_between_animals_with_one_label() -> None:
+    df = pd.DataFrame(
+        {
+            "animal_id": ["a", "a", "a", "b"],
+            "cell_type": ["penkpos", "penkpos", "penkneg", "penkpos"],
+            "metric": [1.0, 2.0, 3.0, 4.0],
+        }
+    )
+    row = cluster_permutation_comparison(df, ["metric"], within_animal=False).iloc[0]
+    assert np.isnan(row["p_perm"])
+
+
+def test_five_animals_are_too_few_for_the_paired_test() -> None:
+    """With five pairs the smallest two-sided p is 0.0625, so none is given."""
+    df = _make_nested_df(seed=0, effect=5.0, n_animals=5)
+    assert np.isnan(animal_level_comparison(df, ["metric"]).iloc[0]["p_value"])
+
+
+def test_mann_whitney_reports_group_medians_and_sign() -> None:
+    df = pd.DataFrame(
+        {
+            "cell_type": ["penkneg"] * 3 + ["penkpos"] * 3,
+            "metric": [1.0, 2.0, 3.0, 11.0, 12.0, 13.0],
+        }
+    )
+    row = mann_whitney_comparison(df, ["metric"]).iloc[0]
+    assert row["median_diff"] == pytest.approx(10.0)  # penkpos - penkneg
+    assert row["statistic"] == 9.0  # U of penkpos
+    assert (row["n_penkpos"], row["n_penkneg"]) == (3, 3)

@@ -1,269 +1,98 @@
-"""Tests for hm2p.patching.spike_features.
-
-Uses synthetic action potential waveforms — never real data files.
-"""
+"""Tests for hm2p.patching.spike_features on spikes of known shape."""
 
 from __future__ import annotations
 
 import numpy as np
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
-# ---------------------------------------------------------------------------
-# Helpers: synthetic spike generation
-# ---------------------------------------------------------------------------
+from hm2p.patching.spike_features import measure_spikes
 
-
-def _make_synthetic_spike_trace(
-    sr: int = 20_000,
-    duration_ms: float = 200.0,
-    rmp: float = -70.0,
-    peak: float = 40.0,
-    ahp: float = -80.0,
-    spike_time_ms: float = 50.0,
-    spike_width_ms: float = 1.0,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Create a minimal synthetic trace containing one action potential.
-
-    The AP is modelled as a triangular rise/fall with an AHP undershoot,
-    sitting on a flat baseline at ``rmp``.
-
-    Returns (time_ms, voltage_mV).
-    """
-    n_samples = int(sr * duration_ms / 1000.0)
-    time_ms = np.linspace(0, duration_ms, n_samples)
-    voltage = np.full(n_samples, rmp)
-
-    # Spike peak
-    spike_idx = int(spike_time_ms / duration_ms * n_samples)
-    half_width_samples = int(spike_width_ms / 1000.0 * sr / 2)
-    ahp_samples = int(2.0 / 1000.0 * sr)  # 2ms AHP
-
-    # Rising phase
-    rise_start = max(0, spike_idx - half_width_samples)
-    for i in range(rise_start, spike_idx):
-        frac = (i - rise_start) / max(1, spike_idx - rise_start)
-        voltage[i] = rmp + frac * (peak - rmp)
-
-    # Peak
-    voltage[spike_idx] = peak
-
-    # Falling phase to AHP
-    fall_end = min(n_samples - 1, spike_idx + half_width_samples)
-    for i in range(spike_idx + 1, fall_end + 1):
-        frac = (i - spike_idx) / max(1, fall_end - spike_idx)
-        voltage[i] = peak + frac * (ahp - peak)
-
-    # AHP recovery
-    ahp_end = min(n_samples - 1, fall_end + ahp_samples)
-    for i in range(fall_end + 1, ahp_end + 1):
-        frac = (i - fall_end) / max(1, ahp_end - fall_end)
-        voltage[i] = ahp + frac * (rmp - ahp)
-
-    return time_ms, voltage
+SR = 20_000.0
 
 
-def _make_two_spike_trace(
-    sr: int = 20_000,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Create a trace with two spikes for testing spike_index selection."""
-    duration_ms = 300.0
-    n_samples = int(sr * duration_ms / 1000.0)
-    time_ms = np.linspace(0, duration_ms, n_samples)
-    voltage = np.full(n_samples, -70.0)
-
-    for spike_time_ms in [80.0, 150.0]:
-        spike_idx = int(spike_time_ms / duration_ms * n_samples)
-        hw = int(0.5 / 1000.0 * sr)
-        ahp_s = int(2.0 / 1000.0 * sr)
-        rise_start = max(0, spike_idx - hw)
-        for i in range(rise_start, spike_idx):
-            frac = (i - rise_start) / max(1, spike_idx - rise_start)
-            voltage[i] = -70.0 + frac * 110.0
-        voltage[spike_idx] = 40.0
-        fall_end = min(n_samples - 1, spike_idx + hw)
-        for i in range(spike_idx + 1, fall_end + 1):
-            frac = (i - spike_idx) / max(1, fall_end - spike_idx)
-            voltage[i] = 40.0 + frac * (-80.0 - 40.0)
-        ahp_end = min(n_samples - 1, fall_end + ahp_s)
-        for i in range(fall_end + 1, ahp_end + 1):
-            frac = (i - fall_end) / max(1, ahp_end - fall_end)
-            voltage[i] = -80.0 + frac * 10.0
-
-    return time_ms, voltage
+def add_spike(
+    v: np.ndarray,
+    at_s: float,
+    base: float = -40.0,
+    peak: float = 30.0,
+    trough: float = -50.0,
+    rise_ms: float = 0.5,
+    fall_ms: float = 2.0,
+) -> None:
+    """Write a triangular spike into *v*: base -> peak -> trough -> back to the trace."""
+    start = int(round(at_s * SR))
+    rise, fall = int(rise_ms * SR / 1000), int(fall_ms * SR / 1000)
+    v[start : start + rise + 1] = np.linspace(base, peak, rise + 1)
+    v[start + rise : start + rise + fall + 1] = np.linspace(peak, trough, fall + 1)
+    back = int(0.003 * SR)
+    tail = slice(start + rise + fall, start + rise + fall + back + 1)
+    v[tail] = np.linspace(trough, base, back + 1)
 
 
-# ---------------------------------------------------------------------------
-# Tests for extract_waveform
-# ---------------------------------------------------------------------------
+def trace(duration_s: float = 0.5, base: float = -40.0) -> np.ndarray:
+    return np.full(int(duration_s * SR), base)
 
 
-class TestExtractWaveform:
-    """Tests for extract_waveform."""
-
-    def test_basic_window(self):
-        from hm2p.patching.spike_features import extract_waveform
-
-        sr = 20_000
-        trace = np.zeros(10_000)
-        spike_idx = 5000
-        trace[spike_idx] = 40.0
-
-        time_ms, voltage = extract_waveform(trace, spike_idx, sr=sr)
-
-        # pre=7ms, post=20ms at 20kHz: 140 + 400 + 1 = 541 samples
-        expected_len = int(7.0 * 20) + int(20.0 * 20) + 1
-        assert len(time_ms) == expected_len
-        assert len(voltage) == expected_len
-        assert time_ms[0] == pytest.approx(-7.0, abs=0.1)
-        assert time_ms[-1] == pytest.approx(20.0, abs=0.1)
-
-    def test_spike_in_window(self):
-        from hm2p.patching.spike_features import extract_waveform
-
-        trace = np.zeros(10_000)
-        spike_idx = 5000
-        trace[spike_idx] = 40.0
-        time_ms, voltage = extract_waveform(trace, spike_idx, sr=20_000)
-
-        # The spike peak should be at time ~0
-        peak_idx = np.argmax(voltage)
-        assert time_ms[peak_idx] == pytest.approx(0.0, abs=0.2)
-        assert voltage[peak_idx] == pytest.approx(40.0)
-
-    def test_custom_window(self):
-        from hm2p.patching.spike_features import extract_waveform
-
-        trace = np.ones(20_000) * -65.0
-        spike_idx = 10_000
-        time_ms, voltage = extract_waveform(trace, spike_idx, sr=20_000, pre_ms=5.0, post_ms=10.0)
-        expected_len = int(5.0 * 20) + int(10.0 * 20) + 1
-        assert len(time_ms) == expected_len
-
-    def test_raises_on_early_spike(self):
-        from hm2p.patching.spike_features import extract_waveform
-
-        trace = np.zeros(10_000)
-        with pytest.raises(ValueError, match="starts before trace"):
-            extract_waveform(trace, spike_time_idx=10, sr=20_000, pre_ms=7.0)
-
-    def test_raises_on_late_spike(self):
-        from hm2p.patching.spike_features import extract_waveform
-
-        trace = np.zeros(10_000)
-        with pytest.raises(ValueError, match="extends beyond trace"):
-            extract_waveform(trace, spike_time_idx=9999, sr=20_000, post_ms=20.0)
+def test_known_shape() -> None:
+    v = trace()
+    add_spike(v, 0.1)
+    (s,) = measure_spikes(v, SR)
+    assert s.peak == pytest.approx(30.0)
+    assert s.peak_index == pytest.approx(0.1005 * SR, abs=1)
+    assert s.threshold == pytest.approx(-40.0, abs=3.6)  # within one sample of the foot
+    assert s.trough == pytest.approx(-50.0)
+    assert s.amplitude == pytest.approx(s.peak - s.threshold)
+    assert s.ahp == pytest.approx(s.threshold - s.trough)
+    # half-way up the rise (0.25 ms) to half-way down to threshold level
+    half = (s.peak + s.threshold) / 2
+    expected = (30 - half) / 70 * 0.5 + (30 - half) / 80 * 2.0
+    assert s.half_width == pytest.approx(expected, abs=0.01)
+    assert s.upstroke == pytest.approx(140.0, rel=0.02)  # 70 mV in 0.5 ms
+    assert s.downstroke == pytest.approx(-40.0, rel=0.02)  # 80 mV in 2 ms
 
 
-# ---------------------------------------------------------------------------
-# Tests for extract_spike_features
-# ---------------------------------------------------------------------------
+def test_no_spike() -> None:
+    assert measure_spikes(trace(), SR) == []
+    assert measure_spikes(np.zeros(0), SR) == []
 
 
-class TestExtractSpikeFeatures:
-    """Tests for extract_spike_features (requires eFEL)."""
-
-    @pytest.fixture(autouse=True)
-    def _check_efel(self):
-        """Skip if eFEL is not installed."""
-        pytest.importorskip("efel")
-
-    def test_single_spike_features(self):
-        from hm2p.patching.spike_features import extract_spike_features
-
-        time_ms, voltage = _make_synthetic_spike_trace(
-            sr=20_000, peak=40.0, rmp=-70.0, ahp=-80.0, spike_time_ms=50.0
-        )
-
-        result = extract_spike_features(
-            voltage, time_ms, stim_start=10.0, stim_end=190.0, spike_index=0
-        )
-
-        assert result is not None
-        assert "peak_vm" in result
-        assert "amplitude" in result
-        assert "half_width" in result
-        assert "spike_time" in result
-        # Peak should be near +40 mV
-        assert result["peak_vm"] > 20.0
-        # Amplitude should be positive
-        assert result["amplitude"] > 0
-
-    def test_no_spike_returns_none(self):
-        from hm2p.patching.spike_features import extract_spike_features
-
-        time_ms = np.linspace(0, 200, 4000)
-        voltage = np.full_like(time_ms, -70.0)
-
-        result = extract_spike_features(voltage, time_ms, stim_start=10.0, stim_end=190.0)
-        assert result is None
-
-    def test_spike_index_fallback(self):
-        """If spike_index > n_spikes, should fall back to first spike."""
-        from hm2p.patching.spike_features import extract_spike_features
-
-        time_ms, voltage = _make_synthetic_spike_trace(spike_time_ms=50.0)
-
-        result = extract_spike_features(
-            voltage, time_ms, stim_start=10.0, stim_end=190.0, spike_index=5
-        )
-
-        # Should still return features (fell back to first spike)
-        assert result is not None
-        assert result["peak_vm"] > 0
-
-    def test_two_spikes_selects_second(self):
-        """With spike_index=1, should select the 2nd spike."""
-        from hm2p.patching.spike_features import extract_spike_features
-
-        time_ms, voltage = _make_two_spike_trace()
-
-        result = extract_spike_features(
-            voltage, time_ms, stim_start=10.0, stim_end=290.0, spike_index=1
-        )
-
-        assert result is not None
-        # Second spike is at ~150ms
-        assert result["spike_time"] > 100.0
-
-    def test_result_keys(self):
-        from hm2p.patching.spike_features import extract_spike_features
-
-        time_ms, voltage = _make_synthetic_spike_trace()
-        result = extract_spike_features(
-            voltage, time_ms, stim_start=10.0, stim_end=190.0, spike_index=0
-        )
-
-        expected_keys = {
-            "min_vm",
-            "peak_vm",
-            "max_vm_slope",
-            "half_vm",
-            "amplitude",
-            "max_ahp",
-            "half_width",
-            "spike_time",
-        }
-        assert result is not None
-        assert set(result.keys()) == expected_keys
+def test_ahp_does_not_depend_on_the_next_spike_interval() -> None:
+    """The trough window is fixed, so slower firing does not deepen it."""
+    slow, fast = trace(), trace()
+    for v, gap in ((slow, 0.2), (fast, 0.03)):
+        add_spike(v, 0.05)
+        add_spike(v, 0.05 + gap)
+        v[int(0.069 * SR) : int(0.075 * SR)] = -60.0  # a later dip, after the window
+    assert measure_spikes(slow, SR)[0].ahp == pytest.approx(measure_spikes(fast, SR)[0].ahp)
+    assert measure_spikes(slow, SR)[0].trough == pytest.approx(-50.0)
 
 
-class TestExtractSpikeFeaturesImportError:
-    """Test ImportError handling when eFEL is not installed."""
+def test_trough_stops_before_the_next_spike() -> None:
+    v = trace()
+    add_spike(v, 0.10)
+    add_spike(v, 0.106, trough=-70.0)
+    first, second = measure_spikes(v, SR)
+    assert first.trough == pytest.approx(-50.0)
+    assert second.trough == pytest.approx(-70.0)
 
-    def test_import_error_message(self, monkeypatch):
-        """Verify helpful error message when eFEL is missing."""
-        import builtins
 
-        real_import = builtins.__import__
+def test_spike_at_the_end_of_the_segment() -> None:
+    v = trace(0.11)
+    v[int(0.109 * SR) :] = np.linspace(-40, 30, v.size - int(0.109 * SR))
+    v[-1] = 0.0  # just past the peak
+    (s,) = measure_spikes(v, SR)
+    assert np.isfinite([s.half_width, s.trough, s.downstroke]).all()
 
-        def mock_import(name, *args, **kwargs):
-            if name == "efel":
-                raise ImportError("No module named 'efel'")
-            return real_import(name, *args, **kwargs)
 
-        # Need to reload the module to trigger the import
-        import hm2p.patching.spike_features as sf_mod
-
-        monkeypatch.setattr(builtins, "__import__", mock_import)
-        with pytest.raises(ImportError, match="pip install efel"):
-            sf_mod.extract_spike_features(np.zeros(100), np.linspace(0, 10, 100), 1.0, 9.0)
+@settings(max_examples=30, deadline=None)
+@given(shift=st.floats(-15, 15), rise=st.sampled_from([0.4, 0.5, 0.8]))
+def test_shape_is_independent_of_a_voltage_offset(shift: float, rise: float) -> None:
+    a, b = trace(), trace(base=-40.0 + shift)
+    add_spike(a, 0.1, rise_ms=rise)
+    add_spike(b, 0.1, base=-40.0 + shift, peak=30.0 + shift, trough=-50.0 + shift, rise_ms=rise)
+    (x,), (y,) = measure_spikes(a, SR), measure_spikes(b, SR)
+    assert y.amplitude == pytest.approx(x.amplitude)
+    assert y.half_width == pytest.approx(x.half_width)
+    assert y.ahp == pytest.approx(x.ahp)

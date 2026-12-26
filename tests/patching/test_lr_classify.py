@@ -2,8 +2,7 @@
 
 All data are synthetic. "LR-like" cells are given high input resistance, low
 rheobase, narrow spikes and high maximum spike counts; "RS-like" cells the
-opposite, following Brennan et al. 2020 (Cell Reports 30:1598-1612,
-doi:10.1016/j.celrep.2019.12.093).
+opposite.
 """
 
 from __future__ import annotations
@@ -14,22 +13,17 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from hm2p.patching import lr_classify as lr_mod
 from hm2p.patching.lr_classify import (
     AMBIGUOUS_CLASS,
-    BRENNAN_2020_REFERENCE,
     LR_CLASS,
     LR_CRITERIA,
     RS_CLASS,
     LRCriteria,
-    ReferenceRanges,
     _criterion_met,
     _interspike_intervals,
     _lr_fraction,
-    adaptation_from_efel,
     adaptation_index,
     classify_lr_rs,
-    compare_to_reference,
     data_driven_lr_axis,
     enrichment_test,
     first_spike_latency_s,
@@ -89,16 +83,14 @@ def patching_df() -> pd.DataFrame:
 class TestCriteria:
     def test_default_rules_shape(self) -> None:
         rules = LR_CRITERIA.rules()
-        assert len(rules) == 5
-        names = [r[0] for r in rules]
-        assert names == ["rin", "rheobase", "half_width", "adaptation", "max_spikes"]
+        assert [r[0] for r in rules] == ["rin", "rheobase", "half_width", "max_spikes"]
         assert all(r[2] in ("gt", "lt") for r in rules)
 
     def test_documented_default_thresholds(self) -> None:
         assert LR_CRITERIA.rin_min_mohm == 150.0
         assert LR_CRITERIA.rheobase_max_pa == 100.0
         assert LR_CRITERIA.half_width_max_ms == 2.0
-        assert LR_CRITERIA.adaptation_index_max == 0.3
+        assert LR_CRITERIA.adaptation_index_max is None
         assert LR_CRITERIA.max_spikes_min == 15.0
         assert "Brennan" in LR_CRITERIA.source
 
@@ -112,11 +104,6 @@ class TestCriteria:
     def test_with_thresholds_unknown_field_raises(self) -> None:
         with pytest.raises(TypeError):
             with_thresholds(not_a_field=1.0)
-
-    def test_reference_ranges_default_is_empty(self) -> None:
-        empty = ReferenceRanges()
-        assert empty.ranges == {}
-        assert empty.source == ""
 
 
 class TestCriterionMet:
@@ -164,7 +151,7 @@ class TestClassifyLrRs:
         assert out.loc[out["cell_type"] == "penkneg", "lr_score"].eq(0).all()
         assert out.loc[out["cell_type"] == "penkpos", "lr_fraction_met"].eq(1.0).all()
 
-    def test_adaptation_column_used_when_present(self) -> None:
+    def test_adaptation_counts_only_with_a_threshold(self) -> None:
         df = pd.DataFrame(
             {
                 "ephys_passive_rin": [300.0],
@@ -174,7 +161,8 @@ class TestClassifyLrRs:
                 "adaptation_index": [0.05],
             }
         )
-        out = classify_lr_rs(df)
+        assert classify_lr_rs(df).loc[0, "lr_n_evaluable"] == 4  # no default threshold
+        out = classify_lr_rs(df, with_thresholds(adaptation_index_max=0.1))
         assert out.loc[0, "lr_n_evaluable"] == 5
         assert out.loc[0, "lr_score"] == 5
 
@@ -327,26 +315,6 @@ class TestAdaptationRatio:
 
     def test_zero_first_isi_is_nan(self) -> None:
         assert np.isnan(spike_frequency_adaptation_ratio([0.0, 0.0, 0.5]))
-
-
-class TestAdaptationFromEfel:
-    def test_reads_mean_of_array(self) -> None:
-        assert adaptation_from_efel({"adaptation_index2": [0.1, 0.3]}) == pytest.approx(0.2)
-
-    def test_scalar_value(self) -> None:
-        assert adaptation_from_efel({"adaptation_index2": 0.25}) == pytest.approx(0.25)
-
-    def test_missing_key_is_nan(self) -> None:
-        assert np.isnan(adaptation_from_efel({}))
-
-    def test_none_value_is_nan(self) -> None:
-        assert np.isnan(adaptation_from_efel({"adaptation_index2": None}))
-
-    def test_all_nan_is_nan(self) -> None:
-        assert np.isnan(adaptation_from_efel({"adaptation_index2": [np.nan, np.nan]}))
-
-    def test_empty_array_is_nan(self) -> None:
-        assert np.isnan(adaptation_from_efel({"adaptation_index2": []}))
 
 
 # ---------------------------------------------------------------------------
@@ -502,69 +470,39 @@ class TestEnrichmentTest:
         assert 0 < out["p_perm"] <= 1
 
 
-# ---------------------------------------------------------------------------
-# compare_to_reference
-# ---------------------------------------------------------------------------
+class TestEnrichmentDesign:
+    def test_only_the_mixed_animal_is_tested(self) -> None:
+        """Animals with one cell type cannot make the test significant."""
+        df = pd.DataFrame(
+            {
+                "lr_class": [LR_CLASS] * 10 + [RS_CLASS] * 10 + [LR_CLASS, RS_CLASS] * 2,
+                "cell_type": ["penkpos"] * 10
+                + ["penkneg"] * 10
+                + ["penkpos"] * 2
+                + ["penkneg"] * 2,
+                "animal_id": ["a"] * 10 + ["b"] * 10 + ["mixed"] * 4,
+            }
+        )
+        out = enrichment_test(df, rng=0)
+        assert out["pooled_diff"] == pytest.approx(11 / 12 - 1 / 12)
+        assert out["fisher_p_descriptive"] < 0.001
+        assert out["n_animals_used"] == 1
+        assert out["observed_diff"] == pytest.approx(0.0)
+        assert out["p_perm"] == pytest.approx(1.0)
+        assert out["exact"] and out["n_labelings"] == 6
+        assert out["p_min"] == pytest.approx(2 / 6)
 
-
-class TestCompareToReference:
-    def test_default_reference_flags_lr_group(self, patching_df: pd.DataFrame) -> None:
-        out = compare_to_reference(patching_df)
-        rin = out[out["metric"] == "ephys_passive_rin"].set_index("group")
-        assert rin.loc["penkpos", "verdict"] == LR_CLASS
-        assert rin.loc["penkneg", "verdict"] == RS_CLASS
-
-    def test_columns_and_row_count(self, patching_df: pd.DataFrame) -> None:
-        out = compare_to_reference(patching_df)
-        expected_metrics = {
-            m for m in BRENNAN_2020_REFERENCE.ranges[LR_CLASS] if m in patching_df.columns
-        }
-        assert set(out["metric"]) == expected_metrics
-        assert len(out) == 2 * len(expected_metrics)
-        for col in ("n", "median", "lr_low", "rs_high", "in_lr_range", "in_rs_range", "verdict"):
-            assert col in out.columns
-
-    def test_overlapping_ranges_give_both(self) -> None:
-        df = pd.DataFrame({"cell_type": ["penkpos", "penkpos"], "m": [1.0, 1.0]})
-        ref = {LR_CLASS: {"m": (0.0, 2.0)}, RS_CLASS: {"m": (0.5, 3.0)}}
-        out = compare_to_reference(df, reference=ref)
-        assert out.loc[0, "verdict"] == "both"
-
-    def test_value_outside_both_ranges(self) -> None:
-        df = pd.DataFrame({"cell_type": ["penkpos"], "m": [99.0]})
-        ref = {LR_CLASS: {"m": (0.0, 2.0)}, RS_CLASS: {"m": (2.0, 3.0)}}
-        out = compare_to_reference(df, reference=ref)
-        assert out.loc[0, "verdict"] == "neither"
-
-    def test_reference_ranges_object_accepted(self) -> None:
-        df = pd.DataFrame({"cell_type": ["penkpos"], "m": [1.0]})
-        ref = ReferenceRanges(ranges={LR_CLASS: {"m": (0.0, 2.0)}}, source="synthetic")
-        out = compare_to_reference(df, reference=ref)
-        assert out.loc[0, "verdict"] == LR_CLASS
-
-    def test_metric_cols_filter(self, patching_df: pd.DataFrame) -> None:
-        out = compare_to_reference(patching_df, metric_cols=["ephys_passive_rin", "absent"])
-        assert set(out["metric"]) == {"ephys_passive_rin"}
-
-    def test_all_nan_group_median_is_nan(self) -> None:
-        df = pd.DataFrame({"cell_type": ["penkpos"], "ephys_passive_rin": [np.nan]})
-        out = compare_to_reference(df)
-        assert np.isnan(out.loc[0, "median"])
-        assert out.loc[0, "verdict"] == "neither"
-
-    def test_missing_group_col_raises(self, patching_df: pd.DataFrame) -> None:
-        with pytest.raises(ValueError, match="group_col"):
-            compare_to_reference(patching_df.drop(columns=["cell_type"]))
-
-    def test_no_reference_metrics_present_raises(self) -> None:
-        df = pd.DataFrame({"cell_type": ["penkpos"], "other": [1.0]})
-        with pytest.raises(ValueError, match="no reference metric columns"):
-            compare_to_reference(df)
-
-    def test_reference_source_is_cited_and_caveated(self) -> None:
-        assert "Brennan" in BRENNAN_2020_REFERENCE.source
-        assert "10.1016/j.celrep.2019.12.093" in BRENNAN_2020_REFERENCE.source
-        assert "UNVERIFIED" in BRENNAN_2020_REFERENCE.source
+    def test_no_mixed_animal(self) -> None:
+        df = pd.DataFrame(
+            {
+                "lr_class": [LR_CLASS, RS_CLASS],
+                "cell_type": ["penkpos", "penkneg"],
+                "animal_id": ["a", "b"],
+            }
+        )
+        out = enrichment_test(df, rng=0)
+        assert out["n_animals_used"] == 0
+        assert np.isnan([out["observed_diff"], out["p_perm"], out["null_median"]]).all()
 
     def test_criteria_dataclass_is_frozen(self) -> None:
         from dataclasses import FrozenInstanceError
@@ -572,13 +510,5 @@ class TestCompareToReference:
         with pytest.raises(FrozenInstanceError):
             LRCriteria().rin_min_mohm = 1.0  # type: ignore[misc]
 
-
-class TestEnrichmentDegenerateNull:
-    def test_nan_fractions_give_nan_p(self, patching_df: pd.DataFrame, monkeypatch) -> None:
-        """Defensive path: undefined LR fractions propagate as NaN, not an error."""
-        classified = classify_lr_rs(patching_df)
-        monkeypatch.setattr(lr_mod, "_lr_fraction", lambda is_lr, is_group: float("nan"))
-        out = enrichment_test(classified, n_perms=10, rng=0)
-        assert np.isnan(out["observed_diff"])
-        assert np.isnan(out["p_perm"])
-        assert np.isnan(out["null_median"])
+    def test_thresholds_are_not_presented_as_published(self) -> None:
+        assert "not values from Brennan" in LR_CRITERIA.source

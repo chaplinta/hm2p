@@ -1,5 +1,11 @@
 # Penk-Patching Pipeline: MATLAB-to-Python Port Plan
 
+> **2026-12-26:** this is the plan from before the port. The modules have since been
+> corrected and no longer follow it in several places: eFEL and navis are not used,
+> the measurement windows and spike measures are those of
+> [patching-review/ephys.html](patching-review/ephys.html), and basal dendrites are
+> measured separately. The module docstrings describe what the code does.
+
 ## Overview
 
 The `old-penk-patching/` directory contains a MATLAB pipeline for analysing

@@ -1,35 +1,31 @@
-"""Morphology processing: SWC loading, soma subtraction, rotation, and tree statistics.
+"""Morphology processing: SWC loading, soma subtraction, rotation, tree statistics.
 
-Reimplements the TREES toolbox operations from the MATLAB pipeline using navis
-(with a pure numpy/scipy fallback when navis is unavailable).
+Loading, centring and rotation follow the 2022 MATLAB analysis
+(``morphology_readout.m``), which used the TREES toolbox. Three things differ
+from it on purpose:
 
-MATLAB sources (read-only reference):
-    - morphology_readout.m — load SWC, soma subtract, rotate, extract stats
-    - stats_tree_sw.m — tree statistics (length, branch points, Sholl, etc.)
-    - getSurfDist.m — surface distance computation
-    - rotate_tree.m — 2D rotation of tree coordinates
-    - cat_tree_sw.m — concatenate multiple trees
-    - dissect_tree_sw.m — dissect tree into branches
+- The basal dendrites stay separate trees. MATLAB joined them end to end into
+  one, so path lengths, branch orders and branch points depended on the number of
+  dendrites and on the order of the files. Here each dendrite is measured from
+  its own root and the values are pooled.
+- Sholl circles are centred on the soma, not on the root of the first tree.
+- Sholl positions are radii. TREES reports diameters.
 
-Citations
----------
-navis: Schlegel et al. 2021. "navis: neuron analysis and visualization in
-    Python." GitHub: https://github.com/navis-org/navis
-
-TREES toolbox (original MATLAB implementation):
+References
+----------
+TREES toolbox:
     Cuntz et al. 2010. "One rule to grow them all: a general theory of neuronal
-    branching and its practical application." PLoS Comput Biol.
-    doi:10.1371/journal.pcbi.1000877
+    branching and its practical application." PLoS Computational Biology
+    6:e1000877. doi:10.1371/journal.pcbi.1000877. Code: https://www.treestoolbox.org
 
 Sholl analysis:
     Sholl 1953. "Dendritic organization in the neurons of the visual and motor
-    cortices of the cat." J Anat 87(4):387-406.
+    cortices of the cat." Journal of Anatomy 87:387-406.
 """
 
 from __future__ import annotations
 
-import logging
-from importlib.util import find_spec
+from collections import deque
 from pathlib import Path
 from typing import Any
 
@@ -37,25 +33,15 @@ import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
 
-logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Try to import navis; fall back gracefully
-# ---------------------------------------------------------------------------
-HAS_NAVIS = find_spec("navis") is not None
-if not HAS_NAVIS:  # pragma: no cover
-    logger.info("navis not installed — using manual SWC fallback parser.")
-
-
 # ============================================================================
-# SWC fallback parser
+# SWC parser
 # ============================================================================
 
 #: Standard SWC column names
 _SWC_COLUMNS = ["id", "type", "x", "y", "z", "radius", "parent_id"]
 
 
-def _load_swc_manual(path: Path) -> dict[str, Any]:
+def _load_swc(path: Path) -> dict[str, Any]:
     """Parse an SWC file into a dict with 'nodes' DataFrame and 'edges' array.
 
     SWC format columns: id, type, x, y, z, radius, parent_id.
@@ -106,6 +92,51 @@ def _load_swc_manual(path: Path) -> dict[str, Any]:
 # ============================================================================
 
 
+def find_tracing_dir(
+    morph_dir: Path,
+    date_confocal: str,
+    date_slice: str,
+    slice_id: str,
+    hemisphere: str,
+    cell_slice_id: int | str,
+    both_hemispheres: bool = False,
+) -> Path:
+    """Folder with the SWC files of one cell.
+
+    The layout is ``<date_confocal>/<date_slice>_<slice_id>/Tracing/Cell<N>``. A
+    slice with cells in both hemispheres has one more level,
+    ``<date_slice>_<slice_id>_<hemisphere>``, above ``Tracing``; some slices with
+    cells on one side have it too, so it is also used when the shorter path does
+    not exist (as in ``procPC.m``).
+
+    Parameters
+    ----------
+    morph_dir : Path
+        Root of the confocal data.
+    date_confocal, date_slice : str
+        Dates as in ``animals.csv`` (YYMMDD).
+    slice_id : str
+        Slice, e.g. ``"S1"``.
+    hemisphere : str
+        ``"L"`` or ``"R"``.
+    cell_slice_id : int or str
+        Number of the cell within the slice (and hemisphere).
+    both_hemispheres : bool
+        Whether the slice has cells in both hemispheres.
+
+    Returns
+    -------
+    Path
+        The folder. It may not exist.
+    """
+    slice_folder = f"{date_slice}_{slice_id}"
+    base = Path(morph_dir) / str(date_confocal) / slice_folder
+    cell = Path("Tracing") / f"Cell{cell_slice_id}"
+    if both_hemispheres or not (base / cell).is_dir():
+        return base / f"{slice_folder}_{hemisphere}" / cell
+    return base / cell
+
+
 def load_morphology(tracing_path: Path) -> dict[str, dict[str, Any]]:
     """Load SWC files from a tracing directory.
 
@@ -123,18 +154,19 @@ def load_morphology(tracing_path: Path) -> dict[str, dict[str, Any]]:
         Keyed by type (``'soma'``, ``'apical'``, ``'basal'``, ``'surface'``,
         ``'axon'``).  Each value is a dict with ``'nodes'``
         (:class:`~pandas.DataFrame`) and ``'edges'`` (ndarray).
-        ``'basal'`` may contain concatenated data from multiple Basal*.swc
-        files.  Keys for types that have no file are omitted.
+        ``'basal'`` holds every Basal*.swc file in name order, each as a
+        separate tree with its own root.  Keys for types that have no file are
+        omitted.
     """
     tracing_path = Path(tracing_path)
-    swc_files = list(tracing_path.glob("*.swc")) + list(tracing_path.glob("*.SWC"))
+    swc_files = sorted(p for p in tracing_path.iterdir() if p.suffix.lower() == ".swc")
 
     result: dict[str, dict[str, Any]] = {}
     basal_parts: list[dict[str, Any]] = []
 
     for fp in swc_files:
         name_lower = fp.stem.lower()
-        data = _load_swc_manual(fp)
+        data = _load_swc(fp)
         if "soma" in name_lower:
             result["soma"] = data
         elif "apical" in name_lower:
@@ -146,65 +178,28 @@ def load_morphology(tracing_path: Path) -> dict[str, dict[str, Any]]:
         elif "axon" in name_lower:
             result["axon"] = data
 
-    # Concatenate basal trees --------------------------------------------------
-    if len(basal_parts) == 1:
-        result["basal"] = basal_parts[0]
-    elif len(basal_parts) > 1:
-        result["basal"] = _concatenate_trees(basal_parts)
+    if basal_parts:
+        result["basal"] = _collect_trees(basal_parts)
 
     return result
 
 
-def _concatenate_trees(trees: list[dict[str, Any]]) -> dict[str, Any]:
-    """Concatenate multiple SWC trees into one combined tree.
+def _collect_trees(trees: list[dict[str, Any]]) -> dict[str, Any]:
+    """Put several SWC trees into one table without connecting them.
 
-    Mimics ``cat_tree_sw.m``: the root of each subsequent tree is connected
-    to the closest node in the accumulated tree (by Euclidean distance).
+    Node ids are shifted so that they stay unique; every tree keeps its root
+    (``parent_id == -1``).
     """
-    combined_nodes = trees[0]["nodes"].copy()
-    combined_edges = (
-        trees[0]["edges"].copy() if len(trees[0]["edges"]) > 0 else np.empty((0, 2), dtype=int)
-    )
-
-    for t in trees[1:]:
-        offset = combined_nodes["id"].max() + 1
-        new_nodes = t["nodes"].copy()
-
-        # Find the root of the new tree (parent_id == -1)
-        root_mask = new_nodes["parent_id"] == -1
-        root_row = new_nodes.loc[root_mask].iloc[0]
-        root_xyz = np.array([root_row["x"], root_row["y"], root_row["z"]])
-
-        # Closest node in the combined tree
-        combined_xyz = combined_nodes[["x", "y", "z"]].values
-        dists = np.linalg.norm(combined_xyz - root_xyz, axis=1)
-        closest_id = int(combined_nodes.iloc[np.argmin(dists)]["id"])
-
-        # Re-id the new nodes
-        old_to_new = {int(row["id"]): int(row["id"]) + offset for _, row in new_nodes.iterrows()}
-        new_nodes["id"] = new_nodes["id"] + offset
-        new_nodes["parent_id"] = new_nodes["parent_id"].apply(
-            lambda pid, old_to_new=old_to_new, closest_id=closest_id: (
-                old_to_new[pid] if pid != -1 else closest_id
-            )
-        )
-
-        # New edges
-        new_edges = new_nodes.loc[new_nodes["parent_id"] != -1, ["parent_id", "id"]].values.astype(
-            int
-        )
-        # The former root now has closest_id as parent — add that edge
-        former_root_new_id = old_to_new[int(root_row["id"])]
-        root_edge = np.array([[closest_id, former_root_new_id]])
-        new_edges = np.vstack([new_edges, root_edge]) if len(new_edges) > 0 else root_edge
-
-        combined_nodes = pd.concat([combined_nodes, new_nodes], ignore_index=True)
-        if len(combined_edges) > 0 and len(new_edges) > 0:
-            combined_edges = np.vstack([combined_edges, new_edges])
-        elif len(new_edges) > 0:
-            combined_edges = new_edges
-
-    return {"nodes": combined_nodes, "edges": combined_edges}
+    nodes, edges = [], []
+    offset = 0
+    for tree in trees:
+        shifted = tree["nodes"].copy()
+        shifted["id"] += offset
+        shifted.loc[shifted["parent_id"] != -1, "parent_id"] += offset
+        nodes.append(shifted)
+        edges.append(np.asarray(tree["edges"], dtype=int).reshape(-1, 2) + offset)
+        offset = int(shifted["id"].max()) + 1
+    return {"nodes": pd.concat(nodes, ignore_index=True), "edges": np.vstack(edges)}
 
 
 # ---------------------------------------------------------------------------
@@ -352,16 +347,10 @@ def _build_adjacency(nodes: pd.DataFrame, edges: np.ndarray) -> dict[int, list[i
     return children
 
 
-def _find_root(nodes: pd.DataFrame) -> int:
-    """Return the id of the root node (parent_id == -1)."""
-    roots = nodes.loc[nodes["parent_id"] == -1, "id"]
-    if len(roots) == 0:
-        # Fallback: find a node that is never a child
-        child_ids = set(nodes["id"]) - set(nodes.loc[nodes["parent_id"] != -1, "parent_id"])
-        if child_ids:
-            return int(min(child_ids))
-        return int(nodes["id"].iloc[0])
-    return int(roots.iloc[0])
+def _find_roots(nodes: pd.DataFrame) -> list[int]:
+    """Ids of the root nodes: no parent, or a parent that is not in the table."""
+    has_parent = nodes["parent_id"].isin(nodes["id"])
+    return [int(i) for i in nodes.loc[~has_parent, "id"]]
 
 
 def _segment_lengths(nodes: pd.DataFrame, edges: np.ndarray) -> np.ndarray:
@@ -378,42 +367,40 @@ def _segment_lengths(nodes: pd.DataFrame, edges: np.ndarray) -> np.ndarray:
     return lengths
 
 
-def _path_lengths_from_root(nodes: pd.DataFrame, edges: np.ndarray) -> dict[int, float]:
-    """Compute cumulative path length from root to every node via BFS."""
+def _path_and_straight_distance(
+    nodes: pd.DataFrame, edges: np.ndarray
+) -> tuple[dict[int, float], dict[int, float]]:
+    """Path length and straight-line distance from every node to its own root."""
     children = _build_adjacency(nodes, edges)
-    root_id = _find_root(nodes)
-    id_to_idx = {int(nid): i for i, nid in enumerate(nodes["id"])}
-    xyz = nodes[["x", "y", "z"]].values
-
-    path_len: dict[int, float] = {root_id: 0.0}
-    queue = [root_id]
-    while queue:
-        nid = queue.pop(0)
-        for cid in children.get(nid, []):
-            dist = float(np.linalg.norm(xyz[id_to_idx[cid]] - xyz[id_to_idx[nid]]))
-            path_len[cid] = path_len[nid] + dist
-            queue.append(cid)
-
-    return path_len
+    xyz = dict(zip(nodes["id"].astype(int), nodes[["x", "y", "z"]].to_numpy(float), strict=True))
+    path: dict[int, float] = {}
+    straight: dict[int, float] = {}
+    for root in _find_roots(nodes):
+        path[root] = straight[root] = 0.0
+        queue = deque([root])
+        while queue:
+            nid = queue.popleft()
+            for cid in children.get(nid, []):
+                path[cid] = path[nid] + float(np.linalg.norm(xyz[cid] - xyz[nid]))
+                straight[cid] = float(np.linalg.norm(xyz[cid] - xyz[root]))
+                queue.append(cid)
+    return path, straight
 
 
 def _branch_order_per_node(nodes: pd.DataFrame, edges: np.ndarray) -> dict[int, int]:
-    """Compute branch order for each node (number of branch points on path to root)."""
+    """Branch order of each node: the number of branch points between it and its root."""
     children = _build_adjacency(nodes, edges)
-    root_id = _find_root(nodes)
-
-    # Identify branch points (nodes with >1 child)
-    bp_set = {nid for nid, ch in children.items() if len(ch) > 1}
-
-    bo: dict[int, int] = {root_id: 0}
-    queue = [root_id]
-    while queue:
-        nid = queue.pop(0)
-        for cid in children.get(nid, []):
-            # If cid itself is a branch point, increment
-            bo[cid] = bo[nid] + (1 if cid in bp_set else 0)
-            queue.append(cid)
-    return bo
+    order: dict[int, int] = {}
+    for root in _find_roots(nodes):
+        order[root] = 0
+        queue = deque([root])
+        while queue:
+            nid = queue.popleft()
+            below = children.get(nid, [])
+            for cid in below:
+                order[cid] = order[nid] + (1 if len(below) > 1 else 0)
+                queue.append(cid)
+    return order
 
 
 def _dissect_into_branches(nodes: pd.DataFrame, edges: np.ndarray) -> list[list[int]]:
@@ -422,7 +409,6 @@ def _dissect_into_branches(nodes: pd.DataFrame, edges: np.ndarray) -> list[list[
     Returns a list of branches, each being a list of node ids from start to end.
     """
     children = _build_adjacency(nodes, edges)
-    root_id = _find_root(nodes)
 
     # Branch points have >1 child, terminal nodes have 0 children
     bp_set = {nid for nid, ch in children.items() if len(ch) > 1}
@@ -432,9 +418,9 @@ def _dissect_into_branches(nodes: pd.DataFrame, edges: np.ndarray) -> list[list[
     branches: list[list[int]] = []
 
     # BFS to find branches
-    queue: list[tuple[int, list[int]]] = [(root_id, [root_id])]
+    queue: deque[tuple[int, list[int]]] = deque((r, [r]) for r in _find_roots(nodes))
     while queue:
-        nid, current_branch = queue.pop(0)
+        nid, current_branch = queue.popleft()
         for cid in children.get(nid, []):
             if cid in cut_set:
                 # End this branch
@@ -450,23 +436,27 @@ def _dissect_into_branches(nodes: pd.DataFrame, edges: np.ndarray) -> list[list[
 
 
 def compute_tree_stats(nodes: pd.DataFrame, edges: np.ndarray) -> dict[str, float]:
-    """Compute morphological statistics for a single tree.
+    """Compute morphological statistics for one tree or several separate trees.
 
-    Implements the global stats from ``stats_tree_sw.m``:
+    With several trees (the basal dendrites), path lengths, straight distances
+    and branch orders are measured from the root of each tree and pooled.
 
     - ``total_length`` — sum of all segment lengths (um)
     - ``max_path_length`` — longest path from root (um)
     - ``n_branch_points`` — number of nodes with > 1 child
-    - ``max_branch_order`` — highest branch order in the tree
+    - ``max_branch_order`` — highest branch order, i.e. number of branch points
+      between a node and its root
     - ``mean_branch_length`` — mean length of dissected branches (um)
-    - ``mean_path_length`` — mean path-length-from-root across all nodes (um)
+    - ``mean_path_length`` — mean path-length-from-root across all nodes (um);
+      depends on how densely the tracing placed nodes
     - ``mean_branch_order`` — mean branch order at topological points
-    - ``mean_path_eucl_ratio`` — mean ratio of path length to Euclidean distance
+    - ``mean_eucl_path_ratio`` — mean ratio of straight-line distance to path length
+      at branch and terminal points; 1 is a straight dendrite, lower is more winding
     - ``width`` — max X - min X
     - ``height`` — max Y - min Y
     - ``depth`` — max Z - min Z
-    - ``width_height_ratio`` — width / height (0 if height == 0)
-    - ``width_depth_ratio`` — width / depth (0 if depth == 0)
+    - ``width_height_ratio`` — width / height (NaN if height == 0)
+    - ``width_depth_ratio`` — width / depth (NaN if depth == 0)
 
     Parameters
     ----------
@@ -483,13 +473,12 @@ def compute_tree_stats(nodes: pd.DataFrame, edges: np.ndarray) -> dict[str, floa
     seg_lens = _segment_lengths(nodes, edges)
     total_length = float(seg_lens.sum()) if len(seg_lens) > 0 else 0.0
 
-    path_lens = _path_lengths_from_root(nodes, edges)
+    path_lens, straight = _path_and_straight_distance(nodes, edges)
     plen_values = np.array(list(path_lens.values()))
     max_path_length = float(plen_values.max()) if len(plen_values) > 0 else 0.0
     mean_path_length = float(plen_values.mean()) if len(plen_values) > 0 else 0.0
 
     children = _build_adjacency(nodes, edges)
-    root_id = _find_root(nodes)
     bp_set = {nid for nid, ch in children.items() if len(ch) > 1}
     n_branch_points = len(bp_set)
 
@@ -506,20 +495,13 @@ def compute_tree_stats(nodes: pd.DataFrame, edges: np.ndarray) -> dict[str, floa
     else:
         mean_branch_order = 0.0
 
-    # Mean path-length / Euclidean-distance ratio at topological points
-    id_to_idx = {int(nid): i for i, nid in enumerate(nodes["id"])}
-    xyz = nodes[["x", "y", "z"]].values
-    root_xyz = xyz[id_to_idx[root_id]]
-    ratios = []
-    for nid in topo_set:
-        if nid in path_lens and nid in id_to_idx:
-            pl = path_lens[nid]
-            eucl_dist = float(np.linalg.norm(xyz[id_to_idx[nid]] - root_xyz))
-            if eucl_dist > 0 and pl > 0:
-                ratios.append(pl / eucl_dist)
-    mean_path_eucl_ratio = float(np.mean(ratios)) if ratios else float("nan")
+    # Straight-line distance over path length at topological points
+    ratios = [straight[n] / path_lens[n] for n in topo_set if path_lens.get(n, 0.0) > 0]
+    mean_eucl_path_ratio = float(np.mean(ratios)) if ratios else float("nan")
 
     # Branch lengths via dissection
+    id_to_idx = {int(nid): i for i, nid in enumerate(nodes["id"])}
+    xyz = nodes[["x", "y", "z"]].values
     branches = _dissect_into_branches(nodes, edges)
     branch_lengths = []
     for branch in branches:
@@ -543,8 +525,8 @@ def compute_tree_stats(nodes: pd.DataFrame, edges: np.ndarray) -> dict[str, floa
     height = float(y_vals.max() - y_vals.min()) if len(y_vals) > 0 else 0.0
     depth = float(z_vals.max() - z_vals.min()) if len(z_vals) > 0 else 0.0
 
-    width_height_ratio = width / height if height > 0 else 0.0
-    width_depth_ratio = width / depth if depth > 0 else 0.0
+    width_height_ratio = width / height if height > 0 else float("nan")
+    width_depth_ratio = width / depth if depth > 0 else float("nan")
 
     return {
         "total_length": total_length,
@@ -554,7 +536,7 @@ def compute_tree_stats(nodes: pd.DataFrame, edges: np.ndarray) -> dict[str, floa
         "mean_branch_length": mean_branch_length,
         "mean_path_length": mean_path_length,
         "mean_branch_order": mean_branch_order,
-        "mean_path_eucl_ratio": mean_path_eucl_ratio,
+        "mean_eucl_path_ratio": mean_eucl_path_ratio,
         "width": width,
         "height": height,
         "depth": depth,

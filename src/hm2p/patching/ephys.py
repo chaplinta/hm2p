@@ -1,22 +1,16 @@
-"""Electrophysiology trace processing: filtering, deconcat, spike detection.
-
-Reimplements the MATLAB functions ``pc_lowpassfilt.m``, inline
-deconcatenation from ``ephys_intr.m``, and ``spike_times.m`` (Berg 2006).
+"""Electrophysiology trace processing: filtering, sweeps, spike detection.
 
 References
 ----------
-Berg, R. W. 2006. spike_times — action potential detection by threshold
-crossing. www.berg-lab.net
-
-Chen, C. & Bhatt, D. H. & Bhatt, D. & Bhatt, D. & Bhatt, D. 2000.
-Filter parameters: 4-pole Butterworth at 1 kHz for current traces,
-500 Hz for minis.
+Filter (4-pole Butterworth at 1 kHz, as in the 2022 MATLAB analysis):
+    Chen & Regehr 2000. "Developmental remodeling of the retinogeniculate
+    synapse." Neuron 28:955-966. doi:10.1016/S0896-6273(00)00166-5
 """
 
 from __future__ import annotations
 
 import numpy as np
-from scipy.signal import butter, filtfilt
+from scipy.signal import butter, filtfilt, find_peaks
 
 from .config import FILTER_CUTOFF, FILTER_ORDER, SAMPLE_RATE
 
@@ -144,143 +138,63 @@ def build_stim_vector(first_amp: float, amp_change: float, n_pulses: int) -> np.
     return np.arange(n_pulses) * amp_change + first_amp
 
 
-def detect_spikes(trace: np.ndarray, threshold_factor: float = 0.5) -> np.ndarray:
-    """Detect spike times by threshold crossing of the membrane potential.
-
-    Reimplements ``spike_times.m`` (Berg 2006). The threshold is set at
-    ``threshold_factor * max(trace)``. Consecutive above-threshold samples
-    are grouped; the index of the peak within each group is returned.
-
-    Parameters
-    ----------
-    trace : np.ndarray
-        1-D membrane voltage trace.
-    threshold_factor : float
-        Fraction of the trace maximum used as threshold (0–1).
-
-    Returns
-    -------
-    np.ndarray
-        1-D int array of spike peak indices. Empty if no spikes detected.
-    """
-    if trace.size == 0:
-        return np.array([], dtype=np.intp)
-
-    peak_val = np.max(trace)
-    threshold = threshold_factor * peak_val
-
-    # If max is non-positive, no spikes
-    if peak_val <= 0:
-        return np.array([], dtype=np.intp)
-
-    above = trace > threshold
-    if not np.any(above):
-        return np.array([], dtype=np.intp)
-
-    above_idx = np.where(above)[0]
-
-    # Group consecutive indices
-    diffs = np.diff(above_idx)
-    group_breaks = np.where(diffs > 1)[0]
-
-    # Build groups: list of (start_idx, end_idx) into above_idx
-    group_starts = np.concatenate([[0], group_breaks + 1])
-    group_ends = np.concatenate([group_breaks + 1, [len(above_idx)]])
-
-    spike_peaks = np.empty(len(group_starts), dtype=np.intp)
-    for i, (gs, ge) in enumerate(zip(group_starts, group_ends, strict=False)):
-        group_indices = above_idx[gs:ge]
-        # Find peak within this group
-        local_peak = group_indices[np.argmax(trace[group_indices])]
-        spike_peaks[i] = local_peak
-
-    return spike_peaks
-
-
-def count_spikes(traces: np.ndarray, threshold_factor: float = 0.5) -> np.ndarray:
-    """Count spikes in each column of a 2-D traces array.
-
-    Parameters
-    ----------
-    traces : np.ndarray
-        2-D array ``(n_samples, n_sweeps)``.
-    threshold_factor : float
-        Threshold factor passed to :func:`detect_spikes`.
-
-    Returns
-    -------
-    np.ndarray
-        1-D int array of length ``n_sweeps`` with spike counts.
-    """
-    if traces.ndim == 1:
-        traces = traces[:, np.newaxis]
-
-    n_sweeps = traces.shape[1]
-    counts = np.empty(n_sweeps, dtype=np.intp)
-    for t in range(n_sweeps):
-        counts[t] = len(detect_spikes(traces[:, t], threshold_factor))
-    return counts
-
-
-def compute_rmp(traces: np.ndarray, baseline_samples: int) -> float:
-    """Compute resting membrane potential from pre-stimulus baseline.
-
-    Matches the MATLAB logic: ``mean(traces(1:delay/2, :))``.
-
-    Parameters
-    ----------
-    traces : np.ndarray
-        2-D array ``(n_samples, n_sweeps)`` of deconcatenated traces.
-    baseline_samples : int
-        Number of samples from the start of each sweep to average over
-        (typically ``delay // 2``).
-
-    Returns
-    -------
-    float
-        Mean baseline voltage (mV), rounded to 1 decimal place.
-    """
-    if traces.ndim == 1:
-        traces = traces[:, np.newaxis]
-    baseline = traces[:baseline_samples, :]
-    return round(float(np.mean(baseline)), 1)
-
-
-def compute_steady_state(
+def detect_spikes(
     trace: np.ndarray,
-    baseline_start: int,
-    baseline_end: int,
-    ss_start: int,
-    ss_end: int,
-) -> float:
-    """Compute steady-state voltage deflection for a single sweep.
+    sr: float,
+    min_peak_mv: float = -20.0,
+    min_prominence_mv: float = 15.0,
+) -> np.ndarray:
+    """Indices of the action potential peaks in a voltage trace.
 
-    Reimplements ``getSS.m``: ``Vss - Vrest`` where *Vrest* is the mean of
-    the baseline window and *Vss* is the mean of the steady-state window.
+    A spike is a peak of at least *min_peak_mv* that stands at least
+    *min_prominence_mv* above its surroundings. Both are absolute, so whether a
+    peak counts does not depend on the largest peak in the same sweep.
 
     Parameters
     ----------
     trace : np.ndarray
-        1-D or 2-D array. If 2-D, computes per-column means then the
-        overall difference.
-    baseline_start : int
-        Start sample of baseline window (inclusive).
-    baseline_end : int
-        End sample of baseline window (exclusive).
-    ss_start : int
-        Start sample of steady-state window (inclusive).
-    ss_end : int
-        End sample of steady-state window (exclusive).
+        1-D membrane voltage in mV, not filtered.
+    sr : float
+        Sampling rate in Hz.
+    min_peak_mv : float
+        Lowest voltage a spike peak can have.
+    min_prominence_mv : float
+        Smallest rise above the surrounding trace.
+
+    Returns
+    -------
+    np.ndarray
+        1-D int array of peak indices, empty if there is no spike.
+    """
+    peaks, _ = find_peaks(
+        np.asarray(trace, dtype=np.float64),
+        height=min_peak_mv,
+        prominence=min_prominence_mv,
+        distance=max(1, int(0.0015 * sr)),
+    )
+    return np.asarray(peaks, dtype=np.intp)
+
+
+def resting_potential(voltage: np.ndarray, first_onset: int, sr: float) -> float:
+    """Resting potential from the baseline before the first pulse of a recording.
+
+    Median of the 210 ms that end 10 ms before the pulse. Baselines between
+    later pulses are not used, because they follow the response to the previous
+    one.
+
+    Parameters
+    ----------
+    voltage : np.ndarray
+        1-D unfiltered voltage of the whole recording, in mV.
+    first_onset : int
+        Sample at which the first pulse starts.
+    sr : float
+        Sampling rate in Hz.
 
     Returns
     -------
     float
-        Steady-state voltage minus baseline voltage.
+        Voltage in mV, NaN if there is no baseline.
     """
-    if trace.ndim == 1:
-        v_rest = float(np.mean(trace[baseline_start:baseline_end]))
-        v_ss = float(np.mean(trace[ss_start:ss_end]))
-    else:
-        v_rest = float(np.mean(trace[baseline_start:baseline_end, :]))
-        v_ss = float(np.mean(trace[ss_start:ss_end, :]))
-    return v_ss - v_rest
+    window = voltage[max(0, first_onset - int(0.22 * sr)) : max(0, first_onset - int(0.01 * sr))]
+    return float(np.median(window)) if window.size else float("nan")

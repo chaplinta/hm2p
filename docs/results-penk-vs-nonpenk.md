@@ -149,7 +149,8 @@ suggestive, not established: it rests on three Penk+ cells in one mouse.
 **Low-rheobase (LR) type.** 12 of 23 Penk+ cells and 1 of 14 Penk⁻ cells meet
 three of five LR criteria from Brennan et al. 2020 (Fisher p = 0.011,
 descriptive). The thresholds are approximate, two of them fall between this data
-set's own group medians, and one uses the uncorrected input resistance, so this
+set's own group medians, and one uses the uncorrected input resistance (with the
+corrected metrics the counts are 16 of 23 and 4 of 14), so this
 count is not evidence for an LR identity. Against it: absolute values are far
 from LR values (input resistance 172 vs ~400 MΩ, half-width 1.75 vs ~0.55 ms),
 and most patched cells with a recorded location are in dysgranular RSP, while LR

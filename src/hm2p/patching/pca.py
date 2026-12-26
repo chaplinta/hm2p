@@ -13,6 +13,13 @@ import pandas as pd
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
+from hm2p.patching.metrics import (
+    ACTIVE_EPHYS_COLS,
+    APICAL_MORPH_COLS,
+    BASAL_MORPH_COLS,
+    PASSIVE_EPHYS_COLS,
+)
+
 
 @dataclass
 class PCAResult:
@@ -32,6 +39,8 @@ class PCAResult:
         Number of samples after dropping NaN rows.
     n_components : int
         Number of components retained.
+    row_index : np.ndarray
+        Index labels of the rows used, in the order of ``scores``.
     """
 
     scores: np.ndarray  # (n_samples, n_components)
@@ -40,6 +49,7 @@ class PCAResult:
     feature_names: list[str]
     n_samples: int
     n_components: int
+    row_index: np.ndarray
 
 
 def run_pca(
@@ -93,76 +103,21 @@ def run_pca(
         feature_names=list(metric_cols),
         n_samples=n_samples,
         n_components=n_components,
+        row_index=sub.index.to_numpy(),
     )
 
 
-_PASSIVE_EPHYS = [
-    "rmp",
-    "rheobase",
-    "input_resistance",
-    "tau",
-    "input_capacitance",
-    "sag_ratio",
-]
-
-_ACTIVE_EPHYS = [
-    "max_spike_rate",
-    "min_vm",
-    "peak_vm",
-    "max_vm_slope",
-    "half_vm",
-    "amplitude",
-    "max_ahp",
-    "half_width",
-]
-
-_APICAL_MORPH = [
-    "ap_length",
-    "ap_max_path_length",
-    "ap_branch_points",
-    "ap_mean_eucl",
-    "ap_max_branch_order",
-    "ap_mean_branch_length",
-    "ap_mean_path_length",
-    "ap_mean_branch_order",
-    "ap_width",
-    "ap_height",
-    "ap_depth",
-    "ap_wh_ratio",
-    "ap_wd_ratio",
-    "ap_sholl_peak_crossings",
-    "ap_sholl_peak_distance",
-]
-
-_BASAL_MORPH = [
-    "ba_length",
-    "ba_max_path_length",
-    "ba_branch_points",
-    "ba_mean_eucl",
-    "ba_max_branch_order",
-    "ba_mean_branch_length",
-    "ba_mean_path_length",
-    "ba_mean_branch_order",
-    "ba_width",
-    "ba_height",
-    "ba_depth",
-    "ba_wh_ratio",
-    "ba_wd_ratio",
-    "ba_sholl_peak_crossings",
-    "ba_sholl_peak_distance",
-    "n_basal_trees",
-]
-
-_DEFAULT_EXCLUDE = [
-    "ap_depth",
-    "ba_depth",
-    "ap_wd_ratio",
-    "ba_wd_ratio",
-    "ap_height",
-    "ba_height",
-    "ap_wh_ratio",
-    "ba_wh_ratio",
-]
+#: Morphology columns that depend on how much of the cell was in the imaged slab.
+#: The 2022 analysis left out all of these but the number of basal dendrites,
+#: which follows the imaged z range as well (docs/patching-review/morphology.html).
+DEFAULT_EXCLUDE = (
+    *(
+        f"morph_{part}_{name}"
+        for part in ("api", "bas")
+        for name in ("depth", "wd", "len", "bpoints", "shlpeakcr")
+    ),
+    "morph_bas_ntrees",
+)
 
 
 def get_metric_subsets() -> dict[str, list[str]]:
@@ -173,14 +128,14 @@ def get_metric_subsets() -> dict[str, list[str]]:
     dict[str, list[str]]
         Mapping from subset name to list of column names.
     """
-    all_ephys = _PASSIVE_EPHYS + _ACTIVE_EPHYS
-    all_morph = _APICAL_MORPH + _BASAL_MORPH
+    all_ephys = PASSIVE_EPHYS_COLS + ACTIVE_EPHYS_COLS
+    all_morph = APICAL_MORPH_COLS + BASAL_MORPH_COLS
     return {
-        "passive_ephys": list(_PASSIVE_EPHYS),
-        "active_ephys": list(_ACTIVE_EPHYS),
+        "passive_ephys": list(PASSIVE_EPHYS_COLS),
+        "active_ephys": list(ACTIVE_EPHYS_COLS),
         "all_ephys": all_ephys,
-        "apical_morph": list(_APICAL_MORPH),
-        "basal_morph": list(_BASAL_MORPH),
+        "apical_morph": list(APICAL_MORPH_COLS),
+        "basal_morph": list(BASAL_MORPH_COLS),
         "all_morph": all_morph,
         "combined": all_ephys + all_morph,
     }
@@ -197,16 +152,12 @@ def filter_exclude_cols(
     cols : list[str]
         Input column names.
     exclude : list[str] | None, optional
-        Columns to remove. Defaults to depth-dependent morphology columns:
-        ``["ap_depth", "ba_depth", "ap_wd_ratio", "ba_wd_ratio",
-        "ap_height", "ba_height", "ap_wh_ratio", "ba_wh_ratio"]``.
+        Columns to remove. Defaults to :data:`DEFAULT_EXCLUDE`.
 
     Returns
     -------
     list[str]
         Filtered column names with excluded columns removed.
     """
-    if exclude is None:
-        exclude = list(_DEFAULT_EXCLUDE)
-    exclude_set = set(exclude)
+    exclude_set = set(DEFAULT_EXCLUDE if exclude is None else exclude)
     return [c for c in cols if c not in exclude_set]

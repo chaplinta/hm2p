@@ -1,41 +1,57 @@
 """Protocol-specific extraction from WaveSurfer patch-clamp recordings.
 
-Implements extraction for five standard current-clamp protocols:
-- **IV** (current--voltage relationship): stepped current injections
-- **Rheobase**: fine-stepped currents to find minimum spiking threshold
-- **Passive**: small hyperpolarising steps for input resistance and time constant
-- **Sag**: large hyperpolarising steps for Ih sag ratio
-- **Ramp**: ramping current injection
+Five current-clamp protocols, each a train of square pulses in one sweep:
 
-Each extractor reads a ``ws_data`` dict (as returned by ``hm2p.patching.io.load_wavesurfer``)
-containing sweep traces and an HDF5 header with stimulus parameters.
+- **IV**: steps from hyperpolarising to strongly depolarising current
+- **Rheobase**: small depolarising steps up to the first spike and beyond
+- **Passive**: small steps around zero, for input resistance and time constant
+- **Sag**: repeated large hyperpolarising steps
+- **Ramp**: ramping current
 
-MATLAB source reference: ``old-penk-patching/ephys/ephys_intr.m``
+All windows are placed relative to the onset of each pulse in the unfiltered
+trace. Each extractor reads a ``ws_data`` dict as returned by
+``hm2p.patching.io.load_wavesurfer``.
+
+The stimulus names and header positions follow the 2022 MATLAB analysis
+(``old-penk-patching/ephys/ephys_intr.m``). Its measurement windows are not
+used: its baseline for the input resistance included the first half of the
+response (see ``docs/patching-review/ephys.html``).
 """
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+import warnings
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from scipy.optimize import curve_fit
+from scipy.optimize import OptimizeWarning, curve_fit
 
 from hm2p.patching.ephys import (
     build_stim_vector,
-    compute_rmp,
-    count_spikes,
     deconcat_traces,
     lowpass_filter,
+    resting_potential,
 )
+from hm2p.patching.spike_features import Spike, measure_spikes
 
 logger = logging.getLogger(__name__)
 
-# Default filter parameters (from pc_lowpassfilt.m and ephys_intr.m)
-_FILTER_CUTOFF = 1000  # Hz
-_FILTER_ORDER = 4
+#: Baseline before each pulse (s).
+_BASELINE_S = 0.1
+#: The steady state is the last quarter of the pulse.
+_STEADY_STATE_FROM = 0.75
+#: The sag minimum is looked for in this first part of the pulse.
+_SAG_MIN_UNTIL = 0.3
+#: Smallest response (mV) for which a sag ratio is defined.
+_SAG_MIN_DEPTH_MV = 0.1
+#: Steps used for the time constant (pA) and the part of the response fitted (s).
+_TAU_MAX_STEP = -30.0
+_TAU_WINDOW_S = (0.0005, 0.1)
+#: Time constants outside this range (ms) are failed fits.
+_TAU_RANGE_MS = (1.0, 200.0)
 
 
 # ---------------------------------------------------------------------------
@@ -47,34 +63,41 @@ _FILTER_ORDER = 4
 class IVResult:
     """Results from IV protocol extraction."""
 
-    traces: np.ndarray  # (samples_per_pulse, n_pulses)
-    stim_vec: np.ndarray  # (n_pulses,) in nA or pA
-    spike_counts: np.ndarray  # (n_pulses,)
+    traces: np.ndarray  # (samples_per_pulse, n_pulses), unfiltered
+    stim_vec: np.ndarray  # (n_pulses,) in pA
+    spike_counts: np.ndarray  # (n_pulses,), spikes during the pulse
     rmp: float  # resting membrane potential in mV
-    filtered: np.ndarray  # full filtered trace before deconcatenation
+    spikes: list[list[Spike]] = field(default_factory=list)  # per pulse, from pulse onset
+    sample_rate: float = float("nan")
+
+    def spike_times_s(self) -> list[np.ndarray]:
+        """Spike peak times in seconds from pulse onset, one array per pulse."""
+        return [np.array([s.peak_index for s in p]) / self.sample_rate for p in self.spikes]
 
 
 @dataclass
 class RheobaseResult:
     """Results from rheobase protocol extraction."""
 
-    traces: np.ndarray  # (samples_per_pulse, n_pulses)
-    stim_vec: np.ndarray  # (n_pulses,)
-    spike_counts: np.ndarray  # (n_pulses,)
-    rheo_current: float  # rheobase current amplitude
+    traces: np.ndarray  # (samples_per_pulse, n_pulses), unfiltered
+    stim_vec: np.ndarray  # (n_pulses,) in pA
+    spike_counts: np.ndarray  # (n_pulses,), spikes during the pulse
+    rheo_current: float  # first step with a spike, in pA
     rmp: float
-    filtered: np.ndarray
+    first_spike: Spike  # first spike of the rheobase step
+    at_floor: bool = False  # fired at the smallest step, so the rheobase is an upper bound
 
 
 @dataclass
 class PassiveResult:
     """Results from passive protocol extraction."""
 
-    traces: np.ndarray  # (samples_per_pulse, n_pulses)
-    stim_vec: np.ndarray  # (n_pulses,)
-    rin: float  # input resistance in MOhm
-    tau: np.ndarray  # membrane time constants per sweep (ms)
-    capacitance: float  # tau_mean / Rin in pF
+    traces: np.ndarray  # (samples_per_pulse, n_pulses), unfiltered
+    stim_vec: np.ndarray  # (n_pulses,) in pA
+    rin: float  # input resistance in MOhm, hyperpolarising steps
+    tau: float  # membrane time constant in ms, median over the fitted steps
+    tau_steps: np.ndarray  # time constant of each fitted step (ms), NaN where the fit failed
+    capacitance: float  # tau / rin in pF
     rmp: float
 
 
@@ -82,9 +105,9 @@ class PassiveResult:
 class SagResult:
     """Results from sag protocol extraction."""
 
-    traces: np.ndarray
+    traces: np.ndarray  # (samples_per_pulse, n_pulses), unfiltered
     stim_vec: np.ndarray
-    sag_ratio: np.ndarray  # sag ratio per sweep (%)
+    sag_ratio: np.ndarray  # sag ratio per pulse (%)
     rmp: float
 
 
@@ -152,46 +175,69 @@ def _parse_stim_params(header: dict, element_key: str, sr: float) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Helper: filter + deconcat common pattern
+# Pulses
 # ---------------------------------------------------------------------------
 
 
-def _filter_and_deconcat(
-    raw_trace: np.ndarray,
-    sr: float,
-    stim_params: dict,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Filter a raw concatenated trace and split into per-pulse sweeps.
+@dataclass
+class _Pulses:
+    """The pulse train of one recording."""
 
-    Returns
-    -------
-    tuple[np.ndarray, np.ndarray, np.ndarray]
-        ``(traces, stim_vec, filtered)`` where ``traces`` has shape
-        ``(samples_per_pulse, n_pulses)``.
-    """
-    filtered = lowpass_filter(
-        raw_trace,
-        order=_FILTER_ORDER,
-        cutoff=_FILTER_CUTOFF,
-        fs=sr,
-    )
+    voltage: np.ndarray  # unfiltered, whole recording
+    sr: float
+    stim: np.ndarray  # pA, complete pulses only
+    onsets: np.ndarray  # samples, complete pulses only
+    duration: int  # samples
+    traces: np.ndarray  # one column per pulse
 
-    stim_vec = build_stim_vector(
-        stim_params["first_amp"],
-        stim_params["amp_change"],
-        stim_params["n_pulses"],
-    )
+    @property
+    def rmp(self) -> float:
+        return resting_potential(self.voltage, int(self.onsets[0]), self.sr)
 
-    traces = deconcat_traces(
-        filtered,
-        delay=stim_params["delay"],
-        delay_bp=stim_params["delay_bp"],
-        pulse_dur=stim_params["pulse_dur"],
-        n_pulses=stim_params["n_pulses"],
+    def baseline(self) -> np.ndarray:
+        """Mean voltage just before each pulse."""
+        n = int(_BASELINE_S * self.sr)
+        return np.array([self.voltage[max(0, on - n) : on].mean() for on in self.onsets])
+
+    def steady_state(self, voltage: np.ndarray | None = None) -> np.ndarray:
+        """Mean voltage over the last quarter of each pulse."""
+        v = self.voltage if voltage is None else voltage
+        start = int(_STEADY_STATE_FROM * self.duration)
+        return np.array([v[on + start : on + self.duration].mean() for on in self.onsets])
+
+    def spikes(self) -> list[list[Spike]]:
+        """Spikes whose peak falls within each pulse."""
+        pad = int(0.005 * self.sr)  # room to measure a spike at the very end
+        return [
+            [
+                s
+                for s in measure_spikes(self.voltage[on : on + self.duration + pad], self.sr)
+                if s.peak_index < self.duration
+            ]
+            for on in self.onsets
+        ]
+
+
+def _read_pulses(ws_data: dict, element_key: str, constant_amplitude: bool = False) -> _Pulses:
+    """Locate the pulses described by one stimulus of the header."""
+    sr = float(ws_data["header"]["StimulationSampleRate"])
+    p = _parse_stim_params(ws_data["header"], element_key, sr)
+    voltage = np.asarray(ws_data["traces"], dtype=np.float64)
+    onsets = p["delay"] + np.arange(p["n_pulses"]) * (p["pulse_dur"] + p["delay_bp"])
+    complete = onsets + p["pulse_dur"] <= voltage.size
+    if not complete.any():
+        raise ValueError("The recording is shorter than its first pulse.")
+    step = 0.0 if constant_amplitude else p["amp_change"]
+    return _Pulses(
+        voltage=voltage,
         sr=sr,
+        stim=build_stim_vector(p["first_amp"], step, p["n_pulses"])[complete],
+        onsets=onsets[complete],
+        duration=p["pulse_dur"],
+        traces=deconcat_traces(
+            voltage, p["delay"], p["delay_bp"], p["pulse_dur"], p["n_pulses"], sr
+        ),
     )
-
-    return traces, stim_vec, filtered
 
 
 # ---------------------------------------------------------------------------
@@ -200,11 +246,9 @@ def _filter_and_deconcat(
 
 
 def extract_iv(ws_data: dict) -> IVResult:
-    """Extract IV (current-voltage) protocol data.
+    """Extract the IV protocol: spikes per pulse and the resting potential.
 
-    Reads stimulus parameters from header ``element1``. Deconcatenates the
-    filtered trace into per-pulse sweeps, counts spikes per sweep, and
-    computes the resting membrane potential from the pre-stimulus baseline.
+    Reads the stimulus from header ``element1``.
 
     Parameters
     ----------
@@ -216,27 +260,22 @@ def extract_iv(ws_data: dict) -> IVResult:
     -------
     IVResult
     """
-    sr = float(ws_data["header"]["StimulationSampleRate"])
-    stim_params = _parse_stim_params(ws_data["header"], "element1", sr)
-    traces, stim_vec, filtered = _filter_and_deconcat(ws_data["traces"], sr, stim_params)
-
-    spike_counts = count_spikes(traces, threshold_factor=0.5)
-    rmp = compute_rmp(traces, baseline_samples=stim_params["delay"] // 2)
-
+    pulses = _read_pulses(ws_data, "element1")
+    spikes = pulses.spikes()
     return IVResult(
-        traces=traces,
-        stim_vec=stim_vec,
-        spike_counts=spike_counts,
-        rmp=rmp,
-        filtered=filtered,
+        traces=pulses.traces,
+        stim_vec=pulses.stim,
+        spike_counts=np.array([len(s) for s in spikes], dtype=np.intp),
+        rmp=pulses.rmp,
+        spikes=spikes,
+        sample_rate=pulses.sr,
     )
 
 
 def extract_rheobase(ws_data: dict) -> RheobaseResult:
-    """Extract rheobase protocol data.
+    """Extract the rheobase: the first pulse with at least one spike.
 
-    Reads stimulus parameters from header ``element9``. Finds the first sweep
-    containing at least one spike — the corresponding current is the rheobase.
+    Reads the stimulus from header ``element9``.
 
     Parameters
     ----------
@@ -250,39 +289,38 @@ def extract_rheobase(ws_data: dict) -> RheobaseResult:
     Raises
     ------
     ValueError
-        If no spikes are found in any sweep.
+        If no spikes are found in any pulse.
     """
-    sr = float(ws_data["header"]["StimulationSampleRate"])
-    stim_params = _parse_stim_params(ws_data["header"], "element9", sr)
-    traces, stim_vec, filtered = _filter_and_deconcat(ws_data["traces"], sr, stim_params)
-
-    spike_counts = count_spikes(traces, threshold_factor=0.5)
-
-    # Find first sweep with at least one spike
-    spike_idx = np.where(spike_counts > 0)[0]
-    if len(spike_idx) == 0:
+    pulses = _read_pulses(ws_data, "element9")
+    spikes = pulses.spikes()
+    counts = np.array([len(s) for s in spikes], dtype=np.intp)
+    fired = np.flatnonzero(counts > 0)
+    if fired.size == 0:
         raise ValueError("No spikes found in any rheobase sweep.")
-    rheo_current = float(stim_vec[spike_idx[0]])
-
-    rmp = compute_rmp(traces, baseline_samples=stim_params["delay"] // 2)
-
+    first = int(fired[0])
     return RheobaseResult(
-        traces=traces,
-        stim_vec=stim_vec,
-        spike_counts=spike_counts,
-        rheo_current=rheo_current,
-        rmp=rmp,
-        filtered=filtered,
+        traces=pulses.traces,
+        stim_vec=pulses.stim,
+        spike_counts=counts,
+        rheo_current=float(pulses.stim[first]),
+        rmp=pulses.rmp,
+        first_spike=spikes[first][0],
+        at_floor=first == 0,
     )
 
 
 def extract_passive(ws_data: dict) -> PassiveResult:
-    """Extract passive membrane properties from small hyperpolarising steps.
+    """Extract passive membrane properties from the small steps.
 
-    Reads stimulus parameters from header ``element6``. Computes:
-    - Input resistance (Rin) from slope of steady-state dV vs injected current.
-    - Membrane time constant (tau) from exponential fit to the voltage onset.
-    - Membrane capacitance as tau_mean / Rin.
+    Reads the stimulus from header ``element6``.
+
+    - Input resistance: slope of the steady-state deflection (last quarter of
+      the pulse minus the 100 ms before it) against current, over the
+      hyperpolarising steps. Depolarising steps are left out because the
+      response grows with depolarisation and some cells fire.
+    - Time constant: single exponential fitted from 0.5 to 100 ms after the
+      onset of each step of -30 pA or more negative; median over the steps.
+    - Capacitance: time constant divided by input resistance.
 
     Parameters
     ----------
@@ -292,78 +330,68 @@ def extract_passive(ws_data: dict) -> PassiveResult:
     Returns
     -------
     PassiveResult
+        Values that cannot be measured are NaN.
     """
-    sr = float(ws_data["header"]["StimulationSampleRate"])
-    sr_khz = sr / 1000.0
-    stim_params = _parse_stim_params(ws_data["header"], "element6", sr)
-    traces, stim_vec, filtered = _filter_and_deconcat(ws_data["traces"], sr, stim_params)
+    pulses = _read_pulses(ws_data, "element6")
+    deflection = pulses.steady_state() - pulses.baseline()
+    down = pulses.stim < 0
+    rin = float("nan")
+    if down.sum() >= 2:
+        # mV / pA is GOhm
+        rin = float(np.polyfit(pulses.stim[down], deflection[down], 1)[0] * 1000.0)
 
-    delay = stim_params["delay"]
-
-    # Resting voltage: baseline before stimulus
-    v_rest = np.mean(traces[:delay, :], axis=0)
-
-    # Steady-state voltage: within the pulse (MATLAB: 2*delay:3*delay)
-    ss_start = 2 * delay
-    ss_end = min(3 * delay, traces.shape[0])
-    v_ss = np.mean(traces[ss_start:ss_end, :], axis=0)
-
-    dv = v_ss - v_rest
-
-    # Linear fit: dV = Rin * I (Rin in MOhm when I in nA, V in mV)
-    # polyfit returns [slope, intercept]
-    coeffs = np.polyfit(stim_vec, dv, 1)
-    rin = coeffs[0] * 1000.0  # convert to MOhm (MATLAB: P(1)*1000)
-
-    rmp = float(np.round(np.mean(v_rest), 1))
-
-    # Time constant: exponential fit to onset transient
-    # MATLAB fits traces from 0.5*delay to delay for the first 5 sweeps
-    tau_start = delay // 2
-    tau_end = delay
-    n_tau_sweeps = min(5, traces.shape[1])
-
-    def _exp_decay(x: np.ndarray, a: float, b: float, tau: float) -> np.ndarray:
-        return a - b * np.exp(-x / tau)
-
-    tau_values = np.full(n_tau_sweeps, np.nan)
-    for j in range(n_tau_sweeps):
-        segment = traces[tau_start:tau_end, j]
-        x = np.arange(len(segment), dtype=float)
-        try:
-            popt, _ = curve_fit(
-                _exp_decay,
-                x,
-                segment,
-                p0=[segment[0], segment[-1], 0.3 * sr_khz],
-                maxfev=10000,
+    first, last = (int(t * pulses.sr) for t in _TAU_WINDOW_S)
+    tau_steps = np.array(
+        [
+            _fit_time_constant(
+                pulses.voltage[on + first : on + min(last, pulses.duration)], pulses.sr
             )
-            tau_values[j] = popt[2] / sr_khz  # convert samples to ms
-        except (RuntimeError, ValueError):
-            tau_values[j] = np.nan
-
-    tau_mean = float(np.nanmean(tau_values))
-    # Capacitance: C = tau / Rin (in pF when tau in ms and Rin in MOhm)
-    capacitance = tau_mean / rin * 1000.0 if rin != 0 else np.nan
-
+            for on in pulses.onsets[pulses.stim <= _TAU_MAX_STEP]
+        ]
+    )
+    tau = float(np.nanmedian(tau_steps)) if np.isfinite(tau_steps).any() else float("nan")
     return PassiveResult(
-        traces=traces,
-        stim_vec=stim_vec,
-        rin=float(np.round(rin, 0)),
-        tau=tau_values,
-        capacitance=capacitance,
-        rmp=rmp,
+        traces=pulses.traces,
+        stim_vec=pulses.stim,
+        rin=rin,
+        tau=tau,
+        tau_steps=tau_steps,
+        capacitance=tau / rin * 1000.0 if rin > 0 else float("nan"),
+        rmp=pulses.rmp,
     )
 
 
+def _fit_time_constant(response: np.ndarray, sr: float) -> float:
+    """Time constant (ms) of a single exponential, NaN if the fit fails."""
+
+    def model(t: np.ndarray, v_inf: float, a: float, tau: float) -> np.ndarray:
+        return v_inf + a * np.exp(-t / tau)
+
+    t_ms = np.arange(response.size) / sr * 1000.0
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", OptimizeWarning)  # the range check decides
+            popt, _ = curve_fit(
+                model,
+                t_ms,
+                response,
+                p0=[response[-1], response[0] - response[-1], 15.0],
+                maxfev=20000,
+            )
+    except (RuntimeError, ValueError, TypeError):
+        return float("nan")
+    tau = float(popt[2])
+    return tau if _TAU_RANGE_MS[0] < tau < _TAU_RANGE_MS[1] else float("nan")
+
+
 def extract_sag(ws_data: dict) -> SagResult:
-    """Extract sag ratio from large hyperpolarising current steps.
+    """Extract the sag ratio from the large hyperpolarising pulses.
 
-    Reads stimulus parameters from header ``element5``.
-
-    Sag ratio: ``100 * (Vss - Vmin) / (Vrest - Vmin)`` per sweep,
-    where Vrest is the pre-stimulus baseline, Vmin is the minimum voltage
-    during the step, and Vss is the steady-state voltage during the step.
+    Reads the stimulus from header ``element5``. The ratio of each pulse is
+    ``100 * (Vss - Vmin) / (Vbase - Vmin)``: *Vbase* is the mean of the 100 ms
+    before the pulse, *Vmin* the minimum in its first 30 % and *Vss* the mean of
+    its last quarter. *Vmin* and *Vss* are read after a 1 kHz low-pass filter so
+    that single noisy samples do not set the minimum.
 
     Parameters
     ----------
@@ -374,62 +402,18 @@ def extract_sag(ws_data: dict) -> SagResult:
     -------
     SagResult
     """
-    sr = float(ws_data["header"]["StimulationSampleRate"])
-    stim_params = _parse_stim_params(ws_data["header"], "element5", sr)
-
-    # For sag, stim_vec is constant (all pulses same amplitude)
-    n_pulses = stim_params["n_pulses"]
-    stim_vec = np.ones(n_pulses) * stim_params["first_amp"]
-
-    # Override amp_change to 0 for deconcat (sag uses constant amplitude)
-    stim_params_for_deconcat = stim_params.copy()
-    stim_params_for_deconcat["amp_change"] = 0.0
-
-    filtered = lowpass_filter(
-        ws_data["traces"],
-        order=_FILTER_ORDER,
-        cutoff=_FILTER_CUTOFF,
-        fs=sr,
-    )
-
-    traces = deconcat_traces(
-        filtered,
-        delay=stim_params["delay"],
-        delay_bp=stim_params["delay_bp"],
-        pulse_dur=stim_params["pulse_dur"],
-        n_pulses=n_pulses,
-        sr=sr,
-    )
-
-    delay = stim_params["delay"]
-
-    # Resting voltage: pre-stimulus baseline
-    v_rest = np.mean(traces[: delay // 2, :], axis=0)
-
-    # Steady-state: MATLAB uses 2*delay:4*delay
-    ss_start = 2 * delay
-    ss_end = min(4 * delay, traces.shape[0])
-    v_ss = np.mean(traces[ss_start:ss_end, :], axis=0)
-
-    # Minimum voltage during the step (MATLAB: 0.5*delay:delay)
-    min_start = delay // 2
-    min_end = delay
-    v_min = np.min(traces[min_start:min_end, :], axis=0)
-
-    # Sag ratio: 100 * (Vss - Vmin) / (Vrest - Vmin)
-    denom = v_rest - v_min
-    # Avoid division by zero
+    pulses = _read_pulses(ws_data, "element5", constant_amplitude=True)
+    smooth = lowpass_filter(pulses.voltage, fs=pulses.sr)
+    until = int(_SAG_MIN_UNTIL * pulses.duration)
+    v_min = np.array([smooth[on : on + until].min() for on in pulses.onsets])
+    depth = pulses.baseline() - v_min
     with np.errstate(divide="ignore", invalid="ignore"):
-        sag_ratio = np.where(denom != 0, 100.0 * (v_ss - v_min) / denom, np.nan)
-
-    rmp = float(np.round(np.mean(v_rest), 1))
-
-    return SagResult(
-        traces=traces,
-        stim_vec=stim_vec,
-        sag_ratio=sag_ratio,
-        rmp=rmp,
-    )
+        ratio = np.where(
+            depth > _SAG_MIN_DEPTH_MV,
+            100.0 * (pulses.steady_state(smooth) - v_min) / depth,
+            np.nan,
+        )
+    return SagResult(traces=pulses.traces, stim_vec=pulses.stim, sag_ratio=ratio, rmp=pulses.rmp)
 
 
 def extract_ramp(ws_data: dict) -> RampResult:
@@ -449,12 +433,7 @@ def extract_ramp(ws_data: dict) -> RampResult:
     """
     sr = float(ws_data["header"]["StimulationSampleRate"])
 
-    filtered = lowpass_filter(
-        ws_data["traces"],
-        order=_FILTER_ORDER,
-        cutoff=_FILTER_CUTOFF,
-        fs=sr,
-    )
+    filtered = lowpass_filter(ws_data["traces"], fs=sr)
 
     return RampResult(
         traces=ws_data["traces"],

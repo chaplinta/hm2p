@@ -9,12 +9,10 @@ from hypothesis import strategies as st
 
 from hm2p.patching.ephys import (
     build_stim_vector,
-    compute_rmp,
-    compute_steady_state,
-    count_spikes,
     deconcat_traces,
     detect_spikes,
     lowpass_filter,
+    resting_potential,
 )
 
 # ---------------------------------------------------------------------------
@@ -193,172 +191,60 @@ class TestBuildStimVector:
 # detect_spikes
 # ---------------------------------------------------------------------------
 
+SR = 20_000.0
+
+
+def _with_peaks(*peaks: tuple[float, float], base: float = -60.0) -> np.ndarray:
+    """0.5 s trace with 1 ms triangular peaks given as (time in s, voltage in mV)."""
+    v = np.full(int(0.5 * SR), base)
+    for at, height in peaks:
+        i = int(at * SR)
+        v[i - 10 : i + 11] = np.interp(np.arange(-10, 11), [-10, 0, 10], [base, height, base])
+    return v
+
 
 class TestDetectSpikes:
-    """Test spike detection by threshold crossing."""
+    def test_peak_positions(self) -> None:
+        found = detect_spikes(_with_peaks((0.1, 30.0), (0.2, 25.0)), SR)
+        np.testing.assert_array_equal(found, [0.1 * SR, 0.2 * SR])
 
-    def test_single_spike(self) -> None:
-        """A single Gaussian peak should yield one spike."""
-        t = np.arange(1000)
-        trace = -60 + 80 * np.exp(-((t - 500) ** 2) / (2 * 5**2))
-        spikes = detect_spikes(trace, threshold_factor=0.5)
-        assert len(spikes) == 1
-        assert spikes[0] == 500  # peak at center
+    def test_small_spike_next_to_a_large_one_counts(self) -> None:
+        """A threshold set from the largest peak would miss the second one."""
+        assert detect_spikes(_with_peaks((0.1, 40.0), (0.2, 5.0)), SR).size == 2
 
-    def test_two_spikes(self) -> None:
-        t = np.arange(1000)
-        trace = (
-            -60
-            + 80 * np.exp(-((t - 200) ** 2) / (2 * 5**2))
-            + 80 * np.exp(-((t - 700) ** 2) / (2 * 5**2))
-        )
-        spikes = detect_spikes(trace, threshold_factor=0.5)
-        assert len(spikes) == 2
+    def test_depolarised_sweep_without_spikes(self) -> None:
+        """A sweep above 0 mV has no spike just because it has a maximum."""
+        v = 5.0 + np.sin(np.arange(int(0.5 * SR)) / 400.0)
+        assert detect_spikes(v, SR).size == 0
 
-    def test_no_spikes_flat(self) -> None:
-        trace = np.full(100, -70.0)
-        spikes = detect_spikes(trace, threshold_factor=0.5)
-        assert len(spikes) == 0
+    def test_subthreshold_peak_ignored(self) -> None:
+        assert detect_spikes(_with_peaks((0.1, -30.0)), SR).size == 0
 
-    def test_no_spikes_negative(self) -> None:
-        """All-negative trace should yield no spikes."""
-        trace = np.full(100, -10.0)
-        spikes = detect_spikes(trace, threshold_factor=0.5)
-        assert len(spikes) == 0
+    def test_flat_and_empty(self) -> None:
+        assert detect_spikes(np.full(100, -70.0), SR).size == 0
+        assert detect_spikes(np.array([]), SR).size == 0
 
-    def test_empty_trace(self) -> None:
-        spikes = detect_spikes(np.array([]))
-        assert len(spikes) == 0
-
-    def test_threshold_factor_controls_sensitivity(self) -> None:
-        """Lower threshold should detect more spikes."""
-        t = np.arange(1000)
-        # Two peaks: big one and small one
-        trace = (
-            -60
-            + 80 * np.exp(-((t - 300) ** 2) / (2 * 5**2))
-            + 20 * np.exp(-((t - 700) ** 2) / (2 * 5**2))
-        )
-        high_thresh = detect_spikes(trace, threshold_factor=0.8)
-        low_thresh = detect_spikes(trace, threshold_factor=0.1)
-        assert len(low_thresh) >= len(high_thresh)
-
-    def test_spike_at_peak(self) -> None:
-        """Returned index should correspond to the actual peak."""
-        np.arange(200)
-        trace = np.zeros(200)
-        trace[100] = 50.0
-        trace[99] = 30.0
-        trace[101] = 30.0
-        spikes = detect_spikes(trace, threshold_factor=0.5)
-        assert len(spikes) == 1
-        assert spikes[0] == 100
+    def test_parameters(self) -> None:
+        v = _with_peaks((0.1, -30.0))
+        assert detect_spikes(v, SR, min_peak_mv=-35.0).size == 1
+        assert detect_spikes(v, SR, min_peak_mv=-35.0, min_prominence_mv=40.0).size == 0
 
 
 # ---------------------------------------------------------------------------
-# count_spikes
+# resting_potential
 # ---------------------------------------------------------------------------
 
 
-class TestCountSpikes:
-    """Test per-column spike counting."""
+class TestRestingPotential:
+    def test_uses_only_the_baseline_before_the_first_pulse(self) -> None:
+        v = np.full(int(2 * SR), -50.0)
+        v[: int(0.24 * SR)] = -70.0
+        assert resting_potential(v, int(0.25 * SR), SR) == pytest.approx(-70.0)
 
-    def test_basic(self) -> None:
-        t = np.arange(500)
-        col1 = -60 + 80 * np.exp(-((t - 250) ** 2) / (2 * 5**2))
-        col2 = np.full(500, -70.0)
-        traces = np.column_stack([col1, col2])
-        counts = count_spikes(traces, threshold_factor=0.5)
-        assert counts[0] == 1
-        assert counts[1] == 0
+    def test_median_ignores_a_brief_event(self) -> None:
+        v = np.full(int(SR), -70.0)
+        v[2000:2100] = 20.0
+        assert resting_potential(v, int(0.25 * SR), SR) == pytest.approx(-70.0)
 
-    def test_1d_input(self) -> None:
-        t = np.arange(500)
-        trace = -60 + 80 * np.exp(-((t - 250) ** 2) / (2 * 5**2))
-        counts = count_spikes(trace)
-        assert len(counts) == 1
-        assert counts[0] == 1
-
-
-# ---------------------------------------------------------------------------
-# compute_rmp
-# ---------------------------------------------------------------------------
-
-
-class TestComputeRmp:
-    """Test resting membrane potential computation."""
-
-    def test_constant_baseline(self) -> None:
-        traces = np.full((200, 3), -65.0)
-        rmp = compute_rmp(traces, baseline_samples=100)
-        assert rmp == -65.0
-
-    def test_uses_only_baseline(self) -> None:
-        """Values after baseline_samples should not affect result."""
-        traces = np.zeros((200, 2))
-        traces[:50, :] = -70.0
-        traces[50:, :] = 100.0  # should be ignored
-        rmp = compute_rmp(traces, baseline_samples=50)
-        assert rmp == -70.0
-
-    def test_1d_input(self) -> None:
-        trace = np.full(100, -60.0)
-        rmp = compute_rmp(trace, baseline_samples=50)
-        assert rmp == -60.0
-
-    @given(
-        val=st.floats(min_value=-200, max_value=100, allow_nan=False),
-    )
-    @settings(max_examples=20)
-    def test_rmp_rounded(self, val: float) -> None:
-        traces = np.full((100, 1), val)
-        rmp = compute_rmp(traces, baseline_samples=50)
-        assert rmp == pytest.approx(round(val, 1), abs=1e-9)
-
-
-# ---------------------------------------------------------------------------
-# compute_steady_state
-# ---------------------------------------------------------------------------
-
-
-class TestComputeSteadyState:
-    """Test steady-state voltage deflection."""
-
-    def test_known_deflection(self) -> None:
-        """If baseline = -70 and ss = -50, deflection = 20."""
-        trace = np.zeros(1000)
-        trace[:200] = -70.0  # baseline window
-        trace[400:600] = -50.0  # steady-state window
-        ss = compute_steady_state(trace, 0, 200, 400, 600)
-        assert ss == pytest.approx(20.0)
-
-    def test_zero_deflection(self) -> None:
-        trace = np.full(500, -65.0)
-        ss = compute_steady_state(trace, 0, 100, 200, 300)
-        assert ss == pytest.approx(0.0)
-
-    def test_negative_deflection(self) -> None:
-        trace = np.zeros(500)
-        trace[:100] = -60.0
-        trace[200:300] = -80.0
-        ss = compute_steady_state(trace, 0, 100, 200, 300)
-        assert ss == pytest.approx(-20.0)
-
-    def test_2d_input(self) -> None:
-        traces = np.zeros((500, 3))
-        traces[:100, :] = -70.0
-        traces[200:300, :] = -50.0
-        ss = compute_steady_state(traces, 0, 100, 200, 300)
-        assert ss == pytest.approx(20.0)
-
-    @given(
-        baseline=st.floats(min_value=-200, max_value=0, allow_nan=False),
-        ss_val=st.floats(min_value=-200, max_value=0, allow_nan=False),
-    )
-    @settings(max_examples=30)
-    def test_deflection_is_difference(self, baseline: float, ss_val: float) -> None:
-        trace = np.zeros(500)
-        trace[:100] = baseline
-        trace[200:300] = ss_val
-        result = compute_steady_state(trace, 0, 100, 200, 300)
-        assert result == pytest.approx(ss_val - baseline, abs=1e-10)
+    def test_no_baseline(self) -> None:
+        assert np.isnan(resting_potential(np.zeros(100), 0, SR))

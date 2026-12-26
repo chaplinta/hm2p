@@ -51,7 +51,7 @@ PORT_KEY = {
     "len": "total_length",
     "max_plen": "max_path_length",
     "bpoints": "n_branch_points",
-    "mpeucl": "mean_path_eucl_ratio",
+    "mpeucl": "mean_eucl_path_ratio",
     "maxbo": "max_branch_order",
     "mblen": "mean_branch_length",
     "mplen": "mean_path_length",
@@ -151,7 +151,6 @@ def main() -> None:
 
     cells = pd.read_csv(REPO / "metadata" / "patching" / "cells.csv", encoding="latin-1")
     legacy = pd.read_csv(args.data_root / "analysis" / "metrics.csv")
-    radii_port = np.arange(10, 510, 10, dtype=float)  # as in hm2p.patching.run
 
     rows, arrays = [], {}
     for _, c in cells.iterrows():
@@ -200,9 +199,11 @@ def main() -> None:
             ps = compute_tree_stats(nodes, edges)
             for s in GSTATS:
                 row[f"port_{key}_{s}"] = float(ps[PORT_KEY[s]])
-            psh = compute_sholl(nodes, np.zeros(3), radii_port, edges)
+            # As MATLAB does it: circles around the root of the tree, given as diameters.
+            root = trees[key]["xyz"][trees[key]["parent"] < 0][0]
+            psh = compute_sholl(nodes, root, rad / 2.0, edges)
             row[f"port_{key}_shlpeakcr"] = float(psh.max())
-            row[f"port_{key}_shlpeakcrdist"] = float(radii_port[int(np.argmax(psh))])
+            row[f"port_{key}_shlpeakcrdist"] = float(rad[int(np.argmax(psh))])
 
             rv = review_tree(trees[key])
             for k, v in rv.items():

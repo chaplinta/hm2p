@@ -584,7 +584,7 @@ The module layout follows the pipeline stages, with each stage getting its own p
 - **Review (2026-12-25):** `docs/patching-review/ephys.html`, `docs/patching-review/morphology.html`
   - Penk+ cells probably fire faster; not established, because it rests on one mouse
   - No evidence of a difference in morphology
-- **Known problems in the modules:** input-resistance baseline, time constant, three spike-shape values, and the morphology path on the real folder layout. The review scripts (`scripts/patching_review_*.py`) hold corrected definitions
+- **Checks (2026-12-26):** the modules were corrected after the review. The ephys metrics equal the review's independent measurements in all 37 cells, and the tree measures equal the 2022 MATLAB values in all 28
 
 **Speaker notes:**
 The patching data are complementary to the calcium imaging data but come from different mice and a different comparison group. In slices, Penk+ cells carry tdTomato and are compared with unlabelled neighbours; in vivo, Penk+ cells are compared with a virus-labelled Penk-minus CamKII+ group. Results from one should not be read as results about the other. Four mice gave only Penk+ cells and one only Penk-minus cells, so differences over all cells cannot be separated from mouse, recording day or age; the comparison inside the sixth mouse has 3 Penk+ and 6 Penk-minus cells. All tests are non-parametric.
@@ -605,7 +605,7 @@ The patching data are complementary to the calcium imaging data but come from di
 | Stage 5 — Sync | 26/26 sessions |
 | Stage 6 — Analysis (19 modules) | Code complete; awaiting DLC re-run for refresh |
 | QC pages (`docs/qc/`, 8 pages) | Built for all 26 sessions |
-| Patching data | Reviewed 2026-12-25; corrections in the review scripts, not yet in `src/` |
+| Patching data | Reviewed 2026-12-25; `src/hm2p/patching/` corrected 2026-12-26 |
 | DLC champion model system | Phases 1-2 substantially implemented |
 | AWS infrastructure | Operational |
 
@@ -634,7 +634,6 @@ The pipeline is functionally complete for all core stages. FISSA and CASCADE hav
 
 ### Technical debt
 - **CASCADE and FISSA need separate environments:** both run, but outside the main one (`docs/manual-installs.md`)
-- **Patching modules:** the problems found by the review of 2026-12-25 are not fixed in `src/hm2p/patching/`
 - **NWB export:** stub only — no data archived on DANDI yet
 - **README pynapple example:** uses wrong dataset names (`hd` instead of `hd_deg`, `speed` instead of `speed_cm_s`)
 

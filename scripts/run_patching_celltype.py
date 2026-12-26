@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
 """Penk+ vs Penk- cell-type programme: animal-aware statistics and LR classification.
 
-Runs the cell-type comparison on the ex vivo patching metrics table
-(``results/patching/analysis/metrics.csv``) at three levels:
+Runs the cell-type comparison on the patching metrics table
+(``results/patching/analysis/metrics.csv``). Four of the six mice gave only
+Penk+ cells, one only Penk- cells and one both, so:
 
-1. Cell-level descriptive statistics and Mann-Whitney U — pseudoreplicated
-   across the 6 animals, kept for reference only.
-2. Animal-aware primary tests — within-animal cluster permutation on group
-   median differences, and a paired animal-level Wilcoxon signed-rank test
-   (both cell types are patched in every animal).
-3. Supplementary linear mixed model (skipped when statsmodels is unavailable).
+1. Statistics over all cells (Mann-Whitney U, effect sizes) are descriptive:
+   they cannot be separated from mouse, recording day and age.
+2. The permutation test inside animals uses the one mouse with both types. With
+   ``--between-animal`` it permutes one label per mouse instead. Both report the
+   smallest p-value they could give.
+3. The paired test across animals needs six animals with both types and gives no
+   p-value here.
+4. A linear mixed model is supplementary (skipped without statsmodels; no
+   p-value where the animal variance is estimated as zero).
 
-It then tests hypothesis H1 — Penk+ cells are the low-rheobase (LR) neuron type
-of granular RSC L2/3 — with threshold-based classification, an animal-stratified
-enrichment permutation, a threshold-free PCA/mixture axis, and a comparison of
-group medians with published LR/RS reference ranges.
+It then scores each cell against working thresholds for low-rheobase (LR)
+neurons (see ``hm2p.patching.lr_classify`` for what they are) and runs a PCA axis
+that needs no thresholds.
 
 Statistical framework: docs/stats-strategy.md.
 
@@ -24,11 +27,9 @@ Brennan et al. 2020. "Hyperexcitable Neurons Enable Precise and Persistent
 Information Encoding in the Superficial Retrosplenial Cortex." Cell Reports
 30:1598-1612. doi:10.1016/j.celrep.2019.12.093
 
-Yousuf et al. 2020. "Modular Organization of Murine Retrosplenial Cortex."
-Frontiers in Neural Circuits 14:576504. doi:10.3389/fncir.2020.576504
-
-Brennan et al. 2021. "Thalamus and claustrum control parallel layer 1 circuits
-in retrosplenial cortex." eLife 10:e62207. doi:10.7554/eLife.62207
+Robles et al. 2020. "Layer 2/3 Pyramidal Neurons of the Mouse Granular
+Retrosplenial Cortex and Their Innervation by Cortico-Cortical Axons." Frontiers
+in Neural Circuits 14:576504. doi:10.3389/fncir.2020.576504
 
 Usage
 -----
@@ -52,10 +53,8 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from hm2p.patching.lr_classify import (  # noqa: E402
-    BRENNAN_2020_REFERENCE,
     LR_CRITERIA,
     classify_lr_rs,
-    compare_to_reference,
     data_driven_lr_axis,
     enrichment_test,
 )
@@ -256,45 +255,57 @@ def format_report(results: dict[str, Any]) -> str:
             return ["- (no p-values could be computed)"]
         lines = []
         for _, row in ranked.iterrows():
-            diff = row.get("observed_diff", row.get("median_diff", float("nan")))
+            diff = row["observed_diff"] if "observed_diff" in row else row["median_diff"]
+            floor = f" (smallest possible {row['p_min']:.4g})" if "p_min" in row else ""
             lines.append(
-                f"- `{row['metric']}`: diff={diff:.4g}, p={row[p_col]:.4g}, "
-                f"p_FDR={row.get('p_fdr', float('nan')):.4g}"
+                f"- `{row['metric']}`: diff={diff:.4g}, p={row[p_col]:.4g}{floor}, "
+                f"p_FDR={row['p_fdr']:.4g}"
             )
         return lines
 
+    within = info["within_animal"]
+    used = results["cluster_permutation"].get("n_animals_used", pd.Series(dtype=float))
+    n_used = int(used.max()) if len(used) else 0
+    n_both = sum(
+        all(n > 0 for n in counts.values()) for counts in info["cells_per_animal_by_type"].values()
+    )
+
     lines = [
-        "# Penk+ vs Penk- cell-type programme (ex vivo patching)",
+        "# Penk+ vs Penk- cell-type programme (patching)",
         "",
         f"Cells: {info['n_cells']} in {info['n_animals']} animals "
         f"({', '.join(f'{g}={n}' for g, n in info['group_counts'].items())}).",
         f"Metrics: {len(info['ephys_cols'])} ephys, {len(info['morph_cols'])} morphology.",
         "",
         "Differences are reported as "
-        f"`{g1} - {g2}`. Cell-level Mann-Whitney is descriptive only "
-        "(cells are nested within animals); the primary tests are the "
-        "within-animal cluster permutation and the paired animal-level "
-        "Wilcoxon signed-rank test. See docs/stats-strategy.md.",
+        f"`{g1} - {g2}`. {n_both} of {info['n_animals']} animals have both cell types. "
+        "Differences over all cells cannot be separated from the animals. "
+        "See docs/stats-strategy.md.",
         "",
-        "## Cluster permutation (primary, within-animal label shuffle)",
+        (
+            f"## Permutation inside the animals with both types ({n_used} used)"
+            if within
+            else f"## Permutation of one label per animal ({n_used} animals)"
+        ),
         *top_rows(results["cluster_permutation"], "p_perm"),
         "",
-        "## Animal-level paired Wilcoxon (primary, one difference per animal)",
+        "## Paired Wilcoxon across animals with both types (needs 6)",
         *top_rows(results["animal_level"], "p_value"),
         "",
-        "## Cell-level Mann-Whitney (descriptive, pseudoreplicated)",
+        "## Mann-Whitney over all cells (descriptive)",
         *top_rows(results["mann_whitney"], "p_value"),
         "",
-        "## H1: are Penk+ cells the low-rheobase (LR) type?",
-        f"- LR criteria: {LR_CRITERIA.source}",
+        "## Low-rheobase (LR) score",
+        f"- Thresholds: {LR_CRITERIA.source}",
         f"- LR fraction: {g1}={enrich[f'frac_lr_{g1}']:.3f} "
         f"({enrich[f'n_lr_{g1}']}/{enrich[f'n_{g1}']}), "
         f"{g2}={enrich[f'frac_lr_{g2}']:.3f} "
         f"({enrich[f'n_lr_{g2}']}/{enrich[f'n_{g2}']})",
-        f"- Difference={enrich['observed_diff']:.3f}, "
-        f"within-animal permutation p={enrich['p_perm']:.4g} "
-        f"({enrich['n_perms']} permutations); "
+        f"- Difference over all cells={enrich['pooled_diff']:.3f}, "
         f"Fisher exact p={enrich['fisher_p_descriptive']:.4g} (descriptive, ignores animal)",
+        f"- Difference inside the {enrich['n_animals_used']} animals with both types="
+        f"{enrich['observed_diff']:.3f}, permutation p={enrich['p_perm']:.4g} "
+        f"(smallest possible {enrich['p_min']:.4g})",
         f"- Threshold-free axis: PC1 explains "
         f"{axis['explained_variance_ratio'][0]:.2f} of ephys variance over "
         f"{axis['n_cells']} cells; PC1 medians "
@@ -302,22 +313,10 @@ def format_report(results: dict[str, Any]) -> str:
         + f"; mixture BIC(1)-BIC(2)={axis['bic_delta']:.2f} "
         f"(bimodal={axis['bimodal']})",
         "",
-        "## Reference comparison",
-        f"- {BRENNAN_2020_REFERENCE.source}",
-    ]
-    ref = results["reference"]
-    for _, row in ref.iterrows():
-        lines.append(
-            f"- `{row['metric']}` {row['group']}: median={row['median']:.4g} → {row['verdict']}"
-        )
-    lines += [
-        "",
         "## Caveats",
-        "- 6 animals: the animal-level Wilcoxon cannot reach p < 0.05 with fewer "
-        "than 6 non-zero differences; sign counts carry most of the information.",
-        "- LR thresholds and reference ranges are approximate and must be checked "
-        "against Brennan et al. 2020 and against this dataset's recording "
-        "conditions before publication.",
+        "- The paired Wilcoxon cannot reach p < 0.05 with fewer than 6 animals.",
+        "- The LR thresholds are working values. Two of them lie between the medians of "
+        "the two cell types, so the LR counts partly restate those differences.",
         "- The mixture BIC bimodality check is descriptive, not a test.",
     ]
     if results.get("mixed_model") is None:
@@ -345,17 +344,15 @@ def run_analysis(
     min_criteria_met : int
         Criteria required for an LR or RS call.
     within_animal : bool
-        Shuffle group labels within each animal (appropriate when both cell
-        types are recorded in every mouse). When cell types segregate by
-        animal, use ``False`` to shuffle labels at the animal level instead;
-        the enrichment permutation is then reported as descriptive only.
+        Permute labels inside the animals that have both cell types (True) or
+        permute one label per animal (False).
 
     Returns
     -------
     dict
         ``info``, ``summary``, ``mann_whitney``, ``cluster_permutation``,
         ``animal_level``, ``mixed_model`` (DataFrame or None), ``classified``,
-        ``enrichment``, ``lr_axis`` and ``reference``.
+        ``enrichment`` and ``lr_axis``.
     """
     info = validate_input(df)
     info["within_animal"] = within_animal
@@ -393,7 +390,6 @@ def run_analysis(
         rng=rng,
     )
     axis = data_driven_lr_axis(df, info["lr_axis_cols"], group_col=GROUP_COL)
-    reference = compare_to_reference(df, metric_cols=None, group_col=GROUP_COL)
 
     return {
         "info": info,
@@ -405,7 +401,6 @@ def run_analysis(
         "classified": classified,
         "enrichment": enrichment,
         "lr_axis": axis,
-        "reference": reference,
     }
 
 
@@ -434,7 +429,6 @@ def write_outputs(results: dict[str, Any], output_dir: Path) -> list[Path]:
         "cluster_permutation.csv": results["cluster_permutation"],
         "animal_level.csv": results["animal_level"],
         "lr_classification.csv": results["classified"],
-        "reference_comparison.csv": results["reference"],
     }
     if results.get("mixed_model") is not None:
         tables["mixed_model_supplementary.csv"] = results["mixed_model"]
@@ -528,7 +522,7 @@ def describe_dry_run(info: dict[str, Any], args: argparse.Namespace) -> str:
         "would run: compute_summary_stats, mann_whitney_comparison (descriptive), "
         "cluster_permutation_comparison, animal_level_comparison, "
         "mixed_model_comparison (if statsmodels), classify_lr_rs, enrichment_test, "
-        "data_driven_lr_axis, compare_to_reference",
+        "data_driven_lr_axis",
         f"permutations: {args.n_perms}; seed: {args.seed}; min LR criteria: {args.min_criteria}",
         f"would write into: {args.output}",
         "dry run: nothing written",

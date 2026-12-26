@@ -139,3 +139,19 @@ def test_mixed_model_multiple_metrics_fdr() -> None:
     for _, row in res.iterrows():
         if np.isfinite(row["lmm_p_supplementary"]) and np.isfinite(row["lmm_p_fdr"]):
             assert row["lmm_p_fdr"] >= row["lmm_p_supplementary"] - 1e-9
+
+
+def test_no_p_value_when_the_animal_variance_is_zero() -> None:
+    """Identical animals: the fit ignores them, so its p-value is not given."""
+    values = [1.0, 2.0, 3.0, 4.0, 5.0]
+    df = pd.DataFrame(
+        {
+            "cell_type": ["penk"] * 10 + ["nonpenk"] * 10,
+            "animal_id": [a for a in ("a1", "a2", "a3", "a4") for _ in values],
+            "vm": values * 2 + [v + 1.0 for v in values] * 2,
+        }
+    )
+    row = mixed_model_comparison(df, ["vm"]).iloc[0]
+    assert row["singular"]
+    assert np.isfinite(row["beta"])
+    assert np.isnan([row["se"], row["z"], row["lmm_p_supplementary"]]).all()

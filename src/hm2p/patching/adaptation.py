@@ -16,32 +16,19 @@ lowest-current sweep reaching a fixed spike count. Measures:
 - early/late rate ratio: firing rate over the first third of the spike train
   divided by the rate over the last third.
 
-Spike detection reuses :func:`hm2p.patching.ephys.detect_spikes`, with
-detected peaks required to exceed ``min_peak_mv`` so that subthreshold
-sweeps do not yield spurious events.
+Spike times come from :meth:`hm2p.patching.protocols.IVResult.spike_times_s`,
+which counts only spikes during the current pulse.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
-from hm2p.patching.ephys import detect_spikes
 from hm2p.patching.lr_classify import adaptation_index, spike_frequency_adaptation_ratio
-
-
-def sweep_spike_times(
-    trace: npt.ArrayLike, sample_rate_hz: float, min_peak_mv: float = -10.0
-) -> np.ndarray:
-    """Spike peak times (s) in one sweep; peaks must exceed *min_peak_mv*."""
-    v = np.asarray(trace, dtype=np.float64)
-    if v.size == 0 or not np.isfinite(v).any() or np.nanmax(v) < min_peak_mv:
-        return np.zeros(0)
-    idx = np.asarray(detect_spikes(v), dtype=np.int64)
-    idx = idx[v[idx] > min_peak_mv] if idx.size else idx
-    return idx.astype(np.float64) / float(sample_rate_hz)
 
 
 def _early_late_rate_ratio(spike_times_s: np.ndarray) -> float:
@@ -76,19 +63,16 @@ def sweep_adaptation(spike_times_s: npt.ArrayLike) -> dict[str, float]:
 
 
 def cell_adaptation(
-    traces: npt.ArrayLike,
+    spike_times_s: Sequence[npt.ArrayLike],
     stim: npt.ArrayLike,
-    sample_rate_hz: float,
     target_spikes: int = 6,
-    min_peak_mv: float = -10.0,
 ) -> dict[str, Any]:
     """Adaptation on the max-spike sweep and on the first sweep with ``target_spikes``.
 
     Parameters
     ----------
-    traces : (n_samples, n_sweeps) array of membrane potential (mV).
+    spike_times_s : spike times of each sweep in seconds, one array per sweep.
     stim : (n_sweeps,) injected current per sweep.
-    sample_rate_hz : sampling rate.
     target_spikes : spike count defining the rate-matched sweep.
 
     Returns
@@ -96,15 +80,15 @@ def cell_adaptation(
     dict
         Keys prefixed ``max_`` (max-spike sweep) and ``matched_`` (first,
         lowest-current sweep with >= ``target_spikes`` spikes), plus
-        ``fi_slope_spikes_per_pa`` (least-squares slope of spike count on
-        current over suprathreshold sweeps; descriptive) and
+        ``fi_slope_spikes_per_pa`` (slope of spike count on current over the
+        four steps from the first one with a spike; larger currents are left
+        out because the count falls again in depolarisation block) and
         ``matched_current``.
     """
-    v = np.asarray(traces, dtype=np.float64)
     i_inj = np.asarray(stim, dtype=np.float64)
-    if v.ndim != 2 or v.shape[1] != i_inj.size:
-        raise ValueError("traces must be (n_samples, n_sweeps) matching stim length")
-    trains = [sweep_spike_times(v[:, k], sample_rate_hz, min_peak_mv) for k in range(v.shape[1])]
+    trains = [np.asarray(t, dtype=np.float64) for t in spike_times_s]
+    if len(trains) != i_inj.size:
+        raise ValueError("spike_times_s must hold one spike train per stimulus step")
     counts = np.array([t.size for t in trains])
     out: dict[str, Any] = {}
     nan_block = sweep_adaptation(np.zeros(0))
@@ -119,9 +103,10 @@ def cell_adaptation(
     else:
         out.update({f"matched_{k}": val for k, val in sweep_adaptation(trains[k_match]).items()})
         out["matched_current"] = float(i_inj[k_match])
-    supra = counts > 0
-    if supra.sum() >= 2 and np.ptp(i_inj[supra]) > 0:
-        out["fi_slope_spikes_per_pa"] = float(np.polyfit(i_inj[supra], counts[supra], 1)[0])
+    fired = [int(k) for k in order if counts[k] > 0 and i_inj[k] > 0]
+    rise = order[list(order).index(fired[0]) :][:4] if fired else order[:0]
+    if len(rise) == 4 and np.ptp(i_inj[rise]) > 0:
+        out["fi_slope_spikes_per_pa"] = float(np.polyfit(i_inj[rise], counts[rise], 1)[0])
     else:
         out["fi_slope_spikes_per_pa"] = float("nan")
     return out

@@ -288,7 +288,7 @@ def build_ephys(d: Path) -> str:
         "<p><b>Is the processing sound?</b> The 2022 MATLAB numbers are reproduced exactly from the raw files here, so they are what the code says they are. Three things in them are wrong or misleading: "
         f"input resistance uses a baseline window that overlaps the response (legacy Rin is {num(float(rin_ratio.median()))} of the corrected value at the median, and the error varies from cell to cell: "
         f"{num(float(rin_ratio.min()))} to {num(float(rin_ratio.max()))}); spike shape is measured after a 1 kHz low-pass filter; and the legacy after-hyperpolarisation depends on the interval to the next spike. "
-        "The Python port in <code>src/hm2p/patching</code> does not reproduce MATLAB for resting potential, time constant, sag and three of the seven spike-shape values. Details below.</p>"
+        "The Python code in <code>src/hm2p/patching</code> had further errors of its own. It was corrected on 2026-12-26 and now gives the corrected values of this report in all 37 cells. Details below.</p>"
         "<p><b>What Penk\u2212 means here.</b> Penk\u2212 cells are tdTomato-negative neighbours of the Penk+ cells in the reporter mouse. They are not the virus-labelled Penk\u207bCamKII+ population of the imaging experiments, "
         "and nothing in these data says what they are beyond having been filled and found pyramidal.</p></div>"
     )
@@ -373,7 +373,7 @@ def build_ephys(d: Path) -> str:
          "Each sweep is cut to start 125 ms before its step. The baseline is then taken as the first 250 ms of the sweep, which includes the first 125 ms of the response. "
          "The fit also runs through the depolarising steps, where the response is larger (median depolarising / hyperpolarising slope "
          f"{num(float(e.rev_rectif.median()))}) and where {int(e.qc_passive_spiked.sum())} cells fire. The two errors pull in opposite directions, so the bias differs from cell to cell.",
-         "Verified on the raw traces; legacy values reproduced exactly, then recomputed with a correct baseline."),
+         "Verified on the raw traces; legacy values reproduced exactly, then recomputed with a correct baseline. Python: fixed 2026-12-26."),
         ("Capacitance inherits the Rin error", "<code>procPC.m:249</code>", "tau / Rin with the biased Rin. The legacy p = 0.002 for capacitance is partly this.", "Recomputed."),
         ("Spike shape measured after a 1 kHz low-pass filter", "<code>ephys_intr.m:15-21</code>, <code>protocols.py:36-38</code>",
          f"Half-width is not affected here because the spikes are slow (median {num(float(e.rev_ap1_halfwidth.median()))} ms unfiltered, {num(float(e.rev_ap1_halfwidth_1k.median()))} ms filtered), "
@@ -391,33 +391,35 @@ def build_ephys(d: Path) -> str:
          f"{int((e.rev_maxsp != e.leg_maxsp).sum())} of 37 cells (largest change {int((e.rev_maxsp - e.leg_maxsp).abs().max())} spikes). Rheobase is identical in all cells.", "Both detectors run on every sweep."),
         ("Rheobase is censored at 30 pA", "Rheobase protocol", f"{int(e.qc_rheo_floor.sum())} cells (8 and 18, both Penk+, both depolarised) fire at the first step.", "Read from the stimulus settings."),
         ("Resting potential is averaged over all 25 IV sweeps", "<code>ephys_intr.m:73-76</code>", "The baseline of each sweep is the 125 ms that end the 250 ms gap after the previous step, including after strong firing. The review value uses only the 200 ms before the first step.", "Recomputed."),
-        ("Python port: resting potential from the wrong file", "<code>src/hm2p/patching/run.py:94</code>", "Taken from the Passive file with the contaminated 250 ms window instead of the IV file. Differs from MATLAB by up to 9 mV.", "Port run on the raw files."),
+        ("Python port: resting potential from the wrong file", "<code>src/hm2p/patching/run.py:94</code>", "Taken from the Passive file with the contaminated 250 ms window instead of the IV file. Differs from MATLAB by up to 9 mV.", "Port run on the raw files. Fixed 2026-12-26."),
         ("Python port: time constant can be absurd", "<code>protocols.py:326-345</code>, <code>run.py:96</code>",
-         "Mean of five unbounded exponential fits instead of the first. One fit for cell 4 returns 440,804 ms, which then enters the mean, the capacitance and every downstream table.", "Port run on the raw files."),
+         "Mean of five unbounded exponential fits instead of the first. One fit for cell 4 returns 440,804 ms, which then enters the mean, the capacitance and every downstream table.", "Port run on the raw files. Fixed 2026-12-26."),
         ("Python port: three spike-shape values are different quantities", "<code>src/hm2p/patching/spike_features.py:128-133</code>, <code>run.py:131-145</code>",
          "<code>minVm</code> is the minimum of the whole trace, not the trough after the spike (rank correlation with MATLAB 0.09). <code>maxAHP</code> is an absolute voltage, not a depth (\u22120.16). "
-         "<code>maxVmSlope</code> is eFEL's mean rise rate, not the maximum (median 70 against 112 V/s). The spike analysed is from the first sweep with one spike, not the first with two.", "Port run on the raw files."),
+         "<code>maxVmSlope</code> is eFEL's mean rise rate, not the maximum (median 70 against 112 V/s). The spike analysed is from the first sweep with one spike, not the first with two.", "Port run on the raw files. Fixed 2026-12-26."),
         ("Citations", "<code>src/hm2p/patching/ephys.py:11-13</code>, <code>src/hm2p/patching/lr_classify.py:40-41</code>",
          "The filter reference is garbled (\u201cChen, C. & Bhatt, D. H. & Bhatt, D. \u2026 2000\u201d; the MATLAB comment says Chen & Regehr 2000). "
-         "In <code>lr_classify.py</code> the DOI 10.3389/fncir.2020.576504 is attributed to \u201cYousuf et al.\u201d; PubMed lists it as Robles et al. 2020, on layer 2/3 pyramidal neurons of granular retrosplenial cortex.", "Checked against PubMed."),
-        ("Undeclared dependency", "<code>pyproject.toml</code>", "<code>efel</code> is imported by <code>spike_features.py</code> but is not listed, so the spike-shape step fails in a fresh environment.", "Read."),
+         "In <code>lr_classify.py</code> the DOI 10.3389/fncir.2020.576504 is attributed to \u201cYousuf et al.\u201d; PubMed lists it as Robles et al. 2020, on layer 2/3 pyramidal neurons of granular retrosplenial cortex.", "Checked against PubMed. Fixed 2026-12-26."),
+        ("Undeclared dependency", "<code>pyproject.toml</code>", "<code>efel</code> is imported by <code>spike_features.py</code> but is not listed, so the spike-shape step fails in a fresh environment.", "Read. Fixed 2026-12-26: eFEL is no longer used."),
     ]
     frows = "".join(f"<tr><td class='l'><b>{a}</b></td><td class='wrap'>{b}</td><td class='wrap'>{c}</td><td class='wrap'>{dd}</td></tr>" for a, b, c, dd in findings)
     stat_findings = [
         ("\u201cCluster permutation\u201d test says nothing about cell type", "<code>src/hm2p/patching/statistics.py:509-554</code>",
          "Labels are shuffled inside each mouse and the statistic is the pooled median difference over all cells. Only the nine cells of the mixed mouse can change label, the other 28 are fixed, so the null distribution sits on the observed value. "
-         "The earlier cell-type report found nothing with this test (no adjusted p below 0.95); that should not be read as evidence of no difference."),
-        ("Mouse-level paired Wilcoxon cannot run", "<code>statistics.py:802-874</code>", "It needs mice with both types. There is one."),
-        ("Mixed model output is degenerate", "<code>statistics.py:379-386</code>", "Random-intercept variance is exactly 0 in 43 of 49 fits; the reported effect is then the contrast inside the mixed mouse with an optimistic standard error. The earlier statement that \u201cnothing survives\u201d with mouse as a random effect rests on these fits. Two rows are wrecked by the 440,804 ms time constant."),
+         "The earlier cell-type report found nothing with this test (no adjusted p below 0.95); that should not be read as evidence of no difference. Fixed 2026-12-26: only the animals with both types are used, and the smallest possible p is reported."),
+        ("Mouse-level paired Wilcoxon cannot run", "<code>statistics.py:802-874</code>", "It needs mice with both types. There is one. Still so; the code now says it."),
+        ("Mixed model output is degenerate", "<code>statistics.py:379-386</code>", "Random-intercept variance is exactly 0 in 43 of 49 fits; the reported effect is then the contrast inside the mixed mouse with an optimistic standard error. The earlier statement that \u201cnothing survives\u201d with mouse as a random effect rests on these fits. Fixed 2026-12-26: no p-value is given for such a fit. Two rows are wrecked by the 440,804 ms time constant."),
         ("Low-rheobase classification", "<code>src/hm2p/patching/lr_classify.py:113-117</code>",
-         "Thresholds are marked approximate and unverified in the code; two of them (half-width 2.0 ms, 15 spikes) fall between this data set's own group medians, so the classification is partly circular. Its enrichment test has the same shuffle defect."),
-        ("Docstrings describe a design that does not exist", "<code>statistics.py:593</code>, <code>scripts/run_patching_celltype.py:9-11</code>", "They state that both cell types are present in every mouse."),
+         "Thresholds are marked approximate and unverified in the code; two of them (half-width 2.0 ms, 15 spikes) fall between this data set's own group medians, so the classification is partly circular. Its enrichment test has the same shuffle defect. Fixed 2026-12-26: the thresholds are labelled as working values, unverified reference ranges are removed, and the test uses the animals with both types."),
+        ("Docstrings describe a design that does not exist", "<code>statistics.py:593</code>, <code>scripts/run_patching_celltype.py:9-11</code>", "They state that both cell types are present in every mouse. Fixed 2026-12-26."),
     ]
     srows = "".join(f"<tr><td class='l'><b>{a}</b></td><td class='wrap'>{b}</td><td class='wrap'>{c}</td></tr>" for a, b, c in stat_findings)
     parts.append(
-        "<h2>Processing review</h2><p>Every cell was processed three ways from the raw files: with the legacy definitions re-implemented step by step, with the Python port, and with corrected definitions. "
+        "<h2>Processing review</h2><p>Every cell was processed three ways from the raw files: with the legacy definitions re-implemented step by step, with the Python port as it was, and with corrected definitions. "
         "The re-implementation matches the 2022 MATLAB table to the last digit for resting potential, rheobase, input resistance and maximum spike count (37 of 37 cells), for sag (all 36 cells that have a Sag file) and to 0.001 ms for the time constant, "
         "so the findings below describe what the legacy code did, not a guess at it.</p>"
+        "<p><b>Status, 2026-12-26:</b> everything listed below for <code>src/hm2p/patching</code> has been corrected there. Its line numbers refer to commit e0ad675, before the corrections. "
+        "The MATLAB code is kept as it was.</p>"
         + key_html()
         + fig_html(f1, 400)
         + "<p class='caption'>Left: the legacy baseline window runs into the response. Right: each point is a cell; the dashed line is equality.</p>"
@@ -669,8 +671,8 @@ def build_morph(d: Path) -> str:
         "<li>Soma depth below the pia is the same in both groups.</li></ul>"
         "<p><b>Is the processing sound?</b> The MATLAB metrics are what the TREES toolbox returns for the saved trees, but about half of them are not usable for this comparison: anything that scales with total tree size "
         "is dominated by truncation, and the basal metrics that depend on a root (path length, branch order, Sholl) are computed after the separate basal dendrites are chained into one artificial tree. "
-        "The Python port has never been run on real morphology. Run here on the saved trees, it matches MATLAB for length, path lengths, branch points, branch length and extents, and does not match for "
-        "the path / Euclidean ratio (inverted), branch order and Sholl. Details below.</p></div>",
+        "The Python code had never been run on real morphology and had errors in the path / Euclidean ratio, branch order, Sholl and the joining of basal dendrites. It was corrected on 2026-12-26: "
+        "on the saved trees every tree measure now equals the MATLAB value. Details below.</p></div>",
     ]
 
     # ---- Data ----
@@ -716,9 +718,12 @@ def build_morph(d: Path) -> str:
     ]
     frows = "".join(f"<tr><td class='l'><b>{a}</b></td><td class='wrap'>{b}</td><td class='wrap'>{c}</td></tr>" for a, b, c in findings)
     parts.append(
-        "<h2>Processing review</h2><div class='wrapx'><table><tr><th class='l'>Finding</th><th class='l'>Where</th><th class='l'>What it does</th></tr>" + frows + "</table></div>"
-        "<h3>Python port against MATLAB on the same 28 saved trees</h3><div class='wrapx'><table><tr><th class='l'>Metric</th><th>MATLAB median</th><th>port median</th><th>cells equal</th><th>median difference (%)</th><th>rank correlation</th><th class='l'>Verdict</th></tr>"
-        + prow + "</table></div><p class='caption'>The port's tree statistics were run on the trees MATLAB saved, so this isolates the metric definitions from file loading, soma subtraction and rotation, which could not be tested without the SWC files.</p>"
+        "<h2>Processing review</h2><p><b>Status, 2026-12-26:</b> everything listed below for the Python code has been corrected. Its line numbers refer to commit e0ad675, before the corrections. The MATLAB code is kept as it was.</p>"
+        "<div class='wrapx'><table><tr><th class='l'>Finding</th><th class='l'>Where</th><th class='l'>What it does</th></tr>" + frows + "</table></div>"
+        "<h3>Corrected Python code against MATLAB on the same 28 saved trees</h3><div class='wrapx'><table><tr><th class='l'>Metric</th><th>MATLAB median</th><th>Python median</th><th>cells equal</th><th>median difference (%)</th><th>rank correlation</th><th class='l'>Verdict</th></tr>"
+        + prow + "</table></div><p class='caption'>The tree statistics were run on the trees MATLAB saved, so this checks the metric definitions. File loading, soma subtraction and rotation could only be tested on made-up tracings, because the SWC files are not here. "
+        "Sholl circles are placed as MATLAB places them for this comparison (around the root of the tree, as diameters). On new tracings the pipeline differs from MATLAB on purpose: it measures each basal dendrite from its own root instead of joining them, "
+        "and centres the Sholl circles on the soma, as radii.</p>"
     )
 
     # ---- Truncation ----
