@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12,<3.13"
+# dependencies = [
+#     "deeplabcut[gui]>=3.0.3,<3.1",
+#     "h5py",
+#     "pandas",
+#     "pyyaml",
+#     "tables",
+# ]
+# ///
 """Interactive DLC labelling — pick sessions from a menu, label in napari.
 
 Scans labeled-data/ for sessions with frames. Shows an interactive menu.
@@ -13,7 +23,7 @@ labeled-data/. We temporarily stash other session folders so only the
 selected session is visible.
 
 Usage:
-    uv run python scripts/interactive_label.py
+    uv run --script scripts/interactive_label.py
 """
 
 from __future__ import annotations
@@ -26,7 +36,6 @@ import pandas as pd
 DLC_PROJECT = Path("sourcedata/trackers/dlc/hm2p-retrain-tristan-2026-03-20")
 LABELED_DIR = DLC_PROJECT / "labeled-data"
 CONFIG_PATH = DLC_PROJECT / "config.yaml"
-STASH_DIR = Path("/tmp/dlc-label-stash")
 RETRAIN_FRAMES_DIR = Path("retrain_frames")
 EXPERIMENTS_CSV = Path("metadata/experiments.csv")
 
@@ -353,7 +362,7 @@ def main():
         import deeplabcut  # noqa: F401
     except ImportError:
         print("\nERROR: deeplabcut not installed.")
-        print("Install with: uv pip install deeplabcut")
+        print("Run this script with: uv run --script scripts/interactive_label.py")
         return
 
     if not CONFIG_PATH.exists():
@@ -395,7 +404,7 @@ def main():
         print(f"  {total_labelled} frames labelled")
         if n_needs_pngs:
             print(f"  Sessions marked 'no PNGs' need frame extraction first:")
-            print(f"    uv run python scripts/prepare_retrain_frames.py <sub/ses> <frame_indices...>")
+            print(f"    uv run --script scripts/prepare_retrain_frames.py <sub/ses> <frame_indices...>")
 
         print(f"\n  Enter session number (0-{len(sessions)-1}), 'a' for all, or 'q' to quit:")
         choice = input("  > ").strip()
@@ -447,8 +456,8 @@ def main():
         print("\n  No label changes to commit.")
 
     print("\nDone. Next steps:")
-    print("  git push origin main")
-    print("  uv run python scripts/upload_dlc_labels.py")
+    print("  push the branch and open a pull request (main is protected)")
+    print("  uv run --script scripts/upload_dlc_labels.py")
     print("  uv run python scripts/launch_dlc_finetune_ec2.py")
 
 

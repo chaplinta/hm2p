@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12,<3.13"
+# dependencies = [
+#     "boto3",
+#     "opencv-python-headless",
+#     "pandas",
+#     "tables",
+# ]
+# ///
 """Restore PNGs for all labeled frames based on CollectedData H5 files.
 
 The source of truth is CollectedData_*.h5 — it lists every labeled
@@ -8,7 +17,7 @@ PNG, extracting from S3 videos where needed.
 Does NOT touch CollectedData files. Only extracts PNGs and symlinks.
 
 Usage:
-    uv run python scripts/restore_labeled_pngs.py
+    uv run --script scripts/restore_labeled_pngs.py
 """
 
 from __future__ import annotations

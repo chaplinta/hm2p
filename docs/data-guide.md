@@ -13,7 +13,9 @@ track variants). Two-photon GCaMP calcium imaging recorded simultaneously with o
 behavioural video.
 
 **Brain region:** Retrosplenial cortex (RSP) and nearby cortex. **Not** subiculum or
-postsubiculum. Injection coordinates: AP ~7.2–8.2, ML ~5.0–5.2, DV ~0.28–0.57 mm.
+postsubiculum. Injection sites in Allen atlas coordinates (mm from the anterior, right
+and dorsal edges of the atlas volume, not from bregma; midline at ML 5.69): AP ~7.1–8.2,
+ML ~4.9–5.2, DV ~0.29–0.57. See [injection-sites.md](injection-sites.md).
 
 **Cell types recorded:**
 
@@ -27,7 +29,7 @@ GCaMP expression, so only non-Penk (CamKII+) cells are labelled. This is a clean
 approach to label two non-overlapping populations in the same brain region.
 
 Some animals also received Flp-dependent viruses (A160.1 + A83). GCaMP: `7f` for most;
-`8f` for animal 1116663 only.
+`8f` for animal 1115816 only.
 
 **Imaging planes:** There is a **single imaging plane** per session. Within this plane,
 both soma (compact, round) and dendrite segment (elongated) ROIs are detected by Suite2p
@@ -721,13 +723,61 @@ using `fps`. Used to exclude periods where tracking was lost or the mouse left t
 | `dob` | Date of birth |
 | `sex` | m/f |
 | `strain` | Mouse strain — all animals are Penk-Cre line (some also Rbp4) |
-| `gcamp` | GCaMP variant: `7f` = GCaMP7f (most), `8f` = GCaMP8f (animal 1116663) |
+| `gcamp` | GCaMP variant: `7f` = GCaMP7f (most), `8f` = GCaMP8f (animal 1115816) |
 | `celltype` | `"penk"` = Penk+ RSP cells (virus ADD3); `"nonpenk"` = CamKII+ RSP cells (virus 344) |
 | `virus_id` | Virus identifier — ADD3 (Penk-driven GCaMP7f), 344 (CamKII-driven GCaMP7f), A122, A160.1+A83 (Flp-dependent) |
 | `hemisphere` | Hemisphere of injection (L/R) |
 | `injection_date` | Virus injection date |
 | `has_serial2p` | Whether a serial section 2P brain atlas exists |
-| `inj_ap`, `inj_ml`, `inj_dv` | Injection coordinates (mm from bregma) |
+| `inj_ap`, `inj_ml`, `inj_dv` | Not used. Location and volume of the injection are measurements, not metadata; they are in `injection_sites.csv` and `injection_ap.csv` (below) |
+
+### `injection_ap.csv`
+
+One row per animal: `animal_id`, `ap_mm`, `notes`. `ap_mm` is the centre of the painted
+injection site along the AP axis of the Allen CCFv3 atlas, in mm from the front edge of the
+atlas volume (larger is further back; not a distance from bregma). It is empty for an animal
+without a painted site.
+
+```python
+from pathlib import Path
+
+from hm2p.anatomy.location import injection_ap_for_session, load_injection_ap
+
+injection_ap = load_injection_ap(Path("metadata/injection_ap.csv"))
+injection_ap_for_session("20220804_13_52_02_1117646", injection_ap)
+```
+
+### `injection_sites.csv`
+
+One row per animal: atlas location and volume of the injection. `painted_*` is the region
+painted by hand and `expression_*` the expression measured around it
+([injection-sites.md](injection-sites.md)). Use the expression volume as the size of the
+injection; the painted volume depends on how much of the site was painted.
+
+| Column | Notes |
+| --- | --- |
+| `animal_id` | Animal ID, as in `animals.csv` |
+| `painted_side` | Hemisphere of the painted site (L/R) |
+| `*_ap_mm`, `*_ml_mm`, `*_dv_mm` | Centre in the Allen CCFv3 atlas: mm from the front, right and top edges of the atlas volume, not from bregma. ML is not mirrored |
+| `*_from_midline_mm` | Distance from the midline, for pooling both hemispheres |
+| `*_volume_mm3` | Volume |
+| `expression_diameter_um` | Diameter of a sphere of the expression volume |
+| `notes` | Edited by hand |
+
+The expression columns are empty if the expression is not a closed spot (1117646, 1118018).
+
+```python
+from pathlib import Path
+
+from hm2p.anatomy.location import injection_site_for_session, load_injection_sites
+
+sites = load_injection_sites(Path("metadata/injection_sites.csv"))
+injection_site_for_session("20220804_13_52_02_1117646", sites)["painted_volume_mm3"]
+```
+
+Both injection files are written by `scripts/make_injection_report.py --save-sites metadata`
+from the table of the injection report. Only `notes` is edited by hand; it is kept when the
+files are written again. No code writes to `animals.csv`.
 
 ---
 

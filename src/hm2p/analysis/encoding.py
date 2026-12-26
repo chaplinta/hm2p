@@ -24,7 +24,7 @@ Two fitting backends are available. The default uses scikit-learn's
 ``PoissonRegressor`` (ridge-penalised Poisson regression). The optional
 ``"nemos"`` backend uses NEMOS,
 
-    Balzani et al. 2024. "NEMOS: Neural Encoding Models in Python."
+    Balzani et al. 2024. "NeMoS: Neural ModelS."
     https://github.com/flatironinstitute/nemos
 
 which is declared in the ``analysis`` extra and imported lazily.
@@ -675,7 +675,7 @@ def _fit_nemos(
 
     References
     ----------
-    Balzani et al. 2024. "NEMOS: Neural Encoding Models in Python."
+    Balzani et al. 2024. "NeMoS: Neural ModelS."
     https://github.com/flatironinstitute/nemos
     """
     try:
@@ -736,7 +736,7 @@ def fit_poisson_glm(
     for Navigation in Medial Entorhinal Cortex." Neuron 94:375-387.
     doi:10.1016/j.neuron.2017.03.025
 
-    Balzani et al. 2024. "NEMOS: Neural Encoding Models in Python."
+    Balzani et al. 2024. "NeMoS: Neural ModelS."
     https://github.com/flatironinstitute/nemos
     """
     Xa, ya = _check_xy(X, y)

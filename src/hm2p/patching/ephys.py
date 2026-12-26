@@ -4,7 +4,7 @@ References
 ----------
 Filter (4-pole Butterworth at 1 kHz, as in the 2022 MATLAB analysis):
     Chen & Regehr 2000. "Developmental remodeling of the retinogeniculate
-    synapse." Neuron 28:955-966. doi:10.1016/S0896-6273(00)00166-5
+    synapse." Neuron 28(3):955-966. doi:10.1016/S0896-6273(00)00166-5
 """
 
 from __future__ import annotations

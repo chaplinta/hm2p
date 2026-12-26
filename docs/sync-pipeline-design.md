@@ -491,7 +491,7 @@ emit a `light_phase_unknown` warning rather than failing.
 
 **References.**
 
-- Pnevmatikakis et al. 2017. *Neuron* 89(2):285. doi:10.1016/j.neuron.2015.11.037 — frame-count alignment in two-photon pipelines.
+- Pnevmatikakis et al. 2016. "Simultaneous Denoising, Deconvolution, and Demixing of Calcium Imaging Data." *Neuron* 89(2):285–299. doi:10.1016/j.neuron.2015.11.037 — frame-count alignment in two-photon pipelines.
 - Tukey, J. W. 1977. *Exploratory Data Analysis* — MAD and median for outlier-robust dispersion.
 - The `nptdms` library — National Instruments TDMS file format
   documentation. https://github.com/adamreeve/npTDMS.

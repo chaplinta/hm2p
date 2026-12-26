@@ -139,9 +139,9 @@ and injection site verification. Registered to Allen CCFv3 atlas using brainreg.
 | Format | Downsampled TIFF (`.tif`), one file per channel per animal |
 | Channels | Red (chan 2), Green (chan 3, signal), sometimes Blue (chan 4) |
 | Voxel size | 25 × 25 × 25 µm isotropic |
-| Naming | `ds_TC_{animal_id}_{date}_{voxel}_{channel}.tif` |
+| Naming | `ds_{TC,TC_CX,sample}_{animal_id}{suffix}_{date}_{voxel}_{channel}.tif` |
 | S3 location | `sourcedata/brains-sorted/` (raw), `brains-reg/` (registered) |
-| Animals | 22 brains (20 unique animals) |
+| Animals | 22 brains, one per animal; 16 are in `animals.csv` |
 | Registration | brainreg: orientation `psl`, Allen 25 µm atlas |
 | Output | `volumes.csv` (region volumes), segmentation (injection sites) |
 

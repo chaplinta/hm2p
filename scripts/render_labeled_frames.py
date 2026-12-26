@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12,<3.13"
+# dependencies = [
+#     "numpy",
+#     "opencv-python-headless",
+#     "pandas",
+#     "tables",
+# ]
+# ///
 """Render all labeled training frames with body part annotations overlaid.
 
 For each labeled frame, draws colored circles at each keypoint position
@@ -8,8 +17,8 @@ Output naming: {session_short}_{extracted_frame_num}_{full_session_id}_{movie_fr
 Example: 20210823_1114353_03_20210823_17_00_04_1114353_maze-rose_overhead.camera-cropped_002087.png
 
 Usage:
-    uv run python scripts/render_labeled_frames.py
-    uv run python scripts/render_labeled_frames.py --output-dir /tmp/labeled_review
+    uv run --script scripts/render_labeled_frames.py
+    uv run --script scripts/render_labeled_frames.py --output-dir /tmp/labeled_review
 """
 
 from __future__ import annotations

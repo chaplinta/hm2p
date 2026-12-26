@@ -103,14 +103,14 @@ reduction.
    transitions.
 
 **Literature precedent:**
-- Bhakti et al. (2024, eLife) used a Markov chain with four navigation
+- Lee et al. (2024, eLife) used a Markov chain with four navigation
   strategies (random, serial-CW, serial-CCW, spatial) in Barnes maze,
   showing strategy switching every ~6 visits.
-  Reference: Bhakti, Bhatt et al. 2024. "Stochastic characterization of
+  Reference: Lee, Jung & Royer 2024. "Stochastic characterization of
   navigation strategies in an automated variant of the Barnes maze." eLife
-  13, e88648. doi:10.7554/eLife.88648
+  12, RP88648. doi:10.7554/eLife.88648
 - HMMs have been applied to rodent locomotion in visual cliff tests
-  (Aoyama et al. 2025, PLOS ONE) and depth-related behaviour, identifying
+  (Shuto et al. 2025, PLOS ONE) and depth-related behaviour, identifying
   3-state models (resting, exploring, navigating).
 - Mixtures of learning strategies in rodent reversal learning have been
   modelled with block-HMMs (Ashwood et al. 2022, Nat Neurosci).
@@ -536,7 +536,7 @@ d. Repeat for light epochs as a control (there should be no within-epoch
   1997), meaning 1 minute of darkness produces ~6-60 degrees of drift.
   This is enough to impair landmark-based navigation but may not
   dramatically affect local wall-following.
-- Muir et al. (2022, Nat Commun) report that ~40% of HD cells become
+- Asumbisa et al. (2022, Nat Commun) report that ~40% of HD cells become
   unstable within minutes of darkness onset.
 
 **Confounds:**
@@ -896,15 +896,15 @@ the current analysis lacks.
 
 ## Key References (New)
 
-Bhakti, Bhatt et al. 2024. "Stochastic characterization of navigation
-strategies in an automated variant of the Barnes maze." eLife 13, e88648.
+Lee JY, Jung D, Royer S. 2024. "Stochastic characterization of navigation
+strategies in an automated variant of the Barnes maze." eLife 12, RP88648.
 doi:10.7554/eLife.88648
 
 Ashwood ZC et al. 2022. "Mice alternate between discrete strategies during
 perceptual decision-making." Nat Neurosci 25, 201-212.
 doi:10.1038/s41593-021-01007-z
 
-Aoyama M et al. 2025. "Hidden Markov models reveal behavioral state
+Shuto H et al. 2025. "Hidden Markov models reveal behavioral state
 dynamics in depth-related locomotion in mice." PLOS ONE 20(8), e0329367.
 doi:10.1371/journal.pone.0329367
 

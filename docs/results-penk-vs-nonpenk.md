@@ -458,5 +458,5 @@ Result directories are under `results/` (gitignored, local).
   attractor manifold and population dynamics of a canonical cognitive circuit
   across waking and sleep." Nature Neuroscience 22:1512–1520.
   doi:10.1038/s41593-019-0460-x
-- van den Pol AN. 2012. "Neuropeptide transmission in brain circuits." Neuron.
-  Cited in the coding-candidates report by link only; DOI not verified.
+- van den Pol AN. 2012. "Neuropeptide transmission in brain circuits." Neuron
+  76:98–115. doi:10.1016/j.neuron.2012.09.014

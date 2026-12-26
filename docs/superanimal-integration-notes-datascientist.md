@@ -724,9 +724,9 @@ additional labeled dark frames are the only path to robust dark-frame tracking.
   *Nature Communications* 15:5165. doi:10.1038/s41467-024-48792-2
   GitHub: https://github.com/DeepLabCut/DeepLabCut
 
-- Wang J, Sun K, Cheng T, Jiang B, Deng C, Zhao Y, Liu D, Hou Y, Cheng W, Hu W, Ding B,
-  Liu Y. 2020. "Deep High-Resolution Representation Learning for Visual Recognition."
-  *IEEE TPAMI*. (HRNet-w32 architecture used in SA-TVM)
+- Wang J, Sun K, Cheng T, Jiang B, Deng C, Zhao Y, Liu D, Mu Y, Tan M, Wang X, Liu W,
+  Xiao B. 2020. "Deep High-Resolution Representation Learning for Visual Recognition."
+  *IEEE TPAMI*. doi:10.1109/TPAMI.2020.2983686 (HRNet-w32 architecture used in SA-TVM)
 
 - TopViewMouse-5K training data (Zenodo):
   https://zenodo.org/records/10618947

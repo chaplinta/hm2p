@@ -109,7 +109,7 @@ rate but visit the same dead ends repeatedly rather than new ones.
 **What we know:** We have not tested within-epoch temporal dynamics. The
 draft mentions Supplementary Figure S3 (early vs late within dark epochs)
 but no data have been computed. The HD drift literature suggests that
-disorientation accumulates over 1-3 minutes (Stackman & Taube 1997; Muir
+disorientation accumulates over 1-3 minutes (Stackman & Taube 1997; Asumbisa
 et al. 2022), so a gradual onset of coverage decline would be consistent
 with accumulating navigational uncertainty.
 
@@ -229,7 +229,7 @@ its routing in darkness. This would be a substantial finding for the
 behavioural paper and would connect to the neural paper (which routing
 changes correlate with HD instability?).
 
-**Literature context:** Bhakti et al. 2024 (eLife) used hidden Markov
+**Literature context:** Lee et al. 2024 (eLife) used hidden Markov
 models to detect strategy switching in Barnes maze, finding that mice
 combine random, serial, and spatial strategies with context-dependent
 transition probabilities. Our test is simpler (fixed-order Markov, no
@@ -362,7 +362,7 @@ becomes more cautious and reduces exploration.
 
 **Rationale:** HD drift in darkness is gradual: Stackman & Taube (1997)
 showed drift rates of roughly 5-10 deg/min in ADn, with substantial
-variability. Muir et al. (2022) reported ~40% of HD cells becoming
+variability. Asumbisa et al. (2022) reported ~40% of HD cells becoming
 unstable within minutes. A 1-minute dark epoch is on the edge of where
 significant drift accumulates. If the coverage deficit correlates with
 drift timescales, it would provide a temporal signature linking the
@@ -954,16 +954,18 @@ it provides a clean within-session temporal correspondence.
 
 ## References
 
-Ajabi Z, Keinath AT, Brandon MP. 2023. "Population dynamics of
+Ajabi Z, Keinath AT, Wei XX, Brandon MP. 2023. "Population dynamics of
 head-direction neurons during drift and reorientation." Nature 615,
 892--899.
 
 Avni R, Zadicario P, Eilam D. 2006. "Exploration in a dark open field:
-a shift from directional to positional progression." Behav Processes 72,
-232--240.
+a shift from directional to positional progression and a proposed model of
+acquiring spatial information." Behav Brain Res 171, 313--323.
+doi:10.1016/j.bbr.2006.04.006
 
-Bhakti B et al. 2024. "Stochastic characterization of navigation
-strategies in an automated variant of the Barnes maze." eLife 13, e88648.
+Lee JY et al. 2024. "Stochastic characterization of navigation
+strategies in an automated variant of the Barnes maze." eLife 12, RP88648.
+doi:10.7554/eLife.88648
 
 Eilam D, Golani I. 1989. "Home base behavior of rats (Rattus norvegicus)
 exploring a novel environment." Behav Brain Res 34, 199--211.
@@ -973,7 +975,8 @@ stability of its unfolding in free exploration of mice." PNAS 106,
 21335--21340.
 
 Gobbo F et al. 2026. "Navigational strategy dictates hippocampal
-representation of space in an everyday memory task." bioRxiv.
+representation of space in an everyday memory task." Nat Commun 17, 11070.
+doi:10.1038/s41467-026-77885-3
 
 Golani I, Benjamini Y, Eilam D. 1993. "Stopping behavior: constraints on
 exploration in rats (Rattus norvegicus)." Behav Brain Res 53, 21--33.
@@ -981,9 +984,9 @@ exploration in rats (Rattus norvegicus)." Behav Brain Res 53, 21--33.
 Koren Iton A et al. 2025. "NaviGraph: A graph-based framework for
 multimodal analysis of spatial decision-making." bioRxiv.
 
-Muir GM et al. 2022. "Flexible cue anchoring strategies enable stable
+Asumbisa K et al. 2022. "Flexible cue anchoring strategies enable stable
 head direction coding in both sighted and blind animals." Nat Commun 13,
-5604.
+5483.
 
 O'Keefe J, Nadel L. 1978. The Hippocampus as a Cognitive Map. Oxford
 University Press.
@@ -992,11 +995,13 @@ Rosenberg M et al. 2021. "Mice in a labyrinth show rapid learning,
 sudden insight, and efficient exploration." eLife 10, e66175.
 
 Stackman RW, Taube JS. 1997. "Firing properties of head direction cells
-in the rat anterior thalamic nucleus: dependence on behavioral factors."
-J Neurosci 17, 9020--9037.
+in the rat anterior thalamic nucleus: dependence on vestibular input."
+J Neurosci 17, 4349--4358. doi:10.1523/JNEUROSCI.17-11-04349.1997
 
 Tchernichovski O, Benjamini Y, Golani I. 1998. "The dynamics of
-long-term exploration in the rat." Biol Cybern 78, 423--432.
+long-term exploration in the rat. Part I. A phase-plane analysis of the
+relationship between location and velocity." Biol Cybern 78, 423--432.
+doi:10.1007/s004220050446
 
 Zugaro MB, Arleo A, Berthoz A, Wiener SI. 2003. "Rapid spatial
 reorientation and head direction cells." J Neurosci 23, 3478--3482.
