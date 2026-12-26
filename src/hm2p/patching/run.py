@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from hm2p.patching.config import SAMPLE_RATE, PatchConfig
+from hm2p.patching.config import PatchConfig
 from hm2p.patching.metrics import (
     build_cell_metrics,
     build_metrics_table,
@@ -23,12 +23,12 @@ from hm2p.patching.morphology import (
     compute_sholl,
     compute_surface_distance,
     compute_tree_stats,
+    find_tracing_dir,
     load_morphology,
     rotate_to_surface,
     soma_subtract,
 )
 from hm2p.patching.protocols import process_all_protocols
-from hm2p.patching.spike_features import extract_spike_features
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +50,8 @@ def load_metadata(config: PatchConfig) -> pd.DataFrame:
     Returns
     -------
     pd.DataFrame
-        Merged DataFrame on ``animal_id``.
+        Merged DataFrame on ``animal_id``, with ``both_hemispheres`` true for
+        cells of slices that have cells on both sides.
 
     Raises
     ------
@@ -65,10 +66,15 @@ def load_metadata(config: PatchConfig) -> pd.DataFrame:
     if not cells_path.exists():
         raise FileNotFoundError(f"cells.csv not found: {cells_path}")
 
-    animals = pd.read_csv(animals_path)
-    cells = pd.read_csv(cells_path)
+    # cells.csv holds degree signs in Latin-1; dates name folders, so keep them as text.
+    animals = pd.read_csv(animals_path, dtype=str, encoding="latin-1")
+    cells = pd.read_csv(cells_path, encoding="latin-1")
+    cells["animal_id"] = cells["animal_id"].astype(str)
 
     merged = cells.merge(animals, on="animal_id", how="left")
+    if {"slice_id", "hemisphere"} <= set(merged.columns):
+        sides = merged.groupby(["animal_id", "slice_id"])["hemisphere"].transform("nunique")
+        merged["both_hemispheres"] = sides > 1
     logger.info(
         "Loaded metadata: %d cells, %d animals -> %d rows",
         len(cells),
@@ -89,16 +95,17 @@ def _build_ephys_data(protocol_results: dict) -> dict[str, Any]:
 
     # Passive properties
     passive: dict[str, Any] = {}
+    # Resting potential from the first recording that has a clean baseline.
+    for name in ("iv", "rheobase", "passive"):
+        if name in protocol_results:
+            passive["RMP"] = protocol_results[name].rmp
+            break
     if "passive" in protocol_results:
-        pr = protocol_results["passive"]
-        passive["RMP"] = pr.rmp
-        passive["rin"] = pr.rin
-        passive["tau"] = float(np.nanmean(pr.tau))
-    elif "iv" in protocol_results:
-        passive["RMP"] = protocol_results["iv"].rmp
+        passive["rin"] = protocol_results["passive"].rin
+        passive["tau"] = protocol_results["passive"].tau
     if "sag" in protocol_results:
-        sr = protocol_results["sag"]
-        passive["sag"] = float(np.nanmean(sr.sag_ratio))
+        ratio = protocol_results["sag"].sag_ratio
+        passive["sag"] = float(np.nanmean(ratio)) if np.isfinite(ratio).any() else np.nan
     ephys["passive"] = passive
 
     # Rheobase
@@ -117,43 +124,20 @@ def _build_ephys_data(protocol_results: dict) -> dict[str, Any]:
     return ephys
 
 
-def _extract_active_features(
-    protocol_results: dict,
-) -> dict[str, float] | None:
-    """Extract spike waveform features from the rheobase sweep.
-
-    Returns the active features dict or None if no spikes found.
-    """
+def _extract_active_features(protocol_results: dict) -> dict[str, float] | None:
+    """Shape of the first spike of the rheobase step, or None without a rheobase."""
     if "rheobase" not in protocol_results:
         return None
-
-    rheo = protocol_results["rheobase"]
-    # Find the first sweep with a spike
-    spike_idx = np.where(rheo.spike_counts > 0)[0]
-    if len(spike_idx) == 0:
-        return None
-
-    sweep_idx = spike_idx[0]
-    trace = rheo.traces[:, sweep_idx]
-    sr = SAMPLE_RATE
-    time_ms = np.arange(len(trace)) / (sr / 1000.0)
-
-    # Stimulus starts after the delay (approximate: use half the trace)
-    stim_start = time_ms[len(time_ms) // 10]
-    stim_end = time_ms[-1]
-
-    features = extract_spike_features(trace, time_ms, stim_start, stim_end, spike_index=1)
-    if features is None:
-        return None
-
+    spike = protocol_results["rheobase"].first_spike
     return {
-        "minVm": features["min_vm"],
-        "peakVm": features["peak_vm"],
-        "maxVmSlope": features["max_vm_slope"],
-        "halfVm": features["half_vm"],
-        "amplitude": features["amplitude"],
-        "maxAHP": features["max_ahp"],
-        "halfWidth": features["half_width"],
+        "threshold": spike.threshold,
+        "minVm": spike.trough,
+        "peakVm": spike.peak,
+        "maxVmSlope": spike.upstroke,
+        "minVmSlope": spike.downstroke,
+        "amplitude": spike.amplitude,
+        "maxAHP": spike.ahp,
+        "halfWidth": spike.half_width,
     }
 
 
@@ -189,54 +173,36 @@ def _build_morph_data(
 
     result: dict[str, Any] = {}
 
-    # Sholl radii
-    radii = np.arange(10, 510, 10, dtype=float)
+    surface_xy = neurons["surface"]["nodes"][["x", "y"]].values if "surface" in neurons else None
+    if surface_xy is not None:
+        soma_dist = compute_surface_distance(surface_xy, soma_center[np.newaxis, :2])
+        result["depth_pial"] = soma_dist["dist_superficial"]
 
-    # Apical
-    if "apical" in neurons:
-        api = neurons["apical"]
-        result["apical_stats"] = compute_tree_stats(api["nodes"], api["edges"])
-        sholl_counts = compute_sholl(api["nodes"], soma_center, radii, api["edges"])
-        peak_idx = int(np.argmax(sholl_counts))
-        result["apical_sholl"] = {
-            "peak_crossings": int(sholl_counts[peak_idx]),
-            "peak_distance": float(radii[peak_idx]),
+    for part in ("apical", "basal"):
+        if part not in neurons:
+            result[f"{part}_stats"] = {}
+            result[f"{part}_sholl"] = {}
+            result[f"{part}_surface_dist"] = {}
+            continue
+        nodes, edges = neurons[part]["nodes"], neurons[part]["edges"]
+        xyz = nodes[["x", "y", "z"]].to_numpy(dtype=float)
+        result[f"{part}_stats"] = compute_tree_stats(nodes, edges)
+        reach = float(np.linalg.norm(xyz - soma_center, axis=1).max())
+        radii = np.arange(1.0, np.ceil(reach) + 1.0)
+        crossings = compute_sholl(nodes, soma_center, radii, edges)
+        peak = int(np.argmax(crossings))
+        result[f"{part}_sholl"] = {
+            "peak_crossings": int(crossings[peak]),
+            "peak_distance": float(radii[peak]),
         }
-        if "surface" in neurons:
-            surface_xy = neurons["surface"]["nodes"][["x", "y"]].values
-            dendrite_xy = api["nodes"][["x", "y"]].values
-            result["apical_surface_dist"] = compute_surface_distance(surface_xy, dendrite_xy)
-        else:
-            result["apical_surface_dist"] = {}
-    else:
-        result["apical_stats"] = {}
-        result["apical_sholl"] = {}
-        result["apical_surface_dist"] = {}
-
-    # Basal
-    if "basal" in neurons:
-        bas = neurons["basal"]
-        result["basal_stats"] = compute_tree_stats(bas["nodes"], bas["edges"])
-        sholl_counts = compute_sholl(bas["nodes"], soma_center, radii, bas["edges"])
-        peak_idx = int(np.argmax(sholl_counts))
-        result["basal_sholl"] = {
-            "peak_crossings": int(sholl_counts[peak_idx]),
-            "peak_distance": float(radii[peak_idx]),
-        }
-        if "surface" in neurons:
-            surface_xy = neurons["surface"]["nodes"][["x", "y"]].values
-            dendrite_xy = bas["nodes"][["x", "y"]].values
-            result["basal_surface_dist"] = compute_surface_distance(surface_xy, dendrite_xy)
-        else:
-            result["basal_surface_dist"] = {}
-    else:
-        result["basal_stats"] = {}
-        result["basal_sholl"] = {}
-        result["basal_surface_dist"] = {}
+        result[f"{part}_surface_dist"] = (
+            compute_surface_distance(surface_xy, xyz[:, :2]) if surface_xy is not None else {}
+        )
 
     # Count basal trees from original files
-    basal_swc_files = list(tracing_path.glob("Basal*.swc"))
-    result["n_basal_trees"] = len(basal_swc_files)
+    result["n_basal_trees"] = sum(
+        p.suffix.lower() == ".swc" and "basal" in p.stem.lower() for p in tracing_path.iterdir()
+    )
 
     return result
 
@@ -265,6 +231,30 @@ def _build_cell_info(cell_row: pd.Series) -> dict[str, Any]:
     return info
 
 
+def cell_folders(cell_row: pd.Series, config: PatchConfig) -> tuple[Path | None, Path | None]:
+    """Recording folder and tracing folder of one cell.
+
+    None where the metadata say that the cell has no recording or no usable
+    morphology. The folders may not exist.
+    """
+    ephys_id = cell_row.get("ephys_id")
+    ephys = None
+    if not pd.isna(ephys_id) and str(ephys_id).strip():
+        ephys = config.ephys_dir / str(cell_row["date_slice"]) / str(ephys_id).strip()
+    morph = None
+    if cell_row.get("good_morph") in (True, 1):
+        morph = find_tracing_dir(
+            config.morph_dir,
+            date_confocal=cell_row["date_confocal"],
+            date_slice=cell_row["date_slice"],
+            slice_id=cell_row["slice_id"],
+            hemisphere=cell_row["hemisphere"],
+            cell_slice_id=cell_row["cell_slice_id"],
+            both_hemispheres=bool(cell_row.get("both_hemispheres", False)),
+        )
+    return ephys, morph
+
+
 def process_cell(cell_row: pd.Series, config: PatchConfig) -> dict | None:
     """Process a single cell: extract ephys and/or morphology, build metrics.
 
@@ -285,20 +275,8 @@ def process_cell(cell_row: pd.Series, config: PatchConfig) -> dict | None:
     cell_id = cell_row.get("cell_index", "unknown")
     logger.info("Processing cell %s", cell_id)
 
-    has_ephys = False
-    has_morph = False
-
-    ephys_id = cell_row.get("ephys_id", "")
-    if (isinstance(ephys_id, str) and ephys_id.strip()) or (
-        not pd.isna(ephys_id) and str(ephys_id).strip()
-    ):
-        has_ephys = True
-
-    good_morph = cell_row.get("good_morph", False)
-    if good_morph is True or good_morph == 1:
-        has_morph = True
-
-    if not has_ephys and not has_morph:
+    ephys_dir, tracing_dir = cell_folders(cell_row, config)
+    if ephys_dir is None and tracing_dir is None:
         logger.info("Cell %s has no ephys or morphology data — skipping", cell_id)
         return None
 
@@ -306,9 +284,8 @@ def process_cell(cell_row: pd.Series, config: PatchConfig) -> dict | None:
     morph_data: dict[str, Any] | None = None
 
     # --- Electrophysiology ---
-    if has_ephys:
+    if ephys_dir is not None:
         try:
-            ephys_dir = config.ephys_dir / str(ephys_id).strip()
             protocol_results = process_all_protocols(ephys_dir)
 
             if protocol_results:
@@ -327,13 +304,9 @@ def process_cell(cell_row: pd.Series, config: PatchConfig) -> dict | None:
             logger.exception("Failed to process ephys for cell %s", cell_id)
 
     # --- Morphology ---
-    if has_morph:
+    if tracing_dir is not None:
         try:
-            morph_id = cell_row.get("morph_id", cell_row.get("cell_slice_id", ""))
-            if pd.isna(morph_id) or not str(morph_id).strip():
-                morph_id = str(cell_id)
-            tracing_path = config.morph_dir / str(morph_id).strip()
-            morph_data = _build_morph_data(tracing_path)
+            morph_data = _build_morph_data(tracing_dir)
         except Exception:
             logger.exception("Failed to process morphology for cell %s", cell_id)
 
@@ -350,26 +323,27 @@ def process_cell(cell_row: pd.Series, config: PatchConfig) -> dict | None:
 # ---------------------------------------------------------------------------
 
 
-def run_pipeline(config: PatchConfig | None = None) -> pd.DataFrame:
+def run_pipeline(
+    config: PatchConfig, metadata: pd.DataFrame | None = None, save: bool = True
+) -> pd.DataFrame:
     """Run the full patching pipeline: metadata -> process cells -> metrics table.
 
     Parameters
     ----------
-    config : PatchConfig or None
-        Pipeline configuration. If *None*, loads from the default
-        ``config/patching.yaml`` location.
+    config : PatchConfig
+        Pipeline configuration.
+    metadata : pd.DataFrame, optional
+        Cells to process, as returned by :func:`load_metadata` (default: all).
+    save : bool
+        Write the table to ``<analysis_dir>/metrics.csv``.
 
     Returns
     -------
     pd.DataFrame
         Metrics table with one row per cell.
     """
-    if config is None:
-        from hm2p.patching.config import load_config
-
-        config = load_config(Path("config/patching.yaml"))
-
-    metadata = load_metadata(config)
+    if metadata is None:
+        metadata = load_metadata(config)
     logger.info("Processing %d cells...", len(metadata))
 
     cell_metrics: list[dict[str, Any]] = []
@@ -386,11 +360,11 @@ def run_pipeline(config: PatchConfig | None = None) -> pd.DataFrame:
     df = build_metrics_table(cell_metrics)
     df = compute_derived_metrics(df)
 
-    # Save output
-    config.analysis_dir.mkdir(parents=True, exist_ok=True)
-    output_path = config.analysis_dir / "metrics.csv"
-    df.to_csv(output_path, index=False)
-    logger.info("Saved metrics table to %s (%d rows)", output_path, len(df))
+    if save:
+        config.analysis_dir.mkdir(parents=True, exist_ok=True)
+        output_path = config.analysis_dir / "metrics.csv"
+        df.to_csv(output_path, index=False)
+        logger.info("Saved metrics table to %s (%d rows)", output_path, len(df))
 
     return df
 
@@ -403,10 +377,8 @@ def run_pipeline(config: PatchConfig | None = None) -> pd.DataFrame:
 def run_statistics(metrics_df: pd.DataFrame, config: PatchConfig) -> None:
     """Compute and save summary statistics and group comparisons.
 
-    Imports a ``statistics`` module (expected at
-    ``hm2p.patching.statistics``) and calls:
-    - ``compute_summary_stats(metrics_df)`` -> saved as ``summary_stats.csv``
-    - ``compute_mannwhitney(metrics_df)`` -> saved as ``mannwhitney.csv``
+    Writes ``summary_stats.csv`` and ``mannwhitney.csv``. The Mann-Whitney tests
+    treat cells as independent and are descriptive.
 
     Parameters
     ----------
@@ -456,11 +428,12 @@ def run_statistics(metrics_df: pd.DataFrame, config: PatchConfig) -> None:
 
 
 def run_pca_analysis(metrics_df: pd.DataFrame, config: PatchConfig) -> None:
-    """Run PCA on metric subsets and save results.
+    """Run PCA on the ephys, morphology and combined metrics and save the results.
 
-    Imports a ``pca`` module (expected at ``hm2p.patching.pca``) and calls
-    ``run_pca(metrics_df, subset)`` for each of ``"ephys"``, ``"morph"``,
-    and ``"all"`` subsets.
+    For each subset, writes ``pca_<subset>.csv`` (cell index, cell type, animal
+    and one column per component), ``pca_<subset>_loadings.csv`` and
+    ``pca_<subset>_variance.csv``. Cells with a missing metric are left out, and
+    so are the columns in :data:`hm2p.patching.pca.DEFAULT_EXCLUDE`.
 
     Parameters
     ----------
@@ -474,11 +447,11 @@ def run_pca_analysis(metrics_df: pd.DataFrame, config: PatchConfig) -> None:
     pca_dir = config.analysis_dir / "pca"
     pca_dir.mkdir(parents=True, exist_ok=True)
 
-    # Define metric column subsets
-    ephys_cols = [c for c in metrics_df.columns if c.startswith("ephys_")]
-    morph_cols = [c for c in metrics_df.columns if c.startswith("morph_")]
-    all_cols = ephys_cols + morph_cols
-    subsets = {"ephys": ephys_cols, "morph": morph_cols, "all": all_cols}
+    named = pca_mod.get_metric_subsets()
+    subsets = {
+        name: [c for c in pca_mod.filter_exclude_cols(named[key]) if c in metrics_df.columns]
+        for name, key in (("ephys", "all_ephys"), ("morph", "all_morph"), ("all", "combined"))
+    }
 
     for subset_name, cols in subsets.items():
         if not cols:
@@ -487,11 +460,16 @@ def run_pca_analysis(metrics_df: pd.DataFrame, config: PatchConfig) -> None:
         try:
             result = pca_mod.run_pca(metrics_df, metric_cols=cols)
             output_path = pca_dir / f"pca_{subset_name}.csv"
-            # scores is a numpy array (n_samples, n_components) — wrap in a
-            # DataFrame with PC column names to write it out.
-            n_pc = result.scores.shape[1]
-            scores_df = pd.DataFrame(result.scores, columns=[f"PC{i + 1}" for i in range(n_pc)])
-            scores_df.to_csv(output_path, index=False)
+            components = [f"PC{i + 1}" for i in range(result.n_components)]
+            id_cols = [c for c in ("cell_index", "cell_type", "animal_id") if c in metrics_df]
+            scores = pd.DataFrame(result.scores, columns=components, index=result.row_index)
+            metrics_df.loc[result.row_index, id_cols].join(scores).to_csv(output_path, index=False)
+            pd.DataFrame(
+                result.loadings.T, columns=components, index=pd.Index(cols, name="metric")
+            ).to_csv(pca_dir / f"pca_{subset_name}_loadings.csv")
+            pd.DataFrame(
+                {"component": components, "explained_variance": result.explained_variance}
+            ).to_csv(pca_dir / f"pca_{subset_name}_variance.csv", index=False)
             logger.info("Saved PCA (%s) to %s", subset_name, output_path)
-        except Exception:
-            logger.exception("PCA failed for subset '%s'", subset_name)
+        except ValueError as exc:  # no cell has every metric of the subset
+            logger.warning("No PCA for subset '%s': %s", subset_name, exc)

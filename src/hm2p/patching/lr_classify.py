@@ -1,35 +1,28 @@
-"""Low-rheobase (LR) vs regular-spiking (RS) classification of RSC L2/3 neurons.
+"""Low-rheobase (LR) vs regular-spiking (RS) scoring of RSC L2/3 neurons.
 
-Hypothesis H1: Penk+ neurons of dorsal granular retrosplenial cortex layer 2/3
-are the low-rheobase (LR) cell type described by Brennan et al. 2020. LR neurons
-are characterised by high input resistance, low rheobase, little or no
-spike-frequency adaptation, a spike half-width between fast-spiking and
-regular-spiking values, small somata, and sustained high firing rates.
+Brennan et al. 2020 describe LR neurons of granular retrosplenial cortex layer
+2/3 as small pyramidal cells with a low rheobase, high input resistance, no
+spike-frequency adaptation and spikes between fast-spiking and regular-spiking
+widths. This module scores cells along those lines:
 
-This module provides:
-
-- :data:`LR_CRITERIA` — threshold set with documented provenance, applied by
-  :func:`classify_lr_rs` to give each cell an ``lr_score`` and ``lr_class``.
+- :func:`classify_lr_rs` gives each cell an ``lr_score`` and ``lr_class`` from
+  the thresholds in :data:`LR_CRITERIA`.
 - Spike-train descriptors (:func:`adaptation_index`,
   :func:`first_spike_latency_s`, :func:`spike_frequency_adaptation_ratio`) that
-  take spike times, so they are usable and testable without eFEL.
-- :func:`data_driven_lr_axis` — unsupervised alternative that does not assume
-  thresholds: PCA on z-scored ephys metrics plus a Gaussian-mixture BIC check
-  for bimodality of PC1.
-- :func:`enrichment_test` — is the LR class enriched in one cell type, tested
-  with an animal-stratified permutation (both cell types are patched in every
-  animal, so labels are permuted within animal).
-- :func:`compare_to_reference` — per-group medians against published LR/RS
-  reference ranges.
+  take spike times.
+- :func:`data_driven_lr_axis` — alternative without thresholds: PCA on z-scored
+  ephys metrics plus a Gaussian-mixture BIC check for bimodality of PC1.
+- :func:`enrichment_test` — is the LR class more common in one cell type, tested
+  inside the animals that have both.
 
-Threshold caveat
-----------------
-All absolute thresholds and reference ranges here are dataset-dependent: they
-shift with recording temperature, internal solution, series-resistance
-compensation and the measurement protocol. The defaults are approximate values
-transcribed from the references below and **must be checked against the papers
-and against this dataset's protocols before publication**. They are function
-parameters precisely so they can be overridden.
+What the thresholds are
+-----------------------
+The default thresholds are working values for this data set, **not values from
+the paper**; its numbers have not been checked here. Absolute values also depend
+on temperature, internal solution and protocol. Two of the thresholds (half-width
+and spike count) lie between the medians of the two cell types of this data set,
+so a difference in LR counts between them partly restates those differences. Do
+not read the counts as evidence that cells belong to the published LR type.
 
 References
 ----------
@@ -41,23 +34,15 @@ Robles et al. 2020. "Layer 2/3 Pyramidal Neurons of the Mouse Granular
 Retrosplenial Cortex and Their Innervation by Cortico-Cortical Axons."
 Frontiers in Neural Circuits 14:576504. doi:10.3389/fncir.2020.576504
 
-Brennan et al. 2021. "Thalamus and claustrum control parallel layer 1 circuits
-in retrosplenial cortex." eLife 10:e62207. doi:10.7554/eLife.62207
-
 Druckmann et al. 2007. "A novel multiple objective optimization framework for
 constraining conductance-based neuron models by experimental data." Frontiers
-in Neuroscience 1:7-18. doi:10.3389/neuro.01.1.1.001.2007 (adaptation index as
-implemented by eFEL, https://github.com/BlueBrain/eFEL)
-
-Benjamini & Hochberg 1995. "Controlling the False Discovery Rate: A Practical
-and Powerful Approach to Multiple Testing." Journal of the Royal Statistical
-Society B 57:289-300. doi:10.1111/j.2517-6161.1995.tb02031.x
+in Neuroscience 1:7-18. doi:10.3389/neuro.01.1.1.001.2007 (adaptation index)
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -66,7 +51,11 @@ from scipy import stats
 from sklearn.decomposition import PCA
 from sklearn.mixture import GaussianMixture
 
-from hm2p.patching.statistics import ordered_groups
+from hm2p.patching.statistics import (
+    ordered_groups,
+    permutation_p_value,
+    within_animal_labelings,
+)
 
 # Column names in ``results/patching/analysis/metrics.csv``.
 COL_RIN = "ephys_passive_rin"
@@ -85,23 +74,23 @@ class LRCriteria:
     """Thresholds separating LR from RS neurons, with the column each applies to.
 
     Each threshold is a single-sided rule: a cell meets the criterion when its
-    value is above (``*_min``) or below (``*_max``) the threshold. Values are
-    approximate and dataset-dependent — see the module docstring.
+    value is above (``*_min``) or below (``*_max``) the threshold. The defaults
+    are working values, not published ones — see the module docstring.
 
     Attributes
     ----------
     rin_min_mohm : float
-        Input resistance above this (MΩ) is LR-like. Brennan et al. 2020 report
-        markedly higher input resistance in LR than RS neurons.
+        Input resistance above this (MΩ) is LR-like.
     rheobase_max_pa : float
         Rheobase below this (pA) is LR-like — the defining LR property.
     half_width_max_ms : float
         Spike half-width below this (ms) is LR-like: LR spikes are narrower than
         regular-spiking but broader than fast-spiking interneurons. Temperature
         dependent.
-    adaptation_index_max : float
+    adaptation_index_max : float or None
         Adaptation index below this is LR-like (little or no spike-frequency
-        adaptation). Only applied when the column is present.
+        adaptation). None (the default) leaves the criterion out: no value is
+        established for this index.
     max_spikes_min : float
         Spike count in the maximum current step above this is LR-like
         (sustained high firing).
@@ -114,7 +103,7 @@ class LRCriteria:
     rin_min_mohm: float = 150.0
     rheobase_max_pa: float = 100.0
     half_width_max_ms: float = 2.0
-    adaptation_index_max: float = 0.3
+    adaptation_index_max: float | None = None
     max_spikes_min: float = 15.0
 
     rin_col: str = COL_RIN
@@ -124,11 +113,8 @@ class LRCriteria:
     max_spikes_col: str = COL_MAX_SPIKES
 
     source: str = (
-        'Approximate values from Brennan et al. 2020. "Hyperexcitable Neurons '
-        "Enable Precise and Persistent Information Encoding in the Superficial "
-        'Retrosplenial Cortex." Cell Reports 30:1598-1612. '
-        "doi:10.1016/j.celrep.2019.12.093 — verify against the paper and against "
-        "this dataset's recording conditions before publication."
+        "Working thresholds for this data set, not values from Brennan et al. 2020 "
+        "(Cell Reports 30:1598-1612, doi:10.1016/j.celrep.2019.12.093)."
     )
 
     def rules(self) -> list[tuple[str, str, str, float]]:
@@ -140,64 +126,19 @@ class LRCriteria:
             ``direction`` is ``"gt"`` (value must exceed the threshold) or
             ``"lt"`` (value must fall below it).
         """
-        return [
+        rules = [
             ("rin", self.rin_col, "gt", self.rin_min_mohm),
             ("rheobase", self.rheobase_col, "lt", self.rheobase_max_pa),
             ("half_width", self.half_width_col, "lt", self.half_width_max_ms),
-            ("adaptation", self.adaptation_col, "lt", self.adaptation_index_max),
             ("max_spikes", self.max_spikes_col, "gt", self.max_spikes_min),
         ]
+        if self.adaptation_index_max is not None:
+            rules.append(("adaptation", self.adaptation_col, "lt", self.adaptation_index_max))
+        return rules
 
 
 #: Default LR criteria (see :class:`LRCriteria` for provenance and caveats).
 LR_CRITERIA = LRCriteria()
-
-
-@dataclass(frozen=True)
-class ReferenceRanges:
-    """Published LR and RS reference ranges, per metric column.
-
-    Attributes
-    ----------
-    ranges : mapping
-        ``{"LR": {column: (low, high)}, "RS": {column: (low, high)}}``.
-    source : str
-        Citation and caveat.
-    """
-
-    ranges: Mapping[str, Mapping[str, tuple[float, float]]] = field(default_factory=dict)
-    source: str = ""
-
-
-#: Approximate LR / RS reference ranges from Brennan et al. 2020 (Cell Reports
-#: 30:1598-1612, doi:10.1016/j.celrep.2019.12.093). Transcribed as approximate
-#: ranges and NOT yet verified against the paper's tables; they must be checked
-#: (and adjusted for recording temperature and internal solution) before any
-#: published claim of correspondence.
-BRENNAN_2020_REFERENCE = ReferenceRanges(
-    ranges={
-        LR_CLASS: {
-            COL_RIN: (150.0, 500.0),
-            COL_RHEOBASE: (5.0, 100.0),
-            COL_HALF_WIDTH: (0.5, 1.5),
-            COL_MAX_SPIKES: (15.0, 60.0),
-            COL_ADAPTATION: (-0.05, 0.30),
-        },
-        RS_CLASS: {
-            COL_RIN: (40.0, 150.0),
-            COL_RHEOBASE: (100.0, 500.0),
-            COL_HALF_WIDTH: (1.0, 2.5),
-            COL_MAX_SPIKES: (2.0, 20.0),
-            COL_ADAPTATION: (0.20, 0.80),
-        },
-    },
-    source=(
-        'Approximate, UNVERIFIED transcription of Brennan et al. 2020. "Hyperexcitable '
-        "Neurons Enable Precise and Persistent Information Encoding in the Superficial "
-        'Retrosplenial Cortex." Cell Reports 30:1598-1612. '
-        "doi:10.1016/j.celrep.2019.12.093 — check against the paper before publication."
-    ),
-)
 
 
 # ============================================================================
@@ -376,9 +317,6 @@ def first_spike_latency_s(
 ) -> float:
     """Latency from stimulus onset to the first spike at or after onset.
 
-    Late-spiking behaviour (a long first-spike latency) is absent in LR neurons
-    (Brennan et al. 2020), so this separates LR from late-spiking types.
-
     Parameters
     ----------
     spike_times_s : array-like
@@ -424,43 +362,6 @@ def spike_frequency_adaptation_ratio(spike_times_s: Sequence[float] | np.ndarray
     if isis.size < 2 or isis[0] == 0:
         return float("nan")
     return float(isis[-1] / isis[0])
-
-
-def adaptation_from_efel(features: Mapping[str, Any]) -> float:
-    """Read eFEL's ``adaptation_index2`` from a feature dictionary.
-
-    Thin adapter so eFEL-derived features can be fed into the same analysis
-    without importing eFEL here (it is not a dependency of this package). eFEL
-    returns each feature as an array of per-trace values; the mean of the finite
-    entries is returned.
-
-    Parameters
-    ----------
-    features : mapping
-        eFEL feature dictionary, e.g. one element of
-        ``efel.get_feature_values(traces, ["adaptation_index2"])``.
-
-    Returns
-    -------
-    float
-        Mean ``adaptation_index2``, or NaN when the key is absent, None, empty
-        or all-NaN.
-
-    References
-    ----------
-    Druckmann et al. 2007. "A novel multiple objective optimization framework
-    for constraining conductance-based neuron models by experimental data."
-    Frontiers in Neuroscience 1:7-18. doi:10.3389/neuro.01.1.1.001.2007
-    (eFEL implementation: https://github.com/BlueBrain/eFEL)
-    """
-    value = features.get("adaptation_index2")
-    if value is None:
-        return float("nan")
-    arr = np.atleast_1d(np.asarray(value, dtype=float))
-    arr = arr[np.isfinite(arr)]
-    if arr.size == 0:
-        return float("nan")
-    return float(np.mean(arr))
 
 
 # ============================================================================
@@ -608,13 +509,13 @@ def enrichment_test(
     n_perms: int = 2000,
     rng: np.random.Generator | int | None = None,
 ) -> dict[str, Any]:
-    """Test whether the LR class is enriched in one cell type, within animals.
+    """Test whether the LR class is more common in one cell type, within animals.
 
-    Both cell types are patched in every animal, so cell-type labels are
-    permuted **within** each animal. This preserves each animal's cell counts
-    per type and removes animal-level differences in yield or recording quality
-    from the null, which a plain Fisher exact test on pooled cells does not do.
-    The Fisher p-value is reported as a descriptive statistic only.
+    The statistic is the difference in LR fraction between the two cell types
+    inside each animal that has both, averaged over those animals, and cell-type
+    labels are permuted within them. Animals with one cell type cannot
+    contribute. The Fisher p-value over all cells ignores animals and is
+    descriptive only.
 
     Parameters
     ----------
@@ -628,7 +529,8 @@ def enrichment_test(
     animal_col : str
         Animal identity column.
     n_perms : int
-        Number of within-animal label permutations.
+        Largest number of within-animal labelings to evaluate; all are listed if
+        there are fewer.
     rng : numpy Generator, int or None
         Random source or seed.
 
@@ -637,8 +539,11 @@ def enrichment_test(
     dict
         ``groups`` (the two labels in reporting order), ``n_cells``,
         ``n_animals``, ``n_<group>``, ``n_lr_<group>``, ``frac_lr_<group>``,
-        ``observed_diff`` (first minus second fraction), ``fisher_odds_ratio``,
-        ``fisher_p_descriptive``, ``p_perm``, ``n_perms``, ``null_median``.
+        ``pooled_diff`` (first minus second fraction over all cells),
+        ``observed_diff`` (the statistic tested), ``n_animals_used``,
+        ``fisher_odds_ratio``, ``fisher_p_descriptive``, ``p_perm``, ``p_min``
+        (smallest p the test could give), ``n_labelings``, ``exact``,
+        ``null_median``.
 
     Raises
     ------
@@ -668,7 +573,6 @@ def enrichment_test(
 
     frac_g1 = _lr_fraction(is_lr, is_g1)
     frac_g2 = _lr_fraction(is_lr, ~is_g1)
-    observed = frac_g1 - frac_g2
 
     table = np.array(
         [
@@ -678,22 +582,29 @@ def enrichment_test(
     )
     odds_ratio, fisher_p = stats.fisher_exact(table)
 
-    index_groups = [np.flatnonzero(animal_codes == c) for c in range(animal_names.size)]
-    null = np.empty(n_perms, dtype=float)
-    for i in range(n_perms):
-        permuted = is_g1.copy()
-        for idx in index_groups:
-            permuted[idx] = generator.permutation(is_g1[idx])
-        null[i] = _lr_fraction(is_lr, permuted) - _lr_fraction(is_lr, ~permuted)
+    index_groups = [
+        idx
+        for idx in (np.flatnonzero(animal_codes == c) for c in range(animal_names.size))
+        if is_g1[idx].any() and not is_g1[idx].all()
+    ]
 
+    def statistic(labels: np.ndarray) -> float:
+        return float(
+            np.mean(
+                [
+                    _lr_fraction(is_lr[i], labels[i]) - _lr_fraction(is_lr[i], ~labels[i])
+                    for i in index_groups
+                ]
+            )
+        )
+
+    observed, null, exact = float("nan"), np.zeros(0), False
+    if index_groups:
+        observed = statistic(is_g1)
+        labelings, exact = within_animal_labelings(is_g1, index_groups, n_perms, generator)
+        null = np.array([statistic(lab) for lab in labelings])
+    p_perm, p_min = permutation_p_value(observed, null, exact)
     finite_null = null[np.isfinite(null)]
-    if np.isfinite(observed) and finite_null.size:
-        n_extreme = int(np.sum(np.abs(finite_null) >= abs(observed)))
-        p_perm = (n_extreme + 1) / (finite_null.size + 1)
-        null_median = float(np.median(finite_null))
-    else:
-        p_perm = float("nan")
-        null_median = float("nan")
 
     return {
         "groups": [str(g1), str(g2)],
@@ -705,115 +616,17 @@ def enrichment_test(
         f"n_lr_{g2}": int(np.sum(is_lr & ~is_g1)),
         f"frac_lr_{g1}": frac_g1,
         f"frac_lr_{g2}": frac_g2,
+        "pooled_diff": frac_g1 - frac_g2,
         "observed_diff": observed,
+        "n_animals_used": len(index_groups),
         "fisher_odds_ratio": float(odds_ratio),
         "fisher_p_descriptive": float(fisher_p),
         "p_perm": p_perm,
-        "n_perms": int(n_perms),
-        "null_median": null_median,
+        "p_min": p_min,
+        "n_labelings": int(null.size),
+        "exact": exact,
+        "null_median": float(np.median(finite_null)) if finite_null.size else float("nan"),
     }
-
-
-# ============================================================================
-# Comparison with published reference values
-# ============================================================================
-
-
-def compare_to_reference(
-    df: pd.DataFrame,
-    reference: ReferenceRanges | Mapping[str, Mapping[str, tuple[float, float]]] | None = None,
-    metric_cols: Sequence[str] | None = None,
-    group_col: str = "cell_type",
-) -> pd.DataFrame:
-    """Compare per-group medians with published LR and RS reference ranges.
-
-    Parameters
-    ----------
-    df : DataFrame
-        Cell-level metrics table.
-    reference : ReferenceRanges or mapping, optional
-        ``{"LR": {column: (low, high)}, "RS": {column: (low, high)}}`` — the
-        LR and RS ranges. Defaults to :data:`BRENNAN_2020_REFERENCE`.
-    metric_cols : sequence of str, optional
-        Metrics to compare. Defaults to every column present in both the
-        reference and *df*.
-    group_col : str
-        Cell-type column.
-
-    Returns
-    -------
-    DataFrame
-        One row per (metric, group): ``metric``, ``group``, ``n``, ``median``,
-        ``lr_low``, ``lr_high``, ``rs_low``, ``rs_high``, ``in_lr_range``,
-        ``in_rs_range`` and ``verdict`` in {``"LR"``, ``"RS"``, ``"both"``,
-        ``"neither"``} (``"both"`` when the reference ranges overlap at that
-        median, so the metric does not discriminate there).
-
-    Raises
-    ------
-    ValueError
-        If *group_col* is missing, or no reference metric is present in *df*.
-
-    Notes
-    -----
-    The default ranges are approximate and unverified — see
-    :data:`BRENNAN_2020_REFERENCE`.
-
-    References
-    ----------
-    Brennan et al. 2020. "Hyperexcitable Neurons Enable Precise and Persistent
-    Information Encoding in the Superficial Retrosplenial Cortex." Cell Reports
-    30:1598-1612. doi:10.1016/j.celrep.2019.12.093
-    """
-    if group_col not in df.columns:
-        raise ValueError(f"group_col {group_col!r} not found in DataFrame columns")
-
-    ref = BRENNAN_2020_REFERENCE if reference is None else reference
-    ranges = ref.ranges if isinstance(ref, ReferenceRanges) else ref
-    lr_ranges = ranges.get(LR_CLASS, {})
-    rs_ranges = ranges.get(RS_CLASS, {})
-
-    if metric_cols is None:
-        candidates = list(dict.fromkeys(list(lr_ranges) + list(rs_ranges)))
-        metric_cols = [c for c in candidates if c in df.columns]
-    else:
-        metric_cols = [c for c in metric_cols if c in df.columns]
-    if not metric_cols:
-        raise ValueError("no reference metric columns are present in the DataFrame")
-
-    rows: list[dict[str, object]] = []
-    for metric in metric_cols:
-        lr_low, lr_high = lr_ranges.get(metric, (np.nan, np.nan))
-        rs_low, rs_high = rs_ranges.get(metric, (np.nan, np.nan))
-        for group in ordered_groups(df[group_col]):
-            vals = pd.to_numeric(df.loc[df[group_col] == group, metric], errors="coerce").dropna()
-            median = float(vals.median()) if len(vals) else float("nan")
-            in_lr = bool(np.isfinite(median) and lr_low <= median <= lr_high)
-            in_rs = bool(np.isfinite(median) and rs_low <= median <= rs_high)
-            if in_lr and in_rs:
-                verdict = "both"
-            elif in_lr:
-                verdict = LR_CLASS
-            elif in_rs:
-                verdict = RS_CLASS
-            else:
-                verdict = "neither"
-            rows.append(
-                {
-                    "metric": metric,
-                    "group": str(group),
-                    "n": int(len(vals)),
-                    "median": median,
-                    "lr_low": float(lr_low),
-                    "lr_high": float(lr_high),
-                    "rs_low": float(rs_low),
-                    "rs_high": float(rs_high),
-                    "in_lr_range": in_lr,
-                    "in_rs_range": in_rs,
-                    "verdict": verdict,
-                }
-            )
-    return pd.DataFrame(rows)
 
 
 def with_thresholds(**overrides: Any) -> LRCriteria:

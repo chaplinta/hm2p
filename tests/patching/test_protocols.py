@@ -5,6 +5,9 @@ Uses synthetic WaveSurfer-like data structures — never real data files.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -21,6 +24,7 @@ from hm2p.patching.protocols import (
     extract_rheobase,
     extract_sag,
     identify_protocol,
+    process_all_protocols,
 )
 
 # ---------------------------------------------------------------------------
@@ -52,102 +56,6 @@ def _make_stim_element(
             "AmplitudeChangePerPulse": str(amp_change),
         }
     }
-
-
-def _make_ws_data(
-    element_key: str = "element1",
-    delay: float = 0.5,
-    delay_bp: float = 0.0,
-    pulse_dur: float = 0.5,
-    n_pulses: int = 5,
-    first_amp: float = -0.2,
-    amp_change: float = 0.05,
-    rmp: float = -70.0,
-    add_spikes: bool = False,
-    spike_in_sweep: int | None = None,
-) -> dict:
-    """Build a synthetic ws_data dict matching WaveSurfer loaded structure.
-
-    Creates a concatenated trace of ``n_pulses`` sweeps, each with a flat
-    baseline at ``rmp`` (with small voltage steps proportional to current).
-
-    If ``add_spikes`` is True, adds a spike-like transient (peak at +20 mV)
-    in sweeps at or above ``spike_in_sweep``.
-    """
-    delay_samples = int(delay * _SR)
-    delay_bp_samples = int(delay_bp * _SR)
-    pulse_dur_samples = int(pulse_dur * _SR)
-
-    samples_per_pulse = pulse_dur_samples + delay_bp_samples
-    total_samples = delay_samples + n_pulses * samples_per_pulse
-
-    # Build concatenated trace
-    trace = np.full(total_samples, rmp)
-
-    if amp_change != 0:
-        stim_vec = np.arange(first_amp, first_amp + n_pulses * amp_change, amp_change)
-        if len(stim_vec) > n_pulses:
-            stim_vec = stim_vec[:n_pulses]
-    else:
-        stim_vec = np.ones(n_pulses) * first_amp
-
-    # Add voltage deflections proportional to current (Rin ~ 200 MOhm, realistic)
-    # Only apply deflection during the stimulus portion (after baseline),
-    # matching real electrophysiology where baseline is pre-stimulus.
-    rin_mohm = 200.0
-    baseline_end_in_sweep = delay_samples  # baseline occupies first delay samples of each sweep
-    for i in range(n_pulses):
-        sweep_start = delay_samples // 2 + i * samples_per_pulse
-        # Stimulus starts after baseline within the sweep
-        stim_start_abs = sweep_start + baseline_end_in_sweep // 2
-        stim_end_abs = sweep_start + pulse_dur_samples
-        if stim_end_abs <= total_samples:
-            dv = stim_vec[i] * rin_mohm  # dV in mV
-            trace[stim_start_abs:stim_end_abs] += dv
-
-    if add_spikes and spike_in_sweep is not None:
-        for i in range(spike_in_sweep, n_pulses):
-            start = delay_samples // 2 + i * samples_per_pulse
-            spike_pos = start + pulse_dur_samples // 3
-            if spike_pos + 60 < total_samples:
-                # Create a realistic-width spike (~2ms total) that survives
-                # 1kHz low-pass filtering. At 20kHz, 2ms = 40 samples.
-                rise_n = 10  # 0.5ms rise
-                fall_n = 15  # 0.75ms fall
-                ahp_n = 20  # 1ms AHP recovery
-                # Rising phase
-                for k in range(rise_n):
-                    frac = k / rise_n
-                    trace[spike_pos - rise_n + k] = rmp + frac * (40.0 - rmp)
-                # Peak (hold for a few samples)
-                for k in range(3):
-                    trace[spike_pos + k] = 40.0
-                # Falling phase
-                for k in range(fall_n):
-                    frac = k / fall_n
-                    trace[spike_pos + 3 + k] = 40.0 + frac * (-80.0 - 40.0)
-                # AHP recovery
-                for k in range(ahp_n):
-                    frac = k / ahp_n
-                    trace[spike_pos + 3 + fall_n + k] = -80.0 + frac * (rmp + 80.0)
-
-    header = {
-        "StimulationSampleRate": float(_SR),
-        "StimulusLibrary": {
-            "Stimuli": {
-                element_key: _make_stim_element(
-                    delay=delay,
-                    delay_bp=delay_bp,
-                    pulse_dur=pulse_dur,
-                    n_pulses=n_pulses,
-                    first_amp=first_amp,
-                    amp_change=amp_change,
-                ),
-            }
-        },
-    }
-
-    return {"traces": trace, "header": header}
 
 
 # ---------------------------------------------------------------------------
@@ -258,178 +166,224 @@ class TestIdentifyProtocol:
 
 
 # ---------------------------------------------------------------------------
-# Tests for extract_iv
+# A model cell with known properties
+# ---------------------------------------------------------------------------
+
+REST = -70.0
+
+
+def record(
+    element: str,
+    amps: list[float],
+    respond: Callable[[float, np.ndarray], np.ndarray],
+    delay: float = 0.25,
+    gap: float = 0.25,
+    dur: float = 1.0,
+    cut_s: float = 0.0,
+) -> dict:
+    """One sweep of pulses. *respond(amp, t)* gives the voltage from pulse onset (s)."""
+    step = amps[1] - amps[0] if len(amps) > 1 else 0.0
+    n = int((delay + len(amps) * (dur + gap) - cut_s) * _SR)
+    v = np.full(n, REST)
+    for k, amp in enumerate(amps):
+        on = int((delay + k * (dur + gap)) * _SR)
+        t = np.arange(min(int((dur + gap) * _SR), n - on)) / _SR
+        v[on : on + t.size] = respond(amp, t)
+    header = {
+        "StimulationSampleRate": float(_SR),
+        "StimulusLibrary": {
+            "Stimuli": {element: _make_stim_element(delay, gap, dur, len(amps), amps[0], step)}
+        },
+    }
+    return {"traces": v, "header": header}
+
+
+def rc_cell(rin: float = 150.0, tau_ms: float = 20.0, rectification: float = 1.0) -> Callable:
+    """Passive cell; depolarising responses are larger by *rectification*."""
+
+    def respond(amp: float, t: np.ndarray, dur: float = 1.0) -> np.ndarray:
+        size = amp * rin / 1000.0 * (rectification if amp > 0 else 1.0)
+        tau = tau_ms / 1000.0
+        during = size * (1 - np.exp(-t / tau))
+        after = size * (1 - np.exp(-dur / tau)) * np.exp(-(t - dur) / tau)
+        return REST + np.where(t < dur, during, after)
+
+    return respond
+
+
+def firing_cell(n_spikes: Callable[[float], int], rebound: bool = False) -> Callable:
+    """Cell that fires *n_spikes(amp)* spikes spread over the pulse."""
+
+    def respond(amp: float, t: np.ndarray) -> np.ndarray:
+        v = np.full(t.size, REST)
+        v[t < 1.0] = REST + amp * 0.05
+        times = [0.05 + 0.9 * k / max(n_spikes(amp), 1) for k in range(n_spikes(amp))]
+        if rebound and amp < 0:
+            times.append(1.05)
+        for at in times:
+            i = int(at * _SR)
+            shape = np.interp(np.arange(-10, 31), [-10, 0, 30], [v[i], 30.0, v[i] - 5.0])
+            v[i - 10 : i + 31] = shape
+        return v
+
+    return respond
+
+
+# ---------------------------------------------------------------------------
+# extract_iv
 # ---------------------------------------------------------------------------
 
 
 class TestExtractIV:
-    """Tests for extract_iv."""
+    def test_counts_stimuli_and_rest(self) -> None:
+        amps = [-100.0, 0.0, 100.0, 200.0]
+        r = extract_iv(record("element1", amps, firing_cell(lambda a: int(max(a, 0) / 50))))
+        assert isinstance(r, IVResult)
+        np.testing.assert_allclose(r.stim_vec, amps)
+        np.testing.assert_array_equal(r.spike_counts, [0, 0, 2, 4])
+        assert r.rmp == pytest.approx(REST)
+        assert r.traces.shape == (int(1.25 * _SR), 4)
 
-    def test_basic_iv(self):
-        ws = _make_ws_data(
-            element_key="element1",
-            delay=0.5,
-            pulse_dur=0.5,
-            n_pulses=5,
-            first_amp=-0.2,
-            amp_change=0.1,
-            rmp=-70.0,
-        )
-        result = extract_iv(ws)
+    def test_rebound_spike_after_the_pulse_is_not_counted(self) -> None:
+        r = extract_iv(record("element1", [-300.0, -250.0], firing_cell(lambda a: 0, True)))
+        assert r.spike_counts.sum() == 0
 
-        assert isinstance(result, IVResult)
-        assert result.traces.shape[1] == 5
-        assert len(result.stim_vec) == 5
-        assert len(result.spike_counts) == 5
-        assert result.stim_vec[0] == pytest.approx(-0.2)
-        assert result.stim_vec[1] == pytest.approx(-0.1)
-        # RMP should be near -70 mV
-        assert result.rmp == pytest.approx(-70.0, abs=5.0)
+    def test_rest_is_taken_before_the_first_pulse_only(self) -> None:
+        """A cell that stays depolarised after firing keeps its resting potential."""
+        ws = record("element1", [100.0, 200.0, 300.0], firing_cell(lambda a: 3))
+        first = int(0.25 * _SR)
+        ws["traces"][first + int(1.05 * _SR) :] += 8.0
+        assert extract_iv(ws).rmp == pytest.approx(REST)
 
-    def test_iv_with_spikes(self):
-        ws = _make_ws_data(
-            element_key="element1",
-            delay=0.5,
-            pulse_dur=0.5,
-            n_pulses=5,
-            first_amp=-0.1,
-            amp_change=0.05,
-            rmp=-70.0,
-            add_spikes=True,
-            spike_in_sweep=3,
-        )
-        result = extract_iv(ws)
-        # Sweeps before spike_in_sweep should have 0 spikes
-        assert result.spike_counts[0] == 0
-        assert result.spike_counts[1] == 0
+    def test_spike_times(self) -> None:
+        r = extract_iv(record("element1", [0.0, 100.0], firing_cell(lambda a: int(a / 50))))
+        times = r.spike_times_s()
+        assert times[0].size == 0
+        np.testing.assert_allclose(times[1], [0.05, 0.5], atol=1e-3)
+
+    def test_incomplete_last_pulse_is_left_out(self) -> None:
+        r = extract_iv(record("element1", [0.0, 50.0, 100.0], rc_cell(), cut_s=0.5))
+        assert r.stim_vec.size == r.spike_counts.size == 2
+
+    def test_recording_shorter_than_one_pulse(self) -> None:
+        ws = record("element1", [0.0, 50.0], rc_cell())
+        ws["traces"] = ws["traces"][: int(0.5 * _SR)]
+        with pytest.raises(ValueError, match="shorter than its first pulse"):
+            extract_iv(ws)
 
 
 # ---------------------------------------------------------------------------
-# Tests for extract_rheobase
+# extract_rheobase
 # ---------------------------------------------------------------------------
 
 
 class TestExtractRheobase:
-    """Tests for extract_rheobase."""
+    def test_first_step_with_a_spike(self) -> None:
+        amps = [30.0, 40.0, 50.0, 60.0]
+        r = extract_rheobase(record("element9", amps, firing_cell(lambda a: int(a >= 50))))
+        assert isinstance(r, RheobaseResult)
+        assert r.rheo_current == 50.0
+        assert not r.at_floor
+        assert r.first_spike.peak == pytest.approx(30.0)
+        assert r.first_spike.peak_index == pytest.approx(0.05 * _SR, abs=1)
 
-    def test_finds_rheobase(self):
-        ws = _make_ws_data(
-            element_key="element9",
-            delay=0.5,
-            pulse_dur=0.5,
-            n_pulses=10,
-            first_amp=0.0,
-            amp_change=0.01,
-            rmp=-70.0,
-            add_spikes=True,
-            spike_in_sweep=5,
-        )
-        result = extract_rheobase(ws)
+    def test_firing_at_the_smallest_step_is_marked(self) -> None:
+        r = extract_rheobase(record("element9", [30.0, 40.0], firing_cell(lambda a: 1)))
+        assert r.rheo_current == 30.0 and r.at_floor
 
-        assert isinstance(result, RheobaseResult)
-        # Rheobase should be at sweep 5 (0-indexed), current = 0.0 + 5*0.01 = 0.05
-        assert result.rheo_current == pytest.approx(0.05, abs=0.02)
-        assert result.rmp == pytest.approx(-70.0, abs=5.0)
-
-    def test_no_spikes_raises(self):
-        ws = _make_ws_data(
-            element_key="element9",
-            delay=0.5,
-            pulse_dur=0.5,
-            n_pulses=5,
-            first_amp=0.0,
-            amp_change=0.01,
-            rmp=-70.0,
-            add_spikes=False,
-        )
+    def test_no_spikes_raises(self) -> None:
         with pytest.raises(ValueError, match="No spikes found"):
-            extract_rheobase(ws)
+            extract_rheobase(record("element9", [30.0, 40.0], rc_cell()))
 
 
 # ---------------------------------------------------------------------------
-# Tests for extract_passive
+# extract_passive
 # ---------------------------------------------------------------------------
+
+STEPS = [-50.0 + 10.0 * k for k in range(11)]
 
 
 class TestExtractPassive:
-    """Tests for extract_passive."""
+    @pytest.mark.parametrize(("rin", "tau"), [(80.0, 10.0), (150.0, 20.0), (400.0, 40.0)])
+    def test_recovers_known_values(self, rin: float, tau: float) -> None:
+        """The baseline must not include the response: it would give a smaller Rin."""
+        r = extract_passive(record("element6", STEPS, rc_cell(rin, tau)))
+        assert isinstance(r, PassiveResult)
+        assert r.rin == pytest.approx(rin, rel=0.005)
+        assert r.tau == pytest.approx(tau, rel=0.01)
+        assert r.capacitance == pytest.approx(tau / rin * 1000.0, rel=0.02)
+        assert r.rmp == pytest.approx(REST)
+        assert r.tau_steps.size == 3  # -50, -40 and -30 pA
 
-    def test_basic_passive(self):
-        ws = _make_ws_data(
-            element_key="element6",
-            delay=0.25,
-            delay_bp=0.25,
-            pulse_dur=0.75,
-            n_pulses=7,
-            first_amp=-0.05,
-            amp_change=0.01,
-            rmp=-70.0,
-        )
-        result = extract_passive(ws)
+    def test_rectification_does_not_change_rin(self) -> None:
+        r = extract_passive(record("element6", STEPS, rc_cell(150.0, 20.0, rectification=1.8)))
+        assert r.rin == pytest.approx(150.0, rel=0.005)
 
-        assert isinstance(result, PassiveResult)
-        assert result.traces.shape[1] == 7
-        assert len(result.stim_vec) == 7
-        # Rin should be a finite number
-        assert np.isfinite(result.rin)
-        assert result.rmp == pytest.approx(-70.0, abs=5.0)
+    def test_failed_time_constant_is_nan_not_huge(self) -> None:
+        """A drifting response has no time constant; it must not return a large number."""
 
-    def test_capacitance_is_computed(self):
-        ws = _make_ws_data(
-            element_key="element6",
-            delay=0.25,
-            delay_bp=0.25,
-            pulse_dur=0.75,
-            n_pulses=7,
-            first_amp=-0.05,
-            amp_change=0.01,
-            rmp=-65.0,
-        )
-        result = extract_passive(ws)
-        # Capacitance = tau / Rin * 1000; may be NaN if fit fails
-        assert isinstance(result.capacitance, float)
+        def drift(amp: float, t: np.ndarray) -> np.ndarray:
+            return REST + amp * 0.05 * t
+
+        r = extract_passive(record("element6", STEPS, drift))
+        assert np.isnan(r.tau) or r.tau < 200.0
+        assert np.isnan(r.capacitance) == np.isnan(r.tau)
+
+    def test_without_hyperpolarising_steps(self) -> None:
+        r = extract_passive(record("element6", [10.0, 20.0, 30.0], rc_cell()))
+        assert np.isnan([r.rin, r.tau, r.capacitance]).all()
 
 
 # ---------------------------------------------------------------------------
-# Tests for extract_sag
+# extract_sag
 # ---------------------------------------------------------------------------
 
 
 class TestExtractSag:
-    """Tests for extract_sag."""
+    @staticmethod
+    def _sagging(fraction: float) -> Callable:
+        def respond(amp: float, t: np.ndarray) -> np.ndarray:
+            depth = 40.0
+            v = -depth * (1 - np.exp(-t / 0.01))
+            v += fraction * depth * (1 - np.exp(-np.clip(t - 0.1, 0, None) / 0.05))
+            return REST + np.where(t < 1.0, v, 0.0)
 
-    def test_basic_sag(self):
-        ws = _make_ws_data(
-            element_key="element5",
-            delay=0.25,
-            delay_bp=0.25,
-            pulse_dur=0.75,
-            n_pulses=3,
-            first_amp=-0.3,
-            amp_change=0.0,
-            rmp=-70.0,
-        )
-        result = extract_sag(ws)
+        return respond
 
-        assert isinstance(result, SagResult)
-        assert result.traces.shape[1] == 3
-        assert len(result.stim_vec) == 3
-        # All stim values should be the same (constant current)
-        assert np.all(result.stim_vec == pytest.approx(-0.3))
-        assert result.rmp == pytest.approx(-70.0, abs=5.0)
+    @pytest.mark.parametrize("fraction", [0.0, 0.05, 0.2])
+    def test_known_sag(self, fraction: float) -> None:
+        r = extract_sag(record("element5", [-300.0] * 3, self._sagging(fraction)))
+        assert isinstance(r, SagResult)
+        np.testing.assert_allclose(r.sag_ratio, 100 * fraction, atol=0.5)
+        np.testing.assert_allclose(r.stim_vec, -300.0)
 
-    def test_sag_ratio_shape(self):
-        ws = _make_ws_data(
-            element_key="element5",
-            delay=0.25,
-            delay_bp=0.25,
-            pulse_dur=0.75,
-            n_pulses=4,
-            first_amp=-0.3,
-            amp_change=0.0,
-        )
-        result = extract_sag(ws)
-        assert len(result.sag_ratio) == 4
+    def test_no_deflection_is_nan(self) -> None:
+        r = extract_sag(record("element5", [-300.0] * 2, lambda a, t: np.full(t.size, REST)))
+        assert np.isnan(r.sag_ratio).all()
+
+
+# ---------------------------------------------------------------------------
+# process_all_protocols
+# ---------------------------------------------------------------------------
+
+
+def test_process_all_protocols(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each file goes to its extractor; unknown and unreadable files are skipped."""
+    good = record("element1", [0.0, 50.0], rc_cell())
+    good["header"]["StimulusLibrary"]["Stimuli"]["element6"] = _make_stim_element(
+        0.25, 0.25, 1.0, 2, -50.0, 10.0
+    )
+
+    def fake_load(path: Path) -> dict:
+        if "Sag" in path.name:
+            raise OSError("truncated file")
+        return good
+
+    monkeypatch.setattr("hm2p.patching.io.load_wavesurfer", fake_load)
+    for name in ("IV2_0001.h5", "Passive_0001.h5", "Sag_0001.h5", "notes.h5"):
+        (tmp_path / name).touch()
+    out = process_all_protocols(tmp_path)
+    assert set(out) == {"iv", "passive"}
 
 
 # ---------------------------------------------------------------------------
@@ -465,61 +419,3 @@ class TestExtractRamp:
         assert isinstance(result, RampResult)
         assert len(result.filtered) == len(trace)
         assert len(result.traces) == len(trace)
-
-
-# ---------------------------------------------------------------------------
-# Tests for dataclass structure
-# ---------------------------------------------------------------------------
-
-
-class TestDataclasses:
-    """Verify dataclass fields exist and are correctly typed."""
-
-    def test_iv_result_fields(self):
-        r = IVResult(
-            traces=np.zeros((100, 5)),
-            stim_vec=np.arange(5, dtype=float),
-            spike_counts=np.zeros(5, dtype=int),
-            rmp=-70.0,
-            filtered=np.zeros(600),
-        )
-        assert r.rmp == -70.0
-        assert r.traces.shape == (100, 5)
-
-    def test_rheobase_result_fields(self):
-        r = RheobaseResult(
-            traces=np.zeros((100, 10)),
-            stim_vec=np.arange(10, dtype=float),
-            spike_counts=np.zeros(10, dtype=int),
-            rheo_current=0.05,
-            rmp=-70.0,
-            filtered=np.zeros(1100),
-        )
-        assert r.rheo_current == 0.05
-
-    def test_passive_result_fields(self):
-        r = PassiveResult(
-            traces=np.zeros((100, 7)),
-            stim_vec=np.arange(7, dtype=float),
-            rin=150.0,
-            tau=np.array([10.0, 11.0]),
-            capacitance=66.7,
-            rmp=-70.0,
-        )
-        assert r.rin == 150.0
-
-    def test_sag_result_fields(self):
-        r = SagResult(
-            traces=np.zeros((100, 3)),
-            stim_vec=np.ones(3) * -0.3,
-            sag_ratio=np.array([15.0, 14.0, 16.0]),
-            rmp=-70.0,
-        )
-        assert len(r.sag_ratio) == 3
-
-    def test_ramp_result_fields(self):
-        r = RampResult(
-            traces=np.zeros(5000),
-            filtered=np.zeros(5000),
-        )
-        assert len(r.traces) == 5000

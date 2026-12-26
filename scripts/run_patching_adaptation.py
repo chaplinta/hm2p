@@ -4,11 +4,11 @@
 Reads each patched cell's current-step (IV) WaveSurfer file, computes
 adaptation on the max-spike sweep and on the lowest-current sweep with at
 least ``--target-spikes`` spikes (``hm2p.patching.adaptation``), and compares
-the groups. Penk+ and Penk- cells were largely recorded in different mice
-(one mouse contributed both), so the primary test permutes labels at the
-animal level; cell-level Mann-Whitney is reported as descriptive only, and
-the single mixed mouse is reported separately as the only within-animal
-contrast.
+the groups. Penk+ and Penk- cells were largely recorded in different mice, so
+differences over all cells cannot be separated from mouse. One mouse gave both
+types; the comparison inside it is reported next to the pooled one. The
+permutation of labels between animals cannot give a small p with six mice
+(``animal_perm_p_min`` is the smallest it could give).
 
 Usage
 -----
@@ -93,15 +93,18 @@ def compare(df: pd.DataFrame, n_perms: int, seed: int) -> pd.DataFrame:
 
     from hm2p.patching.statistics import cluster_permutation_comparison
 
-    perm = cluster_permutation_comparison(
-        df,
-        METRICS,
-        group_col="cell_type",
-        animal_col="animal_id",
-        n_perms=n_perms,
-        rng=np.random.default_rng(seed),
-        within_animal=False,
-    ).set_index("metric")
+    perm, within = (
+        cluster_permutation_comparison(
+            df,
+            METRICS,
+            group_col="cell_type",
+            animal_col="animal_id",
+            n_perms=n_perms,
+            rng=np.random.default_rng(seed),
+            within_animal=inside,
+        ).set_index("metric")
+        for inside in (False, True)
+    )
     rows = []
     mixed = df.groupby("animal_id")["cell_type"].nunique()
     mixed_animals = mixed[mixed > 1].index.tolist()
@@ -123,6 +126,7 @@ def compare(df: pd.DataFrame, n_perms: int, seed: int) -> pd.DataFrame:
             "cliffs_delta": cliffs_delta(pos, neg),
             "cell_mwu_p_descriptive": p_cell,
             "animal_perm_p": float(perm.loc[m, "p_perm"]) if m in perm.index else np.nan,
+            "animal_perm_p_min": float(perm.loc[m, "p_min"]) if m in perm.index else np.nan,
         }
         for a in mixed_animals:
             sub = df[df["animal_id"] == a]
@@ -130,6 +134,8 @@ def compare(df: pd.DataFrame, n_perms: int, seed: int) -> pd.DataFrame:
                 sub.loc[sub["cell_type"] == "penkpos", m].to_numpy(dtype=float),
                 sub.loc[sub["cell_type"] == "penkneg", m].to_numpy(dtype=float),
             )
+        row["within_animal_perm_p"] = float(within.loc[m, "p_perm"])
+        row["within_animal_perm_p_min"] = float(within.loc[m, "p_min"])
         rows.append(row)
     return pd.DataFrame(rows)
 
@@ -165,8 +171,9 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - reads raw 
         try:
             ws = load_wavesurfer(r.iv_file)
             iv = extract_iv(ws)
-            sr = float(ws["header"]["StimulationSampleRate"])
-            res = cell_adaptation(iv.traces, iv.stim_vec, sr, target_spikes=args.target_spikes)
+            res = cell_adaptation(
+                iv.spike_times_s(), iv.stim_vec, target_spikes=args.target_spikes
+            )
         except Exception as exc:  # noqa: BLE001 - one bad file must not stop the run
             log.warning("cell %s failed: %s", r.cell_index, exc)
             continue

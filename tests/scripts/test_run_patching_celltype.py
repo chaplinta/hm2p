@@ -138,28 +138,6 @@ class TestJsonSafe:
 
 
 # ---------------------------------------------------------------------------
-# Mixed model wrapper
-# ---------------------------------------------------------------------------
-
-
-class TestRunMixedModel:
-    def test_skips_gracefully_without_statsmodels(
-        self, metrics_df: pd.DataFrame, monkeypatch
-    ) -> None:
-        def raise_import_error(*args, **kwargs):
-            raise ImportError("No module named 'statsmodels'")
-
-        monkeypatch.setattr("hm2p.patching.statistics.mixed_model_comparison", raise_import_error)
-        assert rpc.run_mixed_model(metrics_df, ["ephys_passive_rin"]) is None
-
-    def test_returns_table_when_available(self, metrics_df: pd.DataFrame) -> None:
-        pytest.importorskip("statsmodels")
-        out = rpc.run_mixed_model(metrics_df, ["ephys_passive_rin"])
-        assert out is not None
-        assert "lmm_p_supplementary" in out.columns
-
-
-# ---------------------------------------------------------------------------
 # run_analysis / write_outputs / format_report
 # ---------------------------------------------------------------------------
 
@@ -180,7 +158,6 @@ class TestRunAnalysis:
             "classified",
             "enrichment",
             "lr_axis",
-            "reference",
         ):
             assert key in results
 
@@ -214,7 +191,6 @@ class TestWriteOutputs:
             "cluster_permutation.csv",
             "animal_level.csv",
             "lr_classification.csv",
-            "reference_comparison.csv",
             "lr_enrichment.json",
             "lr_axis.json",
             "report.md",
@@ -229,29 +205,23 @@ class TestWriteOutputs:
         assert "pc1_scores" not in axis
         assert "pc1_loadings" in axis
 
-    def test_mixed_model_file_only_when_fitted(self, results: dict, tmp_path: Path) -> None:
-        no_lmm = dict(results, mixed_model=None)
-        written = rpc.write_outputs(no_lmm, tmp_path / "a")
-        assert not any(p.name == "mixed_model_supplementary.csv" for p in written)
-
-        with_lmm = dict(results, mixed_model=pd.DataFrame({"metric": ["x"]}))
-        written = rpc.write_outputs(with_lmm, tmp_path / "b")
-        assert any(p.name == "mixed_model_supplementary.csv" for p in written)
+    def test_mixed_model_table_is_written(self, results: dict, tmp_path: Path) -> None:
+        rpc.write_outputs(results, tmp_path)
+        table = pd.read_csv(tmp_path / "mixed_model_supplementary.csv")
+        assert {"icc", "singular", "lmm_p_supplementary"} <= set(table.columns)
 
 
 class TestFormatReport:
     def test_contains_key_sections(self, results: dict) -> None:
         text = rpc.format_report(results)
         assert "# Penk+ vs Penk- cell-type programme" in text
-        assert "Cluster permutation (primary" in text
-        assert "Animal-level paired Wilcoxon" in text
-        assert "descriptive, pseudoreplicated" in text
-        assert "Brennan" in text
+        assert "6 of 6 animals have both cell types" in text
+        assert "Permutation inside the animals with both types (6 used)" in text
+        assert "smallest possible" in text
+        assert "Mann-Whitney over all cells (descriptive)" in text
+        assert "not values from Brennan" in text
+        assert "diff=nan" not in text
         assert "ephys_passive_rin" in text
-
-    def test_notes_missing_mixed_model(self, results: dict) -> None:
-        text = rpc.format_report(dict(results, mixed_model=None))
-        assert "statsmodels not installed" in text
 
     def test_handles_empty_result_tables(self, results: dict) -> None:
         empty = dict(results, cluster_permutation=pd.DataFrame())
@@ -302,7 +272,6 @@ class TestDescribeDryRun:
             "classify_lr_rs",
             "enrichment_test",
             "data_driven_lr_axis",
-            "compare_to_reference",
         ):
             assert name in text
         assert "permutations: 7" in text

@@ -256,7 +256,19 @@ class TestComputeDerivedMetrics:
         df = build_metrics_table(cells)
         df.loc[0, "morph_api_depth"] = 0.0
         result = compute_derived_metrics(df)
-        assert result.loc[0, "morph_api_wd"] == 0.0
+        assert math.isnan(result.loc[0, "morph_api_wd"])
+
+    def test_ratios_of_a_cell_without_morphology_stay_missing(self) -> None:
+        """A cell with no tracing must not enter statistics with a ratio of 0."""
+        cells = [build_cell_metrics(_make_ephys_data(), None, _make_cell_info())]
+        result = compute_derived_metrics(build_metrics_table(cells))
+        assert result.filter(like="morph_").isna().all().all()
+
+    def test_measured_soma_depth_replaces_the_estimate(self) -> None:
+        morph = {**_make_morph_data(), "depth_pial": 123.4}
+        assert build_cell_metrics(None, morph, _make_cell_info())["depth_pial"] == 123.4
+        info = _make_cell_info()
+        assert build_cell_metrics(None, None, info)["depth_pial"] == info["depth_pial"]
 
     def test_does_not_mutate_input(self) -> None:
         cells = [build_cell_metrics(_make_ephys_data(), _make_morph_data(), _make_cell_info())]

@@ -1,17 +1,14 @@
 # Patching pipeline configuration
 #
-# The ephys data is organised by date under ephys_root_dir:
-#   ephys_root_dir/<date_slice>/SW000N/
-# The mapping from animal_id -> date_slice is in animals.csv.
-#
-# The run script handles this by processing each animal group with
-# ephys_dir set to ephys_root_dir/<date_slice>/.
-#
-# morph_dir is set to a placeholder — morphology processing is skipped
-# when SWC files are not available (the code handles missing dirs gracefully).
+# ephys_dir holds one folder per recording day and, in it, one per cell:
+#   ephys_dir/<date_slice>/<ephys_id>/*.h5
+# morph_dir holds the confocal data with the tracings (SWC files):
+#   morph_dir/<date_confocal>/<date_slice>_<slice_id>/[..._<hemisphere>/]Tracing/Cell<N>/
+# The dates and ids come from animals.csv and cells.csv. A cell whose tracing
+# folder does not exist gets no morphology.
 
 metadata_dir: /data/patching/metadata
-ephys_root_dir: /data/patching/ephys
-morph_dir: /data/patching/morphology  # placeholder — no SWC files in mount
+ephys_dir: /data/patching/ephys
+morph_dir: /data/patching/confocal-raw  # not in the mount: the tracings are not on this machine
 processed_dir: /workspace/results/patching/processed
 analysis_dir: /workspace/results/patching/analysis

@@ -34,8 +34,9 @@ _META_COLS = [
     "layer",
 ]
 
-#: Passive electrophysiology columns
-_PASSIVE_EPHYS_COLS = [
+#: Passive electrophysiology columns. Units: mV, MOhm, ms, nF (tau / rin), %, pA
+#: and spikes per 1 s step.
+PASSIVE_EPHYS_COLS = [
     "ephys_passive_RMP",
     "ephys_passive_rin",
     "ephys_passive_tau",
@@ -45,12 +46,15 @@ _PASSIVE_EPHYS_COLS = [
     "ephys_passive_maxsp",
 ]
 
-#: Active electrophysiology columns
-_ACTIVE_EPHYS_COLS = [
+#: Active electrophysiology columns: shape of the first spike at rheobase
+#: (``hm2p.patching.spike_features``). minVm is the trough after the spike and
+#: maxAHP its depth below threshold.
+ACTIVE_EPHYS_COLS = [
+    "ephys_active_threshold",
     "ephys_active_minVm",
     "ephys_active_peakVm",
     "ephys_active_maxVmSlope",
-    "ephys_active_halfVm",
+    "ephys_active_minVmSlope",
     "ephys_active_amplitude",
     "ephys_active_maxAHP",
     "ephys_active_halfWidth",
@@ -87,14 +91,14 @@ def _morph_cols(prefix: str) -> list[str]:
 
 
 #: All apical morphology columns
-_APICAL_MORPH_COLS = _morph_cols("morph_api")
+APICAL_MORPH_COLS = _morph_cols("morph_api")
 
 #: All basal morphology columns
-_BASAL_MORPH_COLS = _morph_cols("morph_bas")
+BASAL_MORPH_COLS = _morph_cols("morph_bas")
 
 #: Complete ordered list of all metric columns
 ALL_METRIC_COLS = (
-    _META_COLS + _PASSIVE_EPHYS_COLS + _ACTIVE_EPHYS_COLS + _APICAL_MORPH_COLS + _BASAL_MORPH_COLS
+    _META_COLS + PASSIVE_EPHYS_COLS + ACTIVE_EPHYS_COLS + APICAL_MORPH_COLS + BASAL_MORPH_COLS
 )
 
 # ============================================================================
@@ -105,7 +109,7 @@ _TREE_STAT_TO_SUFFIX: dict[str, str] = {
     "total_length": "len",
     "max_path_length": "max_plen",
     "n_branch_points": "bpoints",
-    "mean_path_eucl_ratio": "mpeucl",
+    "mean_eucl_path_ratio": "mpeucl",
     "max_branch_order": "maxbo",
     "mean_branch_length": "mblen",
     "mean_path_length": "mplen",
@@ -136,8 +140,8 @@ def build_cell_metrics(
         Electrophysiology results.  Expected keys:
 
         - ``passive`` — dict with ``RMP``, ``rin``, ``tau``, ``sag``
-        - ``active`` — dict with ``minVm``, ``peakVm``, ``maxVmSlope``,
-          ``halfVm``, ``amplitude``, ``maxAHP``, ``halfWidth``
+        - ``active`` — dict with ``threshold``, ``minVm``, ``peakVm``,
+          ``maxVmSlope``, ``minVmSlope``, ``amplitude``, ``maxAHP``, ``halfWidth``
         - ``rheobase`` — float
         - ``max_spike_rate`` — float
 
@@ -153,6 +157,8 @@ def build_cell_metrics(
         - ``apical_surface_dist`` — dict with ``dist_superficial``, ``dist_deep``
         - ``basal_surface_dist`` — dict with ``dist_superficial``, ``dist_deep``
         - ``n_basal_trees`` — int
+        - ``depth_pial`` — float, distance from soma to pial surface; replaces the
+          value in *cell_info* when present
 
         If *None*, all morph columns are set to NaN.
 
@@ -192,19 +198,16 @@ def build_cell_metrics(
 
         # --- Active ephys ---
         active = ephys_data.get("active", {})
-        m["ephys_active_minVm"] = active.get("minVm", np.nan)
-        m["ephys_active_peakVm"] = active.get("peakVm", np.nan)
-        m["ephys_active_maxVmSlope"] = active.get("maxVmSlope", np.nan)
-        m["ephys_active_halfVm"] = active.get("halfVm", np.nan)
-        m["ephys_active_amplitude"] = active.get("amplitude", np.nan)
-        m["ephys_active_maxAHP"] = active.get("maxAHP", np.nan)
-        m["ephys_active_halfWidth"] = active.get("halfWidth", np.nan)
+        for col in ACTIVE_EPHYS_COLS:
+            m[col] = active.get(col.removeprefix("ephys_active_"), np.nan)
     else:
-        for col in _PASSIVE_EPHYS_COLS + _ACTIVE_EPHYS_COLS:
+        for col in PASSIVE_EPHYS_COLS + ACTIVE_EPHYS_COLS:
             m[col] = np.nan
 
     # --- Morphology ---
     if morph_data is not None:
+        if _is_valid(morph_data.get("depth_pial")):  # measured, not the noted estimate
+            m["depth_pial"] = morph_data["depth_pial"]
         # Apical
         _fill_morph_stats(m, "morph_api", morph_data.get("apical_stats", {}))
         api_sholl = morph_data.get("apical_sholl", {})
@@ -224,7 +227,7 @@ def build_cell_metrics(
         m["morph_bas_ext_deep"] = bas_surf.get("dist_deep", np.nan)
         m["morph_bas_ntrees"] = morph_data.get("n_basal_trees", np.nan)
     else:
-        for col in _APICAL_MORPH_COLS + _BASAL_MORPH_COLS:
+        for col in APICAL_MORPH_COLS + BASAL_MORPH_COLS:
             m[col] = np.nan
 
     return m
@@ -311,12 +314,12 @@ def compute_derived_metrics(df: pd.DataFrame) -> pd.DataFrame:
             w = out[w_col].values.astype(float)
             h = out[h_col].values.astype(float)
             with np.errstate(divide="ignore", invalid="ignore"):
-                out[wh_col] = np.where((h != 0) & np.isfinite(h) & np.isfinite(w), w / h, 0.0)
+                out[wh_col] = np.where((h != 0) & np.isfinite(h) & np.isfinite(w), w / h, np.nan)
 
         if w_col in out.columns and d_col in out.columns:
             w = out[w_col].values.astype(float)
             d = out[d_col].values.astype(float)
             with np.errstate(divide="ignore", invalid="ignore"):
-                out[wd_col] = np.where((d != 0) & np.isfinite(d) & np.isfinite(w), w / d, 0.0)
+                out[wd_col] = np.where((d != 0) & np.isfinite(d) & np.isfinite(w), w / d, np.nan)
 
     return out

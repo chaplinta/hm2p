@@ -10,10 +10,11 @@ import pandas as pd
 import pytest
 
 from hm2p.patching.morphology import (
-    _load_swc_manual,
+    _load_swc,
     compute_sholl,
     compute_surface_distance,
     compute_tree_stats,
+    find_tracing_dir,
     load_morphology,
     rotate_to_surface,
     soma_subtract,
@@ -55,7 +56,7 @@ def simple_swc_path(tmp_path: Path) -> Path:
 
 @pytest.fixture()
 def simple_tree(simple_swc_path: Path) -> dict:
-    return _load_swc_manual(simple_swc_path)
+    return _load_swc(simple_swc_path)
 
 
 # ---------------------------------------------------------------------------
@@ -75,15 +76,15 @@ _Y_TREE_SWC = textwrap.dedent("""\
 
 @pytest.fixture()
 def y_tree(tmp_path: Path) -> dict:
-    return _load_swc_manual(_write_swc(tmp_path, "y.swc", _Y_TREE_SWC))
+    return _load_swc(_write_swc(tmp_path, "y.swc", _Y_TREE_SWC))
 
 
 # ---------------------------------------------------------------------------
-# Tests: _load_swc_manual
+# Tests: _load_swc
 # ---------------------------------------------------------------------------
 
 
-class TestLoadSwcManual:
+class TestLoadSwc:
     def test_node_count(self, simple_tree: dict) -> None:
         assert len(simple_tree["nodes"]) == 10
 
@@ -112,7 +113,7 @@ class TestLoadSwcManual:
         p = tmp_path / "empty.swc"
         p.write_text("# only comments\n")
         with pytest.raises(ValueError, match="No valid SWC data"):
-            _load_swc_manual(p)
+            _load_swc(p)
 
     def test_coordinates(self, simple_tree: dict) -> None:
         nodes = simple_tree["nodes"]
@@ -145,18 +146,50 @@ class TestLoadMorphology:
         assert "surface" in result
         assert "axon" not in result
 
-    def test_multiple_basal_concatenated(self, tmp_path: Path) -> None:
-        b1 = "1 3 0 0 0 0.5 -1\n2 3 0 -5 0 0.5 1\n"
-        b2 = "1 3 0 -1 0 0.5 -1\n2 3 0 -10 0 0.5 1\n"
-        _write_swc(tmp_path, "Soma.swc", "1 1 0 0 0 1 -1\n")
-        _write_swc(tmp_path, "Basal_1.swc", b1)
-        _write_swc(tmp_path, "Basal_2.swc", b2)
+    def test_basal_dendrites_stay_separate(self, tmp_path: Path) -> None:
+        """Every basal file keeps its own root and nothing is added between them."""
+        for k in (2, 1, 3):  # written out of order
+            _write_swc(tmp_path, f"Basal{k}.swc", f"1 3 {k} 0 0 1 -1\n2 3 {k} -10 0 1 1\n")
+        basal = load_morphology(tmp_path)["basal"]
+        roots = basal["nodes"].query("parent_id == -1")
+        assert roots["x"].tolist() == [1.0, 2.0, 3.0]
+        assert basal["nodes"]["id"].is_unique
+        assert len(basal["edges"]) == 3
+        stats = compute_tree_stats(basal["nodes"], basal["edges"])
+        assert stats["total_length"] == pytest.approx(30.0)
+        assert stats["n_branch_points"] == 0
+        assert stats["max_path_length"] == pytest.approx(10.0)
 
-        result = load_morphology(tmp_path)
-        basal_nodes = result["basal"]["nodes"]
-        # Should have nodes from both trees (4 total, but after concatenation
-        # ids may be renumbered)
-        assert len(basal_nodes) == 4
+    def test_each_file_is_read_once(self, tmp_path: Path) -> None:
+        """Upper-case extensions are found, and not twice on a case-insensitive disk."""
+        _write_swc(tmp_path, "Basal1.SWC", "1 3 0 0 0 1 -1\n2 3 0 -10 0 1 1\n")
+        assert len(load_morphology(tmp_path)["basal"]["nodes"]) == 2
+
+
+class TestFindTracingDir:
+    ARGS = {
+        "date_confocal": "220124",
+        "date_slice": "220121",
+        "slice_id": "S1",
+        "hemisphere": "L",
+        "cell_slice_id": 2,
+    }
+
+    def test_one_hemisphere(self, tmp_path: Path) -> None:
+        folder = tmp_path / "220124" / "220121_S1" / "Tracing" / "Cell2"
+        folder.mkdir(parents=True)
+        assert find_tracing_dir(tmp_path, **self.ARGS) == folder
+
+    def test_both_hemispheres(self, tmp_path: Path) -> None:
+        base = tmp_path / "220124" / "220121_S1"
+        (base / "Tracing" / "Cell2").mkdir(parents=True)
+        found = find_tracing_dir(tmp_path, **self.ARGS, both_hemispheres=True)
+        assert found == base / "220121_S1_L" / "Tracing" / "Cell2"
+
+    def test_hemisphere_folder_with_cells_on_one_side(self, tmp_path: Path) -> None:
+        folder = tmp_path / "220124" / "220121_S1" / "220121_S1_L" / "Tracing" / "Cell2"
+        folder.mkdir(parents=True)
+        assert find_tracing_dir(tmp_path, **self.ARGS) == folder
 
 
 # ---------------------------------------------------------------------------
@@ -329,28 +362,64 @@ class TestRotateToSurface:
 
 
 class TestComputeTreeStats:
-    def test_y_tree_basic(self, y_tree: dict) -> None:
-        """Y-shaped tree: 1 branch point (node 2), 2 terminal nodes."""
-        stats = compute_tree_stats(y_tree["nodes"], y_tree["edges"])
+    def test_y_tree_values(self, y_tree: dict) -> None:
+        """Stem of 10 with two arms of two segments, each segment 10 * sqrt(2)."""
+        seg = 10 * np.sqrt(2)
+        s = compute_tree_stats(y_tree["nodes"], y_tree["edges"])
+        assert s["n_branch_points"] == 1
+        assert s["total_length"] == pytest.approx(10 + 4 * seg)
+        assert s["max_path_length"] == pytest.approx(10 + 2 * seg)
+        assert s["mean_branch_length"] == pytest.approx((10 + 2 * seg + 2 * seg) / 3)
+        # Branch order counts the branch points above a node: 0 on the stem, 1 on the arms.
+        assert s["max_branch_order"] == 1
+        assert s["mean_branch_order"] == pytest.approx((0 + 1 + 1) / 3)
 
-        assert stats["n_branch_points"] == 1
-        assert stats["total_length"] > 0
-        assert stats["max_path_length"] > 0
-        assert stats["max_branch_order"] >= 1
-        assert stats["width"] > 0
-        assert stats["height"] > 0
+    def test_ratio_is_straight_over_path(self, y_tree: dict) -> None:
+        s = compute_tree_stats(y_tree["nodes"], y_tree["edges"])
+        tip = np.hypot(20, 30) / (10 + 20 * np.sqrt(2))
+        assert s["mean_eucl_path_ratio"] == pytest.approx((1.0 + tip + tip) / 3)
+        assert s["mean_eucl_path_ratio"] <= 1.0
+
+    def test_second_level_of_branching(self, tmp_path: Path) -> None:
+        swc = (
+            "1 3 0 0 0 1 -1\n2 3 0 10 0 1 1\n3 3 -5 20 0 1 2\n4 3 5 20 0 1 2\n"
+            "5 3 0 30 0 1 4\n6 3 10 30 0 1 4\n"
+        )
+        tree = _load_swc(_write_swc(tmp_path, "two.swc", swc))
+        s = compute_tree_stats(tree["nodes"], tree["edges"])
+        assert s["n_branch_points"] == 2
+        assert s["max_branch_order"] == 2
+
+    def test_separate_trees_are_measured_from_their_own_roots(self, y_tree: dict) -> None:
+        """Two copies of a tree have the same averages and twice the totals."""
+        far = y_tree["nodes"].copy()
+        far["id"] += 100
+        far.loc[far["parent_id"] != -1, "parent_id"] += 100
+        far["x"] += 500.0
+        one = compute_tree_stats(y_tree["nodes"], y_tree["edges"])
+        two = compute_tree_stats(
+            pd.concat([y_tree["nodes"], far], ignore_index=True),
+            np.vstack([y_tree["edges"], y_tree["edges"] + 100]),
+        )
+        for name in ("max_path_length", "mean_path_length", "mean_eucl_path_ratio"):
+            assert two[name] == pytest.approx(one[name])
+        for name in ("max_branch_order", "mean_branch_order", "mean_branch_length"):
+            assert two[name] == pytest.approx(one[name])
+        for name in ("total_length", "n_branch_points"):
+            assert two[name] == pytest.approx(2 * one[name])
 
     def test_straight_line(self, tmp_path: Path) -> None:
         """A straight line should have 0 branch points."""
         swc = "1 1 0 0 0 1 -1\n2 3 10 0 0 0.5 1\n3 3 20 0 0 0.5 2\n"
-        tree = _load_swc_manual(_write_swc(tmp_path, "line.swc", swc))
+        tree = _load_swc(_write_swc(tmp_path, "line.swc", swc))
         stats = compute_tree_stats(tree["nodes"], tree["edges"])
         assert stats["n_branch_points"] == 0
         np.testing.assert_allclose(stats["total_length"], 20.0, atol=1e-10)
         np.testing.assert_allclose(stats["max_path_length"], 20.0, atol=1e-10)
         assert stats["width"] == 20.0
         assert stats["height"] == 0.0
-        assert stats["width_height_ratio"] == 0.0
+        assert np.isnan(stats["width_height_ratio"])
+        assert stats["mean_eucl_path_ratio"] == pytest.approx(1.0)
 
     def test_width_height_depth(self, y_tree: dict) -> None:
         stats = compute_tree_stats(y_tree["nodes"], y_tree["edges"])
@@ -362,7 +431,7 @@ class TestComputeTreeStats:
 
     def test_single_node(self, tmp_path: Path) -> None:
         swc = "1 1 0 0 0 1 -1\n"
-        tree = _load_swc_manual(_write_swc(tmp_path, "single.swc", swc))
+        tree = _load_swc(_write_swc(tmp_path, "single.swc", swc))
         stats = compute_tree_stats(tree["nodes"], tree["edges"])
         assert stats["total_length"] == 0.0
         assert stats["n_branch_points"] == 0
@@ -378,7 +447,7 @@ class TestComputeSholl:
     def test_straight_line_crossings(self, tmp_path: Path) -> None:
         """Line from 0 to 30: should cross radii 5, 10, 15, 20, 25 once each."""
         swc = "1 1 0 0 0 1 -1\n2 3 10 0 0 0.5 1\n3 3 20 0 0 0.5 2\n4 3 30 0 0 0.5 3\n"
-        tree = _load_swc_manual(_write_swc(tmp_path, "line.swc", swc))
+        tree = _load_swc(_write_swc(tmp_path, "line.swc", swc))
         radii = np.array([5.0, 10.0, 15.0, 20.0, 25.0])
         counts = compute_sholl(tree["nodes"], np.array([0.0, 0.0, 0.0]), radii, tree["edges"])
         # Each radius from 5 to 25 should be crossed exactly once
@@ -387,7 +456,7 @@ class TestComputeSholl:
     def test_radius_beyond_tree(self, tmp_path: Path) -> None:
         """Radius larger than the tree should have 0 crossings."""
         swc = "1 1 0 0 0 1 -1\n2 3 5 0 0 0.5 1\n"
-        tree = _load_swc_manual(_write_swc(tmp_path, "short.swc", swc))
+        tree = _load_swc(_write_swc(tmp_path, "short.swc", swc))
         radii = np.array([10.0, 20.0])
         counts = compute_sholl(tree["nodes"], np.array([0.0, 0.0, 0.0]), radii, tree["edges"])
         np.testing.assert_array_equal(counts, [0, 0])

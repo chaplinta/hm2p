@@ -1,4 +1,4 @@
-"""Tests for hm2p.patching.adaptation (synthetic voltage traces)."""
+"""Tests for hm2p.patching.adaptation (synthetic spike trains)."""
 
 from __future__ import annotations
 
@@ -9,18 +9,7 @@ from hm2p.patching.adaptation import (
     _early_late_rate_ratio,
     cell_adaptation,
     sweep_adaptation,
-    sweep_spike_times,
 )
-
-SR = 20000.0
-
-
-def _trace(spike_times_s: list[float], dur_s: float = 1.0) -> np.ndarray:
-    v = np.full(int(dur_s * SR), -70.0)
-    for t in spike_times_s:
-        i = int(t * SR)
-        v[i : i + 20] = 30.0  # 1 ms spike
-    return v
 
 
 def _regular(n: int, isi: float, start: float = 0.05) -> list[float]:
@@ -34,15 +23,6 @@ def _adapting(n: int, first_isi: float, growth: float, start: float = 0.05) -> l
         t += isi
         isi *= growth
     return out
-
-
-def test_sweep_spike_times() -> None:
-    times = _regular(5, 0.1)
-    got = sweep_spike_times(_trace(times), SR)
-    assert got.size == 5
-    np.testing.assert_allclose(got, times, atol=2e-3)
-    assert sweep_spike_times(np.full(1000, -70.0), SR).size == 0
-    assert sweep_spike_times(np.array([]), SR).size == 0
 
 
 def test_regular_vs_adapting() -> None:
@@ -68,17 +48,22 @@ def test_early_late_ratio_edge_cases() -> None:
 def test_cell_adaptation_selects_sweeps() -> None:
     stim = np.array([0.0, 50.0, 100.0, 150.0])
     trains = [[], _regular(3, 0.1), _regular(7, 0.08), _adapting(12, 0.02, 1.2)]
-    traces = np.column_stack([_trace(t) for t in trains])
-    out = cell_adaptation(traces, stim, SR, target_spikes=6)
+    out = cell_adaptation(trains, stim, target_spikes=6)
     assert out["max_n_spikes"] == 12 and out["max_adaptation_index"] > 0.05
     assert out["matched_current"] == 100.0 and out["matched_n_spikes"] == 7
-    assert out["fi_slope_spikes_per_pa"] > 0
+    assert np.isnan(out["fi_slope_spikes_per_pa"])  # only three steps fire
+
+
+def test_fi_slope_ignores_depolarisation_block() -> None:
+    stim = np.arange(0.0, 500.0, 50.0)
+    counts = [0, 0, 2, 4, 6, 8, 8, 5, 2, 1]
+    out = cell_adaptation([_regular(n, 0.05) for n in counts], stim)
+    assert out["fi_slope_spikes_per_pa"] == pytest.approx(2 / 50)
 
 
 def test_cell_adaptation_no_spikes_and_bad_shape() -> None:
-    traces = np.column_stack([_trace([]) for _ in range(3)])
-    out = cell_adaptation(traces, np.array([0.0, 10.0, 20.0]), SR)
+    out = cell_adaptation([[], [], []], np.array([0.0, 10.0, 20.0]))
     assert np.isnan(out["matched_current"]) and np.isnan(out["max_adaptation_index"])
     assert np.isnan(out["fi_slope_spikes_per_pa"])
     with pytest.raises(ValueError):
-        cell_adaptation(traces, np.array([0.0]), SR)
+        cell_adaptation([[], [], []], np.array([0.0]))

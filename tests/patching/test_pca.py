@@ -6,7 +6,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from hm2p.patching.metrics import ALL_METRIC_COLS
 from hm2p.patching.pca import (
+    DEFAULT_EXCLUDE,
     PCAResult,
     filter_exclude_cols,
     get_metric_subsets,
@@ -85,6 +87,7 @@ class TestRunPCA:
 
         assert result.n_samples == 8
         assert result.scores.shape[0] == 8
+        assert result.row_index.tolist() == [1, 2, 4, 5, 6, 7, 8, 9]
 
     def test_extra_columns_ignored(self):
         """Columns not in metric_cols are ignored."""
@@ -157,6 +160,7 @@ class TestRunPCA:
             feature_names=["a", "b", "c"],
             n_samples=2,
             n_components=1,
+            row_index=np.array([0, 1]),
         )
         assert result.n_samples == 2
         assert result.n_components == 1
@@ -199,36 +203,10 @@ class TestGetMetricSubsets:
         subsets = get_metric_subsets()
         assert subsets["combined"] == subsets["all_ephys"] + subsets["all_morph"]
 
-    def test_passive_ephys_columns(self):
-        """passive_ephys has the expected columns."""
-        subsets = get_metric_subsets()
-        assert subsets["passive_ephys"] == [
-            "rmp",
-            "rheobase",
-            "input_resistance",
-            "tau",
-            "input_capacitance",
-            "sag_ratio",
-        ]
-
-    def test_active_ephys_columns(self):
-        """active_ephys has the expected columns."""
-        subsets = get_metric_subsets()
-        assert subsets["active_ephys"] == [
-            "max_spike_rate",
-            "min_vm",
-            "peak_vm",
-            "max_vm_slope",
-            "half_vm",
-            "amplitude",
-            "max_ahp",
-            "half_width",
-        ]
-
-    def test_basal_morph_has_n_basal_trees(self):
-        """basal_morph includes n_basal_trees."""
-        subsets = get_metric_subsets()
-        assert "n_basal_trees" in subsets["basal_morph"]
+    def test_names_exist_in_the_metrics_table(self):
+        """Every subset column is a column that build_cell_metrics writes."""
+        for cols in get_metric_subsets().values():
+            assert set(cols) <= set(ALL_METRIC_COLS)
 
     def test_returns_copies(self):
         """Returned lists are independent copies."""
@@ -247,10 +225,13 @@ class TestFilterExcludeCols:
     """Tests for filter_exclude_cols."""
 
     def test_default_exclude(self):
-        """Default excludes depth-dependent columns."""
-        cols = ["ap_depth", "ba_depth", "ap_length", "ba_length", "ap_wh_ratio"]
-        result = filter_exclude_cols(cols)
-        assert result == ["ap_length", "ba_length"]
+        """Measures that follow how much of the cell was imaged are left out."""
+        cols = get_metric_subsets()["all_morph"]
+        kept = filter_exclude_cols(cols)
+        assert set(cols) - set(kept) == set(DEFAULT_EXCLUDE)
+        for name in ("morph_api_len", "morph_bas_bpoints", "morph_bas_ntrees", "morph_api_depth"):
+            assert name not in kept
+        assert "morph_api_height" in kept
 
     def test_custom_exclude(self):
         """Custom exclude list is respected."""
@@ -278,27 +259,4 @@ class TestFilterExcludeCols:
 
     def test_all_excluded(self):
         """If all columns are excluded, return empty list."""
-        cols = ["ap_depth", "ba_depth"]
-        result = filter_exclude_cols(cols)
-        assert result == []
-
-    def test_default_exclude_complete(self):
-        """All 8 default exclusions are applied."""
-        defaults = [
-            "ap_depth",
-            "ba_depth",
-            "ap_wd_ratio",
-            "ba_wd_ratio",
-            "ap_height",
-            "ba_height",
-            "ap_wh_ratio",
-            "ba_wh_ratio",
-        ]
-        # All defaults should be removed
-        result = filter_exclude_cols(defaults)
-        assert result == []
-
-        # Mixed with non-excluded
-        mixed = defaults + ["ap_length", "ba_length"]
-        result = filter_exclude_cols(mixed)
-        assert result == ["ap_length", "ba_length"]
+        assert filter_exclude_cols(list(DEFAULT_EXCLUDE)) == []

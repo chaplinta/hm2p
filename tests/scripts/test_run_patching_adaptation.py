@@ -59,7 +59,9 @@ def test_compare_shapes() -> None:
     rows.append({"animal_id": "E", "cell_type": "penkpos", **{m: 0.0 for m in rpa.METRICS}})
     out = rpa.compare(pd.DataFrame(rows), n_perms=50, seed=0)
     assert len(out) == len(rpa.METRICS)
-    assert {"cliffs_delta", "animal_perm_p", "within_E_delta"} <= set(out.columns)
+    assert {"cliffs_delta", "animal_perm_p", "animal_perm_p_min", "within_E_delta"} <= set(
+        out.columns
+    )
 
 
 def test_parser() -> None:
