@@ -47,7 +47,6 @@ import re
 from collections.abc import Iterable
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import structlog
 
@@ -395,51 +394,6 @@ def build_site_table(brainreg_base_dir: Path, animals: pd.DataFrame) -> pd.DataF
     return pd.DataFrame(rows)
 
 
-def get_injection_coords_for_animal(
-    brainreg_base_dir: Path,
-    animal_id: str,
-) -> dict | None:
-    """Injection coordinates of one animal, as stored in ``animals.csv``.
-
-    ``animals.csv`` holds the centre of the first painted region, with ``inj_ml``
-    reflected onto the right hemisphere so that all animals can be plotted
-    together. The side the site was found on is returned as ``hemisphere``.
-
-    Args:
-        brainreg_base_dir: Folder that holds one brainreg output folder per brain.
-        animal_id: Animal ID to look for.
-
-    Returns:
-        Dict with ``inj_ap``, ``inj_ml``, ``inj_dv`` (mm, atlas coordinates,
-        ``inj_ml`` mirrored) and ``hemisphere``, or ``None`` if the animal has no
-        registered brain or no segmentation.
-
-    Raises:
-        RuntimeError: If more than one folder name contains the ID.
-    """
-    brain_dir = find_brainreg_dir(brainreg_base_dir, animal_id)
-    if brain_dir is None:
-        logger.warning(
-            "no_brainreg_dir_for_animal",
-            animal_id=animal_id,
-            base_dir=str(brainreg_base_dir),
-        )
-        return None
-
-    sites = extract_injection_sites(brain_dir)
-    if not sites:
-        logger.warning("no_injection_sites_for_animal", animal_id=animal_id)
-        return None
-    if len(sites) > 1:
-        logger.warning("several_regions_first_used", animal_id=animal_id, n_regions=len(sites))
-
-    first = sites[0]
-    ap, dv, ml = mirror_to_right_hemisphere(
-        first["center_ap_mm"], first["center_dv_mm"], first["center_ml_mm"]
-    )
-    return {"inj_ap": ap, "inj_ml": ml, "inj_dv": dv, "hemisphere": first["hemisphere"]}
-
-
 def load_brainreg_volumes(brainreg_output_dir: Path) -> pd.DataFrame | None:
     """Load brain region volumes from brainreg ``volumes.csv``.
 
@@ -491,63 +445,3 @@ def get_rsp_volume(volumes_df: pd.DataFrame) -> dict:
         "rsp_right_mm3": float(rsp_df["right_volume_mm3"].sum()),
         "rsp_regions": list(rsp_df["structure_name"]),
     }
-
-
-def update_animals_csv(
-    animals_csv_path: Path,
-    brainreg_base_dir: Path,
-) -> pd.DataFrame:
-    """Write injection coordinates from brainreg into ``animals.csv``.
-
-    For each animal with a segmented brain, sets ``inj_ap``, ``inj_ml`` and
-    ``inj_dv`` (see :func:`get_injection_coords_for_animal`). The ``hemisphere``
-    column is not changed: it is the experimenter's record, and
-    :func:`build_site_table` compares it with the registered side. The CSV is
-    saved in place.
-
-    Args:
-        animals_csv_path: Path to ``animals.csv``.
-        brainreg_base_dir: Folder that holds one brainreg output folder per brain.
-
-    Returns:
-        The updated DataFrame.
-
-    Raises:
-        FileNotFoundError: If *animals_csv_path* does not exist.
-    """
-    if not animals_csv_path.exists():
-        raise FileNotFoundError(f"animals.csv not found at {animals_csv_path}")
-
-    df = pd.read_csv(animals_csv_path)
-
-    for col in ("inj_ap", "inj_ml", "inj_dv"):
-        if col not in df.columns:
-            df[col] = np.nan
-
-    updated = 0
-    for animal_id in df["animal_id"].unique():
-        coords = get_injection_coords_for_animal(brainreg_base_dir, str(animal_id))
-        if coords is None:
-            continue
-
-        mask = df["animal_id"] == animal_id
-        df.loc[mask, "inj_ap"] = coords["inj_ap"]
-        df.loc[mask, "inj_ml"] = coords["inj_ml"]
-        df.loc[mask, "inj_dv"] = coords["inj_dv"]
-        updated += 1
-
-        logger.info(
-            "updated_injection_coords",
-            animal_id=str(animal_id),
-            inj_ap=coords["inj_ap"],
-            inj_ml=coords["inj_ml"],
-            inj_dv=coords["inj_dv"],
-        )
-
-    df.to_csv(animals_csv_path, index=False)
-    logger.info(
-        "animals_csv_saved",
-        path=str(animals_csv_path),
-        animals_updated=updated,
-    )
-    return df

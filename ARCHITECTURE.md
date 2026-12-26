@@ -319,7 +319,7 @@ hm2p-v2/
 │       │   ├── injection.py       # Painted injection sites from brainglobe-segmentation CSVs
 │       │   ├── site_qc.py         # Registration checks, expression outline, imaging field margin
 │       │   ├── surfaces.py        # brainrender views of the sites as surfaces
-│       │   ├── location.py        # Injection AP per experiment, from metadata/injection_ap.csv
+│       │   ├── location.py        # Injection location and volume per animal or experiment
 │       │   └── render.py          # 3D Plotly rendering of injection sites + atlas
 │       ├── sync/
 │       │   ├── __init__.py

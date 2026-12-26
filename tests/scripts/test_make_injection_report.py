@@ -264,3 +264,23 @@ def test_measure_animals_resume_reads_saved_values(
     # without resume, everything is measured again
     mir.measure_animals(rows, tmp_path, tmp_path, tmp_path)
     assert called == ["3", "1", "3"]
+
+
+def test_save_sites_writes_both_files_from_the_saved_table(tmp_path: Path) -> None:
+    """Without reading any volume or drawing figures."""
+    row = {"animal_id": "101", "hemisphere": "R", "volume_mm3": 0.1, "expr_distinct": False}
+    row |= {f"center_{axis}_mm": 1.0 for axis in ("ap", "ml", "dv")}
+    row |= {f"expr_center_{axis}_mm": 1.0 for axis in ("ap", "ml", "dv")}
+    row |= {"expr_volume_mm3": 0.2, "expr_equiv_diameter_um": 300.0}
+    pd.DataFrame([row]).to_csv(tmp_path / "injection_sites.csv", index=False)
+    folder = tmp_path / "metadata"
+    folder.mkdir()
+    mir.main(["--out", str(tmp_path), "--save-sites", str(folder)])
+    assert {p.name for p in folder.iterdir()} == {"injection_ap.csv", "injection_sites.csv"}
+    assert not list(tmp_path.glob("*.png"))
+
+
+def test_measuring_needs_the_input_folder(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+    with pytest.raises(SystemExit):
+        mir.main(["--out", str(tmp_path)])
+    assert "--brains-reg is required" in capsys.readouterr().err

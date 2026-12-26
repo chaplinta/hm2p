@@ -21,8 +21,7 @@ channel, orientation `psl`. The site was painted by hand in brainglobe-segmentat
 
 Atlas coordinates are voxel index × 25 µm, measured from the anterior, dorsal and
 right edges of the atlas volume. They are not distances from bregma. The midline is at
-ML 5.6875 mm. In `metadata/animals.csv`, `inj_ml` of a left-hemisphere site is mirrored
-to the right.
+ML 5.6875 mm.
 
 brainreg cannot detect a mirrored volume, so left and right depend on the orientation
 code. Mounting a brain differently can rotate it but cannot mirror it, so the code is
@@ -79,6 +78,14 @@ PYTHONPATH=src python scripts/make_injection_report.py --brains-reg "<...>/hm2p/
 
 `--figures-only` redraws the group figures without reading the volumes. Output goes to
 `results/anatomy/`, which is not tracked by git.
+
+Location and volume of each site are kept in two small tables with one row per animal, for
+use in the analysis (columns in [data-guide.md](data-guide.md)). They are written from the
+table of the report:
+
+```bash
+PYTHONPATH=src python scripts/make_injection_report.py --save-sites metadata
+```
 
 ## Three-dimensional figures
 

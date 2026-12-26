@@ -57,6 +57,7 @@ from scipy import ndimage, stats
 
 from hm2p.anatomy import injection as inj
 from hm2p.anatomy import site_qc as sq
+from hm2p.anatomy.location import write_site_files
 from hm2p.constants import CELLTYPE_HEX, CELLTYPE_LABEL
 
 #: Side of the two-photon field, from ``x.fov`` and ``y.fov`` in the SciScan
@@ -851,7 +852,7 @@ def run(
 def main(argv: list[str] | None = None) -> None:
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("--brains-reg", type=Path, required=True)
+    parser.add_argument("--brains-reg", type=Path, help="not needed with the two options below")
     parser.add_argument("--animals", type=Path, default=REPO / "metadata" / "animals.csv")
     parser.add_argument("--atlas", type=Path, default=DEFAULT_ATLAS)
     parser.add_argument("--out", type=Path, default=REPO / "results" / "anatomy")
@@ -863,11 +864,22 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--figures-only", action="store_true", help="redraw the group figures from --out"
     )
+    parser.add_argument(
+        "--save-sites",
+        type=Path,
+        metavar="FOLDER",
+        help="write injection_ap.csv and injection_sites.csv to FOLDER from the table in --out",
+    )
     args = parser.parse_args(argv)
-    if args.figures_only:
+    if args.figures_only or args.save_sites:
         table = pd.read_csv(args.out / "injection_sites.csv", dtype={"animal_id": str})
-        write_figures(table, args.out, sq.load_atlas(args.atlas))
+        if args.figures_only:
+            write_figures(table, args.out, sq.load_atlas(args.atlas))
+        if args.save_sites:
+            write_site_files(table, args.save_sites)
         return
+    if args.brains_reg is None:
+        parser.error("--brains-reg is required")
     run(args.brains_reg, args.animals, args.atlas, args.out, args.only, args.jobs, args.resume)
 
 

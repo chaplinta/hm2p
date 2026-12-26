@@ -205,21 +205,6 @@ def test_build_site_table_compares_sheet_with_registration(tmp_path: Path) -> No
     assert out.loc["1", "equiv_diameter_um"] == pytest.approx(2000 * out.loc["1", "radius_mm"])
 
 
-def test_get_injection_coords_mirrors_and_reports_side(tmp_path: Path) -> None:
-    write_brain(tmp_path, "x_7", ml_um=6170.0, regions=2)
-    out = inj.get_injection_coords_for_animal(tmp_path, "7")
-    assert out is not None
-    assert out["hemisphere"] == "L"
-    assert out["inj_ml"] == pytest.approx(5.205)
-    assert (out["inj_ap"], out["inj_dv"]) == pytest.approx((7.75, 0.35))
-
-
-def test_get_injection_coords_missing(tmp_path: Path) -> None:
-    (tmp_path / "x_8").mkdir()
-    assert inj.get_injection_coords_for_animal(tmp_path, "8") is None
-    assert inj.get_injection_coords_for_animal(tmp_path, "9") is None
-
-
 # -- brainreg volumes ---------------------------------------------------------
 
 
@@ -243,24 +228,3 @@ def test_volumes_missing_or_empty(tmp_path: Path) -> None:
     assert inj.load_brainreg_volumes(tmp_path) is None
     (tmp_path / "volumes.csv").write_text("structure_name,total_volume_mm3\n")
     assert inj.load_brainreg_volumes(tmp_path) is None
-
-
-# -- animal sheet -------------------------------------------------------------
-
-
-def test_update_animals_csv(tmp_path: Path) -> None:
-    base = tmp_path / "reg"
-    write_brain(base, "x_1", ml_um=6170.0)
-    sheet = tmp_path / "animals.csv"
-    sheet.write_text("animal_id,hemisphere\n1,R\n2,R\n")
-    out = inj.update_animals_csv(sheet, base)
-    saved = pd.read_csv(sheet)
-    pd.testing.assert_frame_equal(out, saved)
-    assert saved.loc[0, "inj_ml"] == pytest.approx(5.205)
-    assert np.isnan(saved.loc[1, "inj_ap"])
-    assert list(saved["hemisphere"]) == ["R", "R"]
-
-
-def test_update_animals_csv_missing_sheet(tmp_path: Path) -> None:
-    with pytest.raises(FileNotFoundError):
-        inj.update_animals_csv(tmp_path / "none.csv", tmp_path)
