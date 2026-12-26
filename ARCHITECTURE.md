@@ -316,8 +316,10 @@ hm2p-v2/
 │       ├── anatomy/
 │       │   ├── __init__.py
 │       │   ├── register.py        # brainreg: serial2p → Allen CCFv3 registration
-│       │   ├── injection.py       # Injection site extraction from brainreg output
-│       │   ├── location.py        # Injection AP per experiment, from metadata/injection_ap.csv
+│       │   ├── injection.py       # Painted injection sites from brainglobe-segmentation CSVs
+│       │   ├── site_qc.py         # Registration checks, expression outline, imaging field margin
+│       │   ├── surfaces.py        # brainrender views of the sites as surfaces
+│       │   ├── location.py        # Injection location and volume per animal or experiment
 │       │   └── render.py          # 3D Plotly rendering of injection sites + atlas
 │       ├── sync/
 │       │   ├── __init__.py
