@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12,<3.13"
+# dependencies = [
+#     "boto3",
+#     "numpy",
+#     "opencv-python-headless",
+#     "scikit-learn",
+# ]
+# ///
 """Find duplicate labeled frames using PCA + k-means clustering.
 
 For each session:
@@ -18,8 +27,8 @@ For each session:
 9. Print per-session summary.
 
 Usage:
-    uv run python scripts/find_duplicate_labels.py --clusters 100
-    uv run python scripts/find_duplicate_labels.py --clusters 100 \\
+    uv run --script scripts/find_duplicate_labels.py --clusters 100
+    uv run --script scripts/find_duplicate_labels.py --clusters 100 \\
         --session 20210823_16_59_50_1114353
 """
 

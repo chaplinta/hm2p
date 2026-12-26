@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.12,<3.13"
+# dependencies = [
+#     "boto3",
+#     "numpy",
+#     "opencv-python-headless",
+#     "pandas",
+#     "tables",
+# ]
+# ///
 """Add the N worst-tracked frames per session for DLC retraining.
 
 For each session, downloads the pose .h5 from S3, scores every frame by
@@ -7,9 +17,9 @@ then selects the top N worst frames that are NOT similar to existing
 labeled frames (image-based dedup + pose diversity).
 
 Usage:
-    uv run python scripts/select_labelling_frames.py --extra 10 --dry-run
-    uv run python scripts/select_labelling_frames.py --extra 10
-    uv run python scripts/select_labelling_frames.py --extra 10 --session 20210823_16_59_50_1114353
+    uv run --script scripts/select_labelling_frames.py --extra 10 --dry-run
+    uv run --script scripts/select_labelling_frames.py --extra 10
+    uv run --script scripts/select_labelling_frames.py --extra 10 --session 20210823_16_59_50_1114353
 """
 
 from __future__ import annotations
