@@ -68,3 +68,11 @@ def test_container_holds_the_selection_code():
     docker = (SRC.parents[1] / "docker" / "kpms.Dockerfile").read_text()
     assert "src/hm2p/pose/select.py" in docker
     assert "PYTHONPATH=/app/src" in docker
+
+
+def test_check_latent_dim():
+    check = _load("check_latent_dim")
+    check({"ar_hypparams": {"latent_dim": 10}}, 10)
+    for cfg in ({"ar_hypparams": {"latent_dim": 4}}, {"latent_dim": 10}, {}):
+        with pytest.raises(RuntimeError, match="wanted 10"):
+            check(cfg, 10)

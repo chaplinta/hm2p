@@ -241,6 +241,21 @@ def pca_variance_dict(pca) -> dict:
     return out
 
 
+def check_latent_dim(cfg: dict, wanted: int) -> None:
+    """Raise if the number of dimensions was not taken over by the kpms config.
+
+    ``update_config(latent_dim=...)`` writes it to ``ar_hypparams`` of the config.
+
+    Raises
+    ------
+    RuntimeError
+        If ``cfg["ar_hypparams"]["latent_dim"]`` is not ``wanted``.
+    """
+    found = cfg.get("ar_hypparams", {}).get("latent_dim")
+    if found != wanted:
+        raise RuntimeError(f"latent_dim not applied: config has {found}, wanted {wanted}")
+
+
 def fit_kpms(
     dlc_files: dict[str, Path],
     project_dir: Path,
@@ -443,10 +458,7 @@ def fit_kpms(
     # default latent_dim of 10 while provenance recorded the requested value.
     kpms.update_config(str(project_dir), latent_dim=num_pcs)
     cfg = config()
-    if int(cfg.get("latent_dim", -1)) != num_pcs:
-        raise RuntimeError(
-            f"latent_dim not applied: config has {cfg.get('latent_dim')}, wanted {num_pcs}"
-        )
+    check_latent_dim(cfg, num_pcs)
     log.info(
         "anterior_idxs: %s, posterior_idxs: %s",
         cfg.get("anterior_idxs"),
