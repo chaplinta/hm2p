@@ -9,9 +9,8 @@
 > `frontend/pages/dlc_viewer_page.py` calls that function instead of movement
 > directly. The other breaking changes in 0.18 (the `file_path` argument of the
 > saving functions, `nan_policy` of the path metrics) concern functions this
-> repository does not call. `scripts/launch_downstream_cpu.py` still installs
-> movement 0.14.0 on Python 3.11 and was not changed. The plural dimension
-> names described below are unchanged.
+> repository does not call. The plural dimension names described below are
+> unchanged.
 
 Status: **complete. movement 0.17.0 installed and verified on Python 3.12.13.**
 Branch `feat/movement-0.17`. This document scopes the upgrade from `movement`

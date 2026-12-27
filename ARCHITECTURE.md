@@ -385,7 +385,7 @@ hm2p-v2/
 │   ├── render_exemplar_clips.py  # Render short exemplar video clips for QC pages
 │   ├── compare_models.py         # Compare DLC model performance across sessions
 │   ├── compute_bodypart_rmse.py  # Per-bodypart RMSE/PCK metrics for DLC evaluation
-│   ├── launch_downstream_cpu.py  # Launch EC2 CPU instance for Stages 3→5→6
+│   ├── launch_downstream_cpu.py  # Run stages 3, 5, 6 on one EC2 CPU machine
 │   ├── launch_kpms_ec2.py        # Launch EC2 for keypoint-MoSeq syllable extraction
 │   ├── poll_pipeline_health.py   # Monitor EC2 pipeline run health via S3 progress files
 │   ├── train_soma_classifier.py  # Train logistic regression soma/dend classifier

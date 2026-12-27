@@ -31,3 +31,8 @@ def test_sweep_prefix_never_touches_pipeline_outputs():
 def test_state_file_per_tag():
     assert lk._state_file("") == lk.STATE_FILE
     assert lk._state_file("k1").name == ".hm2p-kpms-ec2_k1.json"
+
+
+def test_confidence_cut_off():
+    assert "--conf-threshold 0.7\n" in lk.build_user_data()
+    assert "--conf-threshold 0.55\n" in lk.build_user_data(conf_threshold=0.55)

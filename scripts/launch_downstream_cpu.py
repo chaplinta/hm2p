@@ -1,220 +1,205 @@
 #!/usr/bin/env python3
-"""Launch a CPU EC2 instance for downstream pipeline + video rendering.
+"""Run stages 3, 5 and 6 for all recordings on a short-lived EC2 machine.
 
-Runs after DLC inference + promotion. Does NOT need GPU:
-  1. Downstream stages (kinematics → sync → analysis) with --force
-  2. Render labelled videos (416x304, H.264)
+The machine clones this repository, installs the locked package versions of
+``uv.lock``, runs the stages in the order given, several recordings at a time, and
+terminates itself. A stage starts only if the one before it worked for every
+recording. Logs and a completion marker go to ``_downstream_logs/<tag>/`` in the
+derivatives bucket. Stage 5 needs the ``ca.h5`` files with spike rates and, if
+syllables are wanted, the ``syllables.npz`` files.
 
-Usage:
-    python scripts/launch_downstream_cpu.py
-    python scripts/launch_downstream_cpu.py --dry-run
-    python scripts/launch_downstream_cpu.py --render-only
+Usage
+-----
+    python scripts/launch_downstream_cpu.py --tag 20261227 --stages 3 --dry-run
+    python scripts/launch_downstream_cpu.py --tag 20261227 --stages 3
+    python scripts/launch_downstream_cpu.py --tag 20261227-b --stages 5 6
+    python scripts/launch_downstream_cpu.py --tag 20261227 --status
+    python scripts/launch_downstream_cpu.py --tag 20261227 --terminate
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import re
+import sys
+from pathlib import Path
 
-import boto3
-from ec2_constants import (
-    AMI_ID,
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from ec2_constants import (  # noqa: E402
     DERIVATIVES_BUCKET,
     IAM_PROFILE,
     KEY_NAME,
     REGION,
     SG_ID,
 )
-from ec2_utils import (
-    DPKG_WAIT_SNIPPET,
-    IMDS_HELPER_SNIPPET,
-    build_creds_block,
-    format_cost_record_launch,
-    format_cost_record_shutdown,
-    format_cpu_log_upload,
-    format_hard_timeout,
-    format_heartbeat,
-    get_s3_credentials,
-)
+from launch_stage6_ec2 import AMI_ID, GIT_REPO, session_ids  # noqa: E402
 
-INSTANCE_TYPE = "c5.xlarge"
-TAG_NAME = "hm2p-downstream-cpu"
+INSTANCE_TYPE = "c5.4xlarge"  # 16 vCPU, 32 GB
+LOG_ROOT = "_downstream_logs"
+STATE_DIR = Path(__file__).resolve().parent.parent / "results" / "downstream"
+STAGES = {
+    "3": "scripts/run_stage3_kinematics.py",
+    "5": "scripts/run_stage5_sync.py",
+    "6": "scripts/run_stage6_analysis.py",
+}
+MAX_HOURS = 6
+
+
+_USER_DATA = """\
+#!/bin/bash
+exec > >(tee /var/log/hm2p-downstream.log) 2>&1
+set -u
+export AWS_DEFAULT_REGION=@REGION@ HOME=/root PATH="/root/.local/bin:$PATH"
+STATUS=failed
+finish() {
+    echo "{\\"status\\": \\"$STATUS\\", \\"finished\\": \\"$(date -u +%FT%TZ)\\"}" > /tmp/done.json
+    aws s3 cp --recursive /tmp/logs "@LOGS@/" > /dev/null || true
+    aws s3 cp /var/log/hm2p-downstream.log "@LOGS@/_instance.log" || true
+    aws s3 cp /tmp/done.json "@LOGS@/_done.json" || true
+    shutdown -h now
+}
+trap finish EXIT
+( sleep @SECONDS@; echo "hard timeout"; shutdown -h now ) &
+
+apt-get update -qq && apt-get install -y -qq git curl awscli > /dev/null
+curl -LsSf https://astral.sh/uv/install.sh | sh
+git clone -q --depth 1 --branch @BRANCH@ @REPO@ /opt/hm2p || exit 1
+cd /opt/hm2p
+git log --oneline -1
+uv sync -q --frozen --python 3.12 || exit 1
+export PYTHONPATH=/opt/hm2p/src OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
+
+run_one() {
+    mkdir -p "/tmp/logs/stage$1"
+    .venv/bin/python -u "$2" --session "$3" --force > "/tmp/logs/stage$1/$3.log" 2>&1
+    rc=$?
+    aws s3 cp "/tmp/logs/stage$1/$3.log" "@LOGS@/stage$1/$3.log" > /dev/null 2>&1 || true
+    echo "stage $1 $3 rc=$rc"
+}
+export -f run_one
+run_stage() {
+    echo "=== stage $1 $(date -u)"
+    printf "%s\\n" @IDS@ | xargs -P @PARALLEL@ -I{} bash -c "run_one $1 $2 {}" \\
+        | tee "/tmp/summary_$1.txt"
+    [ "$(grep -c 'rc=0$' "/tmp/summary_$1.txt")" -eq @N@ ] || exit 1
+}
+@RUNS@
+STATUS=ok
+echo "=== done $(date -u)"
+"""
 
 
 def build_user_data(
-    render_only: bool = False, force: bool = True, no_render: bool = False
+    tag: str,
+    stages: list[str],
+    exp_ids: list[str],
+    parallel: int = 8,
+    branch: str = "main",
+    bucket: str = DERIVATIVES_BUCKET,
 ) -> str:
-    key_id, secret, region = get_s3_credentials()
-    creds = build_creds_block(key_id, secret, region)
-    cpu_upload = format_cpu_log_upload(DERIVATIVES_BUCKET, "dlc-retrain")
-    timeout = format_hard_timeout(24)
-    heartbeat = format_heartbeat(
-        DERIVATIVES_BUCKET,
-        "dlc-retrain",
-        INSTANCE_TYPE,
-        heartbeat_key="_downstream_heartbeat.json",
-    )
+    """Start-up script of the machine. It holds no credentials (instance profile).
 
-    mode = "render-only" if render_only else "downstream+render"
-    cost_launch = format_cost_record_launch(
-        DERIVATIVES_BUCKET,
-        "dlc-retrain",
-        instance_type=INSTANCE_TYPE,
-        pipeline_step="downstream-cpu",
-        mode=mode,
-        launch_key="_downstream_cost_record_launch.json",
-    )
-    cost_shutdown = format_cost_record_shutdown(
-        DERIVATIVES_BUCKET,
-        "dlc-retrain",
-        shutdown_key="_downstream_cost_record_shutdown.json",
-    )
-
-    force_flag = " --force" if force else ""
-    downstream_cmd = "" if render_only else f"""
-echo "=== Running downstream pipeline (Stages 3, 5, 6) ==="
-python3.11 scripts/run_downstream_pipeline.py{force_flag}
-"""
-
-    # Video rendering is skipped with --no-render (pose is unchanged, so a
-    # re-render reproduces identical videos). render_only implies rendering.
-    do_render = render_only or not no_render
-    render_start = (
-        'echo "=== Starting video rendering in background ==="\n'
-        "python3.11 scripts/render_dlc_videos.py --all -v &\n"
-        "RENDER_PID=$!"
-    ) if do_render else 'echo "=== Skipping video rendering (--no-render) ==="'
-    render_wait = (
-        'echo "=== Waiting for video rendering to finish ==="\n'
-        'wait $RENDER_PID || echo "WARNING: render_dlc_videos.py exited with error"'
-    ) if do_render else ""
-
-    return f"""#!/bin/bash
-exec > >(tee /var/log/hm2p-downstream.log) 2>&1
-echo "=== hm2p downstream + render (CPU) ==="
-echo "Started: $(date -u)"
-
-{creds}
-{IMDS_HELPER_SNIPPET}
-
-# Define shutdown handler as a function to avoid single-quote
-# nesting issues that break trap '...' syntax.
-_hm2p_shutdown() {{
-    aws s3 cp /var/log/hm2p-downstream.log s3://{DERIVATIVES_BUCKET}/dlc-retrain/_cpu_run_log.txt || true
-    {cost_shutdown}
-    shutdown -h now
-}}
-trap _hm2p_shutdown EXIT
-
-{heartbeat}
-{cost_launch}
-{cpu_upload}
-{timeout}
-{DPKG_WAIT_SNIPPET}
-
-set -ex
-apt-get update -qq
-apt-get install -y -qq awscli ffmpeg git software-properties-common
-
-# Install Python 3.11 via deadsnakes. The AMI ships Python 3.10, but
-# movement>=0.1.0 requires Python >=3.11.
-add-apt-repository -y ppa:deadsnakes/ppa
-apt-get update -qq
-apt-get install -y -qq python3.11 python3.11-dev python3.11-venv python3.11-distutils
-python3.11 -m ensurepip --upgrade
-python3.11 -m pip install --quiet --upgrade pip
-
-python3.11 -m pip install --quiet boto3 pandas numpy tables opencv-python-headless h5py scipy pyyaml shapely xarray netcdf4 'movement==0.14.0' pynapple
-
-cd /home/ubuntu
-git clone https://github.com/chaplinta/hm2p.git
-cd hm2p
-export PYTHONPATH=/home/ubuntu/hm2p/src:$PYTHONPATH
-
-# Run downstream stages and (optionally) video rendering IN PARALLEL.
-# Video rendering only needs pose/ h5 files (already promoted).
-# Downstream needs pose/ for kinematics but doesn't touch videos.
-{render_start}
-{downstream_cmd}
-{render_wait}
-
-# Update progress
-python3.11 -c "
-import boto3, json, datetime
-s3 = boto3.client('s3', region_name='{REGION}')
-s3.put_object(
-    Bucket='{DERIVATIVES_BUCKET}',
-    Key='dlc-retrain/_retrain_progress.json',
-    Body=json.dumps({{
-        'status': 'Pipeline complete',
-        'updated': datetime.datetime.utcnow().isoformat() + 'Z',
-    }}, indent=2).encode(),
-)
-"
-
-echo "=== Downstream + render complete: $(date -u) ==="
-"""
+    Raises:
+        ValueError: If a stage is unknown, no stage or recording is given, or the tag
+            has characters other than letters, digits, ``-`` and ``_``.
+    """
+    if not stages or not exp_ids:
+        raise ValueError("give at least one stage and one recording")
+    if unknown := [s for s in stages if s not in STAGES]:
+        raise ValueError(f"unknown stages {unknown}; choose from {sorted(STAGES)}")
+    if not re.fullmatch(r"[\w-]+", tag):
+        raise ValueError(f"tag {tag!r}: only letters, digits, '-' and '_'")
+    values = {
+        "REGION": REGION,
+        "LOGS": f"s3://{bucket}/{LOG_ROOT}/{tag}",
+        "SECONDS": MAX_HOURS * 3600,
+        "BRANCH": branch,
+        "REPO": GIT_REPO,
+        "IDS": " ".join(exp_ids),
+        "N": len(exp_ids),
+        "PARALLEL": parallel,
+        "RUNS": "\n".join(f"run_stage {s} {STAGES[s]}" for s in stages),
+    }
+    return re.sub(r"@([A-Z]+)@", lambda m: str(values[m[1]]), _USER_DATA)
 
 
-def launch(
-    render_only: bool = False, dry_run: bool = False, force: bool = True,
-    no_render: bool = False,
-) -> None:
-    ec2 = boto3.client("ec2", region_name=REGION)
+def state_file(tag: str) -> Path:
+    """Where the id of the machine with this tag is kept."""
+    return STATE_DIR / f"instance_{tag}.json"
 
-    user_data = build_user_data(
-        render_only=render_only, force=force, no_render=no_render
-    )
 
-    if dry_run:
-        print(user_data)
-        return
+def launch(ec2, tag: str, user_data: str, instance_type: str = INSTANCE_TYPE) -> str:  # noqa: ANN001
+    """Start the machine and note its id. Without the instance profile the call fails.
 
+    Raises:
+        FileExistsError: If the tag has been used.
+    """
+    path = state_file(tag)
+    if path.exists():
+        raise FileExistsError(f"tag {tag!r} was used before ({path})")
+    name = {"Key": "Name", "Value": f"hm2p-downstream-{tag}"}
     resp = ec2.run_instances(
         ImageId=AMI_ID,
-        InstanceType=INSTANCE_TYPE,
-        MinCount=1,
-        MaxCount=1,
+        InstanceType=instance_type,
         KeyName=KEY_NAME,
         SecurityGroupIds=[SG_ID],
-        IamInstanceProfile={"Name": IAM_PROFILE},
+        MinCount=1,
+        MaxCount=1,
         UserData=user_data,
-        BlockDeviceMappings=[{
-            "DeviceName": "/dev/sda1",
-            "Ebs": {"VolumeSize": 100, "VolumeType": "gp3"},
-        }],
-        TagSpecifications=[{
-            "ResourceType": "instance",
-            "Tags": [
-                {"Key": "Name", "Value": TAG_NAME},
-                {"Key": "Project", "Value": "hm2p"},
-            ],
-        }],
+        IamInstanceProfile={"Name": IAM_PROFILE},
         InstanceInitiatedShutdownBehavior="terminate",
+        BlockDeviceMappings=[
+            {"DeviceName": "/dev/sda1", "Ebs": {"VolumeSize": 60, "VolumeType": "gp3"}}
+        ],
+        TagSpecifications=[
+            {"ResourceType": "instance", "Tags": [{"Key": "Project", "Value": "hm2p"}, name]}
+        ],
     )
-
-    inst = resp["Instances"][0]
-    iid = inst["InstanceId"]
-    print(f"Launched: {iid} ({INSTANCE_TYPE})")
-
-    ec2.get_waiter("instance_running").wait(InstanceIds=[iid])
-    desc = ec2.describe_instances(InstanceIds=[iid])
-    ip = desc["Reservations"][0]["Instances"][0].get("PublicIpAddress", "N/A")
-    print(f"IP: {ip}")
-    print(f"SSH: ssh -i ~/.ssh/{KEY_NAME}.pem ubuntu@{ip}")
+    instance_id = resp["Instances"][0]["InstanceId"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"instance_id": instance_id, "region": REGION}))
+    return instance_id
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Launch CPU instance for downstream + render")
-    parser.add_argument("--render-only", action="store_true", help="Skip downstream, render videos only")
-    parser.add_argument("--no-render", action="store_true",
-                        help="Run downstream stages only; skip video re-rendering.")
-    parser.add_argument("--no-force", action="store_true",
-                        help="Skip sessions whose outputs already exist (process only failed/missing).")
-    parser.add_argument("--dry-run", action="store_true")
-    args = parser.parse_args()
+def _build_arg_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--tag", required=True, help="name of this run; can be used once")
+    ap.add_argument("--stages", nargs="+", default=list(STAGES), choices=list(STAGES))
+    ap.add_argument("--sessions", nargs="+", default=None, help="exp_ids (default: all)")
+    ap.add_argument("--parallel", type=int, default=8, help="recordings at a time")
+    ap.add_argument("--branch", default="main")
+    ap.add_argument("--instance-type", default=INSTANCE_TYPE)
+    ap.add_argument("--dry-run", action="store_true", help="print the start-up script only")
+    ap.add_argument("--status", action="store_true")
+    ap.add_argument("--terminate", action="store_true")
+    return ap
 
-    launch(render_only=args.render_only, dry_run=args.dry_run,
-           force=not args.no_force, no_render=args.no_render)
+
+def main(argv: list[str] | None = None) -> None:
+    """Command line entry point."""
+    args = _build_arg_parser().parse_args(argv)
+    if args.status or args.terminate:
+        import boto3
+
+        ec2 = boto3.client("ec2", region_name=REGION)
+        ids = [json.loads(state_file(args.tag).read_text())["instance_id"]]
+        if args.terminate:
+            ec2.terminate_instances(InstanceIds=ids)
+        found = ec2.describe_instances(InstanceIds=ids)["Reservations"]
+        print(ids[0], found[0]["Instances"][0]["State"]["Name"] if found else "gone")
+        return
+    user_data = build_user_data(
+        args.tag, args.stages, args.sessions or session_ids(), args.parallel, args.branch
+    )
+    if args.dry_run:
+        print(user_data)
+        return
+    import boto3
+
+    ec2 = boto3.client("ec2", region_name=REGION)
+    print("launched", launch(ec2, args.tag, user_data, args.instance_type))
 
 
 if __name__ == "__main__":
