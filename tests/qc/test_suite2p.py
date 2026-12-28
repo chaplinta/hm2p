@@ -105,6 +105,12 @@ def test_raw_f_change_median_over_kept_rois():
     assert raw_f_change(f, [False, False, False, True]) is None  # 0 / 0
     assert raw_f_change(f, [False] * 4) is None
     assert raw_f_change(np.zeros((2, 1)), [True, True]) is None
+    # 100 -> 60 counts, of which 20 are the detector's offset: the light halves
+    g = np.linspace(100, 60, 1000)[None, :]
+    assert raw_f_change(g, [True], edge_frac=0.01) == pytest.approx(-0.4, abs=0.01)
+    assert raw_f_change(g, [True], edge_frac=0.01, dark_level=20.0) == pytest.approx(
+        -0.5, abs=0.01
+    )
 
 
 def test_suite2p_checks_assembles_and_handles_missing():

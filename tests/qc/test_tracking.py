@@ -19,6 +19,7 @@ from hm2p.qc.tracking import (
     consistency_summary,
     displacement_trace,
     frozen_mask,
+    heldout_errors,
     jump_threshold_px,
     keypoints_from_dataset,
     light_steps,
@@ -364,3 +365,34 @@ def test_confident_off_animal_properties(cutoff, dist, seed):
     # a larger distance can only remove marks
     wider, _ = confident_off_animal(kp, list(kp), cutoff, dist * 2)
     assert all(not (wider[b] & ~masks[b]).any() for b in masks)
+
+
+def test_heldout_errors_uses_test_frames_only():
+    frames = [
+        {"session": "a", "split": "train", "errors": {"nose_tip": 500.0}},
+        {"session": "a", "split": "test", "errors": {"nose_tip": 2.0, "neck": 4.0}},
+        {"session": "b", "split": "test", "errors": {"nose_tip": 30.0, "neck": None}},
+    ]
+    out = heldout_errors(frames)
+    assert out is not None
+    assert (out["n_frames"], out["n_train_frames"], out["n_sessions"]) == (2, 1, 2)
+    rows = {r["bodypart"]: r for r in out["rows"]}
+    assert list(rows) == ["all", "nose_tip", "neck"]
+    assert rows["all"]["n"] == 3 and rows["all"]["median"] == 4.0
+    assert rows["nose_tip"]["median"] == 16.0 and rows["nose_tip"]["far_frac"] == 0.5
+    assert rows["neck"]["far_frac"] == 0.0
+    json.dumps(out)
+
+
+def test_heldout_errors_without_test_frames():
+    assert heldout_errors([]) is None
+    assert heldout_errors([{"session": "a", "split": "train", "errors": {"neck": 1.0}}]) is None
+
+
+def test_heldout_errors_accepts_old_keypoint_names_and_no_labels():
+    out = heldout_errors([{"session": "a", "split": "test", "errors": {"implant_base_rear": 1.0}}])
+    assert out is not None and [r["bodypart"] for r in out["rows"]] == ["all", "head_midpoint"]
+    empty = heldout_errors([{"session": "a", "split": "test", "errors": None}])
+    assert empty is not None and empty["rows"] == [
+        {"bodypart": "all", "n": 0, "median": None, "p95": None, "far_frac": None}
+    ]

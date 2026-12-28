@@ -20,6 +20,7 @@ from hm2p.kinematics.perspective import (
     correct_perspective,
     estimate_camera_center,
     load_camera_params,
+    undo_perspective,
 )
 
 # ---------------------------------------------------------------------------
@@ -434,3 +435,13 @@ class TestConstants:
         """Basler acA1300-200um sensor dimensions."""
         assert UNCROPPED_WIDTH == 1280
         assert UNCROPPED_HEIGHT == 1024
+
+
+def test_undo_perspective_is_the_inverse_of_the_correction() -> None:
+    x, y = np.array([10.0, 400.0, np.nan]), np.array([500.0, 260.0, 3.0])
+    fx, fy = correct_perspective(x, y, (400.0, 260.0), 514.0, 19.0)
+    bx, by = undo_perspective(fx, fy, (400.0, 260.0), 514.0, 19.0)
+    np.testing.assert_allclose(bx, x)
+    np.testing.assert_allclose(by, y)
+    with pytest.raises(ValueError, match="must be <"):
+        undo_perspective(x, y, (0.0, 0.0), 10.0, 19.0)

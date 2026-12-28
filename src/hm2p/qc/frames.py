@@ -2,7 +2,7 @@
 
 Chooses a small set of frames per session to check by eye (lowest-confidence
 stretches, ear swaps, jumps, plus random reference frames), and packs each
-frame with the raw tracker keypoints and the stage 3 head / body position
+frame with the DeepLabCut keypoints and the stage 3 head / body position
 and head direction mapped back into video pixels. The page draws the overlay
 itself, so it can be switched off to see the unannotated frame.
 
@@ -10,17 +10,27 @@ Coordinate conventions follow :mod:`hm2p.kinematics.compute`: stage 3
 rotates every keypoint clockwise by ``orientation_deg`` about the mean of all
 keypoint positions (:func:`~hm2p.kinematics.compute.apply_orientation_rotation`)
 before computing positions (``*_mm = px * scale_mm_per_px``) and head
-direction (0° = towards -x of the rotated image, 90° = +y, image y down).
+direction (0° = towards -x of the rotated image, 90° = +y, image y down), and
+projects the keypoints from their height to the floor
+(:mod:`hm2p.kinematics.perspective`).
 """
 
 from __future__ import annotations
 
 import base64
+import shutil
+import subprocess
+from collections.abc import Iterator, Mapping
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
+from hm2p.kinematics.maze_frame import maze_frame_from_meta, parse_behav_meta
+from hm2p.kinematics.perspective import BODYPART_HEIGHTS_IMPLANT, undo_perspective
 from hm2p.pose.quality import detect_ear_swaps
+from hm2p.pose.video_frames import POSE_VIDEO_FPS
 from hm2p.qc.common import fnum, mask_intervals
 
 SKELETON = (
@@ -40,6 +50,75 @@ JPEG_QUALITY = 70
 SWAP_AXES = (("nose_tip", "neck"), ("nose_tip", "head_midpoint"), ("head_midpoint", "neck"))
 
 KeypointData = dict[str, dict[str, npt.NDArray[np.floating]]]
+
+
+def ffmpeg_exe() -> str:
+    """Path of ffmpeg: the one on the PATH, else the one that comes with imageio-ffmpeg."""
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    import imageio_ffmpeg
+
+    return str(imageio_ffmpeg.get_ffmpeg_exe())
+
+
+def video_size(video: Path) -> tuple[int, int]:
+    """(width, height) of a video in pixels, from its header."""
+    import cv2
+
+    cap = cv2.VideoCapture(str(video))
+    w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    cap.release()
+    if w <= 0 or h <= 0:
+        raise ValueError(f"cannot read the frame size of {video}")
+    return w, h
+
+
+def resampled_frames(
+    video: Path,
+    fps: int = POSE_VIDEO_FPS,
+    size: tuple[int, int] | None = None,
+    colour: bool = False,
+) -> Iterator[np.ndarray]:
+    """Frames of *video* at a constant *fps*, resampled the way DeepLabCut's input was.
+
+    Runs ``ffmpeg -i video -r fps`` (constant frame rate), so frame ``i`` here
+    is frame ``i`` of the pose file (which input frame that is:
+    :func:`hm2p.pose.video_frames.source_frames`). *size* is an output ``(width, height)``;
+    by default the frames keep their size. Yields ``(height, width)`` grey or
+    ``(height, width, 3)`` BGR arrays of type uint8.
+    """
+    w, h = size or video_size(video)
+    cmd = [ffmpeg_exe(), "-nostdin", "-loglevel", "error", "-i", str(video), "-r", str(fps),
+           "-fps_mode", "cfr", "-an"]  # fmt: skip
+    if size is not None:
+        cmd += ["-vf", f"scale={w}:{h}:flags=bicubic"]
+    cmd += ["-f", "rawvideo", "-pix_fmt", "bgr24" if colour else "gray", "pipe:1"]
+    shape = (h, w, 3) if colour else (h, w)
+    n_bytes = int(np.prod(shape))
+    p = subprocess.Popen(  # noqa: S603 - fixed ffmpeg command
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+    )
+    assert p.stdout is not None
+    try:
+        while len(buf := p.stdout.read(n_bytes)) == n_bytes:
+            yield np.frombuffer(buf, dtype=np.uint8).reshape(shape).copy()
+    finally:
+        # a caller that stops early leaves ffmpeg writing into a closed pipe
+        p.stdout.close()
+        p.kill()
+        p.wait()
+
+
+def fit_inside(src: tuple[int, int], out: tuple[int, int]) -> tuple[float, int, int, int, int]:
+    """Largest copy of a *src* frame inside an *out* frame, without stretching it.
+
+    Returns ``(scale, x0, y0, width, height)``: the factor from source to
+    output pixels, the top-left corner of the copy, and its size.
+    """
+    scale = min(out[0] / src[0], out[1] / src[1])
+    w, h = int(round(src[0] * scale)), int(round(src[1] * scale))
+    return scale, (out[0] - w) // 2, (out[1] - h) // 2, w, h
 
 
 def likelihood_rank(kp: KeypointData, parts: list[str]) -> np.ndarray:
@@ -213,21 +292,59 @@ def _inverse_rotate(
     return cx + c * dx - s * dy, cy + s * dx + c * dy
 
 
+# Height above the floor of the stage 3 head and body positions: the mean over the
+# keypoints they are made from.
+HEAD_HEIGHT_MM = float(
+    np.mean(
+        [
+            BODYPART_HEIGHTS_IMPLANT[k]
+            for k in ("nose_tip", "left_ear", "right_ear", "head_midpoint", "neck")
+        ]
+    )
+)
+BODY_HEIGHT_MM = float(
+    np.mean([BODYPART_HEIGHTS_IMPLANT[k] for k in ("mid_back", "mouse_center", "tail_base")])
+)
+
+
+def camera_view(meta_txt: Path, attrs: Mapping[str, Any]) -> dict | None:
+    """Camera centre (video pixels) and height (mm) for :func:`mm_to_video_px`.
+
+    The centre comes from the ``meta.txt`` of the video, as in stage 3; the
+    height is an attribute of ``kinematics.h5``. ``None`` if stage 3 made no
+    perspective correction.
+    """
+    height = float(attrs.get("camera_height_mm", np.nan))
+    if not np.isfinite(height):
+        return None
+    frame = maze_frame_from_meta(
+        parse_behav_meta(meta_txt), float(attrs.get("sheet_orientation_deg", 0.0))
+    )
+    return {"center_px": frame["camera_center_px"], "height_mm": height}
+
+
 def mm_to_video_px(
     x_mm: npt.ArrayLike,
     y_mm: npt.ArrayLike,
     scale_mm_per_px: float,
     orientation_deg: float,
     centre_px: tuple[float, float],
+    camera: Mapping[str, Any] | None = None,
+    height_mm: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Stage 3 position (mm, rotated frame) back to video pixel coordinates.
 
     *centre_px* is the rotation centre stage 3 used: the mean of all keypoint
-    positions of the unrotated pose file.
+    positions of the unrotated pose file. Stage 3 positions are on the floor;
+    with *camera* (:func:`camera_view`) the result is where the video shows the
+    point *height_mm* above that position.
     """
     x = np.asarray(x_mm, dtype=np.float64) / scale_mm_per_px
     y = np.asarray(y_mm, dtype=np.float64) / scale_mm_per_px
-    return _inverse_rotate(x, y, orientation_deg, centre_px[0], centre_px[1])
+    x, y = _inverse_rotate(x, y, orientation_deg, centre_px[0], centre_px[1])
+    if camera is None:
+        return x, y
+    return undo_perspective(x, y, camera["center_px"], camera["height_mm"], height_mm)
 
 
 def hd_to_video_vector(

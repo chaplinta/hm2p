@@ -16,6 +16,7 @@ from hm2p.qc.movement import (
     clean_attrs,
     off_animal_removed_max,
     overview_row,
+    state_shares,
     summarise_movement,
     trajectory_asset,
 )
@@ -47,7 +48,7 @@ def _kin(n: int = 6000, fps: float = 30.0, seed: int = 1) -> dict:
         "y_maze": y / 50,
         "x_maze_raw": x / 50 + 0.01,
         "y_maze_raw": y / 50,
-        "active": speed > 0.5,
+        "move_state": np.where(speed > 4, 2, np.where(speed > 2, 1, 0)).astype(np.uint8),
         "light_on": light,
         "bad_behav": np.zeros(n, bool),
     }
@@ -79,7 +80,6 @@ def test_summary_basic_fields():
     assert agr["hd_nose_head"]["median_abs"] < agr["hd_nose_neck"]["median_abs"]
     assert agr["hd_head_neck"]["frac_gt90"] == pytest.approx(1.0)
     assert s["raw_vs_filtered"]["q"]["q50"] == pytest.approx(0.01, abs=1e-6)
-    assert s["active"]["threshold_cm_s"] == 0.5
     assert len(s["occupancy"]["counts"]) == 40
     row = overview_row(s)
     assert row["speed_implausible"] == 0.0
@@ -125,18 +125,18 @@ def test_missing_optional_keys_and_errors():
 
 
 def test_bout_lengths_censoring_and_durations():
-    # light on for 40 frames then off for 40; bouts of 5 active / 5 inactive frames
+    # light on for 40 frames then off for 40; bouts of 5 moving / 5 still frames
     a = np.tile(np.r_[np.ones(5), np.zeros(5)], 8).astype(bool)
     light = np.r_[np.ones(40), np.zeros(40)].astype(bool)
     out = bout_lengths(a, light, np.zeros(80, bool), fps=10.0)
-    al = out["active"]["light"]
-    # the first active bout touches the session start
+    al = out["moving"]["light"]
+    # the first moving bout touches the session start
     assert al["n"] == 3 and al["n_censored"] == 1 and al["median_s"] == pytest.approx(0.5)
-    il = out["inactive"]["light"]
+    il = out["still"]["light"]
     assert il["n"] == 3 and il["n_censored"] == 1  # the light switch at frame 40 cuts one
-    ad = out["active"]["dark"]
+    ad = out["moving"]["dark"]
     assert ad["n"] == 3 and ad["n_censored"] == 1  # ... and the bout after it
-    idk = out["inactive"]["dark"]
+    idk = out["still"]["dark"]
     assert idk["n"] == 3 and idk["n_censored"] == 1  # the last bout touches the session end
     assert sum(idk["hist"]["counts"]) == 3
     assert ad["frac_single_frame"] == 0.0
@@ -145,11 +145,11 @@ def test_bout_lengths_censoring_and_durations():
 def test_bout_lengths_bad_behav_censors_neighbours():
     a = np.r_[np.zeros(3), np.ones(4), np.zeros(3), np.ones(4), np.zeros(3)].astype(bool)
     bad = np.zeros(17, bool)
-    bad[10:14] = True  # the second active bout is bad_behav
+    bad[10:14] = True  # the second moving bout is bad_behav
     out = bout_lengths(a, np.ones(17, bool), bad, fps=1.0)
-    assert out["active"]["light"]["n"] == 1  # only the first active bout is uncensored
-    assert out["inactive"]["light"]["n"] == 0  # all three inactive bouts are censored
-    assert out["inactive"]["light"]["median_s"] is None
+    assert out["moving"]["light"]["n"] == 1  # only the first moving bout is uncensored
+    assert out["still"]["light"]["n"] == 0  # all three still bouts are censored
+    assert out["still"]["light"]["median_s"] is None
 
 
 def test_bout_lengths_errors():
@@ -161,8 +161,25 @@ def test_bout_lengths_errors():
 
 def test_summary_includes_bouts():
     s = summarise_movement(_kin(n=3000))
-    assert set(s["bouts"]) >= {"active", "inactive", "log10_range"}
+    assert set(s["bouts"]) >= {"moving", "still", "log10_range"}
+    shares = s["states"]["all"]
+    assert sum(shares.values()) == pytest.approx(1.0, abs=0.01) and shares["unknown"] == 0
+    assert overview_row(s)["travelling"] == shares["travelling"]
     json.dumps(s)
+
+
+def test_state_shares_and_unknown_frames():
+    state = np.array([0, 0, 1, 2, 2, 2, 255, 255])
+    light = np.array([1, 1, 1, 1, 0, 0, 0, 0], bool)
+    s = state_shares(state, light, np.ones(8, bool))
+    assert s["all"] == {"still": 0.25, "on_the_spot": 0.125, "travelling": 0.375, "unknown": 0.25}
+    assert s["dark"]["travelling"] == 0.5 and s["light"]["still"] == 0.5
+    assert state_shares(state, light, np.zeros(8, bool))["all"]["still"] is None
+    # frames of unknown state belong to no bout
+    d = _kin(n=3000)
+    d["move_state"][:] = 255
+    b = summarise_movement(d)["bouts"]
+    assert all(b[k][lt]["n"] == 0 for k in ("moving", "still") for lt in ("light", "dark"))
 
 
 def test_trajectory_asset_subsamples_and_encodes():

@@ -16,7 +16,7 @@ from skimage.measure import approximate_polygon, find_contours
 
 warnings.filterwarnings("ignore")
 ROOT = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[2])))
-OUT = ROOT / "results/main-findings-2026-12-28/data"
+OUT = ROOT / "results/main-findings/data"
 V = 0.025
 MID = 5.6875
 sys.path.insert(0, str(ROOT / "scripts"))

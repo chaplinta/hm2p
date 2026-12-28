@@ -52,7 +52,7 @@ from hm2p.maze.route import fit_maze_affine, frame_squares
 from hm2p.maze.topology import build_rose_maze
 
 ROOT = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
-OUT = f"{ROOT}/results/main-findings-2026-12-28/walls"
+OUT = f"{ROOT}/results/main-findings/walls"
 KIN_KEYS = (
     "frame_times",
     "x_head_mm",
@@ -138,7 +138,7 @@ def load_recording(e, with_cells):
     )  # positive = head turned to the right of the body axis
     out = {"exp_id": e, "animal": animal}
     with h5py.File(
-        f"{ROOT}/results/main-findings-2026-12-28/sync/sub-{animal}/{ses}/sync.h5"
+        f"{ROOT}/results/main-findings/sync/sub-{animal}/{ses}/sync.h5"
     ) as f:
         ft = f["frame_times"][:].astype(float)
         out["fps"] = float(f.attrs["fps_imaging"])

@@ -48,23 +48,26 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
       <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
       <div class="eyebrow">hm2p · data quality · stage 2b pose tracking</div>
       <h1>Tracking quality</h1>
-      <p class="meta">Raw DeepLabCut output for the champion model (<span class="path" id="champion"></span>), before any filtering or interpolation. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built __BUILD__.</p>
+      <p class="meta">Raw DeepLabCut output of the model in use (<span class="path" id="champion"></span>), before any filtering or interpolation. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built __BUILD__.</p>
     </header>
 
     <section id="summary">
       <h2>Summary and assessment</h2>
-      <p class="caption">Written 2026-12-02 from this page; revised 2026-12-11 after stage 3 was re-run on 2026-12-05. It is an assessment, not a sign-off; the per-session status is in the first table.</p>
+      <p class="caption">Written 2026-12-28 from this page, after DeepLabCut was retrained and run again on all 26 sessions. It replaces the text of 2026-12-11. It is an assessment, not a sign-off; the per-session status is in the first table.</p>
       <div class="prose">
         <p><strong>Question: does the DeepLabCut model need more training?</strong></p>
-        <p><strong>Assessment: the data so far do not show that it does; the decision now rests on how much missing head direction is acceptable.</strong> The model finds the mouse. Its errors are of one kind: when a body part is hidden, the keypoint is placed on one of a few fixed objects at the edge of the arena (left edge, bottom-left corner, top edge), with a likelihood above the stage 3 cut-off. The tracker output has not changed since 2026-05-29, so every check on this page has the value it had before. What changed is stage 3, which now removes these placements instead of using them.</p>
+        <p><strong>Assessment: no.</strong> No session has a check at problem level (seven had one with the previous model). Ten have a check at warning level, and in those the check mostly marks how the mouse holds itself, not wrong points.</p>
         <ul class="plain">
-          <li><strong>How much the tracker misplaces.</strong> A keypoint above the cut-off is off the mouse in under 3 % of frames in 18 of the 26 sessions, and in under 0.3 % in the seven sessions from October 2022 on. It is 26 % in 20220804_13_52_02 (excluded), 14 % in 20220804_11_21_59, and 4 to 7 % in 20220531_11_06_13, 20210920_11_09_37, 20220802_15_06_53, 20220408_15_01_57 and 20220601_13_53_18.</li>
-          <li><strong>What stage 3 does with it now.</strong> It discards a keypoint more than 100 mm from the median of the frame's keypoints, and does not report head direction where its estimates disagree, jump away and back, or exceed a speed limit (movement page). The affected frames count as missing instead of wrong: the stage 3 head position is more than 100 mm from the body in at most 0.4 % of frames in any session, against 20.5 % in 20220804_13_52_02 and 8.8 % in 20220804_11_21_59 before.</li>
-          <li><strong>What is missing as a result.</strong> Head direction is not reported in a median of 3.2 % of frames (1.0 to 10.1 %). Most is missing in 20220531_11_06_13 (10.1 %), 20211028_10_22_38 (7.9 %, excluded), 20220804_13_52_02 (6.9 %, excluded), 20210920_11_09_37 (6.7 %), 20211029_13_50_08 (6.1 %), 20220802_15_06_53 (5.7 %) and 20220804_11_21_59 (5.0 %).</li>
-          <li><strong>When training would be needed.</strong> If those fractions are too high for the analysis, or if too many of the frames that remain are wrong. On video strips around fast head turns, 3 of the 12 looked at in 20220804_11_21_59 were still wrong after the new rules (a curled or rearing animal), and none of the 22 looked at in 20210920_11_09_37. The nose hidden by the cable (20220531_11_06_13, 20220802_15_06_53, 20220601_13_53_18, 20210920_11_09_37) and the two sessions of 2022-08-04 remain the likely cases.</li>
-          <li><strong>What to label, if so.</strong> Frames from those sessions in which the nose or the tail base is hidden while the edge objects are in view, so that the model learns a low likelihood there. A general round of labelling across all sessions is not indicated by this page.</li>
+          <li><strong>What was changed.</strong> The model was trained with location refinement on, using 985 labelled frames in all. The previous model had it off, so its positions lay on a grid of 4 pixels. The new positions do not.</li>
+          <li><strong>Accuracy on labelled frames.</strong> On the 157 labelled frames of four recordings left out of the training, the median distance from the labelled place is 2.7 px (about 2 mm); 95 % of points are within 8 px and 0.3 % are further than 20 px. The nose tip and the tail base have the most large errors (1.3 % each).</li>
+          <li><strong>Points off the mouse.</strong> A keypoint above the likelihood cut-off is more than 100 mm from the body centre in at most 0.19 % of frames in any session (20220411_16_45_08), and in under 0.1 % in all others. With the previous model it was up to 26 %.</li>
+          <li><strong>Jumps.</strong> The worst keypoint of any session jumps in 0.37 % of frames (nose tip, 20220531_11_06_13), below the warning level of 0.5 %. It was up to 5.3 %.</li>
+          <li><strong>What the warnings mark.</strong> Ear distance, body length and nose-to-tail order. Eight of these frames were looked at in each of the ten sessions: the mouse is stretched out, curled up, rearing or has its head turned back, and the points are on the right body parts in 77 of the 80. In one the nose is on the back for a single frame (20220531_11_06_13); two are not clear. The checks compare each frame with the session's median posture.</li>
+          <li><strong>20220531_11_06_13.</strong> Its video runs 6.4 min past the end of the imaging and is black at the end, where nothing can be tracked. Its three checks at warning level come mainly from that stretch. During the imaging head direction is missing in 0.5 % of frames.</li>
+          <li><strong>What reaches stage 3.</strong> Head direction is missing in a median of 0.16 % of camera frames (3.2 % with the previous model), and in at most 0.8 % in every session but 20220531_11_06_13.</li>
         </ul>
-        <p><strong>Not covered.</strong> How accurate a keypoint is when it is on the mouse: the stored evaluation (test error 3.8 px on 985 labelled frames) is for a different snapshot from the current champion, and no held-out evaluation of the champion is stored. The frame viewer was read for the seven sessions with a check at problem level, 15 frames each, before the re-run; its stage 3 overlay (head position and direction) was recomputed from the new files on 2026-12-11 and has not been read again. The frame images are those collected on 2026-11-05. The annotated videos in <span class="path">results/qc/videos/</span> were rendered on 2026-12-02 from the previous stage 3 output.</p>
+        <p><strong>Read by eye.</strong> Eight random frames of every annotated video (208 in all): the points, the head position and the head direction are on the mouse in every frame in which it can be seen. All still frames of the frame viewer, which are picked for low likelihood, jumps and ear swaps: the random ones among them are right. Where points are wrong the mouse mostly rears, or its head is under the cable or behind a wall; the points then crowd together or fall below the cut-off. In 20211028_10_22_38 the head is lost in the last seconds, and 11 of the 15 frames of 20220531_11_06_13 lie after the end of the imaging.</p>
+        <p><strong>Not covered.</strong> The labelled frames left out of the training come from four recordings, so the error in the other 22 is not measured separately. Whether a nose hidden under the cable is placed correctly cannot be told from the video.</p>
       </div>
     </section>
 
@@ -85,7 +88,7 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
       <div class="chart-block">
         <div class="chart-head"><span class="chart-title">Files that go with the pose file</span></div>
         <div class="table-wrap scroll" id="tbl-cons"></div>
-        <p class="caption">Frame counts of the pose file, of <span class="path">kinematics.h5</span> and of the DLC meta file should be equal. "Champion" columns: the model id stored in <span class="path">kinematics.h5</span> and in the provenance file of <span class="path">labelled_30fps.mp4</span> equals the current champion. DLC input video: size in pixels of the video DLC ran on; pose coordinates are in these pixels. The labelled videos are all rendered at 416 × 304, so they are scaled differently in x and y wherever this size is not 832 × 608. — means the value was not collected.</p>
+        <p class="caption">Frame counts of the pose file, of <span class="path">kinematics.h5</span> and of DeepLabCut's own record should be equal. "Current model" columns: the model id stored in <span class="path">kinematics.h5</span>, and beside the annotated video this page plays, equals the model in use. Input video: size in pixels of the video DeepLabCut ran on; pose coordinates are in these pixels. — means the value was not collected.</p>
       </div>
       <div class="chart-block">
         <div class="chart-head"><span class="chart-title">Compare sessions on one measure</span><label class="controls"><select id="strip-metric" aria-label="Measure"></select></label></div>
@@ -132,13 +135,13 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
         <div class="chart-head"><span class="chart-title" id="dp-title">Largest frame-to-frame displacement in 2 s bins</span>
           <label class="controls">Keypoint <select id="dp-kp" aria-label="Keypoint"></select></label></div>
         <div id="plot-dp" class="plot" role="img" aria-labelledby="dp-title"></div>
-        <p class="caption" id="dp-cap">Raw tracker output, log scale. Each point is the largest single-frame move of the keypoint within a 2 s bin; the dashed line is the jump threshold (150 cm/s at the tracking frame rate) and points above it contain at least one counted jump. Walking moves a keypoint a few mm per frame; isolated spikes far above the line are keypoints that moved to a wrong location for one or more frames. Shaded: lights off.</p>
+        <p class="caption" id="dp-cap">Raw DeepLabCut output, log scale. Each point is the largest single-frame move of the keypoint within a 2 s bin; the dashed line is the jump threshold (150 cm/s at the 30 frames per second of the pose file) and points above it contain at least one counted jump. Walking moves a keypoint a few mm per frame; isolated spikes far above the line are keypoints that moved to a wrong location for one or more frames. Shaded: lights off.</p>
       </div>
     </section>
 
     <section id="frames">
       <h2>Frames</h2>
-      <p class="caption">Still frames from this session: the lowest-ranked frame in each low-confidence bin, the middle of the longest ear-swap runs, the largest jumps and three random reference frames. Keypoints are the raw DLC output: filled = likelihood at or above the pipeline cut-off, open = below it (the kinematics stage discards those and interpolates gaps up to 5 frames). The white rings and arrow are the stage 3 outputs for the same frame (head position, body position, head direction), mapped from kinematics coordinates back into the video by undoing the stage 3 rotation and scale; they include the confidence filtering, interpolation and smoothing.</p>
+      <p class="caption">Still frames from this session: the lowest-ranked frame in each low-confidence bin, the middle of the longest ear-swap runs, the largest jumps and three random reference frames. Keypoints are the raw DeepLabCut output: filled = likelihood at or above the pipeline cut-off, open = below it (the kinematics stage discards those and interpolates gaps up to 5 frames). The white rings and arrow are the stage 3 outputs for the same frame (head position, body position, head direction), mapped from kinematics coordinates back into the video by undoing the stage 3 rotation, scale and correction for perspective; they include the confidence filtering, interpolation and smoothing.</p>
       <div class="chart-block">
         <div class="chart-head"><span class="chart-title" id="vid-title">Annotated video of the whole session</span></div>
         <video id="trk-video" controls preload="metadata" aria-labelledby="vid-title"></video>
@@ -195,22 +198,22 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
     </section>
 
     <section id="model">
-      <h2>DLC model</h2>
+      <h2>DeepLabCut model</h2>
       <div id="model-callout"></div>
       <div class="two">
         <div class="chart-block">
-          <div class="chart-head"><span class="chart-title">Current champion (dlc-champion.json)</span></div>
+          <div class="chart-head"><span class="chart-title">Model in use (dlc-champion.json)</span></div>
           <dl class="kv" id="kv-champ"></dl>
         </div>
         <div class="chart-block">
-          <div class="chart-head"><span class="chart-title">Evaluation and promotion gate</span></div>
-          <dl class="kv" id="kv-eval"></dl>
+          <div class="chart-head"><span class="chart-title">Error on labelled frames left out of the training</span></div>
+          <div class="table-wrap"><table class="compact" id="eval-table"><thead><tr><th>Keypoint</th><th>Labelled points</th><th>Median error (px)</th><th>95th percentile (px)</th><th id="eval-far"></th></tr></thead><tbody></tbody></table></div>
           <p class="caption" id="eval-cap"></p>
         </div>
       </div>
       <div class="chart-block">
-        <div class="chart-head"><span class="chart-title">Promotion history (dlc-champion-history/promotions.log)</span></div>
-        <div class="table-wrap"><table class="compact" id="hist-table"><thead><tr><th>Promoted</th><th>Champion id</th><th>EC2 instance</th><th>Commit</th></tr></thead><tbody></tbody></table></div>
+        <div class="chart-head"><span class="chart-title">Models used so far (dlc-champion-history/promotions.log)</span></div>
+        <div class="table-wrap"><table class="compact" id="hist-table"><thead><tr><th>In use from</th><th>Model id</th><th>EC2 instance</th><th>Commit</th></tr></thead><tbody></tbody></table></div>
       </div>
     </section>
 
@@ -222,7 +225,7 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
         <li><strong>Ear swaps</strong>: frames where the left ear is on the opposite side of the nose-to-neck axis from where it is in most of the session. Warning above 1 %, problem above 5 %. Swaps flip the ear-based head direction by up to 180°. Because this is relative to the session's own majority, a session labelled left/right the wrong way throughout shows 0 % here; the <strong>left ear side</strong> column catches that case (fraction of frames with the left ear on the positive side of the axis; flagged when a session falls on the other side of 50 % from most sessions).</li>
         <li><strong>Ear distance and body length outliers</strong>: more than 3 robust SD (3 × 1.4826 median absolute deviations) from the session median; NaN frames count as outliers. About 0.3 % of frames exceed this by chance. Warning above 2 %, problem above 10 %.</li>
         <li><strong>Nose-to-tail order</strong>: projected onto the nose→tail-base axis, keypoints should fall in anatomical order. Warning above 5 %, problem above 15 %.</li>
-        <li><strong>Above the cut-off but off the mouse</strong>: frames in which a keypoint passes the stage 3 likelihood cut-off and is more than 100 mm from the body-centre keypoint. Stage 3 used these positions until the re-run of 2026-12-05; it now removes a keypoint more than 100 mm from the median of the frame's keypoints, so most of these frames count as missing. In the sessions read so far they are single keypoints placed on a few fixed spots at the edge of the arena. No level agreed yet.</li>
+        <li><strong>Above the cut-off but off the mouse</strong>: frames in which a keypoint passes the stage 3 likelihood cut-off and is more than 100 mm from the body-centre keypoint. Stage 3 removes a keypoint more than 100 mm from the median of the frame's keypoints, so most of these frames count as missing. With the DeepLabCut model used until 2026-12-26 these were single keypoints placed on a few fixed spots at the edge of the arena. No level agreed yet.</li>
         <li><strong>Head keypoints low</strong>: frames with at least two of nose, ears and head-midpoint below their own 25th percentile. This is relative to the session, so it is near 25 % in every session; it is not the fraction stage 3 discards (that is "Below cut-off" in the per-keypoint table).</li>
         <li><strong>Dark − light</strong>: median over keypoints of (median likelihood in dark − in light). Warning below −0.03, problem below −0.08.</li>
         <li><strong>Brightness step</strong>: median, over light switches, of the change in mean frame brightness between the 20 s after and the 20 s before the switch, signed so that positive = brighter with the lights on, relative to the session's median brightness. Comparing just either side of each switch removes the slow decline over the session. Warning above 2 %, problem above 5 % in either direction.</li>
@@ -239,7 +242,7 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
         <tr><td><span class="chip so-fail">fail</span></td><td>A problem-level check across the session (jumps on any single keypoint, ear swaps, ear distance, body length, nose-to-tail order, left-ear side, dark − light likelihood, brightness step, or a file that does not match), or a wrong crop or scale.</td></tr>
         <tr><td><span class="chip so-exclude">exclude</span></td><td>The video is not usable.</td></tr>
       </tbody></table></div>
-      <p class="caption">All checks are computed on the raw tracker output. Stage 3 removes low-likelihood points, interpolates gaps of up to 5 frames and applies a median filter before it computes head direction and position, so fewer errors reach <span class="path">kinematics.h5</span> than are counted here; what remains is checked on the movement page. Keypoints above the cut-off but off the mouse pass the likelihood cut-off; since the re-run of 2026-12-05 stage 3 removes them with a separate distance filter. That check was added on 2026-11-29 after the criteria were agreed and has no level yet.</p>
+      <p class="caption">All checks are computed on the raw DeepLabCut output. Stage 3 removes low-likelihood points, interpolates gaps of up to 5 frames and applies a median filter before it computes head direction and position, so fewer errors reach <span class="path">kinematics.h5</span> than are counted here; what remains is checked on the movement page. Keypoints above the cut-off but off the mouse pass the likelihood cut-off; stage 3 removes them with a separate distance filter. That check was added on 2026-11-29 after the criteria were agreed and has no level yet.</p>
     </section>
 
     <section id="methods">
@@ -247,7 +250,7 @@ tr.has-frame td:last-child { text-decoration: underline dotted; }
       <details>
         <summary>Code and references</summary>
         <div class="prose">
-          <p>Per-session summaries: <span class="path">hm2p.qc.tracking.summarise_tracking</span>, using the checks in <span class="path">hm2p.pose.quality</span> (jumps, ear distance and swaps, body length, anterior-posterior order). Pose files are loaded with the pipeline loader <span class="path">hm2p.kinematics.compute.load_pose_dataset</span> (movement); the champion file is chosen with <span class="path">hm2p.pose.select.select_champion_h5</span>. Light epochs come from the session's kinematics.h5. Data collection: <span class="path">scripts/make_qc_reports.py</span>; page: <span class="path">scripts/build_qc_reports_html.py</span>.</p>
+          <p>Per-session summaries: <span class="path">hm2p.qc.tracking.summarise_tracking</span>, using the checks in <span class="path">hm2p.pose.quality</span> (jumps, ear distance and swaps, body length, anterior-posterior order). Pose files are loaded with the pipeline loader <span class="path">hm2p.kinematics.compute.load_pose_dataset</span> (movement); the pose file of the model in use is chosen with <span class="path">hm2p.pose.select.select_champion_h5</span>. Light epochs come from the session's kinematics.h5. Data collection: <span class="path">scripts/make_qc_reports.py</span>; page: <span class="path">scripts/build_qc_reports_html.py</span>.</p>
           <p>Mathis A, Mamidanna P, Cury KM, et al. 2018. "DeepLabCut: markerless pose estimation of user-defined body parts with deep learning." Nature Neuroscience 21:1281–1289. doi:10.1038/s41593-018-0209-y. https://github.com/DeepLabCut/DeepLabCut</p>
           <p>Sirmpilatze N, Lo CC, Minano S, et al. movement: Python tools for analysing animal body movements. doi:10.5281/zenodo.12755724. https://github.com/neuroinformatics-unit/movement</p>
         </div>
@@ -286,9 +289,9 @@ const OFF_COLS = OFF_BP.map(b => ({ label: BPN[b], get: s => offOf(s, b), fmt: v
 ]);
 const CONS_CHECKS = [
   ["frames_match", "pose file and kinematics.h5 have different frame counts"],
-  ["dlc_nframes_match", "pose file and DLC meta file have different frame counts"],
-  ["kin_champion_ok", "kinematics.h5 was not made from the champion model"],
-  ["video_champion_ok", "labelled video was not rendered from the champion model"],
+  ["dlc_nframes_match", "pose file and DeepLabCut's own record have different frame counts"],
+  ["kin_champion_ok", "kinematics.h5 was not made from the current DeepLabCut model"],
+  ["video_champion_ok", "annotated video was not rendered from the current DeepLabCut model"],
 ];
 const COLS = [
   { key: "median_lik", label: "Median likelihood", fmt: v => QC.fmt(v, 3), title: "Median over keypoints of each keypoint's median likelihood" },
@@ -340,10 +343,10 @@ const okCol = (label, key) => ({ label, get: s => { const k = cons(s); return k 
   fmt: v => (v === 1 ? "✓" : v === 0 ? "✕" : "—"), flag: v => (v === 0 ? "bad" : null) });
 const numCol = (label, key) => ({ label, get: s => { const k = cons(s); return k ? k[key] : null; }, fmt: v => (QC.isNum(v) ? Number(v).toLocaleString() : "—") });
 const CONS_COLS = [
-  numCol("Pose file frames", "n_pose"), numCol("kinematics.h5 frames", "n_kin"), numCol("DLC meta frames", "dlc_nframes"),
-  okCol("Pose = kinematics.h5", "frames_match"), okCol("Pose = DLC meta", "dlc_nframes_match"),
-  okCol("Champion in kinematics.h5", "kin_champion_ok"), okCol("Champion in labelled video", "video_champion_ok"),
-  { label: "DLC input video (px)", get: s => { const k = cons(s); return k && k.dlc_frame_size ? k.dlc_frame_size[0] : null; },
+  numCol("Pose file frames", "n_pose"), numCol("kinematics.h5 frames", "n_kin"), numCol("DeepLabCut's record, frames", "dlc_nframes"),
+  okCol("Pose = kinematics.h5", "frames_match"), okCol("Pose = DeepLabCut's record", "dlc_nframes_match"),
+  okCol("Current model in kinematics.h5", "kin_champion_ok"), okCol("Current model in annotated video", "video_champion_ok"),
+  { label: "Input video (px)", get: s => { const k = cons(s); return k && k.dlc_frame_size ? k.dlc_frame_size[0] : null; },
     fmt: (v, s) => { const k = cons(s); return k && k.dlc_frame_size ? `${k.dlc_frame_size[0]} × ${k.dlc_frame_size[1]}` : "—"; } },
 ];
 // worst first: problem-level checks, then warning-level checks, then the largest per-keypoint jump fraction
@@ -630,22 +633,20 @@ if (QC.state.session) QC.setSession(QC.state.session);
 QC.onTheme(() => { redrawStrip(); if (QC.state.session) drawSession(QC.state.session); });
 
 (function drawModel() {
-  const c = DATA.champion || {}, m = DATA.model || {}, ev = m.eval, vd = m.verdict;
+  const c = DATA.champion || {}, m = DATA.model || {}, ho = m.heldout;
   QC.kv(document.getElementById("kv-champ"), [
-    ["champion id", c.champion_id], ["model", c.model_name], ["architecture", c.architecture], ["snapshot", c.snapshot],
-    ["training date", c.training_date], ["promoted", c.promoted_at], ["commit", c.promoted_by_git_sha], ["notes", c.notes || c.note],
+    ["model id", c.champion_id], ["model", c.model_name], ["architecture", c.architecture], ["snapshot", c.snapshot],
+    ["training date", c.training_date], ["in use from", c.promoted_at], ["commit", c.promoted_by_git_sha], ["notes", c.notes || c.note],
   ]);
   const notes = [];
-  if (!DATA.champion) notes.push(["bad", "No dlc-champion.json on S3: the pose files were chosen by name, not by a declared champion."]);
-  const ev2 = ev ? [["evaluated model", ev.champion_id], ["labelled frames", ev.n_labeled_frames], ["train fraction", ev.training_fraction],
-    ["best epoch", ev.best_epoch && `${ev.best_epoch} of ${ev.total_epochs}`],
-    ["train RMSE (px)", ev.train && QC.fmt(ev.train.rmse, 2)], ["test RMSE (px)", ev.test && QC.fmt(ev.test.rmse, 2)],
-    ["test mAP", ev.test && QC.fmt(ev.test.mAP, 1)]] : [["evaluation", "no dlc-retrain/_eval_results.json on S3"]];
-  ev2.push(["promotion gate", vd ? (vd.overall_pass ? `PASS (${vd.candidate_id} vs ${vd.baseline_id})` : `FAIL (${(vd.fail_reasons || []).join("; ")})`) : "no verdict file (dlc-retrain/models/_compare_verdict.json)"]);
-  QC.kv(document.getElementById("kv-eval"), ev2);
-  if (ev && c.champion_id && ev.champion_id !== c.champion_id)
-    notes.push(["", `The stored evaluation (dlc-retrain/_eval_results.json) is for ${ev.champion_id}, not the current champion ${c.champion_id}; no held-out evaluation of the current champion is stored on S3.`]);
-  document.getElementById("eval-cap").textContent = "RMSE: distance between predicted and manually labelled keypoints on the training and held-out labelled frames. These come from the labelled frames only; the session checks above measure the model on every frame of every session.";
+  if (!DATA.champion) notes.push(["bad", "No dlc-champion.json on S3: the pose files were chosen by name, not by a declared model."]);
+  if (!ho) notes.push(["", "No test errors are stored for the training run of this model."]);
+  document.getElementById("eval-far").textContent = `Further than ${ho ? QC.fmt(ho.far_px, 0) : 20} px`;
+  document.querySelector("#eval-table tbody").innerHTML = ((ho || {}).rows || []).map(r =>
+    `<tr><td>${r.bodypart === "all" ? "<strong>all</strong>" : QC.esc(BPN[r.bodypart] || r.bodypart)}</td><td>${r.n}</td><td>${QC.fmt(r.median, 1)}</td><td>${QC.fmt(r.p95, 1)}</td><td>${QC.pct(r.far_frac, 1)}</td></tr>`).join("")
+    || '<tr><td colspan="5" class="na">Not stored.</td></tr>';
+  document.getElementById("eval-cap").textContent = (ho ? `Distance between the predicted and the hand-labelled place, on ${ho.n_frames} labelled frames of ${ho.n_sessions} label folders that were left out of the training (${ho.n_train_frames} frames were used in it). ` : "")
+    + "These come from the labelled frames only; the session checks above look at every frame of every session.";
   document.getElementById("model-callout").innerHTML = notes.map(([k, t]) => `<p class="callout ${k}">${QC.esc(t)}</p>`).join("");
   document.querySelector("#hist-table tbody").innerHTML = (m.history || []).slice().reverse().map(h =>
     `<tr${h.champion_id === c.champion_id ? ' aria-selected="true"' : ""}><td>${QC.esc(h.promoted_at)}</td><td>${QC.esc(h.champion_id)}${h.champion_id === c.champion_id ? ' <span class="chip prim">current</span>' : ""}</td><td>${QC.esc(h.instance || "")}</td><td>${QC.esc(h.git_sha || "")}</td></tr>`).join("") ||

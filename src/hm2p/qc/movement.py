@@ -14,6 +14,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy import stats
 
+from hm2p.kinematics.movement_states import STATE_NAMES, STILL, UNKNOWN
 from hm2p.qc.common import (
     bin_reduce,
     circ_diff_deg,
@@ -137,12 +138,6 @@ def summarise_movement(d: dict[str, npt.ArrayLike], attrs: dict | None = None) -
             "frac_implausible": fnum(np.mean(finite(speed) > MAX_PLAUSIBLE_SPEED_CM_S)),
             "max": fnum(np.nanmax(speed) if np.isfinite(speed).any() else np.nan, 2),
         }
-        active = _b(d, "active", n)
-        out["active"] = {
-            "light": fnum(active[good & light].mean()) if (good & light).any() else None,
-            "dark": fnum(active[good & ~light].mean()) if (good & ~light).any() else None,
-            "threshold_cm_s": out["attrs"].get("speed_active_threshold_cm_s"),
-        }
     sh = _f(d, "speed_head_cm_s")
     sb = _f(d, "speed_body_cm_s")
     if sh is not None and sb is not None:
@@ -178,8 +173,10 @@ def summarise_movement(d: dict[str, npt.ArrayLike], attrs: dict | None = None) -
                 else None,
             }
 
-    if "active" in d:
-        out["bouts"] = bout_lengths(_b(d, "active", n), light, bad, fps)
+    if "move_state" in d:
+        state = np.asarray(d["move_state"]).ravel().astype(np.int64)
+        out["states"] = state_shares(state, light, good)
+        out["bouts"] = bout_lengths(state != STILL, light, bad | (state == UNKNOWN), fps)
     out["raw_vs_filtered"] = _raw_vs_filtered(d, good)
     out["head_body"] = _head_body(d, t, good)
     out["occupancy"] = _occupancy(d, good)
@@ -487,8 +484,10 @@ def overview_row(s: dict) -> dict:
         "ahv_implausible": (s.get("ahv") or {}).get("frac_implausible"),
         "hd_nose_neck_mad": (agr.get("hd_nose_neck") or {}).get("median_abs"),
         "hd_nose_neck_gt45": (agr.get("hd_nose_neck") or {}).get("frac_gt45"),
-        "active_light": (s.get("active") or {}).get("light"),
-        "active_dark": (s.get("active") or {}).get("dark"),
+        **{
+            name: ((s.get("states") or {}).get("all") or {}).get(name)
+            for name in STATE_NAMES.values()
+        },
         "head_far_frac": (s.get("head_body") or {}).get("head_far_frac"),
         "axis_frame": ((s.get("head_body") or {}).get("body_axis") or {}).get("frame"),
         "axis_offset_deg": ((s.get("head_body") or {}).get("body_axis") or {}).get("offset_deg"),
@@ -501,32 +500,51 @@ def overview_row(s: dict) -> dict:
     }
 
 
+def state_shares(
+    state: npt.ArrayLike, light: npt.ArrayLike, good: npt.ArrayLike
+) -> dict[str, dict[str, float | None]]:
+    """Share of the *good* frames in each movement state: all, lights on, lights off.
+
+    *state* is ``move_state`` of ``kinematics.h5`` (``hm2p.kinematics.movement_states``).
+    """
+    s = np.asarray(state).ravel()
+    lt = np.asarray(light, dtype=bool).ravel()
+    g = np.asarray(good, dtype=bool).ravel()
+    return {
+        name: {
+            label: fnum(np.mean(s[sel] == code)) if sel.any() else None
+            for code, label in STATE_NAMES.items()
+        }
+        for name, sel in (("all", g), ("light", g & lt), ("dark", g & ~lt))
+    }
+
+
 def bout_lengths(
-    active: npt.ArrayLike,
+    moving: npt.ArrayLike,
     light: npt.ArrayLike,
     bad: npt.ArrayLike,
     fps: float,
 ) -> dict:
-    """Durations of active and inactive bouts, lights on vs off.
+    """Durations of moving and still bouts, lights on vs off.
 
-    A bout is a maximal run of frames with the same ``active`` state and the
-    same light state, outside ``bad_behav``. Bouts that touch a light switch,
-    a ``bad_behav`` interval or the start or end of the session are censored
+    A bout is a maximal run of frames that are all *moving* or all not, in the
+    same light state and outside *bad*. Bouts that touch a light switch,
+    a *bad* interval or the start or end of the session are censored
     (their true length is unknown) and are counted but left out of the
     distributions.
 
-    Returns ``{"active"|"inactive": {"light"|"dark": {"hist", "median_s",
+    Returns ``{"moving"|"still": {"light"|"dark": {"hist", "median_s",
     "n", "n_censored"}}}`` with histograms over log10(duration in s).
     """
-    a = np.asarray(active, dtype=bool).ravel()
+    a = np.asarray(moving, dtype=bool).ravel()
     lt = np.asarray(light, dtype=bool).ravel()
     bd = np.asarray(bad, dtype=bool).ravel()
     n = a.size
     if lt.size != n or bd.size != n:
-        raise ValueError("active, light and bad must have the same length")
+        raise ValueError("moving, light and bad must have the same length")
     if fps <= 0:
         raise ValueError("fps must be > 0")
-    # state code per frame: -1 bad, else 2 * light + active
+    # state code per frame: -1 bad, else 2 * light + moving
     code = np.where(bd, -1, 2 * lt.astype(np.int64) + a.astype(np.int64))
     vals, starts, lengths = run_lengths(code)
     prev = np.concatenate([[-2], vals[:-1]])  # -2 = session edge
@@ -539,7 +557,7 @@ def bout_lengths(
     ok = clean(vals, prev) & clean(vals, nxt)
     lo, hi = BOUT_LOG_RANGE
     out: dict = {"log10_range": [lo, hi], "fps": fnum(fps, 3)}
-    for act_name, act in (("active", 1), ("inactive", 0)):
+    for act_name, act in (("moving", 1), ("still", 0)):
         out[act_name] = {}
         for light_name, lv in (("light", 1), ("dark", 0)):
             sel = vals == 2 * lv + act

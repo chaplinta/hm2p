@@ -13,7 +13,7 @@ from scipy.stats import wilcoxon
 
 warnings.filterwarnings("ignore")
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[2])) + "/"
-F = R + "results/main-findings-2026-12-28/"
+F = R + "results/main-findings/"
 o = {}
 
 

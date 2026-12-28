@@ -9,16 +9,23 @@ removes as off the animal (cross), the stage 3 head position and head
 direction, and a strip with the whole session. See
 ``hm2p.qc.tracking_video`` and ``docs/qc-reports.md``.
 
-All inputs are read from a local mirror of the derivatives bucket; nothing is
+All inputs are read from local copies of the two buckets; nothing is
 downloaded and nothing is uploaded:
 
-    pose/<sub>/<ses>/*snapshot_best-*.h5        champion pose file
-    pose/<sub>/<ses>/*_meta.pickle              size of the video DLC ran on
-    kinematics/<sub>/<ses>/kinematics.h5        stage 3 outputs, light, bad_behav
-    pose/<sub>/<ses>/labelled_pipeline_30fps.mp4   background video (default)
+    <mirror>/dlc-champion.json                      the current DeepLabCut model
+    <mirror>/pose/<sub>/<ses>/*_snapshot_best-*.h5  pose file of that model
+    <mirror>/kinematics/<sub>/<ses>/kinematics.h5   stage 3 outputs, light, bad_behav
+    <raw>/rawdata/<sub>/<ses>/behav/*overhead.camera-cropped.mp4   the video
 
-The default background is the 416 x 304 labelled video, upscaled. Pass
-``--video`` with the video DLC ran on (one session) for a sharp background.
+The video is the one DeepLabCut's input was made from, resampled to its frame
+rate in the same way. It is shown without stretching. The labelled videos in
+``pose/`` are not used: they have the points of the model they were rendered
+with drawn in. A session is refused when its ``kinematics.h5`` was made with
+another model than the pose file, or when the number of video frames is not
+that of the pose file.
+
+Beside each video goes ``tracking-<exp_id>.provenance.json`` with the model id
+and the counts; the tracking page compares that id with the current model.
 
 ``--kinematics`` reads the stage 3 outputs of a single session from another
 file, e.g. a trial run that has not been uploaded.
@@ -32,9 +39,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import logging
 import os
-import pickle
 import subprocess
 import sys
 from pathlib import Path
@@ -50,8 +57,8 @@ from hm2p.qc import tracking_video as tv  # noqa: E402
 log = logging.getLogger(__name__)
 
 OUT_W, OUT_H, HUD_H = 832, 608, 96
-BACKGROUND = "labelled_pipeline_30fps.mp4"
 DEFAULT_MIRROR = REPO / "data" / "s3" / "hm2p-derivatives"
+DEFAULT_RAW = REPO / "data" / "s3" / "hm2p-rawdata"
 DEFAULT_OUT = REPO / "results" / "qc" / "videos"
 
 
@@ -66,6 +73,31 @@ def video_path(out_dir: Path, exp_id: str) -> Path:
     return out_dir / f"tracking-{exp_id}.mp4"
 
 
+def provenance_path(video: Path) -> Path:
+    """Where the record of one video is written."""
+    return video.with_suffix(".provenance.json")
+
+
+def background_video(raw: Path, exp_id: str) -> Path:
+    """The cropped overhead video of one session in the local raw-data folder."""
+    sub, ses = session_dirs(exp_id)
+    folder = raw / "rawdata" / sub / ses / "behav"
+    hits = sorted(folder.glob("*overhead.camera-cropped.mp4"))
+    if not hits:
+        raise FileNotFoundError(f"no cropped overhead video in {folder}")
+    return hits[0]
+
+
+def champion_pose_file(mirror: Path, exp_id: str) -> tuple[Path, str]:
+    """Pose file of the current DeepLabCut model for one session, and the model id."""
+    from hm2p.pose.select import select_champion_h5
+
+    sub, ses = session_dirs(exp_id)
+    champion_id = json.loads((mirror / "dlc-champion.json").read_text())["champion_id"]
+    files = [str(p) for p in sorted((mirror / "pose" / sub / ses).glob("*.h5"))]
+    return Path(select_champion_h5(files, champion_id)), champion_id
+
+
 def load_session(mirror: Path, exp_id: str, kinematics: Path | None = None) -> dict[str, Any]:
     """Everything the renderer needs for one session, from the local mirror.
 
@@ -76,12 +108,12 @@ def load_session(mirror: Path, exp_id: str, kinematics: Path | None = None) -> d
     """
     import h5py
 
+    import hm2p.qc.frames as qfr
     import hm2p.qc.tracking as qtrk
     from hm2p.kinematics.compute import load_pose_dataset
 
     sub, ses = session_dirs(exp_id)
-    pdir = mirror / "pose" / sub / ses
-    h5 = sorted(pdir.glob("*snapshot_best-*.h5"))[-1]
+    h5, champion_id = champion_pose_file(mirror, exp_id)
     ds = load_pose_dataset(h5, "dlc")
     # stage 3 rotates about the mean of all keypoint positions
     centre_px = (
@@ -90,10 +122,15 @@ def load_session(mirror: Path, exp_id: str, kinematics: Path | None = None) -> d
     )
     kp = qtrk.normalise_names(qtrk.keypoints_from_dataset(ds))
     parts = [b for b in qtrk.BODYPARTS if b in kp]
-    with open(next(pdir.glob("*_meta.pickle")), "rb") as fh:
-        src_w, src_h = pickle.load(fh)["data"]["frame_dimensions"]  # noqa: S301 - local DLC file
     kin_path = kinematics or mirror / "kinematics" / sub / ses / "kinematics.h5"
+    meta = REPO / "metadata" / "video_meta" / f"{sub}_{ses}_meta.txt"
     with h5py.File(kin_path, "r") as k:
+        camera = qfr.camera_view(meta, dict(k.attrs)) if meta.exists() else None
+        kin_champion = k.attrs.get("dlc_champion_id")
+        if isinstance(kin_champion, bytes):
+            kin_champion = kin_champion.decode()
+        if kin_champion != champion_id:
+            raise ValueError(f"kinematics.h5 is of {kin_champion}, the pose file of {champion_id}")
         scale = float(k.attrs["scale_mm_per_px"])
         orient = float(k.attrs.get("orientation_deg", 0.0) or 0.0)
         cutoff = float(k.attrs.get("confidence_threshold", qtrk.POSE_CUTOFF))
@@ -117,21 +154,22 @@ def load_session(mirror: Path, exp_id: str, kinematics: Path | None = None) -> d
     del ds
     return {
         "exp_id": exp_id,
+        "champion_id": champion_id,
+        "pose_file": h5.name,
         "kp": kp,
         "parts": parts,
         "states": tv.keypoint_states(kp, parts, masks, cutoff, removed),
         "max_dist_mm": max_dist_mm,
-        "src_size": (int(src_w), int(src_h)),
         "scale": scale,
         "orient": orient,
         "centre_px": centre_px,
+        "camera": camera,
         "light": kin["light_on"].astype(bool),
         "bad": kin["bad_behav"].astype(bool),
         "x_head_mm": kin["x_head_mm"],
         "y_head_mm": kin["y_head_mm"],
         "hd_deg": kin["hd_deg"],
         "reasons": reasons,
-        "background": pdir / BACKGROUND,
     }
 
 
@@ -237,21 +275,16 @@ def draw_hud(
 
 
 def render(
-    session: dict[str, Any], out: Path, video: Path | None = None, max_frames: int | None = None
+    session: dict[str, Any], out: Path, video: Path, max_frames: int | None = None
 ) -> dict[str, Any]:  # pragma: no cover - video I/O
     """Render one session to *out*; returns frame, off-mouse and removed counts."""
-    import cv2
-
     import hm2p.qc.frames as qfr
 
     parts, states, kp = session["parts"], session["states"], session["kp"]
-    cap = cv2.VideoCapture(str(video or session["background"]))
-    if not cap.isOpened():
-        raise FileNotFoundError(str(video or session["background"]))
     n_pose = len(kp[parts[0]]["x"])
-    n = min(n_pose, int(cap.get(cv2.CAP_PROP_FRAME_COUNT)), max_frames or n_pose)
-    fps = 30.0
-    sx, sy = OUT_W / session["src_size"][0], OUT_H / session["src_size"][1]
+    n = min(n_pose, max_frames or n_pose)
+    fps = qfr.POSE_VIDEO_FPS
+    zoom, x0, y0, w, h = qfr.fit_inside(qfr.video_size(video), (OUT_W, OUT_H))
     any_off = np.zeros(n, dtype=bool)
     any_removed = np.zeros(n, dtype=bool)
     for b in parts:
@@ -271,13 +304,17 @@ def render(
         not_reported=hd_r[:n] != 0,
     )
     cols = tv.frame_column(n, OUT_W)
-    px = {b: (np.asarray(kp[b]["x"]) * sx, np.asarray(kp[b]["y"]) * sy) for b in parts}
+    px = {
+        b: (np.asarray(kp[b]["x"]) * zoom + x0, np.asarray(kp[b]["y"]) * zoom + y0) for b in parts
+    }
     hx, hy = qfr.mm_to_video_px(
         session["x_head_mm"],
         session["y_head_mm"],
         session["scale"],
         session["orient"],
         session["centre_px"],
+        session["camera"],
+        qfr.HEAD_HEIGHT_MM,
     )
     vx, vy = qfr.hd_to_video_vector(session["hd_deg"], session["orient"])
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -315,12 +352,15 @@ def render(
     )
     assert ff.stdin is not None
     done = 0
-    for i in range(n):
-        ok, frame = cap.read()
-        if not ok:
-            break
+    n_video = 0
+    for i, frame in enumerate(qfr.resampled_frames(video, fps, size=(w, h), colour=True)):
+        n_video = i + 1
+        if i >= n:
+            if max_frames:
+                break
+            continue  # count the frames of the video
         img = np.zeros((OUT_H + HUD_H, OUT_W, 3), dtype=np.uint8)
-        img[:OUT_H] = cv2.resize(frame, (OUT_W, OUT_H), interpolation=cv2.INTER_CUBIC)
+        img[y0 : y0 + h, x0 : x0 + w] = frame
         st = {b: int(states[b][i]) for b in parts}
         pts = {
             b: (int(round(px[b][0][i])), int(round(px[b][1][i])))
@@ -329,7 +369,7 @@ def render(
         }
         head = hd = None
         if np.isfinite(hx[i]) and np.isfinite(hy[i]):
-            head = (int(round(hx[i] * sx)), int(round(hy[i] * sy)))
+            head = (int(round(hx[i] * zoom + x0)), int(round(hy[i] * zoom + y0)))
             if np.isfinite(vx[i]) and np.isfinite(vy[i]):
                 hd = (float(vx[i]), float(vy[i]))
         draw_overlay(img[:OUT_H], pts, st, head, hd)
@@ -347,11 +387,16 @@ def render(
         done += 1
     ff.stdin.close()
     rc = ff.wait()
-    cap.release()
     if rc != 0:
         raise RuntimeError(f"ffmpeg exited with code {rc}")
+    if not max_frames and n_video != n_pose:
+        partial.unlink()
+        raise ValueError(f"the video has {n_video} frames at {fps} fps, the pose file {n_pose}")
     os.replace(partial, out)
     return {
+        "dlc_champion_id": session["champion_id"],
+        "pose_file": session["pose_file"],
+        "video": video.name,
         "frames": done,
         "off_frames": int(any_off[:done].sum()),
         "removed_frames": int(any_removed[:done].sum()),
@@ -376,8 +421,13 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - file and v
         default=Path(os.environ.get("HM2P_DERIVATIVES_MIRROR", DEFAULT_MIRROR)),
         help="local mirror of the derivatives bucket",
     )
+    ap.add_argument(
+        "--raw-root",
+        type=Path,
+        default=Path(os.environ.get("HM2P_RAWDATA_MIRROR", DEFAULT_RAW)),
+        help="local copy of the raw-data bucket (cropped overhead videos)",
+    )
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
-    ap.add_argument("--video", type=Path, help="background video for a single --session")
     ap.add_argument(
         "--kinematics", type=Path, help="kinematics.h5 to use for a single --session (trial runs)"
     )
@@ -386,8 +436,8 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - file and v
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     ids = all_sessions() if a.all else a.session
-    if (a.video or a.kinematics) and len(ids) != 1:
-        ap.error("--video and --kinematics need exactly one --session")
+    if a.kinematics and len(ids) != 1:
+        ap.error("--kinematics needs exactly one --session")
     failed = 0
     for exp_id in ids:
         out = video_path(a.out_dir, exp_id)
@@ -396,7 +446,8 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - file and v
             continue
         try:
             session = load_session(a.mirror, exp_id, a.kinematics)
-            res = render(session, out, a.video, a.max_frames)
+            res = render(session, out, background_video(a.raw_root, exp_id), a.max_frames)
+            provenance_path(out).write_text(json.dumps(res, indent=1) + "\n")
             log.info("%s: %d frames, %d with a kept keypoint off the mouse, "
                      "%d with a keypoint removed by stage 3, %.0f MB",
                      out.name, res["frames"], res["off_frames"], res["removed_frames"],

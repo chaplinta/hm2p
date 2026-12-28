@@ -42,7 +42,7 @@ for r in csv.DictReader(open(R + "metadata/experiments.csv", newline="")):
         d["rate"] = np.nanmean(h["spikes/hd/all/tuning_curves"][:], axis=1)
     rows.append(pd.DataFrame(d))
 t = pd.concat(rows)
-t.to_csv(R + "results/main-findings-2026-12-28/tuning/pvalues.csv", index=False)
+t.to_csv(R + "results/main-findings/tuning/pvalues.csv", index=False)
 live = t[(t.rate > 0)]
 print(live.groupby("kind").size().to_dict())
 cols = [c for c in t.columns if c.split("_")[0] in ("spikes", "events", "dff")]

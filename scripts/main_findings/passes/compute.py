@@ -23,7 +23,7 @@ from hm2p.analysis.cells import counted_cells
 from hm2p.maze.route_measures import analyse_session
 
 ROOT = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
-OUT = f"{ROOT}/results/main-findings-2026-12-28/passes"
+OUT = f"{ROOT}/results/main-findings/passes"
 KIN_KEYS = (
     "frame_times",
     "x_head_mm",
@@ -128,7 +128,7 @@ for r in sheet:
         kin = {k: f[k][:] for k in KIN_KEYS}
     s = analyse_session(kin)
     with h5py.File(
-        f"{ROOT}/results/main-findings-2026-12-28/sync/sub-{animal}/{ses}/sync.h5"
+        f"{ROOT}/results/main-findings/sync/sub-{animal}/{ses}/sync.h5"
     ) as f:
         ft = f["frame_times"][:].astype(float)
         fps = float(f.attrs["fps_imaging"])

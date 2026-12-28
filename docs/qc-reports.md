@@ -7,7 +7,7 @@ pages link to each other and must stay in the same folder (`docs/qc/`).
 
 | Page | Stage checked | Input on S3 (`hm2p-derivatives`) |
 | --- | --- | --- |
-| `qc-tracking.html` | 2b pose tracking | champion DLC `.h5` in `pose/{sub}/{ses}/` |
+| `qc-tracking.html` | 2b pose tracking | DeepLabCut `.h5` of the model in use (`dlc-champion.json`) in `pose/{sub}/{ses}/` |
 | `qc-movement.html` | 3 kinematics | `kinematics/{sub}/{ses}/kinematics.h5` |
 | `qc-behaviour.html` | none: route through the maze, from the stage 3 output | `kinematics/{sub}/{ses}/kinematics.h5`, `metadata/experiments.csv` |
 | `qc-syllables.html` | 3b keypoint-MoSeq | `kinematics/{sub}/{ses}/syllables.npz` (+ provenance, `kinematics/kpms_model/`) |
@@ -37,7 +37,11 @@ report data go to `results/qc/data/{report}.json`.
 `--local-root DIR` (or `HM2P_DERIVATIVES_MIRROR`) points at a local mirror of
 the derivatives bucket with the same keys; an object found there is read from
 disk and not fetched from S3. With `--offline`, S3 is not contacted at all and
-an object missing from the mirror counts as absent.
+an object missing from the mirror counts as absent. `--raw-root DIR` (or
+`HM2P_RAWDATA_MIRROR`) does the same for the raw-data bucket; it is read for
+the cropped overhead videos (`rawdata/{sub}/{ses}/behav/*.camera-cropped.mp4`)
+behind the frame viewer of the tracking page and the clips of the syllables
+page.
 
 `build_qc_reports_html.py` reads `metadata/qc_signoff.csv` each time it runs
 and embeds the rows of the page's stage, so recording a sign-off needs a
@@ -77,7 +81,7 @@ problem level (agreed 2026-12-02).
 
 ### Tracking
 
-Raw tracker output before filtering. DLC 3 (PyTorch) likelihoods are not
+Raw DeepLabCut output before filtering. DLC 3 (PyTorch) likelihoods are not
 calibrated probabilities (typically 0.1–0.5 for correct detections), so no
 fixed likelihood cut-off is used to score a session. The page shows per-keypoint
 likelihood distributions with the 25th percentile (the kinematics stage's
@@ -105,9 +109,10 @@ Also on the page:
 - **Jumps per keypoint.** A second cross-session table with the jump fraction
   of each of the eight keypoints, each scored against the same levels.
 - **Files that go with the pose file.** Frame counts of the pose file,
-  `kinematics.h5` and the DLC meta file; whether the champion id stored in
-  `kinematics.h5` and in the provenance file of `labelled_30fps.mp4` equals the
-  current champion; the pixel size of the video DLC ran on. A mismatch counts
+  `kinematics.h5` and the DLC meta file; whether the model id stored in
+  `kinematics.h5` and in the file beside the annotated video
+  (`results/qc/videos/tracking-<exp_id>.provenance.json`) equals the model in use; the
+  pixel size of the video DLC ran on. A mismatch counts
   as a check at problem level.
 - **Frame viewer.** Per session about 15 still frames: the lowest-ranked frame
   in each of the eight low-confidence 10 s bins, the middle of the two longest
@@ -116,14 +121,15 @@ Also on the page:
   1 s apart (`hm2p.qc.frames.select_review_frames`). The frames are taken from
   the raw overhead video resampled with `ffmpeg -i … -r 30` (constant frame
   rate), which is how `scripts/run_dlc_retrain.py` made the DLC input; they are
-  used only when the resampled frame count equals the pose file's (it did for
-  both sessions checked), otherwise `labelled_30fps.mp4` is used and the page
-  says so (that video already has the DLC points drawn in). The page draws the
+  used only when the resampled frame count equals the pose file's; otherwise the
+  session has no still frames and the page says so. The page draws the
   raw keypoints over the frame (filled at likelihood ≥ the pipeline cut-off,
   0.5 from `kinematics.h5` attrs, open below), the skeleton, and the stage 3
   head and body position and head direction mapped back into video pixels by
-  undoing the stage 3 scale and orientation rotation (rotation centre = mean of
-  all raw keypoint positions, as in `apply_orientation_rotation`). Clicking a
+  undoing the stage 3 scale, orientation rotation (rotation centre = mean of
+  all raw keypoint positions, as in `apply_orientation_rotation`) and
+  perspective correction (`hm2p.kinematics.perspective.undo_perspective`).
+  Clicking a
   row of the low-confidence table opens its frame. Frames are a lazily loaded
   asset, `results/qc/assets/tracking/frames-<sub>_<ses>.json` (grey JPEG,
   quality 70, full 832 × 608 resolution; ~1 MB per session). Collecting them
@@ -133,11 +139,12 @@ Also on the page:
   over all keypoints) in 2 s bins, log scale, with the jump threshold.
 - **Video brightness.** Mean frame brightness at 1 Hz with the DAQ light
   epochs.
-- **DLC model.** `dlc-champion.json`, the promotion log
-  (`dlc-champion-history/promotions.log`), the stored evaluation
-  (`dlc-retrain/_eval_results.json`; flagged when it describes a different model
-  than the current champion) and the promotion-gate verdict if present
-  (`dlc-retrain/models/_compare_verdict.json`).
+- **DLC model.** `dlc-champion.json`, the list of the models used so far
+  (`dlc-champion-history/promotions.log`), and the error on labelled frames
+  that were left out of the training, per keypoint: number of points, median,
+  95th percentile, and the share further than 20 px from the labelled place
+  (`hm2p.qc.tracking.heldout_errors`, from `models/_per_bodypart_eval.json` of
+  the training run named in `dlc-champion.json`).
 
 #### Annotated tracking videos
 
@@ -164,10 +171,16 @@ is then no longer counted as "kept but off the mouse". `--kinematics` reads
 the stage 3 outputs of one session from another file, for a trial run that
 has not been uploaded.
 
-Inputs are read from the local mirror of the derivatives bucket only. The
-default background is `labelled_pipeline_30fps.mp4` (416 x 304, upscaled; it
-carries the thin skeleton of the earlier rendering). `--video` takes the video
-DLC ran on for one session, for a sharp background.
+The pose file and `kinematics.h5` are read from a local mirror of the
+derivatives bucket (`--mirror`) and the background from a local copy of the
+cropped overhead video (`--raw-root`), resampled with `ffmpeg -r 30` as it was
+for DeepLabCut, so frame *n* of the annotated video is frame *n* of the pose
+file. Until 2026-12-27 the background was `labelled_pipeline_30fps.mp4`
+(416 x 304, with the points of the earlier rendering drawn in). The head
+position is drawn where it is in the image, that is with the perspective
+correction of stage 3 undone. Beside each video a `.provenance.json` file records
+the model id, the frame counts and the counts of drawn errors. A session takes
+4 to 5 min with three running side by side on the Mac.
 
 ### Movement metrics
 
@@ -176,8 +189,10 @@ after filtering (warning > 2 %, problem > 10 %), agreement of the separate
 head-direction estimators stored in `kinematics.h5` with the ear-based estimate
 (nose-neck median |Δ| warning > 20°, problem > 40°), implausible speed
 (> 100 cm/s) and AHV (> 1500 °/s), head vs body speed, filtered vs raw maze
-position, occupancy, and whether the session was computed with the current DLC
-champion. A two-minute excerpt around a light switch shows the traces.
+position, occupancy, and whether the session was computed with the DeepLabCut
+model in use. Since 2026-12-28 also the share of time in each movement state
+(still, on the spot, travelling, unknown; `move_state` in `kinematics.h5`) and
+the number of state changes. A two-minute excerpt around a light switch shows the traces.
 `bad_behav` intervals are drawn as red bars on the session timeline and the
 excerpt.
 
@@ -519,22 +534,17 @@ keypoint-MoSeq (Weinreb et al. 2024):
   syllable's median duration. A bout is skipped if its clip overlaps
   `bad_behav` frames or if neck, tail base or body centre have DLC likelihood
   < 0.5 in more than 10 % of its frames. Clips run from 10 frames before onset
-  to 10 after offset (at most 75 frames), are cut from
-  `pose/{sub}/{ses}/labelled_30fps.mp4`, cropped to a 180 mm square around
+  to 10 after offset (at most 75 frames), are cut from the cropped overhead
+  video DLC ran on (`*overhead.camera-cropped.mp4`, resampled with
+  `ffmpeg -r 30`; no keypoints drawn in), cropped to a 180 mm square around
   `mouse_center` and rotated so tail base → neck at onset points up (fixed for
-  the clip), and tiled 3 × 3 at 120 px. An orange border marks the bout.
-  The labelled video is the cropped camera video resized to 416 × 304, not
-  always by the same factor on both axes, so pose pixels are scaled with the
-  frame size read from the header of the rawdata
-  `*overhead.camera-cropped.mp4` (the video DLC ran on). The `[crop]` size in
-  `metadata/video_meta/` is not used: in the 2022-10/11 sessions its width and
-  height are swapped relative to the video (e.g. 640 × 832 for an 832 × 640
-  video), which put the mouse off-centre or outside the tile. A session whose
-  pose coordinates do not fit inside that frame size gets no clips.
+  the clip), and tiled 3 × 3 at 120 px. An orange border marks the bout. A
+  session whose pose coordinates do not fit inside the frame size of the video
+  gets no clips.
   Each grid is an H.264 mp4, base64 in
   `results/qc/assets/syllables/syl_<id>.json` (loaded lazily by the page;
   about 60–120 kB each).
-- *Average trajectory*: champion DLC keypoints (likelihood < 0.5 removed, gaps
+- *Average trajectory*: DeepLabCut keypoints of the model in use (likelihood < 0.5 removed, gaps
   ≤ 5 frames interpolated, 5-frame rolling median, via `movement`) in the
   egocentric frame of each bout onset, in mm, averaged over all usable bouts,
   frames −5 to +30. The egocentric frame uses camera-pixel keypoints, not the
@@ -550,7 +560,7 @@ keypoint-MoSeq (Weinreb et al. 2024):
 Per-session inputs are cached in `results/qc/cache/syllables_media/`
 (`<exp_id>.json` + `.npz`); grid movies are re-rendered only when the bout
 selection changes (or with `--refresh`). The video is read sequentially rather
-than by seeking: seeking was very slow in some of the labelled videos.
+than by seeking.
 Options: `--no-syllable-media`, `--no-syllable-clips`, `--tmp-dir` (where the
 video and tile clips are written while rendering).
 
@@ -623,7 +633,7 @@ status.
 | Bad frames | `ops["badframes"]`, frames Suite2p excluded from detection | > 1 % / > 5 % |
 | Low-correlation frames | `ops["corrXY"]` below half the session median | > 5 % / > 10 % |
 | Shift, large shifts, drift, largest step | rigid offset relative to the session median; fraction above 10 px; distance between median offsets of 60 s blocks (any two, and consecutive) | shown, no level |
-| Raw F change | median over soma and dendrite ROIs of raw F in the last 10 % of frames relative to the first 10 % | < −30 % / < −40 % |
+| Raw F change | median over soma and dendrite ROIs of raw F, less the detector offset (`dark_level` in `ca.h5`), in the last 10 % of frames relative to the first 10 % | < −30 % / < −40 % |
 | Overlapping pairs | soma or dendrite ROI pairs sharing more than half of the smaller ROI's pixels | ≥ 1 / — |
 
 The levels were agreed on 2026-11-29. Suite2p wrote no z-position
@@ -1392,8 +1402,8 @@ soma).
 
 ## Corrections to stages 4 and 6 (2026-12-26)
 
-Code changes from the review of 2026-12-24. The stored files are from before them
-until the stages are run again.
+Code changes from the review of 2026-12-24. The stored files have them since the
+stages were run again on 2026-12-27.
 
 ### Stage 4
 
@@ -1480,6 +1490,47 @@ are computed at once with a Fourier transform, and a recording takes about one m
 on one core instead of about an hour. A session
 whose synchronisation failed gets a file with the reason instead of results.
 
+## Pages rebuilt after the DeepLabCut retraining (2026-12-28)
+
+DeepLabCut was retrained with location refinement on and run on all 26
+recordings on 2026-12-27 (`docs/dlc-retraining.md`), and stages 3, 3b, 4, 5 and
+6 were run again. All eight pages were collected from those files and every
+summary was rewritten. The annotated videos were rendered again from the clean
+overhead video. The videos of 2026-12-02 are kept beside the new ones on the
+machine that has them (`results/qc/videos-before-retraining/`, not in git).
+
+What differs from the pages before:
+
+| Page | Before | Now |
+| --- | --- | --- |
+| Tracking: sessions with a check at problem level | 7 | 0 |
+| Tracking: keypoint above the cut-off but off the mouse, highest session | 25.9 % of frames | 0.19 % |
+| Tracking: worst keypoint of any session, jumps | 5.3 % of frames | 0.37 % |
+| Movement: head direction missing, median over sessions | 3.2 % of frames | 0.16 % |
+| Sync: sessions with stored status `OK` | 0 | 25 |
+| Syllables: median bout, range over sessions | 167 to 533 ms | 600 to 1000 ms |
+| Syllables: single-frame bouts, highest session | 18 % | 4 % |
+
+Points that came up while the pages were read:
+
+- **Dim ROIs.** The CASCADE rate of an ROI rises as its brightness above the
+  detector offset falls: a median of 0.22 Hz in soma above 50 counts and 0.47 Hz
+  below 5. Five soma and 17 dendrites that count in the analysis are below 5
+  counts, in five sessions (eight of them in 20221003_14_36_54). Nothing is
+  excluded for it.
+- **Bursts without an event.** The events page now describes the transients
+  that the analyses use (`docs/calcium-transients.md`); before, it described the
+  percentile detector. 39 % of the CASCADE bursts in soma lie outside every
+  event. They are small.
+- **Raw F change.** It is now taken above the detector offset, so the fall is
+  larger than on the earlier page: twelve sessions fall by more than 40 %. In
+  20221010_11_43_35 the ROIs are so close to the offset that the value (−79 %)
+  is not reliable.
+- **Tracking warnings.** Ear distance, body length and nose-to-tail order
+  compare a frame with the session's median posture. In 77 of 80 flagged frames
+  looked at (eight in each of the ten sessions at warning level) the keypoints
+  are on the right body parts.
+
 ## Sign-off sheet
 
 `metadata/qc_signoff.csv` records the outcome of the manual check of each
@@ -1554,7 +1605,7 @@ and `tail_base`.
 The status is set by the person who looked at the session; the levels are a
 guide to where to look, not an automatic verdict.
 
-The checks are computed on the raw tracker output. Stage 3 removes
+The checks are computed on the raw DeepLabCut output. Stage 3 removes
 low-likelihood points, interpolates short gaps and applies a median filter
 before it computes head direction and position, so fewer jumps reach
 `kinematics.h5` than are counted here. What remains is checked at the

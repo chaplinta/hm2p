@@ -10,7 +10,7 @@ import h5py
 import numpy as np
 
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
-F = R + "results/main-findings-2026-12-28/"
+F = R + "results/main-findings/"
 G = np.round(np.arange(-20, 40.01, 0.5), 2)
 AN = {
     r["animal_id"]: r["celltype"]

@@ -515,6 +515,8 @@ def test_local_mirror_is_read_before_s3(monkeypatch, tmp_path):
     assert mqr.get_bytes("pose/sub-a/x.h5") == b"abc"
     assert mqr.get_json("top.json") == {"a": 1}
     assert mqr.get_bytes("pose/sub-a/missing.h5") is None  # offline: absent, no S3 call
+    assert mqr.get_large_bytes("pose/sub-a/x.h5") == b"abc"
+    assert mqr.get_large_bytes("pose/sub-a/missing.h5") is None
     assert mqr.list_keys("pose/") == ["pose/sub-a/x.h5"]
     assert mqr.list_keys("nothing/") == []
 
@@ -536,21 +538,27 @@ def test_local_mirror_falls_back_to_s3_when_not_offline(monkeypatch, tmp_path):
     assert mqr.local_path("anything") is None
 
 
-def test_tracking_consistency_reads_kinematics_provenance_and_dlc_meta(fake_s3, monkeypatch):
+def test_tracking_consistency_reads_kinematics_provenance_and_dlc_meta(
+    fake_s3, monkeypatch, tmp_path
+):
     import pickle
 
     sub, ses = fake_s3
     pose_key = f"pose/{sub}/{ses}/video_snapshot_best-1.h5"
     extra = {
-        f"pose/{sub}/{ses}/labelled_30fps.provenance.json": json.dumps(
-            {"dlc_champion_id": "dlc-x-snap1"}
-        ).encode(),
         f"pose/{sub}/{ses}/video_snapshot_best-1_meta.pickle": pickle.dumps(
             {"data": {"frame_dimensions": (896, 640), "nframes": 3000}}
         ),
     }
     base = mqr.get_bytes
     monkeypatch.setattr(mqr, "get_bytes", lambda key, retries=4: extra.get(key, base(key)))
+    # the record beside the annotated video of the session
+    monkeypatch.setattr(mqr, "OUT_DIR", tmp_path)
+    monkeypatch.setattr(mqr, "session_row", lambda a, b: {"exp_id": "e1"} if a == sub else {})
+    (tmp_path / "videos").mkdir()
+    (tmp_path / "videos" / "tracking-e1.provenance.json").write_text(
+        json.dumps({"dlc_champion_id": "dlc-x-snap1"})
+    )
     ctx = mqr.Ctx(sub, ses, {"champion_id": "dlc-x-snap1"})
     c = mqr.tracking_consistency(ctx, pose_key, 3000)
     assert c["n_kin"] == 3000 and c["frames_match"] is True and c["dlc_nframes_match"] is True

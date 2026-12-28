@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -20,6 +21,85 @@ def test_session_dirs_and_video_path():
     assert rtv.session_dirs("20220804_11_21_59_1117646") == ("sub-1117646", "ses-20220804T112159")
     p = rtv.video_path(Path("/x"), "20220804_11_21_59_1117646")
     assert p == Path("/x/tracking-20220804_11_21_59_1117646.mp4")
+
+
+def test_provenance_path_is_beside_the_video():
+    assert rtv.provenance_path(Path("/x/tracking-e.mp4")) == Path("/x/tracking-e.provenance.json")
+
+
+def test_background_video_is_the_cropped_overhead_video(tmp_path):
+    exp_id = "20220804_11_21_59_1117646"
+    behav = tmp_path / "rawdata" / "sub-1117646" / "ses-20220804T112159" / "behav"
+    behav.mkdir(parents=True)
+    (behav / "x_side_left.camera.mp4").touch()
+    with pytest.raises(FileNotFoundError):
+        rtv.background_video(tmp_path, exp_id)
+    (behav / "x_overhead.camera-cropped.mp4").touch()
+    assert rtv.background_video(tmp_path, exp_id).name == "x_overhead.camera-cropped.mp4"
+
+
+def test_champion_pose_file_is_that_of_the_current_model(tmp_path):
+    exp_id = "20220804_11_21_59_1117646"
+    pose = tmp_path / "pose" / "sub-1117646" / "ses-20220804T112159"
+    pose.mkdir(parents=True)
+    for snap in (100, 180):
+        (pose / f"v_snapshot_best-{snap}.h5").touch()
+    manifest = tmp_path / "dlc-champion.json"
+    manifest.write_text(json.dumps({"champion_id": "dlc-20990101-net-snap100"}))
+    path, champion = rtv.champion_pose_file(tmp_path, exp_id)
+    assert path.name == "v_snapshot_best-100.h5" and champion == "dlc-20990101-net-snap100"
+
+
+def test_load_session_refuses_kinematics_of_another_model(tmp_path, monkeypatch):
+    import h5py
+
+    from tests.qc.test_frames import _mouse
+
+    exp_id = "20220804_11_21_59_1117646"
+    n = 40
+    kin = tmp_path / "kinematics.h5"
+    with h5py.File(kin, "w") as f:
+        for name in ("x_head_mm", "y_head_mm", "hd_deg"):
+            f[name] = np.zeros(n)
+        for name in ("light_on", "bad_behav"):
+            f[name] = np.zeros(n, bool)
+        f.attrs.update(scale_mm_per_px=0.8, dlc_champion_id="dlc-old-snap1")
+    monkeypatch.setattr(
+        rtv, "champion_pose_file", lambda m, e: (Path("v_snapshot_best-2.h5"), "dlc-new-snap2")
+    )
+    kp = _mouse(n=n)
+    ds = _dataset(kp)
+    monkeypatch.setattr("hm2p.kinematics.compute.load_pose_dataset", lambda p, t: ds)
+    with pytest.raises(ValueError, match="dlc-old-snap1"):
+        rtv.load_session(tmp_path, exp_id, kin)
+    with h5py.File(kin, "a") as f:
+        f.attrs["dlc_champion_id"] = "dlc-new-snap2"
+    s = rtv.load_session(tmp_path, exp_id, kin)
+    assert s["champion_id"] == "dlc-new-snap2" and s["pose_file"] == "v_snapshot_best-2.h5"
+    assert set(s["states"]) == set(s["parts"]) and s["scale"] == 0.8
+    assert (s["reasons"]["hd_reason"] == 0).all()  # absent in the file
+
+
+def _dataset(kp):
+    """Keypoint dict as a movement-style dataset with one individual."""
+    import xarray as xr
+
+    names = list(kp)
+    pos = np.stack([np.stack([kp[b]["x"], kp[b]["y"]]) for b in names], axis=-1)
+    conf = np.stack([kp[b]["likelihood"] for b in names], axis=-1)
+    dims = ("time", "space", "keypoints", "individuals")
+    return xr.Dataset(
+        {
+            "position": (dims, pos.transpose(1, 0, 2)[..., None]),
+            "confidence": (("time", "keypoints", "individuals"), conf[..., None]),
+        },
+        coords={
+            "time": np.arange(pos.shape[1]) / 30,
+            "space": ["x", "y"],
+            "keypoints": names,
+            "individuals": ["mouse"],
+        },
+    )
 
 
 def test_all_sessions_lists_every_row_of_the_sheet():

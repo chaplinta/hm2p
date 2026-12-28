@@ -40,19 +40,22 @@
 
     <section id="summary">
       <h2>Summary and assessment</h2>
-      <p class="caption">Written 2026-12-11 from this page, after stage 3 was re-run for all 26 sessions on 2026-12-05. It replaces the assessment of 2026-12-02. It is an assessment, not a sign-off; the per-session status is in the first table.</p>
+      <p class="caption">Written 2026-12-28 from this page, after DeepLabCut was retrained and stage 3 was run again for all 26 sessions on 2026-12-27. It replaces the assessment of 2026-12-11. It is an assessment, not a sign-off; the per-session status is in the first table.</p>
       <div class="prose">
         <p><strong>Question: are head direction, position and speed usable, and does stage 3 need changing?</strong></p>
-        <p><strong>Assessment: the two faults named on 2026-12-02 are no longer in the data; what is left to decide is how much missing head direction is acceptable.</strong> Maze coordinates now relate to head direction in the same way in all 26 sessions, positions off the mouse are gone, and no frame exceeds a speed limit. The price is that head direction is not reported in a median of 3.2 % of frames (1.0 to 10.1 %).</p>
+        <p><strong>Assessment: usable in all 26 sessions; no change to stage 3 is needed.</strong> Head direction is missing in a median of 0.16 % of frames (0.03 to 0.83 % in 25 sessions), against 3.2 % (1.0 to 10.1 %) before the retraining. The open question of 2026-12-11, how much missing head direction is acceptable, no longer arises.</p>
         <ul class="plain">
-          <li><strong>Maze coordinates.</strong> The body position lies inside the maze outline in 99.0 to 100 % of frames in every session, including the 7 sessions with <span class="path">orientation = 90</span>, where the trajectory was not the maze before. Head direction relates to the maze frame in one way in all 26 sessions (mirrored, offset within 19° of 180°). In 20211028_11_25_50 and 20220608_15_27_32 head direction differs from the previous files by 90°: those files had been turned by 90° although the sheet says 180°.</li>
-          <li><strong>Positions off the mouse.</strong> The head position is more than 100 mm from the body position in at most 0.4 % of frames (20220608_15_27_32). Before, it was 20.5 % in 20220804_13_52_02 and 8.8 % in 20220804_11_21_59.</li>
+          <li><strong>Two sessions above a level.</strong> In 20220531_11_06_13 head direction is missing in 6.5 % of frames and position in 5.2 %. That video runs seven minutes past the 30-minute light protocol and is black at the end; up to 30 minutes 0.45 % is missing. In 20210923_15_05_14 (problem level) the head-to-body direction is offset by 139° from head direction where the other sessions have 147 to 180°. This is posture: the mouse is still for 67 % of the recording and sits with its head bent to one side. While it travels the offset is 164°, as in the other sessions (163 to 180°), and against the direction of travel it is 169°.</li>
+          <li><strong>Why head direction is missing.</strong> By reason, median over sessions: estimates disagree 0.06 %, jump away and back 0.04 %, too few estimates 0.03 %, over a speed limit 0.01 %. Before: 1.5, 0.9, 0.6 and 0.05 %.</li>
+          <li><strong>The estimates agree better.</strong> The nose-to-neck direction differs from the ear-based direction by a median of 5.7° (3.9 to 9.8°), against 10.5° before, and by more than 45° in 0.08 % of frames, against 3.7 %.</li>
+          <li><strong>Positions off the mouse.</strong> The head position is never more than 100 mm from the body position. The filter for keypoints off the mouse removes a keypoint in at most 0.3 % of frames; before it was up to 16 %.</li>
+          <li><strong>Maze coordinates.</strong> The body position lies inside the maze outline in 99.7 to 100 % of frames. Head direction relates to the maze frame in one way in all 26 sessions (mirrored, offset within 20° of 180°).</li>
           <li><strong>Speeds.</strong> No frame is above 1500°/s, and none above 100 cm/s for the body, in any session.</li>
-          <li><strong>Head direction not reported.</strong> By reason, median over sessions: estimates disagree 1.5 %, jump away and back 0.9 %, too few estimates 0.6 %, over a speed limit 0.05 %. It is above the 2 % warning level in 20 sessions and above the 10 % problem level in one (20220531_11_06_13, 10.1 %, of which 6.7 % has too few estimates). The next highest are 20211028_10_22_38 (7.9 %, excluded), 20220804_13_52_02 (6.9 %, excluded), 20210920_11_09_37 (6.7 %), 20211029_13_50_08 (6.1 %) and 20220802_15_06_53 (5.7 %). The two levels were agreed before these rules existed and need a decision: with them, most sessions carry a warning for frames that are now missing on purpose.</li>
-          <li><strong>Head direction against travel.</strong> Opposite to the direction of travel in more than 10 % of running frames in one session (20210920_11_09_37, 12.2 %), where the mouse is caught in the cable for stretches that are not masked.</li>
+          <li><strong>Head direction against travel.</strong> Opposite to the direction of travel in at most 7.8 % of running frames (20210920_11_09_37, where the mouse is caught in the cable for stretches that are not masked), below the 10 % warning level in every session.</li>
+          <li><strong>Movement states.</strong> Outside <span class="path">bad_behav</span> the mice are still for a median of 34 % of the time (9 to 79 %), on the spot for 12 % (8 to 19 %) and travelling for 51 % (11 to 79 %). The page now uses these states for its bouts; the frame-by-frame speed flag it used before is not used by any analysis.</li>
           <li><strong>Masks.</strong> <span class="path">bad_behav_times</span> is "?" in ten sessions (see the synchronisation page); stretches where the mouse is caught in the cable are not excluded there.</li>
         </ul>
-        <p><strong>Not covered.</strong> Whether head direction is right in the frames that remain: video strips around fast head turns were looked at for two sessions only (20220804_11_21_59: 3 of 12 still wrong; 20210920_11_09_37: none of 22). The body position still has single-frame steps above 3.3 cm in some sessions; the stored speed is smoothed. The two-minute excerpts were not read again for every session. Stage 3b (syllables) reads the pose files, not these outputs, and was not re-run.</p>
+        <p><strong>Not covered.</strong> An independent measure of head direction: the checks here compare keypoints with each other. The accuracy of the keypoints against hand labels is on the tracking page. The offset of head direction against travel ("HD vs maze frame") differs between sessions by up to 40°, within 20° either side of 180°; it is not corrected and does not affect tuning within a session.</p>
       </div>
     </section>
 
@@ -137,15 +140,15 @@
       </div>
       <div class="two">
         <div class="chart-block">
-          <div class="chart-head"><span class="chart-title" id="ba-title">Active bout durations</span></div>
+          <div class="chart-head"><span class="chart-title" id="ba-title">Moving bout durations</span></div>
           <div id="plot-ba" class="plot short" role="img" aria-labelledby="ba-title"></div>
         </div>
         <div class="chart-block">
-          <div class="chart-head"><span class="chart-title" id="bi-title">Inactive bout durations</span></div>
+          <div class="chart-head"><span class="chart-title" id="bi-title">Still bout durations</span></div>
           <div id="plot-bi" class="plot short" role="img" aria-labelledby="bi-title"></div>
         </div>
       </div>
-      <p class="caption" id="bout-cap">A bout is a run of consecutive frames with the same movement state (body speed above or below the active threshold), outside <em>bad_behav</em>. Bouts that touch a light switch, a <em>bad_behav</em> interval or the session start or end are censored (their full length is unknown) and left out; their number is given below. The state is set frame by frame with no minimum duration, so many one- or two-frame bouts indicate speed hovering around the threshold rather than real starts and stops.</p>
+      <p class="caption" id="bout-cap">A bout is a run of consecutive frames that are all still, or all moving (on the spot or travelling), outside <em>bad_behav</em>. The states are <span class="path">move_state</span> of <span class="path">kinematics.h5</span>: still = head slower than 1.5 cm/s after smoothing; travelling = moving, with the body 1.5 cm or more further on within 2 s; on the spot = the other moving frames. A run shorter than 0.5 s joins the state before it. Bouts that touch a light switch, a <em>bad_behav</em> interval or the session start or end are censored (their full length is unknown) and left out; their number is given below.</p>
     </section>
 
     <section id="space">
@@ -186,11 +189,11 @@
         <li><strong>Nose-neck vs ears, median |Δ|</strong>: warning above 20°, problem above 40°; <strong>|Δ| &gt; 45°</strong>: warning above 10 %, problem above 25 %.</li>
         <li><strong>Implausible speed</strong> (&gt; 100 cm/s) and <strong>AHV</strong> (|AHV| &gt; 1500 °/s): warning above 0.1 %, problem above 1 % of frames. These are almost always tracking jumps that survived filtering.</li>
         <li><strong>HD: no usable estimate / estimates disagree / jump and back / over the AHV limit</strong>, <strong>Head position not reported</strong>, <strong>Body position not reported</strong>: frames in which stage 3 does not report a value, by the reason it records per frame (<code>hd_reason</code>, <code>head_reason</code>, <code>body_reason</code> in <code>kinematics.h5</code>). The four head-direction columns add up to "HD missing". Head direction is not reported where its estimates disagree, between a jump and the jump that reverses it within a few seconds, and where angular head velocity is still above the limit; positions are not reported with too few keypoints or above the speed limit. These rules remove tracking failures that pass the likelihood cut-off (head and tail exchanged, head keypoints on the body, animal partly hidden); they do not correct them. A dash: the file was written before the rules existed. No level agreed. See docs/qc-reports.md, "Implausible speeds".</li>
-        <li><strong>Active fraction</strong>: frames with body speed above the session's active threshold. Shown light and dark; a large difference is behaviour, not a processing error, but very low values in both suggest a scale or speed error.</li>
+        <li><strong>Still, on the spot, travelling</strong>: share of the frames in each movement state (definitions under the bout plots; the rest is unknown, where a position is missing for more than half a second). Differences between sessions are behaviour, not a processing error.</li>
         <li><strong>Head &gt; 100 mm from body</strong>: frames in which the stage 3 head position lies more than 100 mm from the stage 3 body position. A mouse cannot do this; these are keypoints placed off the animal that passed the likelihood cut-off (see the tracking page, "kept but off the mouse"). Warning above 0.5 %, problem above 2 %.</li>
         <li><strong>HD vs body axis</strong> and <strong>HD vs maze frame</strong>: head direction is compared with the direction of a vector, θ = atan2(Δy, Δx): the body-to-head vector in millimetre coordinates, and the direction of travel (body faster than 10 cm/s) in maze coordinates. If head direction and the coordinates are in one frame, HD − θ sits at a fixed offset ("direct"); if one is mirrored relative to the other, HD + θ does ("mirrored"). The cell shows which, and the offset. Every session should show the same frame and offset; a session that differs from the majority by more than 30°, or in frame, is at problem level. A difference means head direction cannot be compared with maze coordinates across sessions without a per-session correction.</li>
         <li><strong>HD opposite to travel</strong>: while the body moves faster than 10 cm/s, frames in which head direction is more than 135° from the direction of travel (after the session's own offset). Warning above 10 %, problem above 20 %. Mice rarely walk backwards, so a high value means head direction or body position is wrong in those frames.</li>
-        <li><strong>Champion</strong>: whether the session's kinematics were computed from the current DLC champion model. Sessions from an older model are stale and should be re-run before analysis.</li>
+        <li><strong>Champion</strong>: whether the session's kinematics were computed from the current DeepLabCut model. Sessions from an older model are stale and should be re-run before analysis.</li>
       </ul>
     </section>
 
@@ -198,7 +201,7 @@
       <h2>Sign-off criteria</h2>
       <p>Agreed 2026-11-29. The status of a session is set by the person who looked at it; the levels on this page say where to look and are not a verdict.</p>
       <div class="table-wrap"><table class="compact"><thead><tr><th>Check</th><th>Warning</th><th>Problem</th></tr></thead><tbody>
-        <tr><td>Champion</td><td></td><td>not the current DLC champion</td></tr>
+        <tr><td>Champion</td><td></td><td>not the current DeepLabCut model</td></tr>
         <tr><td>Timing gaps</td><td>any</td><td></td></tr>
         <tr><td>Head direction missing; position missing</td><td>more than 2 %</td><td>more than 10 %</td></tr>
         <tr><td>Nose-neck vs ears, median |Δ|</td><td>more than 20°</td><td>more than 40°</td></tr>
@@ -288,8 +291,9 @@ const COLS = [
   { key: "travel_opposite", label: "HD opposite to travel", fmt: v => QC.pct(v, 1), flag: lvl(0.10, 0.20),
     title: "While the body moves faster than 10 cm/s: frames with head direction more than 135° from the direction of travel" },
   devCol("HD vs maze frame", "maze_frame", "maze_offset_deg", "Head direction against the direction of travel in maze coordinates: frame and offset; flagged when it differs from the majority of sessions"),
-  { key: "active_light", label: "Active, light", fmt: v => QC.pct(v, 0) },
-  { key: "active_dark", label: "Active, dark", fmt: v => QC.pct(v, 0) },
+  { key: "still", label: "Still", fmt: v => QC.pct(v, 0), title: "Share of the frames outside bad_behav (move_state)" },
+  { key: "on_the_spot", label: "On the spot", fmt: v => QC.pct(v, 0), title: "Share of the frames outside bad_behav (move_state)" },
+  { key: "travelling", label: "Travelling", fmt: v => QC.pct(v, 0), title: "Share of the frames outside bad_behav (move_state)" },
 ];
 // every check of one session that is at warning or problem level
 function flagsOf(s) {
@@ -393,7 +397,7 @@ function drawSession(id) {
   QC.kv(document.getElementById("kv-attrs"), [
     ["DLC champion id", a.dlc_champion_id], ["DLC model", a.dlc_model_name], ["snapshot", a.dlc_snapshot], ["tracker", a.tracker],
     ["confidence threshold", a.confidence_threshold], ["gap fill (frames)", a.gap_fill_frames], ["scale (mm/px)", a.scale_mm_per_px],
-    ["rotation applied (°)", a.orientation_deg], ["active threshold (cm/s)", a.speed_active_threshold_cm_s],
+    ["rotation applied (°)", a.orientation_deg],
     ["off-mouse limit (mm)", a.max_dist_from_centre_mm ?? "not recorded"],
     ["sheet orientation (°), not applied", a.sheet_orientation_deg ?? "not recorded"],
     ["video turned by the legacy crop", a.video_turned ?? "not recorded"],
@@ -448,7 +452,7 @@ function drawSession(id) {
   if (d.speed) {
     lightDark(d.speed.hist, "speed", "body speed (cm/s)", "plot-sp");
     const off = d.speed.hist.light.above + d.speed.hist.dark.above;
-    document.getElementById("sp-cap").textContent = `Quantiles 5/50/95 %: ${QC.fmt(d.speed.q.q05, 1)} / ${QC.fmt(d.speed.q.q50, 1)} / ${QC.fmt(d.speed.q.q95, 1)} cm/s; maximum ${QC.fmt(d.speed.max, 1)}; > 100 cm/s in ${QC.pct(d.speed.frac_implausible, 2)} of frames; ${off.toLocaleString()} frames above 60 cm/s not plotted. Active (above ${QC.fmt((d.active || {}).threshold_cm_s, 1)} cm/s): ${QC.pct((d.active || {}).light, 0)} light, ${QC.pct((d.active || {}).dark, 0)} dark.` + (d.head_vs_body_speed ? ` Head vs body speed Spearman ρ = ${QC.fmt(d.head_vs_body_speed.spearman, 2)}.` : "");
+    document.getElementById("sp-cap").textContent = `Quantiles 5/50/95 %: ${QC.fmt(d.speed.q.q05, 1)} / ${QC.fmt(d.speed.q.q50, 1)} / ${QC.fmt(d.speed.q.q95, 1)} cm/s; maximum ${QC.fmt(d.speed.max, 1)}; > 100 cm/s in ${QC.pct(d.speed.frac_implausible, 2)} of frames; ${off.toLocaleString()} frames above 60 cm/s not plotted. Travelling: ${QC.pct(((d.states || {}).light || {}).travelling, 0)} of frames with the lights on, ${QC.pct(((d.states || {}).dark || {}).travelling, 0)} with them off.` + (d.head_vs_body_speed ? ` Head vs body speed Spearman ρ = ${QC.fmt(d.head_vs_body_speed.spearman, 2)}.` : "");
   } else QC.empty(document.getElementById("plot-sp"), "No speed dataset.");
   if (d.ahv) {
     lightDark(d.ahv.hist, "AHV", "AHV (°/s)", "plot-ah");
@@ -544,7 +548,7 @@ TRJ.seg();
 function drawBouts(d) {
   const b = d.bouts, cap = document.getElementById("bout-cap");
   if (cap.dataset.base === undefined) cap.dataset.base = cap.textContent;
-  for (const [st, div] of [["active", "plot-ba"], ["inactive", "plot-bi"]]) {
+  for (const [st, div] of [["moving", "plot-ba"], ["still", "plot-bi"]]) {
     const el = document.getElementById(div);
     if (!b || !b[st]) { QC.empty(el, "No movement-state dataset."); continue; }
     const tr = [["light", "lights on", "--light-c"], ["dark", "lights off", "--dark-c"]].map(([k, name, c]) => {
@@ -559,7 +563,7 @@ function drawBouts(d) {
   }
   if (!b) { cap.textContent = cap.dataset.base; return; }
   const one = (st, k) => { const v = b[st][k]; return `${k === "light" ? "on" : "off"}: median ${QC.fmt(v.median_s, 2)} s, ${v.n.toLocaleString()} bouts (${v.n_censored.toLocaleString()} censored), single-frame ${QC.pct(v.frac_single_frame, 0)}`; };
-  cap.textContent = cap.dataset.base + ` Active, lights ${one("active", "light")}; ${one("active", "dark")}. Inactive, lights ${one("inactive", "light")}; ${one("inactive", "dark")}.`;
+  cap.textContent = cap.dataset.base + ` Moving, lights ${one("moving", "light")}; ${one("moving", "dark")}. Still, lights ${one("still", "light")}; ${one("still", "dark")}.`;
 }
 
 QC.nav("qc-movement.html");

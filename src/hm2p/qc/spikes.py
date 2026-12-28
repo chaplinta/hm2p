@@ -197,6 +197,8 @@ def summarise_spikes(
     f0_all = _get(ca, "F0_percentile" if f0_method == "percentile" else "F0_rolling")
     fcorr_all = _get(ca, "F_corr")
     fraw_all = _get(ca, "F_raw")
+    # the detector's offset is not light: without it a fall in brightness looks smaller
+    dark_level = float(attrs.get("dark_level", 0.0) or 0.0)
     vh_all = _get(ca, "event_masks")
     sd_all = _get(ca, "event_masks_sd")
     spk_all = _get(ca, "spikes")
@@ -221,7 +223,9 @@ def summarise_spikes(
         spk = row(spk_all, i)
         f0 = row(f0_all, i)
         fc = row(fcorr_all, i)
-        m = _roi_metrics(dff_i, vh, sd, spk, f0, fc, dur_min, fps, row(fraw_all, i))
+        raw = row(fraw_all, i)
+        raw = None if raw is None else raw - dark_level
+        m = _roi_metrics(dff_i, vh, sd, spk, f0, fc, dur_min, fps, raw)
         m["i"] = i
         m["type"] = ROI_TYPE_NAMES.get(int(types[i]), str(types[i]))
         if m["type"] != "artefact":

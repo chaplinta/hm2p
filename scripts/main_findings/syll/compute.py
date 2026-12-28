@@ -12,7 +12,7 @@ from scipy.stats import wilcoxon
 
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
 N = R + "results/rerun-2026-12-26/"
-F = R + "results/main-findings-2026-12-28/"
+F = R + "results/main-findings/"
 AN = {
     r["animal_id"]: r["celltype"]
     for r in csv.DictReader(open(R + "metadata/animals.csv", newline=""))

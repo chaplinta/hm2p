@@ -19,8 +19,8 @@ import numpy as np
 import pandas as pd
 
 M = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])))
-OUT = M / "results/main-findings-2026-12-28/tuning"
-SYNC = M / "results/main-findings-2026-12-28/sync"
+OUT = M / "results/main-findings/tuning"
+SYNC = M / "results/main-findings/sync"
 K, KAPPA, NNULL = 20, 0.5, 10
 rng = np.random.default_rng(7)
 exps = pd.read_csv(M / "metadata/experiments.csv")
