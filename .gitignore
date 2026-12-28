@@ -109,3 +109,6 @@ tmp_thumbnails/
 wandb/
 .napari-deeplabcut.json
 sourcedata/trackers/dlc/*/training-datasets/
+
+# Archived agent memory notes: local only, not published
+/docs/archive/
