@@ -143,15 +143,9 @@ def select_champion_h5(h5_keys: list[str], champion_id: str) -> str:
         and "_filtered" not in k.split("/")[-1]
     ]
 
-    # Find keys that match the champion's snapshot.
-    matches = [
-        k
-        for k in filtered
-        if f"snapshot-best-{champion_snapshot}" in k
-        or f"snapshot_best_{champion_snapshot}" in k
-        or f"snapshot_best-{champion_snapshot}" in k
-        or f"snapshot-best_{champion_snapshot}" in k
-    ]
+    # Find keys that match the champion's snapshot (10 must not match 100).
+    pattern = re.compile(rf"snapshot[_-]best[_-]0*{champion_snapshot}(?!\d)")
+    matches = [k for k in filtered if pattern.search(k.split("/")[-1])]
 
     if not matches:
         filenames = [k.split("/")[-1] for k in filtered]
@@ -275,9 +269,10 @@ def select_best_dlc_h5_s3(s3_client: Any, bucket: str, prefix: str) -> str | Non
 
     Checks for a ``promoted.json`` manifest first.  If that file exists and
     specifies an ``h5_filename``, the matching key is returned directly
-    (explicit operator override).  If ``promoted.json`` is absent or the
-    specified file is not found in the listing, falls back to
-    :func:`select_best_dlc_h5`.
+    (explicit operator override).  Otherwise the file of the current champion
+    model is returned, and without one the choice of :func:`select_best_dlc_h5`.
+    The highest snapshot number alone would pick a file of an earlier model
+    when the current one stopped improving sooner.
 
     Parameters
     ----------
@@ -324,6 +319,12 @@ def select_best_dlc_h5_s3(s3_client: Any, bucket: str, prefix: str) -> str | Non
                 prefix,
             )
 
+    champion = get_champion_manifest(s3_client, bucket)
+    if champion is not None:
+        try:
+            return select_champion_h5(all_h5, str(champion.get("champion_id", "")))
+        except ChampionMismatchError:
+            log.warning("no pose file of the current model under %s", prefix)
     return select_best_dlc_h5(all_h5)
 
 

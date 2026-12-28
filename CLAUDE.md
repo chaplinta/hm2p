@@ -265,21 +265,13 @@ only, not for skipping pipeline processing. Even excluded sessions should have
 sync.h5 and analysis.h5 — they may be useful for QC or later re-evaluation.
 
 **Pipeline invalidation:** When a stage is re-run, all downstream stages are
-invalidated.
-
-1. **Re-run in progress:** `pipeline_rerun.json` on S3 marks that stages after a
-   new pose model still have to be re-run. It is written by
-   `scripts/promote_finetuned_pose.py` and deleted by
-   `scripts/run_downstream_pipeline.py` when they finish without errors.
-
-2. **Made with which pose model:** every file derived from pose data
-   (kinematics.h5, sync.h5, analysis.h5, rendered videos) records a
-   `dlc_champion_id`. The current model is declared in
-   `s3://hm2p-derivatives/dlc-champion.json`. A file whose id differs is stale.
-   Use `hm2p.pose.select.is_session_current()` to compare them; do not
-   reimplement it. The tracking, movement and behaviour QC pages show the result
-   per session. Stage 5 refuses a `kinematics.h5` of another model; nothing checks
-   `analysis.h5` automatically.
+invalidated. Every file derived from pose data (kinematics.h5, sync.h5, analysis.h5,
+rendered videos) records a `dlc_champion_id`. The current model is declared in
+`s3://hm2p-derivatives/dlc-champion.json`, written by
+`scripts/promote_finetuned_pose.py`. A file whose id differs is stale. Use
+`hm2p.pose.select.is_session_current()` to compare them; do not reimplement it. The
+tracking, movement and behaviour QC pages show the result per session. Stage 5 refuses
+a `kinematics.h5` of another model; nothing checks `analysis.h5` automatically.
 
 Full specification in [docs/dlc-champion-model.md](docs/dlc-champion-model.md).
 Pipeline stage dependencies in [PLAN.md](PLAN.md).

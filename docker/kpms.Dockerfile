@@ -57,6 +57,9 @@ RUN pip uninstall -y jax-cuda12-plugin jax-cuda12-pjrt 2>/dev/null || true
 
 # ── Pipeline code (only what kpms needs) ──────────────────────────────────
 COPY scripts/run_kpms.py scripts/run_kpms.py
+COPY src/hm2p/__init__.py src/hm2p/__init__.py
+COPY src/hm2p/pose/__init__.py src/hm2p/pose/select.py src/hm2p/pose/
+ENV PYTHONPATH=/app/src
 COPY metadata/ metadata/
 
 ENTRYPOINT ["python", "scripts/run_kpms.py"]

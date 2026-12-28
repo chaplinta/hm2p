@@ -125,19 +125,6 @@ def test_declare_champion_appends_promotions_log(patch_imds_and_git):
     assert parts[3] == "deadbee"
 
 
-def test_declare_champion_clears_pipeline_rerun_marker(patch_imds_and_git):
-    s3 = _make_fake_s3(existing={ddc.PIPELINE_RERUN_KEY: b'{"reason":"in flight"}'})
-    ddc.declare_champion(
-        model_name="m",
-        architecture="HrnetW32",
-        snapshot="100",
-        training_run_id="rid",
-        s3_client=s3,
-        bucket="b",
-    )
-    assert ddc.PIPELINE_RERUN_KEY not in s3._store
-
-
 # ---------------------------------------------------------------------------
 # declare_champion — re-declaration with prior champion present
 # ---------------------------------------------------------------------------

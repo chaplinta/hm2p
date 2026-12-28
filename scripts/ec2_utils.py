@@ -95,7 +95,8 @@ pip3 install --break-system-packages \\
     torch torchvision torchaudio \\
     --index-url https://download.pytorch.org/whl/cu121
 
-# Step 2: Install DLC with all deps (--pre for 3.0rc)
+# Step 2: Install DLC with all deps. The version is pinned because
+# hm2p.pose.dlc_finetune changes functions inside DeepLabCut and was tested with it.
 # PyTorch CUDA was installed in Step 1 with --index-url pinning.
 # DLC's pip install may pull CPU torch — we re-verify CUDA afterwards.
 # Disable xet Rust download backend — it stalls indefinitely on
@@ -106,8 +107,7 @@ pip3 install --break-system-packages \\
 export HF_HUB_DISABLE_XET=1
 export HF_HUB_ENABLE_HF_TRANSFER=0
 
-pip3 install --break-system-packages --quiet --pre deeplabcut
-pip3 install --break-system-packages --quiet wandb
+pip3 install --break-system-packages --quiet deeplabcut==3.0.3
 
 # Step 3: Re-install CUDA PyTorch if DLC overwrote it
 pip3 install --break-system-packages \\

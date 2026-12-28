@@ -1,152 +1,127 @@
 #!/usr/bin/env python3
-"""Promote fine-tuned DLC results: copy pose-finetuned/ → pose/ on S3.
+"""Make the pose files of one DeepLabCut run the ones in use.
 
-Only run after reviewing tracking quality (docs/qc/qc-tracking.html). This replaces
-the SuperAnimal results with the fine-tuned model's output. Downstream
-stages (kinematics, sync, analysis) must be re-run after promotion.
+Copies ``dlc-retrain/runs/<run-id>/pose/`` to ``pose/`` on S3 and declares the network
+as the current model (``dlc-champion.json``). Nothing is deleted: the files of the
+previous network stay beside the new ones, and stages 3 to 6 pick the file of the
+declared model by its name. A file of the same name is replaced by a new version.
 
-Uses boto3 directly — does not require awscli.
+Stages 3, 3b, 5 and 6 have to be run again afterwards.
 
-Usage:
-    uv run python scripts/promote_finetuned_pose.py              # all sessions
-    uv run python scripts/promote_finetuned_pose.py --dry-run     # preview
-    uv run python scripts/promote_finetuned_pose.py --session sub-1114353/ses-20210823T165950
-    uv run python scripts/promote_finetuned_pose.py --skip-failed  # promote completed only
+Usage::
+
+    python scripts/promote_finetuned_pose.py --run-id 20261226-a --dry-run
+    python scripts/promote_finetuned_pose.py --run-id 20261226-a
 """
 
 from __future__ import annotations
 
 import argparse
-import json
+import csv
 import sys
+from pathlib import Path
 
 import boto3
+from declare_dlc_champion import declare_champion
+from ec2_constants import DERIVATIVES_BUCKET, REGION, RETRAIN_PREFIX
 
-REGION = "ap-southeast-2"
-BUCKET = "hm2p-derivatives"
+from hm2p.pose.select import extract_architecture, extract_dlc_provenance
+
+EXPERIMENTS = Path(__file__).resolve().parent.parent / "metadata" / "experiments.csv"
 
 
-def _promote_session(s3, ses_key: str, files: list[str], dry_run: bool) -> int:
-    """Copy all files for one session from pose-finetuned/ to pose/.
+def recordings(csv_path: Path = EXPERIMENTS) -> set[str]:
+    """``sub-<animal>/ses-<date>T<time>`` of every recording in the sheet."""
+    with csv_path.open(newline="") as f:
+        ids = [row["exp_id"] for row in csv.DictReader(f)]
+    out = set()
+    for exp_id in ids:
+        day, h, m, s, animal = exp_id.split("_")
+        out.add(f"sub-{animal}/ses-{day}T{h}{m}{s}")
+    return out
 
-    Parameters
-    ----------
-    s3 : boto3 S3 client
-    ses_key : str
-        Session key of the form ``sub-XXX/ses-YYY``.
-    files : list[str]
-        Full S3 object keys under ``pose-finetuned/``.
-    dry_run : bool
-        If True, log actions without copying anything.
 
-    Returns
-    -------
-    int
-        Number of files copied (0 on dry run).
+def files_of_run(s3, run_id: str) -> dict[str, list[str]]:
+    """S3 keys of the pose files of a run, by recording."""
+    prefix = f"{RETRAIN_PREFIX}/runs/{run_id}/pose/"
+    found: dict[str, list[str]] = {}
+    for page in s3.get_paginator("list_objects_v2").paginate(
+        Bucket=DERIVATIVES_BUCKET, Prefix=prefix
+    ):
+        for obj in page.get("Contents", []):
+            parts = obj["Key"].removeprefix(prefix).split("/")
+            if len(parts) == 3:
+                found.setdefault(f"{parts[0]}/{parts[1]}", []).append(obj["Key"])
+    return found
+
+
+def network_of(files: dict[str, list[str]]) -> tuple[str, str, str]:
+    """Model name, architecture and snapshot shared by the pose files of all recordings.
+
+    Raises:
+        ValueError: If a recording has no pose file or more than one, or if they were
+            made with different networks.
     """
-    copied = 0
-    for src_key in files:
-        dst_key = src_key.replace("pose-finetuned/", "pose/", 1)
-        if dry_run:
-            print(f"    [dry-run] copy {src_key} → {dst_key}")
-        else:
-            s3.copy_object(
-                Bucket=BUCKET,
-                CopySource={"Bucket": BUCKET, "Key": src_key},
-                Key=dst_key,
-            )
-            copied += 1
-    return copied
+    networks = set()
+    for recording, keys in files.items():
+        names = [k.split("/")[-1] for k in keys if k.endswith(".h5")]
+        if len(names) != 1:
+            raise ValueError(f"{recording}: expected one .h5 file, found {names}")
+        networks.add((*extract_dlc_provenance(names[0]), extract_architecture(names[0])))
+    if len(networks) != 1:
+        raise ValueError(f"the pose files were made with different networks: {sorted(networks)}")
+    model, snapshot, architecture = networks.pop()
+    if architecture is None or not snapshot.isdigit():
+        raise ValueError(f"cannot read the network from the file names: {model}, {snapshot}")
+    return model, architecture, snapshot
+
+
+def promote(s3, run_id: str, expected: set[str], dry_run: bool = False) -> dict:
+    """Copy the pose files of a run to ``pose/`` and declare its network.
+
+    Returns:
+        The new ``dlc-champion.json``.
+
+    Raises:
+        ValueError: If a recording in ``expected`` is missing from the run, or see
+            :func:`network_of`. Nothing is written in that case.
+    """
+    files = files_of_run(s3, run_id)
+    if missing := expected - set(files):
+        raise ValueError(f"run {run_id!r} has no pose files for {sorted(missing)}")
+    model, architecture, snapshot = network_of(files)
+    print(f"{len(files)} recordings, {model}, {architecture}, snapshot {snapshot}")
+    prefix = f"{RETRAIN_PREFIX}/runs/{run_id}/"
+    for recording, keys in sorted(files.items()):
+        print(f"  {recording}: {len(keys)} files")
+        for key in keys:
+            if not dry_run:
+                s3.copy_object(
+                    Bucket=DERIVATIVES_BUCKET,
+                    CopySource={"Bucket": DERIVATIVES_BUCKET, "Key": key},
+                    Key=key.removeprefix(prefix),
+                )
+    return declare_champion(
+        model_name=model,
+        architecture=architecture,
+        snapshot=snapshot,
+        training_run_id=run_id,
+        training_s3_prefix=f"{prefix}models/",
+        notes=f"Run {run_id}",
+        s3_client=s3,
+        dry_run=dry_run,
+    )
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Promote fine-tuned pose results")
-    parser.add_argument("--dry-run", action="store_true",
-                        help="Preview actions without copying files")
-    parser.add_argument("--session",
-                        help="Promote a single session (sub-XXX/ses-YYY)")
-    parser.add_argument("--skip-failed", action="store_true",
-                        help="Promote sessions that are present in pose-finetuned/ even "
-                             "if some sessions from the training run failed. "
-                             "By default all sessions must be present.")
+    parser = argparse.ArgumentParser(description="Use the pose files of a DeepLabCut run")
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--dry-run", action="store_true", help="write nothing")
     args = parser.parse_args()
-
-    s3 = boto3.client("s3", region_name=REGION)
-
-    # List fine-tuned sessions via boto3 paginator (no awscli dependency)
-    paginator = s3.get_paginator("list_objects_v2")
-    finetuned: dict[str, list[str]] = {}
-    for page in paginator.paginate(Bucket=BUCKET, Prefix="pose-finetuned/"):
-        for obj in page.get("Contents", []):
-            key = obj["Key"]
-            parts = key.split("/")
-            if len(parts) >= 3:
-                ses_key = f"{parts[1]}/{parts[2]}"
-                finetuned.setdefault(ses_key, []).append(key)
-
-    if not finetuned:
-        print("No fine-tuned results found at pose-finetuned/")
-        sys.exit(1)
-
-    if args.session:
-        if args.session not in finetuned:
-            print(f"Session {args.session} not found in pose-finetuned/")
-            sys.exit(1)
-        finetuned = {args.session: finetuned[args.session]}
-
-    print(f"Sessions available for promotion: {len(finetuned)}")
-
-    if not (args.skip_failed or args.session):
-        # Sanity check: warn if the set of available sessions looks partial
-        # (i.e. the progress JSON records failures but we're not using --skip-failed)
-        try:
-            obj = s3.get_object(
-                Bucket=BUCKET, Key="dlc-retrain/_retrain_progress.json"
-            )
-            progress = json.loads(obj["Body"].read())
-            failed_sessions = progress.get("failed_sessions", [])
-            if failed_sessions:
-                print(
-                    f"WARNING: _retrain_progress.json records {len(failed_sessions)} "
-                    f"failed session(s): {failed_sessions}"
-                )
-                print(
-                    "Pass --skip-failed to promote the successful sessions anyway, "
-                    "or resolve the failures and re-run inference first."
-                )
-                sys.exit(1)
-        except s3.exceptions.NoSuchKey:
-            pass
-        except Exception:
-            pass
-
-    promoted = []
-    for ses_key, files in sorted(finetuned.items()):
-        src_pfx = f"s3://{BUCKET}/pose-finetuned/{ses_key}/"
-        dst_pfx = f"s3://{BUCKET}/pose/{ses_key}/"
-        print(f"  {src_pfx} → {dst_pfx} ({len(files)} files)")
-        _promote_session(s3, ses_key, files, dry_run=args.dry_run)
-        promoted.append(ses_key)
-
-    if args.dry_run:
-        print("\nDRY RUN — no files copied.")
-        return
-
-    # Update rerun marker to trigger downstream re-processing
-    marker = {
-        "rerunning": ["pose"],
-        "reason": "Fine-tuned DLC model promoted — downstream stages need re-run",
-        "promoted_sessions": promoted,
-    }
-    s3.put_object(
-        Bucket=BUCKET,
-        Key="pipeline_rerun.json",
-        Body=json.dumps(marker, indent=2),
-        ContentType="application/json",
-    )
-    print(f"\nPromoted {len(promoted)} sessions.")
-    print("Downstream stages (kinematics, sync, analysis) need re-running.")
-    print("Run: python scripts/run_stage3_kinematics.py --force")
+    try:
+        promote(boto3.client("s3", region_name=REGION), args.run_id, recordings(), args.dry_run)
+    except ValueError as exc:
+        sys.exit(f"Not promoted: {exc}")
 
 
 if __name__ == "__main__":

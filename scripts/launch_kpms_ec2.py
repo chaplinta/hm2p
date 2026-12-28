@@ -71,10 +71,14 @@ def build_user_data(
     num_pcs: int = 10,
     s3_prefix: str = "kinematics",
     branch: str = "main",
+    conf_threshold: float = 0.7,
 ) -> str:
     """Cloud-init script. ``s3_prefix`` other than "kinematics" writes a separate
     output set (syllables, model, summary, logs) so a sweep does not overwrite the
-    pipeline's syllables; ``--skip-existing`` is only used for the pipeline prefix."""
+    pipeline's syllables; ``--skip-existing`` is only used for the pipeline prefix.
+    ``conf_threshold`` 0.7: in the network of 2026-12-26, keypoints between 0.7 and 0.9
+    are off by a median 3.3 px on held-out recordings, less than keypoints above 0.9 in
+    the network before it (4.3 px)."""
     skip = "--skip-existing \\" if s3_prefix == "kinematics" else "\\"
     return (
         textwrap.dedent("""\
@@ -153,7 +157,7 @@ def build_user_data(
             --num-pcs {num_pcs} \\
             --num-iters {num_iters} \\
             --ar-only-iters {ar_only_iters} \\
-            --conf-threshold 0.9
+            --conf-threshold {conf_threshold:g}
         RUN_EXIT=$?
 
         if [ $RUN_EXIT -ne 0 ]; then
@@ -169,6 +173,7 @@ def build_user_data(
     """)
         .replace("{s3_prefix}", s3_prefix)
         .replace("{branch}", branch)
+        .replace("{conf_threshold:g}", f"{conf_threshold:g}")
         .replace("{skip}", skip)
         .replace("{kappa:g}", f"{kappa:g}")
         .replace("{num_iters}", str(num_iters))
@@ -353,6 +358,12 @@ def main() -> None:
     )
     parser.add_argument("--branch", default="main", help="git branch to build from")
     parser.add_argument(
+        "--conf-threshold",
+        type=float,
+        default=0.7,
+        help="keypoints with a lower DeepLabCut confidence are left out",
+    )
+    parser.add_argument(
         "--tag", default="", help="run tag (separate state file for parallel runs)"
     )
     args = parser.parse_args()
@@ -371,6 +382,7 @@ def main() -> None:
             num_pcs=args.num_pcs,
             s3_prefix=args.s3_prefix,
             branch=args.branch,
+            conf_threshold=args.conf_threshold,
         )
 
 

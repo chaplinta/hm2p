@@ -65,7 +65,7 @@ as a session-level convenience cache.
 | `architecture` | string | `"HrnetW32"` or `"Resnet50"`. |
 | `snapshot` | string | Training iteration number as string. |
 | `training_date` | string | ISO date the model training completed. |
-| `training_run_id` | string | Identifier from the EC2 retrain run. Matches `run_id` in `dlc-retrain/_retrain_progress.json`. |
+| `training_run_id` | string | Identifier from the EC2 retrain run. The outputs are under `dlc-retrain/runs/<run-id>/`. |
 | `promoted_by_ec2_instance` | string | EC2 instance ID that ran `declare_dlc_champion.py`. Retrieved from the AWS Instance Metadata Service (IMDS) at promotion time. |
 | `promoted_by_git_sha` | string | Output of `git rev-parse HEAD` from the hm2p repo clone on the EC2 instance at promotion time. Ties the promotion event to a specific codebase revision. |
 | `promoted_at` | string | ISO 8601 UTC timestamp of promotion. |
@@ -208,23 +208,16 @@ removed on that date. Mentions of a frontend in the sections below refer to it.
 
 ### 4.1 Step-by-Step
 
-1. **Train + infer + declare (automatic).** Run `scripts/launch_dlc_finetune_ec2.py`. The
-   instance runs `scripts/run_dlc_retrain.py`, which:
-   - Fine-tunes the model for up to `maxiters` iterations
-   - Runs inference on all 26 sessions → `pose-finetuned/{sub}/{ses}/`
-   - Promotes the best snapshot: calls `promote_dlc_model.py` to write
-     `pose/{sub}/{ses}/promoted.json` for all 26 sessions
-   - Declares the new champion: calls `declare_dlc_champion.py` (Section 4.2),
-     which writes `dlc-champion.json` and clears `pipeline_rerun.json`
-   - Self-terminates
+1. **Train and run on the videos.** `scripts/launch_dlc_finetune_ec2.py` starts
+   `scripts/run_dlc_retrain.py` on a GPU machine (procedure in
+   `docs/dlc-retraining.md`). Weights, scores and pose files go to
+   `dlc-retrain/runs/<run-id>/`; the pose files in use are not touched.
 
-   `declare_dlc_champion.py` is called automatically as the final step of a
-   successful `run_dlc_retrain.py` run. It can also be invoked manually from the
-   command line (see Section 4.2) if a re-declaration or correction is needed.
-
-2. **Review inference quality.** Use `training_qc_page.py` and `dlc_viewer_page.py`
-   to inspect outputs. The `dlc-champion.json` manifest is already written at this
-   point, so the frontend shows the new champion identity.
+2. **Compare and promote.** After looking at the scores on the held-out recordings,
+   `scripts/promote_finetuned_pose.py --run-id <run-id>` copies the pose files to
+   `pose/{sub}/{ses}/` and writes `dlc-champion.json` (Section 4.2). The files of the
+   previous model stay beside the new ones; readers pick the file of the declared
+   model by the snapshot number in its name.
 
 3. **Rebuild downstream derivatives.** Run:
    ```bash
@@ -245,9 +238,8 @@ removed on that date. Mentions of a frontend in the sections below refer to it.
 
 ### 4.2 New Script: `scripts/declare_dlc_champion.py`
 
-This script performs the atomic promotion step. It is called automatically by
-`run_dlc_retrain.py` at the end of a successful training+inference run. It can
-also be invoked directly from the command line when a manual re-declaration is
+This script writes the manifest. It is called by `promote_finetuned_pose.py` after
+the pose files of a run have been copied to `pose/`. It can also be invoked directly from the command line when a manual re-declaration is
 needed (e.g. to correct metadata or add a note).
 
 Steps:
@@ -258,14 +250,7 @@ Steps:
    `dlc-champion-history/{champion_id}.json` on S3 before overwriting.
 5. Writes the new `dlc-champion.json` with `promoted_by_ec2_instance`,
    `promoted_by_git_sha`, and `promoted_at`.
-6. Deletes `pipeline_rerun.json` (clearing the "pending re-run" state).
-7. Logs the promotion event to `dlc-champion-history/promotions.log` on S3.
-
-Invocation (automatic, from `run_dlc_retrain.py`):
-```python
-# Called at end of successful retrain run — no user interaction required
-declare_champion(model_name=..., snapshot=..., training_run_id=..., notes=...)
-```
+6. Logs the promotion event to `dlc-champion-history/promotions.log` on S3.
 
 Manual invocation (for corrections or re-declarations):
 ```bash
@@ -349,7 +334,7 @@ would encourage non-deterministic post-hoc gate tweaking.
 The architecture token in the champion manifest is unchanged by SA
 fine-tuning: SA-init shuffles still produce `HrnetW32` output filenames
 (only the shuffle index and snapshot number differ). The init source
-(`init: superanimal_topviewmouse_hrnet_w32 (memory replay)`) is recorded
+(`init: superanimal_topviewmouse_hrnet_w32`) is recorded
 in the manifest's `notes` field. The frontend's staleness check
 (`is_session_current`) therefore continues to work without any schema
 change.
@@ -438,23 +423,11 @@ the warnings disappear.
 
 ---
 
-## 7. Relation to Existing Rerun System
+## 7. Marker of a Re-run in Progress
 
-The existing `pipeline_rerun.json` / `_get_rerun_status()` mechanism handles the
-"EC2 is actively running" state — it marks downstream stages as "pending re-run"
-during an active training or inference job. This mechanism is complementary to the
-champion system, not replaced by it:
-
-| Mechanism | Covers |
-| --- | --- |
-| `pipeline_rerun.json` | Active EC2 run in progress — stages show as "pending re-run" |
-| `dlc-champion.json` + `dlc_champion_id` | Post-run staleness — data exists but was produced by a superseded model |
-
-After a successful promotion via `declare_dlc_champion.py`, `pipeline_rerun.json`
-is deleted. The pipeline page then shows Stage 2a as Complete and downstream stages
-as Stale (because their derivatives lack the new champion_id) until re-run.
-
-The `DOWNSTREAM_DEPS` dict in `frontend/data.py` does not need to change.
+`pipeline_rerun.json` marked stages as "pending re-run" in the Streamlit app. Nothing
+reads it since the app was removed, and since 2026-12-26 nothing writes or deletes it.
+Whether a file belongs to the current model is told by its `dlc_champion_id`.
 
 ---
 

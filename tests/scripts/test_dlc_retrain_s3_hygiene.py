@@ -1,6 +1,6 @@
 """Regression tests for DLC retrain S3 hygiene fixes.
 
-These 18 tests verify that the fixes for S3 contamination bugs in
+These tests verify that the fixes for S3 contamination bugs in
 ``scripts/run_dlc_retrain.py`` work correctly. The bugs caused training
 to silently reuse stale artifacts (old model weights, cached
 training-datasets, nested ``models/models/`` keys, and
@@ -112,149 +112,24 @@ def _collect_upload_keys(s3_mock: MagicMock) -> list[str]:
 
 
 # ===================================================================
-# S3 Cleanup Scope (3 tests)
+# Nothing on S3 is deleted
 # ===================================================================
 
 
-class TestS3CleanupScope:
-    """Regression: old code only deleted ``models/iteration-0/``.
+def test_upload_model_artifacts_deletes_nothing(tmp_path):
+    """Weights already on S3 stay where they are."""
+    s3 = _make_s3_client(
+        {"dlc-retrain/models/": [[{"Key": "dlc-retrain/models/iteration-0/snapshot-100.pt"}]]}
+    )
+    work, _ = _make_work_dir(tmp_path)
+    model_dir = work / "dlc-models-pytorch" / "iteration-0" / "train"
+    model_dir.mkdir(parents=True)
+    (model_dir / "snapshot.pt").write_text("fake")
 
-    The fix must delete the ENTIRE ``models/`` prefix.
-    """
+    rdr._upload_model_artifacts(s3, work)
 
-    def test_train_does_not_delete_models_prefix(self, tmp_path, monkeypatch):
-        """train() setup deletes training-datasets/ but NOT models/.
-
-        Model weights are preserved on S3 during training setup so that
-        if training crashes before uploading, --infer-only still works
-        with the previous model. models/ is only nuked by
-        _upload_model_artifacts() at upload time (nuke-and-replace).
-        """
-        models_keys = [
-            {"Key": "dlc-retrain/models/iteration-0/snapshot-100.pt"},
-            {"Key": "dlc-retrain/models/iteration-1/snapshot-200.pt"},
-            {"Key": "dlc-retrain/models/evaluation-results/eval.csv"},
-        ]
-        td_keys = [
-            {"Key": "dlc-retrain/training-datasets/some_file.pickle"},
-        ]
-
-        s3 = _make_s3_client(
-            {
-                "dlc-retrain/training-datasets/": [td_keys],
-                "dlc-retrain/models/": [models_keys],
-                "dlc-retrain/labeled-data/": [[]],
-            }
-        )
-
-        dlc_mock = MagicMock()
-        monkeypatch.setitem(sys.modules, "deeplabcut", dlc_mock)
-
-        work = tmp_path / "dlc-retrain"
-        work.mkdir(parents=True, exist_ok=True)
-        cfg_path = work / "config.yaml"
-        cfg_path.write_text(
-            yaml.dump(
-                {
-                    "project_path": str(work),
-                    "bodyparts": list(rdr.PROJECT_BODYPARTS),
-                    "default_net_type": "hrnet_w32",
-                    "TrainingFraction": [0.8],
-                }
-            )
-        )
-
-        dlc_mock.create_training_dataset.side_effect = RuntimeError("stop-after-cleanup")
-
-        with (
-            patch.object(rdr, "Path", wraps=Path) as _,
-            patch("run_dlc_retrain.shutil") as shutil_mock,
-        ):
-            shutil_mock.rmtree = MagicMock()
-            with patch("run_dlc_retrain.Path") as MockPath:
-                MockPath.side_effect = lambda *a, **k: Path(*a, **k)
-                MockPath.return_value = work
-                with contextlib.suppress(RuntimeError, Exception):
-                    rdr.train(s3, sa_finetune=False, epochs=10)
-
-        deleted = _collect_delete_keys(s3)
-        # training-datasets should be deleted
-        assert "dlc-retrain/training-datasets/some_file.pickle" in deleted
-        # models should NOT be deleted by train() setup
-        for key_obj in models_keys:
-            assert key_obj["Key"] not in deleted, (
-                f"Key {key_obj['Key']} should NOT be deleted during train() setup"
-            )
-
-    def test_upload_model_artifacts_nukes_entire_models_prefix(self, tmp_path):
-        """``_upload_model_artifacts`` deletes all keys under models/."""
-        old_keys = [
-            {"Key": "dlc-retrain/models/iteration-0/snapshot-100.pt"},
-            {"Key": "dlc-retrain/models/iteration-1/snapshot-200.pt"},
-            {"Key": "dlc-retrain/models/evaluation-results/eval.csv"},
-            {"Key": "dlc-retrain/models/models/nested/weights.pt"},
-        ]
-        s3 = _make_s3_client(
-            {
-                "dlc-retrain/models/": [old_keys],
-            }
-        )
-
-        work, _ = _make_work_dir(tmp_path)
-        # Create a minimal dlc-models-pytorch dir so something gets uploaded
-        model_dir = work / "dlc-models-pytorch" / "iteration-0" / "train"
-        model_dir.mkdir(parents=True)
-        (model_dir / "snapshot.pt").write_text("fake")
-
-        rdr._upload_model_artifacts(s3, work)
-
-        deleted = _collect_delete_keys(s3)
-        for key_obj in old_keys:
-            assert key_obj["Key"] in deleted, f"Key {key_obj['Key']} was not deleted during upload"
-
-    def test_train_deletes_all_training_datasets(self, tmp_path, monkeypatch):
-        """All keys under training-datasets/ are deleted during train()."""
-        td_keys = [
-            {"Key": "dlc-retrain/training-datasets/iter0/file1.pickle"},
-            {"Key": "dlc-retrain/training-datasets/iter0/file2.mat"},
-            {"Key": "dlc-retrain/training-datasets/Documentation_data.pickle"},
-        ]
-        s3 = _make_s3_client(
-            {
-                "dlc-retrain/training-datasets/": [td_keys],
-                "dlc-retrain/models/": [[]],
-                "dlc-retrain/labeled-data/": [[]],
-            }
-        )
-
-        dlc_mock = MagicMock()
-        dlc_mock.create_training_dataset.side_effect = RuntimeError("stop")
-        monkeypatch.setitem(sys.modules, "deeplabcut", dlc_mock)
-
-        work = tmp_path / "dlc-retrain"
-        work.mkdir(parents=True, exist_ok=True)
-        cfg = work / "config.yaml"
-        cfg.write_text(
-            yaml.dump(
-                {
-                    "project_path": str(work),
-                    "bodyparts": list(rdr.PROJECT_BODYPARTS),
-                    "default_net_type": "hrnet_w32",
-                    "TrainingFraction": [0.8],
-                }
-            )
-        )
-
-        with patch("run_dlc_retrain.shutil") as shutil_mock:
-            shutil_mock.rmtree = MagicMock()
-            with contextlib.suppress(Exception):
-                rdr.train(s3, sa_finetune=False, epochs=10)
-
-        deleted = _collect_delete_keys(s3)
-        for key_obj in td_keys:
-            assert key_obj["Key"] in deleted, (
-                f"training-datasets key {key_obj['Key']} was not deleted"
-            )
+    assert _collect_delete_keys(s3) == []
+    assert any(k.endswith("train/snapshot.pt") for k in _collect_upload_keys(s3))
 
 
 # ===================================================================
@@ -678,6 +553,7 @@ class TestUploadHygiene:
             patch("run_dlc_retrain._compute_per_bodypart_rmse"),
             patch("run_dlc_retrain._push_bodypart_rmse_to_wandb"),
             patch("run_dlc_retrain._ensure_default_net_type_hrnet"),
+            patch("run_dlc_retrain._create_stratified_split", return_value=True),
         ):
             try:
                 rdr.train(s3, sa_finetune=False, epochs=10)
@@ -895,10 +771,7 @@ class TestLocalCleanliness:
 
 
 class TestIdempotency:
-    """Regression: repeated uploads could accumulate nested keys.
-
-    The fix nukes the entire models/ prefix before every upload.
-    """
+    """Regression: repeated uploads could accumulate nested keys."""
 
     def test_upload_no_nesting_on_repeated_calls(self, tmp_path):
         """Two consecutive uploads must not create models/models/ keys."""
@@ -933,39 +806,6 @@ class TestIdempotency:
 
         for k in second_upload_keys:
             assert "models/models/" not in k, f"Second upload created nested key: {k}"
-
-    def test_nuke_before_upload_prevents_accumulation(self, tmp_path):
-        """Old keys in S3 must be deleted before new keys are uploaded."""
-        old_keys = [
-            {"Key": "dlc-retrain/models/old-iter/old-snapshot.pt"},
-            {"Key": "dlc-retrain/models/old-eval/old-results.csv"},
-        ]
-        s3 = _make_s3_client(
-            {
-                "dlc-retrain/models/": [old_keys],
-            }
-        )
-
-        work, _ = _make_work_dir(tmp_path)
-        model_dir = work / "dlc-models-pytorch" / "iteration-0" / "train"
-        model_dir.mkdir(parents=True)
-        (model_dir / "new_snapshot.pt").write_text("new")
-
-        rdr._upload_model_artifacts(s3, work)
-
-        # Old keys must have been deleted
-        deleted = _collect_delete_keys(s3)
-        for old in old_keys:
-            assert old["Key"] in deleted, f"Old key not deleted: {old['Key']}"
-
-        # New keys must have been uploaded
-        uploaded = _collect_upload_keys(s3)
-        new_keys = [k for k in uploaded if "new_snapshot" in k]
-        assert len(new_keys) > 0, "New snapshot was not uploaded"
-
-        # Old keys must NOT appear in uploads
-        old_in_uploads = [k for k in uploaded if "old-" in k]
-        assert len(old_in_uploads) == 0, f"Old keys re-uploaded: {old_in_uploads}"
 
 
 # ===================================================================

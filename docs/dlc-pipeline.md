@@ -31,7 +31,7 @@
 | `scripts/launch_dlc_ec2.py` | Launch inference-only (SuperAnimal, no fine-tuning) |
 | `scripts/prepare_retrain_frames.py` | Local: download video, extract frames, open labeling GUI |
 | `scripts/upload_dlc_labels.py` | Local: upload labeled data to S3 |
-| `scripts/promote_finetuned_pose.py` | Local: copy pose-finetuned → pose after QC |
+| `scripts/promote_finetuned_pose.py` | Local: copy the pose files of a run to `pose/` and declare the model |
 
 ## PyTorch CUDA Installation
 
@@ -84,17 +84,10 @@ to maintain approximately 100ms smoothing (`window = round(0.1 * fps)`):
 2. Upload labels to S3:
    uv run python scripts/upload_dlc_labels.py
 
-3. Launch training on AWS:
-   uv run python scripts/launch_dlc_finetune_ec2.py
+3. Train, run on the videos, promote: see "Procedure" in docs/dlc-retraining.md
 
 4. Monitor progress:
-   uv run python scripts/launch_dlc_finetune_ec2.py --progress
-
-5. After completion, review tracking in frontend:
-   Tracking QC page > compare SuperAnimal vs fine-tuned
-
-6. Promote fine-tuned results:
-   uv run python scripts/promote_finetuned_pose.py
+   python scripts/launch_dlc_finetune_ec2.py --progress --run-id <run-id> --part train
 ```
 
 ## Troubleshooting
@@ -106,8 +99,8 @@ the install log shows `CUDA tensor test: OK`.
 
 **Instance terminated after 24h:**
 Training or inference took too long. Check `_run_log.txt` on S3 for
-the last processed session. Re-run with `--infer-only` to skip
-completed sessions.
+the last processed session. Re-run with `--infer-only --sessions ...` for the
+missing ones.
 
 **"No labeled data on S3":**
 Run `upload_dlc_labels.py` first. Check that `config.yaml` exists at

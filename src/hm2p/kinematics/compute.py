@@ -922,8 +922,7 @@ def _nan_confidence_kwargs(filter_fn: Callable[..., Any]) -> dict[str, bool]:
 
     movement >= 0.18 has the keyword ``keep_points_with_nan_confidence``
     (default True). Earlier versions have no such keyword and always drop
-    these points. ``scripts/launch_downstream_cpu.py`` still installs
-    movement 0.14, so the keyword is passed only when the installed function
+    these points, so the keyword is passed only when the installed function
     accepts it.
 
     Args:
