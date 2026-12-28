@@ -107,6 +107,13 @@ has no noise below its floor, so the control was run on `F_raw - 0.7 * Fneu_raw`
 | 5 | 10 % | 2 % | 12 % | 6 % |
 | 6 | 7 % | 1 % | 19 % | 3 % |
 
+The table was made on 2026-12-21, before stage 4 subtracted the detector offset
+from raw F (added 2026-12-26). On the files of 2026-12-27, 39 % of the CASCADE bursts
+in counted soma have no transient, against 12 % in the table. These bursts are
+small (their dF/F peaks at a median of 3.3 noise SDs), and the number of
+transients is about the same as before (24,279 against 24,256 in counted soma).
+The threshold was not changed.
+
 At `k` = 5 the mirror ratio is 5 to 6 % in the three less active quarters of
 soma and 15 % in the most active quarter. The plain trace of active soma has
 downward dips of its own (the fixed neuropil coefficient over-subtracts while
