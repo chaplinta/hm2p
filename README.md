@@ -285,6 +285,7 @@ instructions (local macOS and devcontainer).
 | Snakemake DAG | Pending — rules defined, shell commands needed |
 | Docker images for cloud | Done (gpu, cpu, kpms Dockerfiles) |
 | QC report pages (`docs/qc/`, 8 static HTML pages) | Done |
+| Main findings report ([docs/main-findings/](docs/main-findings/README.md), one static HTML page) | Done — results of 2026-12-28 |
 | Analysis framework (17 modules) | Done |
 | Patching pipeline (10 modules, 227 tests) | Done |
 | keypoint-MoSeq Docker integration | Done |
