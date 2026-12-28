@@ -154,6 +154,10 @@ def test_drift_ratio_and_raw_metric():
     s = summarise_spikes(ca, {"fps_imaging": 10.0, "dff_denominator": "F0 of F_raw"})
     assert s["rois"][0]["raw_end_over_start"] == pytest.approx(0.5, abs=0.03)
     assert s["dff_denominator"] == "F0 of F_raw"
+    # the detector's offset is taken off before the ratio
+    d = summarise_spikes(ca, {"fps_imaging": 10.0, "dark_level": 80.0})
+    r, r0 = d["rois"][0]["raw_end_over_start"], s["rois"][0]["raw_end_over_start"]
+    assert r == pytest.approx(22.5 / 117.5, abs=0.01) and r < r0
     assert overview_row(s)["raw_end_over_start"] == pytest.approx(0.5, abs=0.03)
 
 

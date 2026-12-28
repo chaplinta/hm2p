@@ -41,7 +41,8 @@ import sys
 import tempfile
 import time
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -102,6 +103,9 @@ _S3: Any = None
 # object found there is read from disk instead of S3; with OFFLINE, S3 is not
 # contacted at all and an object missing from the mirror counts as absent.
 LOCAL: dict[str, Any] = {"root": None, "offline": False}
+# Local copy of the raw-data bucket, for the cropped overhead videos.
+RAW: dict[str, Any] = {"root": None}
+CROPPED_SUFFIX = "overhead.camera-cropped.mp4"
 
 
 # ---------------------------------------------------------------------------
@@ -206,10 +210,15 @@ def sessions_table() -> pd.DataFrame:
     return exps.merge(animals[["animal_id", "celltype"]], on="animal_id", how="left")
 
 
+def video_meta_path(sub: str, ses: str) -> Path:
+    """The copy of the session's ``meta.txt`` in the repository."""
+    return REPO / "metadata" / "video_meta" / f"{sub}_{ses}_meta.txt"
+
+
 def mm_per_px(sub: str, ses: str) -> float | None:
     import configparser
 
-    path = REPO / "metadata" / "video_meta" / f"{sub}_{ses}_meta.txt"
+    path = video_meta_path(sub, ses)
     if not path.exists():
         return None
     cfg = configparser.ConfigParser()
@@ -302,7 +311,6 @@ def pose_cutoff(attrs: dict) -> float:
 
 
 DLC_SUBSAMPLE_FPS = 30  # DLC ran on `ffmpeg -i <overhead.mp4> -r 30` (scripts/run_dlc_retrain.py)
-LABELLED_SIZE = (416, 304)  # labelled_30fps.mp4 is the 30 fps video resized to this
 
 
 def _asset_path(report: str, key: str) -> Path:
@@ -315,17 +323,6 @@ def _write_asset(report: str, key: str, payload: dict) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(_clean(payload), separators=(",", ":")))
     return path.stat().st_size
-
-
-def _ffmpeg_exe() -> str:
-    import shutil
-
-    exe = shutil.which("ffmpeg")
-    if exe:
-        return exe
-    import imageio_ffmpeg
-
-    return imageio_ffmpeg.get_ffmpeg_exe()
 
 
 def _download(bucket: str, key: str, dest: Path, retries: int = 4) -> bool:
@@ -348,50 +345,18 @@ def read_frames_subsampled(
 ) -> tuple[dict[int, np.ndarray], int]:
     """Grey frames *wanted* of *video* resampled the way DLC's input was made.
 
-    Runs ``ffmpeg -i video -r fps`` (constant frame rate, as for the mp4 the
-    DLC retrain script wrote) and keeps only the requested output frames, so
-    frame ``i`` here is frame ``i`` of the pose file. Returns the frames and
-    the total number of output frames (to compare with the pose length).
+    Frame ``i`` here is frame ``i`` of the pose file
+    (:func:`hm2p.qc.frames.resampled_frames`). Returns the frames and the total
+    number of output frames (to compare with the pose length).
     """
-    import subprocess
+    from hm2p.qc.frames import resampled_frames
 
-    import cv2
-
-    cap = cv2.VideoCapture(str(video))
-    w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    cap.release()
-    if w <= 0 or h <= 0:
-        raise ValueError(f"cannot read frame size of {video}")
-    cmd = [_ffmpeg_exe(), "-nostdin", "-loglevel", "error", "-i", str(video), "-r", str(fps),
-           "-fps_mode", "cfr", "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"]  # fmt: skip
-    size = w * h
     got: dict[int, np.ndarray] = {}
     n = 0
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as p:
-        assert p.stdout is not None
-        while True:
-            buf = p.stdout.read(size)
-            if len(buf) < size:
-                break
-            if n in wanted:
-                got[n] = np.frombuffer(buf, dtype=np.uint8).reshape(h, w).copy()
-            n += 1
+    for n, frame in enumerate(resampled_frames(video, fps), start=1):  # noqa: B007
+        if n - 1 in wanted:
+            got[n - 1] = frame
     return got, n
-
-
-def read_frames_seek(video: Path, wanted: set[int]) -> dict[int, np.ndarray]:
-    """Grey frames by index from a video whose frames map 1:1 to the pose (labelled_30fps.mp4)."""
-    import cv2
-
-    cap = cv2.VideoCapture(str(video))
-    got: dict[int, np.ndarray] = {}
-    for i in sorted(wanted):
-        cap.set(cv2.CAP_PROP_POS_FRAMES, i)
-        ok, fr = cap.read()
-        if ok:
-            got[i] = cv2.cvtColor(fr, cv2.COLOR_BGR2GRAY)
-    cap.release()
-    return got
 
 
 def tracking_frames_asset(
@@ -404,8 +369,10 @@ def tracking_frames_asset(
     """Pick review frames, read them from the video and write the frame-viewer asset.
 
     Frames come from the raw overhead video resampled to 30 fps exactly as for
-    DLC (unannotated), when its frame count equals the pose length; otherwise
-    from ``labelled_30fps.mp4`` (which has the raw DLC points drawn in).
+    DLC (unannotated), when its frame count equals the pose length. There is
+    no other source: the labelled videos have the points of the model they were
+    rendered with drawn in, which need not be the current one.
+
     Returns ``{"key", "source", "frames", "bytes"}`` for the summary, or None.
     """
     from hm2p.qc import frames as qfr
@@ -425,6 +392,8 @@ def tracking_frames_asset(
     kin_ok = "frame_times" in k and len(k["frame_times"]) == n
     orient = float(attrs.get("orientation_deg", 0.0) or 0.0)
     kscale = float(attrs.get("scale_mm_per_px", 0.0) or 0.0)
+    meta = video_meta_path(c.sub, c.ses)
+    camera = qfr.camera_view(meta, attrs) if meta.exists() else None
     cutoff = pose_cutoff(attrs)
     out_frames = []
     for p in picks:
@@ -436,10 +405,16 @@ def tracking_frames_asset(
         if kin_ok:
             rec["light"] = bool(k["light_on"][f]) if "light_on" in k else None
             rec["bad"] = bool(k["bad_behav"][f]) if "bad_behav" in k else None
-            for name in ("head", "body"):
+            for name, height in (("head", qfr.HEAD_HEIGHT_MM), ("body", qfr.BODY_HEIGHT_MM)):
                 if kscale > 0 and f"x_{name}_mm" in k:
                     x, y = qfr.mm_to_video_px(
-                        k[f"x_{name}_mm"][f], k[f"y_{name}_mm"][f], kscale, orient, centre_px
+                        k[f"x_{name}_mm"][f],
+                        k[f"y_{name}_mm"][f],
+                        kscale,
+                        orient,
+                        centre_px,
+                        camera,
+                        height,
                     )
                     rec[name] = [fnum(x, 2), fnum(y, 2)]
             if "hd_deg" in k and np.isfinite(k["hd_deg"][f]):
@@ -471,39 +446,57 @@ def tracking_frames_asset(
     }
 
 
+def local_overhead_video(sub: str, ses: str) -> Path | None:
+    """The cropped overhead video of a session in the local raw-data folder, or None."""
+    if not RAW["root"]:
+        return None
+    folder = Path(RAW["root"]) / "rawdata" / sub / ses / "behav"
+    return next(iter(sorted(folder.glob(f"*{CROPPED_SUFFIX}"))), None)
+
+
+@contextmanager
+def overhead_video(sub: str, ses: str, tmp_dir: str | None) -> Iterator[tuple[Path, str] | None]:
+    """The overhead video DLC's input was made from, as ``(file, file name)``.
+
+    The local copy when there is one, else a download that is deleted
+    afterwards. None when the session has no such video, or offline.
+    """
+    local = local_overhead_video(sub, ses)
+    if local is not None:
+        yield local, local.name
+        return
+    if LOCAL["offline"]:
+        yield None
+        return
+    resp = s3().list_objects_v2(Bucket=RAW_BUCKET, Prefix=f"rawdata/{sub}/{ses}/behav/")
+    vids = sorted(
+        o["Key"]
+        for o in resp.get("Contents", [])
+        if o["Key"].endswith(".mp4") and "overhead" in o["Key"] and "side" not in o["Key"]
+    )
+    with tempfile.TemporaryDirectory(dir=tmp_dir) as td:
+        path = Path(td) / "overhead.mp4"
+        ok = bool(vids) and _download(RAW_BUCKET, vids[0], path)
+        yield (path, vids[0].split("/")[-1]) if ok else None
+
+
 def _review_video_frames(
     c: Ctx, wanted: set[int], n: int
 ) -> tuple[dict[int, np.ndarray], str | None, str, tuple[float, float]]:
     """Frames *wanted* as ``(images, source, note, (width, height) in pose pixels)``."""
-    with tempfile.TemporaryDirectory(dir=TRACKING_MEDIA["tmp_dir"]) as td:
-        resp = s3().list_objects_v2(Bucket=RAW_BUCKET, Prefix=f"rawdata/{c.sub}/{c.ses}/behav/")
-        vids = sorted(
-            o["Key"]
-            for o in resp.get("Contents", [])
-            if o["Key"].endswith(".mp4") and "overhead" in o["Key"] and "side" not in o["Key"]
-        )
-        note = ""
-        path = Path(td) / "overhead.mp4"
-        if vids and _download(RAW_BUCKET, vids[0], path):
-            got, n_out = read_frames_subsampled(path, wanted)
-            path.unlink()
+    note = ""
+    with overhead_video(c.sub, c.ses, TRACKING_MEDIA["tmp_dir"]) as video:
+        if video is not None:
+            got, n_out = read_frames_subsampled(video[0], wanted)
             if n_out == n and got:
                 h, w = next(iter(got.values())).shape
                 note = (
-                    f"Unannotated frames of {vids[0].split('/')[-1]}, resampled to "
+                    f"Unannotated frames of {video[1]}, resampled to "
                     f"{DLC_SUBSAMPLE_FPS} fps as for DLC ({n_out} frames, as in the pose file)."
                 )
                 return got, "raw", note, (float(w), float(h))
             log.warning("%s %s: resampled video has %d frames, pose %d", c.sub, c.ses, n_out, n)
             note = f"The raw video resampled to 30 fps has {n_out} frames, not {n}. "
-        crop = _cropped_video_size(c.sub, c.ses)
-        path = Path(td) / "labelled.mp4"
-        if crop and _download(BUCKET, f"pose/{c.sub}/{c.ses}/labelled_30fps.mp4", path):
-            note += (
-                "Frames from labelled_30fps.mp4, which already has the raw DLC keypoints "
-                "drawn in; the page's overlay is drawn on top of them."
-            )
-            return read_frames_seek(path, wanted), "labelled", note, crop
     log.warning("%s %s: no video frames for the frame viewer", c.sub, c.ses)
     return {}, None, note, (0.0, 0.0)
 
@@ -515,8 +508,12 @@ def illumination_summary(c: Ctx) -> dict | None:
     return qtrk.summarise_illumination(*got)
 
 
-def tracking_model_info() -> dict:
-    """DLC champion history and the evaluation / promotion-gate files, when present."""
+def tracking_model_info(champion: dict | None = None) -> dict:
+    """History of the DeepLabCut models used, and the test errors of the current one.
+
+    The errors come from ``_per_bodypart_eval.json`` in the folder of the
+    training run named in ``dlc-champion.json`` (``training_s3_prefix``).
+    """
     log_b = get_bytes("dlc-champion-history/promotions.log")
     history = []
     for line in (log_b or b"").decode(errors="replace").splitlines():
@@ -525,18 +522,26 @@ def tracking_model_info() -> dict:
             history.append({"promoted_at": f[0], "champion_id": f[1],
                             "instance": f[2] if len(f) > 2 else None,
                             "git_sha": f[3] if len(f) > 3 else None})  # fmt: skip
-    return {
-        "history": history,
-        "eval": get_json("dlc-retrain/_eval_results.json"),
-        "verdict": get_json("dlc-retrain/models/_compare_verdict.json"),
-    }
+    prefix = (champion or {}).get("training_s3_prefix")
+    scores = get_json(f"{prefix.rstrip('/')}/_per_bodypart_eval.json") if prefix else None
+    heldout = qtrk.heldout_errors((scores or {}).get("per_frame", []))
+    return {"history": history, "heldout": heldout}
+
+
+def annotated_video_provenance(sub: str, ses: str) -> dict:
+    """What the annotated video the page plays was rendered from ({} when not on disk).
+
+    ``scripts/render_tracking_qc_videos.py`` writes this file beside the video.
+    """
+    exp_id = str(session_row(sub, ses).get("exp_id", ""))
+    path = OUT_DIR / "videos" / f"tracking-{exp_id}.provenance.json"
+    return json.loads(path.read_text()) if exp_id and path.is_file() else {}
 
 
 def tracking_consistency(c: Ctx, pose_key: str, n_pose: int) -> dict:
     """Frame counts and champion ids of the files that go with one pose file."""
     import pickle
 
-    prefix = f"pose/{c.sub}/{c.ses}/"
     kin = c.kinematics()
     n_kin, kin_champ = None, None
     if kin is not None:
@@ -546,7 +551,7 @@ def tracking_consistency(c: Ctx, pose_key: str, n_pose: int) -> dict:
         kin_champ = attrs.get("dlc_champion_id")
         if isinstance(kin_champ, bytes):
             kin_champ = kin_champ.decode(errors="replace")
-    prov = get_json(prefix + "labelled_30fps.provenance.json") or {}
+    prov = annotated_video_provenance(c.sub, c.ses)
     size, nframes = None, None
     meta_b = get_bytes(pose_key.removesuffix(".h5") + "_meta.pickle")
     if meta_b is not None:
@@ -705,9 +710,8 @@ def collect_sync(c: Ctx) -> dict:
     if ts is None:
         raise FileNotFoundError("timestamps.h5")
     key = f"sync/{c.sub}/{c.ses}/sync.h5"
-    local = local_path(key)
-    # sync.h5 is ~0.13 GB: read the mirror copy when there is one, else in chunks
-    b = get_bytes(key) if LOCAL["offline"] or (local and local.is_file()) else get_large_bytes(key)
+    # sync.h5 is ~0.13 GB: the mirror copy when there is one, else read in chunks
+    b = get_large_bytes(key)
     if b is None:
         raise FileNotFoundError("sync.h5 (missing or download failed)")
     sy, sy_attrs = h5_from_bytes(b, lambda n: n in SYNC_WANTED)
@@ -782,14 +786,12 @@ def collect_syllables(c: Ctx) -> dict:
 
 # options set from the command line (see main); tests switch media off or on
 SYLLABLE_MEDIA: dict[str, Any] = {"enabled": True, "clips": True, "tmp_dir": None}
-SYL_MEDIA_VERSION = 3  # 3: labelled-video scale from the real cropped-video size
+SYL_MEDIA_VERSION = 4  # 4: clips from the cropped video itself, without drawn-in keypoints
 SYL_CONF = 0.5  # DLC likelihood for a keypoint to count as tracked
 SYL_WINDOW_MM = 180.0  # side of the square cropped around the animal for a tile
 SYL_OCC_EDGES = (np.arange(0.0, 7.001, 0.25), np.arange(0.0, 5.001, 0.25))  # maze units
 SYL_SPEED_RANGE = (0.0, 60.0)
 SYL_SPEED_BINS = 120
-SYL_VIDEO = "labelled_30fps.mp4"
-SYL_VIDEO_SIZE = (416, 304)  # labelled videos are the cropped video resized to this
 
 
 def _syllable_dirs() -> tuple[Path, Path]:
@@ -801,19 +803,26 @@ def _cropped_video_size(sub: str, ses: str, retries: int = 4) -> tuple[float, fl
 
     Read from the header of ``rawdata/.../behav/*overhead.camera-cropped.mp4``
     (OpenCV on a presigned URL; only the header is fetched). This is the frame
-    the pose coordinates refer to and the one ``scripts/render_dlc_videos.py``
-    resized to make ``labelled_30fps.mp4``. The ``[crop]`` size in
+    the pose coordinates refer to. The ``[crop]`` size in
     ``metadata/video_meta`` is not used: in several sessions its width and
     height are swapped relative to the video (e.g. 640 x 832 for an
     832 x 640 video).
     """
     import cv2
 
+    from hm2p.qc.frames import video_size
+
+    local = local_overhead_video(sub, ses)
+    if local is not None:
+        w, h = video_size(local)
+        return float(w), float(h)
+    if LOCAL["offline"]:
+        return None
     for attempt in range(retries):
         try:
             resp = s3().list_objects_v2(Bucket=RAW_BUCKET, Prefix=f"rawdata/{sub}/{ses}/behav/")
             keys = [o["Key"] for o in resp.get("Contents", [])]
-            key = next((k for k in keys if k.endswith("overhead.camera-cropped.mp4")), None)
+            key = next((k for k in keys if k.endswith(CROPPED_SUFFIX)), None)
             if key is None:
                 return None
             url = s3().generate_presigned_url(
@@ -880,7 +889,7 @@ def syllable_session_media(c: Ctx) -> tuple[dict, dict[str, np.ndarray]]:
     Returns a JSON-ready dict (per-syllable bout lengths, usable example
     bouts, egocentric trajectory sums, occupancy and speed histograms, turn
     rate sums) and arrays needed later to render clips (body centre in
-    labelled-video pixels and heading per frame).
+    video pixels and heading per frame).
     """
     b = get_bytes(f"kinematics/{c.sub}/{c.ses}/syllables.npz")
     if b is None:
@@ -932,7 +941,7 @@ def syllable_session_media(c: Ctx) -> tuple[dict, dict[str, np.ndarray]]:
             bad,
             tracked,
             0.9,
-            n_max=n - 1,  # the labelled video is one frame shorter than the pose
+            n_max=n,
         )
         traj_ok = (
             qsm.window_ok(starts - qsm.TRAJ_PRE, starts + qsm.TRAJ_POST + 1, bad, tracked, 0.8)
@@ -961,7 +970,7 @@ def syllable_session_media(c: Ctx) -> tuple[dict, dict[str, np.ndarray]]:
     vs = None
     if size is not None:
         if qsm.coords_fit(pos, size):
-            vs = qsm.video_scale(size, SYL_VIDEO_SIZE)
+            vs = (1.0, 1.0)  # clips are cut from the video the pose coordinates refer to
         else:  # pose coordinates do not refer to this frame: no clips from this session
             log.warning("%s %s: pose coordinates exceed the %gx%g video", c.sub, c.ses, *size)
     out = {
@@ -1041,76 +1050,47 @@ def _download_file(key: str, path: Path) -> None:
 def _render_tiles(
     sub: str, ses: str, bouts: list[tuple[int, int, int]], arrays: dict, d: dict, tile_dir: Path
 ) -> None:
-    """Cut, align and save tile clips (``.npy``) for *bouts* = [(syllable, start, len)]."""
+    """Cut, align and save tile clips (``.npy``) for *bouts* = [(syllable, start, len)].
+
+    The frames come from the cropped overhead video at the pose frame rate.
+    A clip that runs past the end of the video is not saved.
+    """
     import cv2
 
-    tmp_root = SYLLABLE_MEDIA["tmp_dir"]
-    with tempfile.TemporaryDirectory(dir=tmp_root) as td:
-        vid = Path(td) / "video.mp4"
-        t0 = time.time()
-        _download_file(f"pose/{sub}/{ses}/{SYL_VIDEO}", vid)
-        log.info(
-            "  %s downloaded (%.1f MB, %.0f s)",
-            SYL_VIDEO,
-            vid.stat().st_size / 1e6,
-            time.time() - t0,
+    from hm2p.qc.frames import resampled_frames
+
+    src_px = SYL_WINDOW_MM / d["scale_mm_per_px"] * float(np.mean(d["video_scale"]))
+    jobs = []
+    for syl, start, ln in sorted(bouts, key=lambda b: b[1]):
+        first, last, b0, b1 = qsm.clip_window(start, ln)
+        if first < 0:
+            continue
+        m = qsm.tile_affine(
+            arrays["centre_vid"][start],
+            float(arrays["heading_vid"][start]),
+            src_px,
+            qsm.TILE_PX,
+            d["mirrored"],
         )
-        cap = cv2.VideoCapture(str(vid))
-        n_vid = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-        src_px = SYL_WINDOW_MM / d["scale_mm_per_px"] * float(np.mean(d["video_scale"]))
-        # Read the video sequentially (grab is cheap; seeking decodes from the
-        # previous keyframe and is very slow in some of these files) and keep
-        # frames only for the clips in progress.
-        jobs = []
-        for syl, start, ln in sorted(bouts, key=lambda b: b[1]):
-            first, last, b0, b1 = qsm.clip_window(start, ln)
-            if first < 0 or last > n_vid:
-                continue
-            m = qsm.tile_affine(
-                arrays["centre_vid"][start],
-                float(arrays["heading_vid"][start]),
-                src_px,
-                qsm.TILE_PX,
-                d["mirrored"],
-            )
-            jobs.append(
-                {
-                    "syl": syl,
-                    "start": start,
-                    "first": first,
-                    "last": last,
-                    "b0": b0,
-                    "b1": b1,
-                    "m": m,
-                    "frames": [],
-                }
-            )
-        try:
-            if not jobs:
-                return
-            end = max(j["last"] for j in jobs)
-            nxt = 0  # index of the first job not yet started
-            active: list[dict] = []
-            for f in range(end):
-                if not cap.grab():
-                    break
-                while nxt < len(jobs) and jobs[nxt]["first"] == f:
-                    active.append(jobs[nxt])
-                    nxt += 1
-                if not active:
+        jobs.append({"syl": syl, "start": start, "first": first, "last": last,
+                     "b0": b0, "b1": b1, "m": m, "frames": []})  # fmt: skip
+    if not jobs:
+        return
+    end = max(j["last"] for j in jobs)
+    with overhead_video(sub, ses, SYLLABLE_MEDIA["tmp_dir"]) as video:
+        if video is None:
+            raise FileNotFoundError(f"no overhead video of {sub} {ses}")
+        # one pass through the video; frames are kept only for the clips in progress
+        for f, im in enumerate(resampled_frames(video[0], DLC_SUBSAMPLE_FPS, colour=True)):
+            if f >= end:
+                break
+            for j in jobs:
+                if not j["first"] <= f < j["last"]:
                     continue
-                ok, im = cap.retrieve()
-                if not ok:
-                    break
-                for j in active:
-                    j["frames"].append(
-                        cv2.warpAffine(
-                            im, j["m"], (qsm.TILE_PX, qsm.TILE_PX), flags=cv2.INTER_LINEAR
-                        )
-                    )
-                done = [j for j in active if f + 1 >= j["last"]]
-                for j in done:
-                    active.remove(j)
+                j["frames"].append(
+                    cv2.warpAffine(im, j["m"], (qsm.TILE_PX, qsm.TILE_PX), flags=cv2.INTER_LINEAR)
+                )
+                if f + 1 == j["last"]:
                     on = np.zeros(len(j["frames"]), dtype=bool)
                     on[j["b0"] : j["b1"]] = True
                     np.save(
@@ -1118,8 +1098,6 @@ def _render_tiles(
                         qsm.draw_border(np.stack(j["frames"]), on),
                     )
                     j["frames"] = []
-        finally:
-            cap.release()
 
 
 def render_syllable_grids(
@@ -1395,6 +1373,7 @@ def collect_rois(c: Ctx) -> dict:
         F,
         ca_nframes=len(ca_d["frame_times"]) if "frame_times" in ca_d else None,
         imaging_fps=imaging_fps or None,
+        dark_level=float(ca_attrs.get("dark_level", 0.0) or 0.0),
     )
     s["stage1_only"] = stage1_only
     s["trace_source"] = trace_source
@@ -1453,6 +1432,9 @@ def get_large_bytes(key: str, chunk: int = RANGE_CHUNK, retries: int = 6) -> byt
     connection often fails part-way, and :func:`get_bytes` then restarts from
     zero. Returns None if the object does not exist or a chunk keeps failing.
     """
+    local = local_path(key)
+    if LOCAL["offline"] or (local is not None and local.is_file()):
+        return get_bytes(key)
     try:
         size = int(s3().head_object(Bucket=BUCKET, Key=key)["ContentLength"])
     except Exception as exc:  # noqa: BLE001
@@ -1546,7 +1528,7 @@ def collect_spikes(c: Ctx) -> dict:
 
 def collect_events(c: Ctx) -> dict:
     """Checks on the stage 4 event detector; the example traces go to an asset file."""
-    got = c.ca(lambda n: n in CA_KEYS_EVENTS)
+    got = c.ca(lambda n: n in CA_KEYS_EVENTS or n.startswith(("transients/", "transients_roi/")))
     if got is None:
         raise FileNotFoundError("ca.h5")
     ca, attrs = got
@@ -1660,7 +1642,7 @@ def run(reports: list[str], only: set[str] | None, refresh: bool, with_reference
         if rep == "rois":
             doc["classifier"] = classifier_info(with_reference)
         if rep == "tracking":
-            doc["model"] = tracking_model_info()
+            doc["model"] = tracking_model_info(doc.get("champion"))
         if rep == "movement":
             doc["maze_cells"] = maze_cells()
         if rep == "behaviour":
@@ -1730,6 +1712,12 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - S3 entry p
         help="local mirror of the derivatives bucket; objects in it are not fetched from S3",
     )
     ap.add_argument(
+        "--raw-root",
+        default=os.environ.get("HM2P_RAWDATA_MIRROR"),
+        help="local copy of the raw-data bucket; the cropped overhead videos in it are not "
+        "downloaded",
+    )
+    ap.add_argument(
         "--offline",
         action="store_true",
         help="never contact S3; objects missing from --local-root count as absent",
@@ -1739,6 +1727,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - S3 entry p
     if a.offline and not a.local_root:
         ap.error("--offline needs --local-root")
     LOCAL.update(root=a.local_root, offline=a.offline)
+    RAW.update(root=a.raw_root)
     if a.tmp_dir:
         # tempfile needs the parent to exist; a missing --tmp-dir made every
         # frame-viewer and grid-movie session fail.

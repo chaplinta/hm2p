@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from hm2p.calcium.events import detect_events, estimate_noise_probability
+from hm2p.calcium.transients import detect_transients, detect_transients_single
 from hm2p.qc import events as qev
 from hm2p.qc.common import decode_u8
 
@@ -242,3 +243,93 @@ def test_summarise_events_minimal_inputs_and_errors():
         qev.summarise_events(
             {"dff": c["dff"][0], "event_masks": c["event_masks"][0]}, {"fps_imaging": FPS}
         )
+
+
+def _ca_with_transients(**kw) -> dict:
+    ca = _ca(**kw)
+    T = ca["dff"].shape[1]
+    ca.update(
+        detect_transients(ca["dff"], FPS, np.arange(T) / FPS, bad_frames=ca["bad_imaging_frames"])
+    )
+    return ca
+
+
+def test_mirror_transient_counts():
+    x, on = _trace()
+    up, down = qev.mirror_transient_counts(x, FPS)
+    assert up == len(on) and down == 0
+    assert qev.mirror_transient_counts(-x, FPS) == (0, len(on))
+    ok = np.ones(x.size, bool)
+    ok[on[0] - 5 : on[0] + 60] = False
+    assert qev.mirror_transient_counts(x, FPS, ok)[0] == len(on) - 1
+    assert qev.mirror_transient_counts(np.zeros(500), FPS) == (0, 0)  # no noise, no level
+
+
+def test_plain_dff_dark_level_raises_the_size_only():
+    rng = np.random.default_rng(1)
+    raw = 100.0 + rng.normal(0, 1, (1, 3000))
+    raw[0, 1500:1520] += 50.0
+    neu = np.full((1, 3000), 20.0)
+    a = qev.plain_dff(raw, neu, FPS)[0]
+    b = qev.plain_dff(raw, neu, FPS, dark_level=50.0)[0]
+    # half of the baseline is the detector's offset, so dF/F is twice as large without it
+    np.testing.assert_allclose(b / a, 2.0, rtol=0.06)
+
+
+def test_transient_bounds():
+    on, off = qev.transient_bounds([1.5, 10.2, 20.0], [5.1, np.nan, np.nan], [2, 12, 22], 30)
+    assert on.tolist() == [1, 10, 20] and off.tolist() == [6, 20, 23]
+    on, off = qev.transient_bounds([], [], [], 30)
+    assert on.size == 0 and off.size == 0
+    assert qev.transient_bounds([28.0], [40.0], [29], 30)[1].tolist() == [30]
+
+
+def test_transient_bounds_cover_the_transient_mask():
+    x, _ = _trace(n_events=20, T=3000)
+    t = detect_transients_single(x, FPS)
+    mask = np.zeros(x.size, bool)
+    on, off = qev.transient_bounds(t.onset_frame, t.end_frame, t.peak_frame, x.size)
+    for a, b in zip(on, off, strict=True):
+        mask[a:b] = True
+    np.testing.assert_array_equal(mask, t.mask)
+
+
+def test_roi_transient_metrics():
+    x, on = _trace()
+    t = detect_transients_single(x, FPS)
+    table = {k: getattr(t, k) for k in qev.TRANSIENT_COLUMNS}
+    spk = np.zeros(x.size)
+    for a in on[1:]:
+        spk[a : a + 3] = 1.0  # the first transient has no spikes
+    spk[on[0] + 200 : on[0] + 203] = 1.0  # and one burst has no transient
+    m = qev.roi_transient_metrics(
+        x, table, t.noise_sd, t.threshold, t.resting_level, FPS, spk, plain=x
+    )
+    assert m["n_events"] == len(on) and m["thr_over_sd"] == pytest.approx(5.0)
+    assert m["n_no_spikes"] == 1 and m["n_bursts"] == len(on) and m["n_bursts_missed"] == 1
+    assert (m["mirror_pos"], m["mirror_neg"]) == (len(on), 0)
+    assert abs(m["rise_delay_s"]) < 0.2  # the onset is at the rise
+    assert m["cut_frac"] == 0 and m["n_long"] == 0 and 0 < m["width_med_s"] < m["dur_med_s"]
+    assert m["amp_med"] == pytest.approx(1.0, rel=0.2) and m["amp_over_sd_med"] > 10
+    # no transients
+    none = {k: np.zeros(0) for k in qev.TRANSIENT_COLUMNS}
+    e = qev.roi_transient_metrics(x, none, 0.05, 0.25, 0.0, FPS)
+    assert e["n_events"] == 0 and e["dur_med_s"] is None and e["rise_delay_s"] is None
+
+
+def test_summarise_events_uses_the_transients_when_stored():
+    ca = _ca_with_transients()
+    s, asset = qev.summarise_events(ca, {"fps_imaging": FPS, "dark_level": 0.0})
+    assert s["detector"] == "transients" and s["soma"]["n_events"] == 4
+    assert s["percentile"]["soma"]["n"] == s["soma"]["n"] == 1
+    assert all("n_percentile" in r for r in s["rois"])
+    w = asset["rois"]["0"][0]
+    assert w["onsets"] and all(0 <= v < len(decode_u8(w["dff"])) for v in w["onsets"])
+    json.dumps([s, asset])
+    ov = qev.overview_row(s)
+    assert ov["dur_med_s"] > 0 and ov["bursts_missed"] == 0
+    assert ov["percentile_bursts_missed"] == s["percentile"]["soma"]["bursts_missed"]
+    # without the table: the percentile events, as before
+    old, _ = qev.summarise_events(_ca(), {"fps_imaging": FPS})
+    assert old["detector"] == "percentile" and "percentile" not in old
+    assert qev.overview_row(old)["percentile_bursts_missed"] is None

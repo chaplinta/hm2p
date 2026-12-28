@@ -176,14 +176,18 @@ def overlapping_pairs(
     return sorted(out, key=lambda p: -p["frac"])
 
 
-def raw_f_change(f: npt.ArrayLike, keep: npt.ArrayLike, edge_frac: float = 0.1) -> float | None:
+def raw_f_change(
+    f: npt.ArrayLike, keep: npt.ArrayLike, edge_frac: float = 0.1, dark_level: float = 0.0
+) -> float | None:
     """Median over kept ROIs of the fractional change in raw F from start to end.
 
     For each ROI: median F in the last *edge_frac* of the session divided by
     the median in the first *edge_frac*, minus 1. Negative values mean the
     raw fluorescence fell (bleaching, or the plane drifting out of focus).
+    *dark_level* is the detector's offset (``hm2p.calcium.dark_level``), which
+    is not light and is taken off first.
     """
-    arr = np.asarray(f, dtype=np.float64)
+    arr = np.asarray(f, dtype=np.float64) - dark_level
     mask = np.asarray(keep, dtype=bool)
     if arr.ndim != 2 or arr.shape[1] < 2 or not mask[: arr.shape[0]].any():
         return None
@@ -203,6 +207,7 @@ def suite2p_checks(
     f: npt.ArrayLike | None,
     ca_nframes: int | None = None,
     imaging_fps: float | None = None,
+    dark_level: float = 0.0,
 ) -> dict:
     """JSON-ready session-level checks of one Suite2p run.
 
@@ -220,6 +225,8 @@ def suite2p_checks(
         Number of frames in the session's ``ca.h5``.
     imaging_fps
         Imaging frame rate from ``ca.h5`` (Hz).
+    dark_level
+        Offset of the detector, attribute ``dark_level`` of ``ca.h5``.
     """
     labels = np.asarray(labels).ravel()
     cell = labels > 0
@@ -248,7 +255,9 @@ def suite2p_checks(
         "n_cells": int(cell.sum()),
         "overlap_pairs": pairs,
         "n_overlap_pairs": None if pairs is None else len(pairs),
-        "raw_f_change": None if f_arr is None else raw_f_change(f_arr, cell),
+        "raw_f_change": None
+        if f_arr is None
+        else raw_f_change(f_arr, cell, dark_level=dark_level),
     }
 
 

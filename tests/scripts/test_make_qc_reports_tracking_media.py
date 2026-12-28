@@ -54,13 +54,6 @@ def test_read_frames_subsampled_counts_and_selects(tmp_path):
     assert float(got[5].mean()) > float(got[0].mean()) + 10
 
 
-def test_read_frames_seek(tmp_path):
-    vid = tmp_path / "v.mp4"
-    _video(vid, n=10, fps=30.0)
-    got = mqr.read_frames_seek(vid, {3, 99})
-    assert set(got) == {3} and abs(float(got[3].mean()) - 6) < 6
-
-
 def test_write_asset_and_model_info(monkeypatch, tmp_path):
     monkeypatch.setattr(mqr, "OUT_DIR", tmp_path)
     size = mqr._write_asset("tracking", "k", {"a": np.float32(1.0), "b": float("nan")})
@@ -68,7 +61,9 @@ def test_write_asset_and_model_info(monkeypatch, tmp_path):
     assert json.loads((tmp_path / "assets/tracking/k.json").read_text()) == {"a": 1.0, "b": None}
     store = {
         "dlc-champion-history/promotions.log": b"2026-01-01T00:00:00Z\tdlc-a\ti-1\tabc\nbad\n",
-        "dlc-retrain/_eval_results.json": b'{"champion_id": "dlc-a"}',
+        "dlc-retrain/runs/r1/models/_per_bodypart_eval.json": json.dumps(
+            {"per_frame": [{"session": "s", "split": "test", "errors": {"nose_tip": 3.0}}]}
+        ).encode(),
     }
     monkeypatch.setattr(mqr, "get_bytes", lambda k, retries=4: store.get(k))
     info = mqr.tracking_model_info()
@@ -76,7 +71,9 @@ def test_write_asset_and_model_info(monkeypatch, tmp_path):
         {"promoted_at": "2026-01-01T00:00:00Z", "champion_id": "dlc-a", "instance": "i-1",
          "git_sha": "abc"}
     ]  # fmt: skip
-    assert info["eval"]["champion_id"] == "dlc-a" and info["verdict"] is None
+    assert info["heldout"] is None  # the training run is not known
+    info = mqr.tracking_model_info({"training_s3_prefix": "dlc-retrain/runs/r1/models/"})
+    assert info["heldout"]["n_frames"] == 1 and info["heldout"]["rows"][0]["median"] == 3.0
 
 
 def test_maze_cells_and_illumination(monkeypatch):
@@ -115,40 +112,62 @@ class _FakeS3:
         shutil.copy(self.files[(bucket, key)], dest)
 
 
-@pytest.mark.parametrize(
-    "match", [True, False]
-)  # pose length equal to / unlike the resampled video
-def test_tracking_frames_asset_raw_and_fallback(monkeypatch, tmp_path, match):
+def test_tracking_frames_asset_uses_the_local_video(monkeypatch, tmp_path):
     from hm2p.qc.tracking import summarise_tracking
 
-    monkeypatch.setattr(mqr, "OUT_DIR", tmp_path)
+    monkeypatch.setattr(mqr, "OUT_DIR", tmp_path / "out")
     monkeypatch.setitem(mqr.TRACKING_MEDIA, "tmp_dir", str(tmp_path))
-    raw, lab = tmp_path / "raw.mp4", tmp_path / "lab.mp4"
-    _video(raw, n=50, fps=100.0)
-    n = mqr.read_frames_subsampled(raw, set())[1] + (0 if match else 3)
-    _video(lab, n=n, fps=30.0, size=(32, 24))
+    monkeypatch.setitem(mqr.RAW, "root", str(tmp_path / "raw"))
+    monkeypatch.setitem(mqr.LOCAL, "offline", True)
+    monkeypatch.setattr(mqr, "s3", lambda: pytest.fail("S3 must not be used"))
     sub, ses = "sub-1", "ses-2"
-    s3 = _FakeS3({
-        ("hm2p-rawdata", f"rawdata/{sub}/{ses}/behav/x_overhead.camera-cropped.mp4"): raw,
-        ("hm2p-derivatives", f"pose/{sub}/{ses}/labelled_30fps.mp4"): lab,
-    })  # fmt: skip
-    monkeypatch.setattr(mqr, "s3", lambda: s3)
-    monkeypatch.setattr(mqr, "_cropped_video_size", lambda a, b, retries=4: (64.0, 48.0))
+    behav = tmp_path / "raw" / "rawdata" / sub / ses / "behav"
+    behav.mkdir(parents=True)
+    video = behav / "x_overhead.camera-cropped.mp4"
+    _video(video, n=50, fps=100.0)
+    n = mqr.read_frames_subsampled(video, set())[1]
     kp = _mouse(n=n)
     s = summarise_tracking(kp, fps=30.0, mm_per_px=0.5)
     s["worst_bins"] = [{"t_min": 0.0, "rank": 0.1}]
     kin = _kin(n=n)
     kin.update(x_head_mm=np.full(n, 10.0), y_head_mm=np.full(n, 5.0))
-    out = mqr.tracking_frames_asset(
-        mqr.Ctx(sub, ses, None), kp, s, (kin, {"scale_mm_per_px": 0.5, "orientation_deg": 0.0,
-                                               "confidence_threshold": "0.5"}), (32.0, 24.0)
-    )  # fmt: skip
+    attrs = {"scale_mm_per_px": 0.5, "orientation_deg": 0.0, "confidence_threshold": "0.5"}
+    ctx = mqr.Ctx(sub, ses, None)
+    out = mqr.tracking_frames_asset(ctx, kp, s, (kin, attrs), (32.0, 24.0))
     assert out is not None and out["key"] == "frames-sub-1_ses-2"
-    a = json.loads((tmp_path / "assets/tracking/frames-sub-1_ses-2.json").read_text())
-    assert a["source"] == ("raw" if match else "labelled")
+    a = json.loads((tmp_path / "out/assets/tracking/frames-sub-1_ses-2.json").read_text())
+    assert a["source"] == "raw" and "Unannotated frames of x_overhead" in a["note"]
     assert (a["width"], a["height"]) == (64.0, 48.0) and a["cutoff"] == 0.5
     f0 = a["frames"][0]
     assert f0["jpeg"] and set(f0["kp"]) >= {"nose_tip", "tail_base"}
     assert f0["head"] == [20.0, 10.0]  # 10 mm / 0.5 mm per px, no rotation
     assert len(f0["hd"]) == 2 and "light" in f0
     assert out["frames"][0]["frame"] == f0["frame"]
+    # a video of another length is not the one the pose file was made from: no frames
+    assert mqr._review_video_frames(ctx, {0}, n + 3)[1] is None
+
+
+def test_overhead_video_local_download_and_absent(monkeypatch, tmp_path):
+    sub, ses = "sub-1", "ses-2"
+    src = tmp_path / "src.mp4"
+    src.write_bytes(b"video")
+    s3 = _FakeS3(
+        {("hm2p-rawdata", f"rawdata/{sub}/{ses}/behav/x_overhead.camera-cropped.mp4"): src}
+    )
+    monkeypatch.setattr(mqr, "s3", lambda: s3)
+    monkeypatch.setitem(mqr.LOCAL, "offline", False)
+    monkeypatch.setitem(mqr.RAW, "root", None)
+    assert mqr.local_overhead_video(sub, ses) is None
+    with mqr.overhead_video(sub, ses, str(tmp_path)) as got:
+        assert got is not None and got[1] == "x_overhead.camera-cropped.mp4"
+        assert got[0].read_bytes() == b"video"
+    assert not got[0].exists()  # the download is deleted
+    monkeypatch.setitem(mqr.LOCAL, "offline", True)
+    with mqr.overhead_video(sub, ses, None) as got:
+        assert got is None
+    behav = tmp_path / "raw" / "rawdata" / sub / ses / "behav"
+    behav.mkdir(parents=True)
+    (behav / "y_overhead.camera-cropped.mp4").write_bytes(b"local")
+    monkeypatch.setitem(mqr.RAW, "root", str(tmp_path / "raw"))
+    with mqr.overhead_video(sub, ses, None) as got:
+        assert got is not None and got[0].read_bytes() == b"local"

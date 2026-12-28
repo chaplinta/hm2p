@@ -568,7 +568,8 @@ def consistency_summary(
     kin_champion_id
         ``dlc_champion_id`` attribute of ``kinematics.h5``.
     video_champion_id
-        ``dlc_champion_id`` in the provenance file of ``labelled_30fps.mp4``.
+        ``dlc_champion_id`` in the provenance file of the annotated video
+        (``scripts/render_tracking_qc_videos.py``).
     dlc_frame_size
         ``(width, height)`` in pixels of the video DLC ran on, from the DLC
         meta file. Pose coordinates are in these pixels.
@@ -597,6 +598,58 @@ def consistency_summary(
         "video_champion_id": video_champion_id,
         "video_champion_ok": same(video_champion_id, champion_id),
         "dlc_frame_size": None if dlc_frame_size is None else [int(v) for v in dlc_frame_size],
+    }
+
+
+LABEL_ERROR_PX = 20.0  # a keypoint further than this from the hand label counts as misplaced
+
+
+def heldout_errors(per_frame: list[dict]) -> dict | None:
+    """Error on the labelled frames that were left out of the training.
+
+    Parameters
+    ----------
+    per_frame
+        ``per_frame`` of ``_per_bodypart_eval.json`` (written by
+        ``scripts/run_dlc_retrain.py``): per labelled frame ``session``,
+        ``split`` (``"train"`` or ``"test"``) and ``errors``, the distance in
+        pixels between the predicted and the labelled place of each keypoint
+        (None where there is no label).
+
+    Returns
+    -------
+    dict or None
+        ``n_frames``, ``n_train_frames``, ``n_sessions`` and ``rows``: one row
+        for all keypoints and one per keypoint, with the number of points, the
+        median and the 95th percentile of the error, and the share above
+        :data:`LABEL_ERROR_PX`. None without held-out frames.
+    """
+    test = [f for f in per_frame if f.get("split") == "test"]
+    if not test:
+        return None
+    err: dict[str, list[float]] = {}
+    for f in test:
+        for bp, e in (f.get("errors") or {}).items():
+            if e is not None and np.isfinite(e):
+                err.setdefault(ALIASES.get(bp, bp), []).append(float(e))
+
+    def row(name: str, values: list[float]) -> dict:
+        v = np.asarray(values, dtype=np.float64)
+        return {
+            "bodypart": name,
+            "n": int(v.size),
+            "median": fnum(np.median(v), 2) if v.size else None,
+            "p95": fnum(np.percentile(v, 95), 2) if v.size else None,
+            "far_frac": fnum(np.mean(v > LABEL_ERROR_PX)) if v.size else None,
+        }
+
+    return {
+        "n_frames": len(test),
+        "n_train_frames": len(per_frame) - len(test),
+        "n_sessions": len({f.get("session") for f in test}),
+        "far_px": LABEL_ERROR_PX,
+        "rows": [row("all", [e for v in err.values() for e in v])]
+        + [row(b, err[b]) for b in BODYPARTS if b in err],
     }
 
 

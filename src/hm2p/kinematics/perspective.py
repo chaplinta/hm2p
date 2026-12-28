@@ -155,6 +155,28 @@ def correct_perspective(
     return x_corrected, y_corrected
 
 
+def undo_perspective(
+    x_px: np.ndarray,
+    y_px: np.ndarray,
+    camera_center_px: tuple[float, float],
+    camera_height_mm: float,
+    bodypart_height_mm: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Where the video shows a point that is *bodypart_height_mm* above a floor position.
+
+    The inverse of :func:`correct_perspective`, for drawing stage 3 positions on
+    the video.
+    """
+    if bodypart_height_mm >= camera_height_mm:
+        raise ValueError(
+            f"bodypart_height_mm ({bodypart_height_mm}) must be < "
+            f"camera_height_mm ({camera_height_mm})"
+        )
+    cx, cy = camera_center_px
+    scale = camera_height_mm / (camera_height_mm - bodypart_height_mm)
+    return cx + (np.asarray(x_px) - cx) * scale, cy + (np.asarray(y_px) - cy) * scale
+
+
 def correct_dataset_perspective(
     ds: xr.Dataset,
     camera_center_px: tuple[float, float],

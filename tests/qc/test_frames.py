@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -10,16 +11,23 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from hm2p.kinematics.compute import _rotate_xy, _vector_angle_deg
+from hm2p.kinematics.perspective import correct_perspective
+from hm2p.pose.video_frames import source_frames
+from hm2p.qc import frames as fr
 from hm2p.qc.frames import (
     SKELETON,
+    camera_view,
     ear_swap_mask,
     encode_jpeg,
+    fit_inside,
     frame_keypoints,
     hd_to_video_vector,
     likelihood_rank,
     max_displacement,
     mm_to_video_px,
+    resampled_frames,
     select_review_frames,
+    video_size,
 )
 from tests.qc.test_tracking import _mouse
 
@@ -159,6 +167,34 @@ def test_mm_to_video_px_inverts_stage3_rotation(angle, x, y, scale):
     np.testing.assert_allclose([bx[0], by[0]], [x, y], atol=1e-6)
 
 
+def test_mm_to_video_px_undoes_the_perspective_correction():
+    # stage 3 turns the keypoint and the camera centre, then projects to the floor
+    x, y, angle, centre, cam = 700.0, 120.0, 183.0, (400.0, 300.0), (577.0, 263.0)
+    xr, yr = _rotate_xy(np.array([x]), np.array([y]), angle, *centre)
+    cx, cy = _rotate_xy(np.array([cam[0]]), np.array([cam[1]]), angle, *centre)
+    fx, fy = correct_perspective(xr, yr, (float(cx[0]), float(cy[0])), 514.0, 19.0)
+    camera = {"center_px": cam, "height_mm": 514.0}
+    bx, by = mm_to_video_px(fx * 0.8, fy * 0.8, 0.8, angle, centre, camera, 19.0)
+    np.testing.assert_allclose([bx[0], by[0]], [x, y], atol=1e-6)
+    flat, _ = mm_to_video_px(fx * 0.8, fy * 0.8, 0.8, angle, centre)
+    assert abs(flat[0] - x) > 3  # without the camera the ring is off the head
+
+
+def test_camera_view(tmp_path):
+    meta = tmp_path / "meta.txt"
+    corners = ((80, 40), (700, 40), (700, 480), (80, 480))
+    lines = ["[crop]", "x = 63", "y = 249", "width = 832", "height = 608"]
+    lines += ["[scale]", "mm_per_pix = 0.8", "[roi]"]
+    for i, (x, y) in enumerate(corners, start=1):
+        lines += [f"x{i} = {x}", f"y{i} = {y}"]
+    meta.write_text("\n".join(lines) + "\n")
+    got = camera_view(meta, {"camera_height_mm": 514.0, "sheet_orientation_deg": 0.0})
+    assert got == {"center_px": (1280 / 2 - 63, 1024 / 2 - 249), "height_mm": 514.0}
+    assert (
+        camera_view(meta, {}) is None and camera_view(meta, {"camera_height_mm": np.nan}) is None
+    )
+
+
 @settings(max_examples=60, deadline=None)
 @given(angle=st.floats(-360, 360), heading=st.floats(0, 2 * np.pi))
 def test_hd_to_video_vector_points_from_neck_to_nose(angle, heading):
@@ -181,3 +217,55 @@ def test_encode_jpeg_grey_and_colour_roundtrip():
     assert back.shape == (48, 64) and np.abs(back.astype(int) - grey).max() < 12
     colour = np.zeros((10, 12, 3), np.uint8)
     assert base64.b64decode(encode_jpeg(colour))[:2] == b"\xff\xd8"
+
+
+def _video(path: Path, n: int, fps: float, size: tuple[int, int] = (64, 48)) -> Path:
+    """Synthetic grey video: frame i has brightness 2 * i."""
+    import cv2
+
+    w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
+    for i in range(n):
+        w.write(np.full((size[1], size[0], 3), 2 * i, np.uint8))
+    w.release()
+    return path
+
+
+def test_resampled_frames_are_the_frames_of_the_pose_file(tmp_path):
+    video = _video(tmp_path / "v.mp4", n=100, fps=100.0)  # 1 s
+    out = list(resampled_frames(video, fps=30))
+    assert 30 <= len(out) <= 32  # ffmpeg may pad the duration of the last frame
+    assert out[0].shape == (48, 64) and out[0].dtype == np.uint8
+    level = [float(f.mean()) for f in out[:30]]
+    np.testing.assert_allclose(level, 2 * source_frames(30, 100), atol=3)
+
+
+def test_resampled_frames_size_colour_and_early_stop(tmp_path):
+    video = _video(tmp_path / "v.mp4", n=30, fps=30.0)
+    frames = resampled_frames(video, fps=30, size=(32, 24), colour=True)
+    assert next(frames).shape == (24, 32, 3)
+    frames.close()  # stopping early ends ffmpeg without an error
+
+
+def test_video_size(tmp_path):
+    assert video_size(_video(tmp_path / "v.mp4", n=3, fps=30.0)) == (64, 48)
+    with pytest.raises(ValueError, match="frame size"):
+        video_size(tmp_path / "missing.mp4")
+
+
+def test_ffmpeg_exe_falls_back_to_imageio(monkeypatch):
+    monkeypatch.setattr(fr.shutil, "which", lambda name: "/bin/ffmpeg")
+    assert fr.ffmpeg_exe() == "/bin/ffmpeg"
+    imageio_ffmpeg = pytest.importorskip("imageio_ffmpeg")
+    monkeypatch.setattr(fr.shutil, "which", lambda name: None)
+    assert fr.ffmpeg_exe() == imageio_ffmpeg.get_ffmpeg_exe()
+
+
+@given(
+    st.tuples(st.integers(50, 2000), st.integers(50, 2000)),
+    st.tuples(st.integers(50, 2000), st.integers(50, 2000)),
+)
+def test_fit_inside_keeps_the_shape_and_stays_inside(src, out):
+    scale, x0, y0, w, h = fit_inside(src, out)
+    assert x0 >= 0 and y0 >= 0 and x0 + w <= out[0] and y0 + h <= out[1]
+    assert w == out[0] or h == out[1]
+    assert abs(w - src[0] * scale) <= 0.5 and abs(h - src[1] * scale) <= 0.5

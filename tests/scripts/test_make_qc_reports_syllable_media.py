@@ -102,6 +102,13 @@ def test_cropped_video_size_reads_video_header(monkeypatch, tmp_path):
     monkeypatch.setattr(mqr, "s3", lambda: _FakeS3(keys, str(tmp_path / "missing.mp4")))
     monkeypatch.setattr(mqr.time, "sleep", lambda s: None)
     assert mqr._cropped_video_size("sub-1", "ses-2", retries=2) is None
+    monkeypatch.setitem(mqr.LOCAL, "offline", True)
+    assert mqr._cropped_video_size("sub-1", "ses-2") is None
+    behav = tmp_path / "raw" / "rawdata" / "sub-1" / "ses-2" / "behav"
+    behav.mkdir(parents=True)
+    vid.rename(behav / "x_overhead.camera-cropped.mp4")
+    monkeypatch.setitem(mqr.RAW, "root", str(tmp_path / "raw"))
+    assert mqr._cropped_video_size("sub-1", "ses-2") == (64.0, 40.0)
 
 
 def test_session_media_rejects_wrong_video_size(media_env, monkeypatch):
@@ -140,7 +147,7 @@ def test_syllable_session_media(media_env):
     assert s0["turn_n"] > 0 and abs(s0["turn_sum"]) < 1e-6
     assert np.asarray(s0["occ"]).sum() <= 200
     assert arrays["centre_vid"].shape == (N, 2)
-    np.testing.assert_allclose(arrays["centre_vid"][0], [50.0, 100.0])
+    np.testing.assert_allclose(arrays["centre_vid"][0], [100.0, 200.0])
     np.testing.assert_allclose(arrays["heading_vid"], 0.0, atol=1e-9)
 
 
@@ -206,9 +213,10 @@ def test_render_tiles_from_video(monkeypatch, tmp_path):
     frames = np.zeros((n, 64, 64, 3), np.uint8)
     frames[:, 28:36, 28:36] = 255  # bright square at the centre
     src = qsm.encode_h264(frames, tmp_path / "v.mp4", fps=30, crf=10)
-    monkeypatch.setattr(
-        mqr, "_download_file", lambda key, path: path.write_bytes(src.read_bytes())
-    )
+    behav = tmp_path / "raw" / "rawdata" / "s" / "t" / "behav"
+    behav.mkdir(parents=True)
+    src.rename(behav / "x_overhead.camera-cropped.mp4")
+    monkeypatch.setitem(mqr.RAW, "root", str(tmp_path / "raw"))
     arrays = {"centre_vid": np.full((n, 2), 32.0), "heading_vid": np.full(n, -np.pi / 2)}
     d = {"scale_mm_per_px": 1.0, "video_scale": [1.0, 1.0], "mirrored": False}
     tiles = tmp_path / "tiles"
@@ -223,3 +231,7 @@ def test_render_tiles_from_video(monkeypatch, tmp_path):
     assert a[0, 0, c].tolist() != list(qsm.BORDER_BGR)
     assert (tiles / "2_s_t_14.npy").exists()
     assert not (tiles / "3_s_t_35.npy").exists()
+    monkeypatch.setitem(mqr.RAW, "root", None)
+    monkeypatch.setitem(mqr.LOCAL, "offline", True)
+    with pytest.raises(FileNotFoundError):  # no video
+        mqr._render_tiles("s", "t", [(1, 12, 5)], arrays, d, tiles)
