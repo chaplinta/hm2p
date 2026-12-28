@@ -14,8 +14,8 @@ import numpy as np
 import pandas as pd
 
 M = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])))
-OUT = M / "results/main-findings-2026-12-28/states"
-SYNC = M / "results/main-findings-2026-12-28/sync"
+OUT = M / "results/main-findings/states"
+SYNC = M / "results/main-findings/sync"
 STATES = ((0, "still"), (1, "spot"), (2, "travel"))
 N_SHIFT = 200
 MIN_FRAMES = 300  # about 30 s in a condition before a rate is reported

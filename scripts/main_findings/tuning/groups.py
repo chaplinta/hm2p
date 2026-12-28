@@ -13,7 +13,7 @@ from scipy.stats import rankdata
 warnings.filterwarnings("ignore")
 F = (
     os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
-    + "/results/main-findings-2026-12-28/"
+    + "/results/main-findings/"
 )
 D = json.load(open(F + "data/cells.json"))
 c = pd.DataFrame(

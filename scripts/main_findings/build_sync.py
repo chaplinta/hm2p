@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[2])))
 N = ROOT / "results/rerun-2026-12-26"
-OUT = ROOT / "results/main-findings-2026-12-28/sync"
+OUT = ROOT / "results/main-findings/sync"
 
 
 def one(e):

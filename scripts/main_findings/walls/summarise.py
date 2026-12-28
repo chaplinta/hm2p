@@ -10,7 +10,7 @@ from scipy.stats import wilcoxon
 
 F = (
     os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
-    + "/results/main-findings-2026-12-28/"
+    + "/results/main-findings/"
 )
 c = pd.read_csv(F + "walls/cells.csv", dtype={"animal": str})
 c = c[c.exclude != 1]

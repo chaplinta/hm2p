@@ -35,7 +35,7 @@ Numbers in the text, the abstract included, are computed from the data.
 ## Computing the results again
 
 The scripts in `scripts/main_findings/` read local copies of the stage outputs from
-`results/rerun-2026-12-26/` and write to `results/main-findings-2026-12-28/`. Both folders are
+`results/rerun-2026-12-26/` and write to `results/main-findings/`. Both folders are
 under the repository root, or under `HM2P_ROOT` if that is set, and are not in git. Nothing is
 read from or written to S3. Run with `PYTHONPATH=src`, in this order:
 

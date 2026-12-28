@@ -13,7 +13,7 @@ from scipy.stats import wilcoxon
 
 OUT = (
     os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
-    + "/results/main-findings-2026-12-28/passes"
+    + "/results/main-findings/passes"
 )
 MIN_SOMA, MIN_EVENTS = 3, 10
 d = pickle.load(open(f"{OUT}/traces.pkl", "rb"))

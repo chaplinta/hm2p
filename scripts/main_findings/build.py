@@ -2,7 +2,7 @@
 
 By default the data are read from the page itself, which carries them as JSON blocks, so the
 text, style and charts can be changed without the result files. ``--from-results`` reads the
-JSON files that the other scripts of this folder write to results/main-findings-2026-12-28.
+JSON files that the other scripts of this folder write to results/main-findings.
 
 Usage: python scripts/main_findings/build.py [--from-results]
 """
@@ -34,7 +34,7 @@ FILES = {
     "extra": "data/extra.json",
 }
 if "--from-results" in sys.argv[1:]:
-    folder = ROOT / "results/main-findings-2026-12-28"
+    folder = ROOT / "results/main-findings"
     data = {k: json.loads((folder / n).read_text()) for k, n in FILES.items()}
 else:
     data = read_blocks(PAGE.read_text())

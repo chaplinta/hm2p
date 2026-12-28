@@ -15,7 +15,7 @@ from scipy.stats import rankdata, wilcoxon
 OUT = Path(
     (
         os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
-        + "/results/main-findings-2026-12-28/states"
+        + "/results/main-findings/states"
     )
 )
 cells = pd.read_csv(OUT / "cells.csv")

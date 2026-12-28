@@ -17,7 +17,7 @@ from hm2p.qc.behaviour import (
 )
 
 ROOT = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
-OUT = f"{ROOT}/results/main-findings-2026-12-28/behaviour"
+OUT = f"{ROOT}/results/main-findings/behaviour"
 AN = {r["animal_id"]: r for r in csv.DictReader(open(f"{ROOT}/metadata/animals.csv", newline=""))}
 EX = sorted(
     csv.DictReader(open(f"{ROOT}/metadata/experiments.csv", newline="")), key=lambda r: r["exp_id"]

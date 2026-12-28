@@ -12,7 +12,7 @@ import numpy as np
 from hm2p.analysis.tuning import compute_place_rate_map
 
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
-F = R + "results/main-findings-2026-12-28/"
+F = R + "results/main-findings/"
 AN = {r["animal_id"]: r for r in csv.DictReader(open(R + "metadata/animals.csv", newline=""))}
 EX = sorted(
     [
