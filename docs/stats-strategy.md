@@ -282,6 +282,40 @@ use the between-celltype LMM on the differences.
 **Approach 2 (full):** Fit a crossed random-effects model with animal and
 cell as random intercepts, celltype x condition as fixed effects.
 
+### Hierarchical bootstrap for within-cell results (2026-12-29)
+
+Decision of 2026-12-29: results in which each cell is its own control (lights
+on against off, moving against still, a map from the same against the other
+light condition, activity around an event against its baseline) are reported
+at the cell level. Comparisons between Penk+ and Penk⁻CamKII+ stay at the
+animal level (sections above), because cell type is fixed per animal.
+
+The statistic, by default the median of the per-cell differences, is computed
+over all cells. Its interval and p value come from a two-level bootstrap:
+animals are resampled with replacement, then cells within each drawn animal
+with replacement, so that cells of one animal are not treated as independent.
+Collapsing to one value per animal also controls the false-positive rate but
+loses power; the hierarchical bootstrap keeps the rate within its bound and
+retains more power (Saravanan et al. 2020).
+
+Implemented in `hm2p.analysis.mixed_stats.hierarchical_bootstrap()`: 10,000
+resamples by default, percentile interval, two-sided p as twice the smaller
+of the fractions of resampled statistics at or below and at or above the null
+value. A drawn animal keeps its own number of cells, so animals with more
+cells carry more weight, as in the statistic. The test is non-parametric; the
+mixed models above remain supplementary.
+
+Report with each result: the cell-level estimate and interval, the number of
+cells and animals, and the per-animal values (how many animals show the
+effect in the same direction). With about 15 animals the percentile interval
+can be narrower than its nominal level, so the per-animal values are part of
+the result and not an optional extra.
+
+Saravanan et al. 2020. "Application of the hierarchical bootstrap to
+multi-level data in neuroscience." Neurons, Behavior, Data analysis, and
+Theory 3(5). PMID 33644783, PMCID PMC7906290; preprint doi:10.1101/819334.
+Code: <https://github.com/soberlab/Hierarchical-Bootstrap-Paper>
+
 ---
 
 ## Multiple Comparisons

@@ -6,6 +6,10 @@ Implements the 3-approach framework from ``docs/stats-strategy.md``:
 2. **Cluster permutation** — shuffle group labels at animal level.
 3. **Within-cell paired** — Wilcoxon signed-rank for repeated measures.
 
+For results where each cell is its own control, ``hierarchical_bootstrap``
+gives a cell-level estimate with an interval and p value that respect the
+nesting of cells in animals (resampling animals, then cells).
+
 Plus helpers for interaction contrasts, confound checks, and FDR correction.
 
 All primary tests are non-parametric (no normality assumptions).
@@ -18,9 +22,16 @@ Aarts et al. 2014. "A solution to dependency: using multilevel analysis to
 Benjamini & Hochberg 1995. "Controlling the false discovery rate: a practical
     and powerful approach to multiple testing." JRSS-B 57(1), 289-300.
     doi:10.1111/j.2517-6161.1995.tb02031.x
+Saravanan et al. 2020. "Application of the hierarchical bootstrap to
+    multi-level data in neuroscience." Neurons, Behavior, Data analysis, and
+    Theory 3(5). PMID 33644783, PMCID PMC7906290; preprint
+    doi:10.1101/819334. Code:
+    https://github.com/soberlab/Hierarchical-Bootstrap-Paper
 """
 
 from __future__ import annotations
+
+from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
@@ -239,6 +250,165 @@ def within_cell_test(
         "n_cells": len(diffs),
         "mean_diff": float(np.mean(diffs)),
         "median_diff": float(np.median(diffs)),
+    }
+
+
+# ============================================================================
+# Hierarchical bootstrap (cells nested in animals)
+# ============================================================================
+
+
+def _resample_nested_indices(
+    cluster_rows: list[np.ndarray],
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Draw one two-level resample of row indices.
+
+    Clusters are drawn with replacement; within each drawn cluster its rows
+    are drawn with replacement, as many as the cluster has.
+
+    Parameters
+    ----------
+    cluster_rows : list of ndarray
+        Row indices of each cluster.
+    rng : numpy.random.Generator
+        Random generator.
+
+    Returns
+    -------
+    ndarray
+        Row indices of the resample, one block per drawn cluster.
+    """
+    drawn = rng.integers(0, len(cluster_rows), size=len(cluster_rows))
+    return np.concatenate(
+        [
+            cluster_rows[c][rng.integers(0, cluster_rows[c].size, size=cluster_rows[c].size)]
+            for c in drawn
+        ]
+    )
+
+
+def hierarchical_bootstrap(
+    values: np.ndarray,
+    clusters: np.ndarray,
+    statistic: Callable[[np.ndarray], float] | None = None,
+    null_value: float = 0.0,
+    n_boot: int = 10000,
+    ci: float = 0.95,
+    seed: int = 42,
+) -> dict:
+    """Cell-level statistic with a two-level (animal, then cell) bootstrap.
+
+    Intended for results in which each cell is its own control, for example
+    the per-cell difference between two conditions. The statistic is computed
+    over all cells. Its sampling variation is estimated by resampling the
+    clusters (animals) with replacement and then the observations (cells)
+    within each drawn cluster with replacement, so that cells of one animal
+    are not treated as independent (Saravanan et al. 2020).
+
+    A drawn cluster keeps its own number of observations, so clusters with
+    more cells carry more weight, as they do in the statistic itself.
+
+    Rows with a non-finite value are dropped before resampling. Resamples for
+    which the statistic is not finite are left out and counted in
+    ``n_boot_valid``.
+
+    With few clusters the percentile interval can be narrower than its
+    nominal level. Report ``n_clusters`` and the per-cluster values next to
+    the result.
+
+    Parameters
+    ----------
+    values : ndarray, shape (n_obs,) or (n_obs, k)
+        One row per observation (cell).
+    clusters : ndarray, shape (n_obs,)
+        Cluster (animal) label of each observation.
+    statistic : callable, optional
+        Maps an array of resampled rows (same number of dimensions as
+        *values*) to a scalar. Default: the median, for 1-D *values*.
+        Required for 2-D *values*.
+    null_value : float
+        Value of the statistic under the null hypothesis (default 0).
+    n_boot : int
+        Number of resamples (default 10000).
+    ci : float
+        Coverage of the percentile interval (default 0.95).
+    seed : int
+        Random seed (default 42).
+
+    Returns
+    -------
+    dict
+        Keys: ``estimate`` (statistic of the observed rows), ``ci_low``,
+        ``ci_high`` (percentile interval), ``p_value`` (two-sided: twice the
+        smaller of the fractions of resampled statistics at or below and at
+        or above *null_value*, with one added to numerator and denominator,
+        capped at 1), ``n_obs``, ``n_clusters``, ``n_boot_valid``.
+
+    Raises
+    ------
+    ValueError
+        If the inputs do not match in length, fewer than two clusters remain,
+        *n_boot* or *ci* is out of range, *statistic* is missing for 2-D
+        *values*, or no resample gives a finite statistic.
+
+    References
+    ----------
+    Saravanan et al. 2020. "Application of the hierarchical bootstrap to
+    multi-level data in neuroscience." Neurons, Behavior, Data analysis, and
+    Theory 3(5). PMID 33644783, PMCID PMC7906290; preprint
+    doi:10.1101/819334. Code:
+    https://github.com/soberlab/Hierarchical-Bootstrap-Paper
+    """
+    values = np.asarray(values, dtype=float)
+    clusters = np.asarray(clusters)
+    if values.ndim not in (1, 2):
+        raise ValueError(f"values must be 1-D or 2-D, got {values.ndim}-D")
+    if clusters.shape != values.shape[:1]:
+        raise ValueError(
+            f"clusters must have one label per row of values: "
+            f"{clusters.shape} against {values.shape[:1]}"
+        )
+    if n_boot < 1:
+        raise ValueError(f"n_boot must be at least 1, got {n_boot}")
+    if not 0.0 < ci < 1.0:
+        raise ValueError(f"ci must be between 0 and 1, got {ci}")
+    if statistic is None:
+        if values.ndim == 2:
+            raise ValueError("statistic is required for 2-D values")
+        statistic = np.median
+
+    finite = np.isfinite(values) if values.ndim == 1 else np.isfinite(values).all(axis=1)
+    values, clusters = values[finite], clusters[finite]
+    labels = pd.unique(clusters)
+    if labels.size < 2:
+        raise ValueError(f"Need at least 2 clusters with finite values, got {labels.size}")
+    cluster_rows = [np.flatnonzero(clusters == lab) for lab in labels]
+
+    rng = np.random.default_rng(seed)
+    boot = np.array(
+        [
+            float(statistic(values[_resample_nested_indices(cluster_rows, rng)]))
+            for _ in range(n_boot)
+        ]
+    )
+    boot = boot[np.isfinite(boot)]
+    if boot.size == 0:
+        raise ValueError("No resample gave a finite statistic")
+
+    tail = (1.0 - ci) / 2.0
+    ci_low, ci_high = np.quantile(boot, [tail, 1.0 - tail])
+    below = (np.sum(boot <= null_value) + 1) / (boot.size + 1)
+    above = (np.sum(boot >= null_value) + 1) / (boot.size + 1)
+
+    return {
+        "estimate": float(statistic(values)),
+        "ci_low": float(ci_low),
+        "ci_high": float(ci_high),
+        "p_value": float(min(1.0, 2.0 * min(below, above))),
+        "n_obs": int(values.shape[0]),
+        "n_clusters": int(labels.size),
+        "n_boot_valid": int(boot.size),
     }
 
 
