@@ -1,7 +1,8 @@
 # Main findings report
 
 [main-findings.html](main-findings.html) is an interactive page on the main findings of the
-project as of 28 December 2026. It is one self-contained file: open it in a browser.
+project as of 28 December 2026, with the tests over cells added on 30 December. It is one
+self-contained file: open it in a browser.
 
 It starts with an executive summary (title, abstract, key findings with how firm each one is)
 and has sections on the injection sites, behaviour in the maze, movement syllables, activity
@@ -20,6 +21,28 @@ those of the reviews of 25 and 26 December ([patching-review](../patching-review
 
 Regions of interest that the classifier rejected (neither cell body nor dendrite) serve as a
 control for signals shared by the whole image. Some of them may contain real processes.
+
+## Unit of analysis
+
+Results in which a cell is its own control are given over cells: lights on against off, moving
+against still, a map from the same against the other light, activity around a move against what
+the movement state gives, and a share of cells against chance. Each cell is divided by its own
+mean. The estimate is the mean over cells in one condition divided by the mean in the other
+(or a share of cells, or bits per event pooled over cells). The ratio of the means is used and
+not the ratio of each cell, because a region with few calcium events often has all of them in
+one condition, which makes its own ratio zero or infinite. The 95 % interval and the p value
+come from a hierarchical bootstrap that draws mice and then cells within each mouse
+(`hm2p.analysis.mixed_stats.hierarchical_bootstrap`, used through
+`scripts/main_findings/cell_level.py`; see [stats-strategy.md](../stats-strategy.md)). The
+number of mice that show an effect is given beside each result.
+
+Comparisons between Penk+ and Penk⁻CamKII+ neurons, between cell bodies and control regions,
+and of behaviour compare mice, with one value per mouse.
+
+Saravanan et al. 2020. "Application of the hierarchical bootstrap to multi-level data in
+neuroscience." Neurons, Behavior, Data analysis, and Theory 3(5). PMID 33644783, PMCID
+PMC7906290; preprint doi:10.1101/819334.
+Code: <https://github.com/soberlab/Hierarchical-Bootstrap-Paper>
 
 ## Changing the page
 
@@ -46,5 +69,9 @@ read from or written to S3. Run with `PYTHONPATH=src`, in this order:
    `passes/summary.py`
 4. `extra.py`, then `build.py --from-results`
 
+`states/light_switch.py` also writes one row per region to `states/light-move-cells.csv`, and
+`passes/compute.py` one row per cell, event and time window to `passes/cell-windows.csv`. The
+tests over cells read these two tables and the per-cell tables of the other scripts.
+
 These are analysis scripts around functions of `hm2p`, which have their own tests. Of the
-scripts themselves only the helpers in `page_io.py` have unit tests.
+scripts themselves only the helpers in `page_io.py` and `cell_level.py` have unit tests.

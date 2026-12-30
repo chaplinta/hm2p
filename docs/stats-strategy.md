@@ -311,6 +311,23 @@ effect in the same direction). With about 15 animals the percentile interval
 can be narrower than its nominal level, so the per-animal values are part of
 the result and not an optional extra.
 
+Statistics in use on the main-findings page (`scripts/main_findings/cell_level.py`):
+
+| Result | Statistic over cells | Null value |
+| --- | --- | --- |
+| Lights on against off; one movement state against another | Mean over cells in one condition divided by the mean in the other, each cell divided by its own mean | 1 |
+| Activity around a move against what the movement state gives | Median of the per-cell difference | 0 |
+| Map from the same against the other light; lights on against off, in bits per event | Difference of the scores pooled over the events of all cells | 0 |
+| Share of cells tuned with the lights on against off | Mean of the per-cell difference of the two flags | 0 |
+| Share of cells that differ by the upcoming arm | Share of cells | 0.05 |
+
+A ratio is taken of the means and not per cell. A region with few calcium
+events often has all of them in one condition, so its own ratio is zero or
+infinite, and the median of such ratios does not describe the population:
+for calcium events in rejected regions, moving against still, 35 % of the
+regions had every event during movement, and the median per-region ratio was
+6.4 against 3.2 for the ratio of the means (2026-12-30).
+
 Saravanan et al. 2020. "Application of the hierarchical bootstrap to
 multi-level data in neuroscience." Neurons, Behavior, Data analysis, and
 Theory 3(5). PMID 33644783, PMCID PMC7906290; preprint doi:10.1101/819334.

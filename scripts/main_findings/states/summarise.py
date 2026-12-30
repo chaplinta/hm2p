@@ -1,16 +1,26 @@
-"""Summaries of activity_by_state.py: state, light, cell type. Unit = animal under one fibre (5 or more cells).
+"""Summaries of activity_by_state.py: state, light, cell type.
 
-Paired comparisons across units: exact Wilcoxon signed-rank. Cell type within fibre (and fibre within
-cell type): exact stratified permutation test on the unit medians. Exploratory; no correction applied.
+Unit = animal under one fibre (5 or more cells). One movement state against another and light
+against dark are within-cell contrasts: mean over cells in one condition divided by the mean in
+the other (each cell divided by its own mean), with a bootstrap that resamples mice and then
+cells within each mouse (cell_level.py; Saravanan et al. 2020,
+Neurons, Behavior, Data analysis, and Theory 3(5), PMID 33644783, preprint doi:10.1101/819334).
+Cell type within fibre (and fibre within cell type): exact stratified permutation test on the
+unit medians. Behaviour, which has one value per recording, is compared across units with the
+exact Wilcoxon signed-rank test. Exploratory; no correction applied.
 """
 
 import os
+import sys
 from itertools import combinations, product
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy.stats import rankdata, wilcoxon
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from cell_level import animal_of, cell_test, ratio_test  # noqa: E402
 
 OUT = Path(
     (
@@ -53,8 +63,25 @@ def paired(a, b):
     return float(wilcoxon(a[m], b[m], mode="exact" if m.sum() <= 25 else "auto").pvalue)
 
 
+def ratio_text(r):
+    """A cell-level ratio of means as text: estimate, interval, p, counts."""
+    return (
+        f"{r['est']:.2f} times ({r['lo']:.2f} to {r['hi']:.2f}), p={r['p']:.4f}, "
+        f"{r['n_cells']} cells of {r['n_mice']} mice"
+    )
+
+
+def index_text(r):
+    """A cell-level median index or difference as text: estimate, interval, p, counts."""
+    return (
+        f"{r['est']:+.3f} ({r['lo']:+.3f} to {r['hi']:+.3f}), p={r['p']:.4f}, "
+        f"{r['n_cells']} cells of {r['n_mice']} mice"
+    )
+
+
 for sig in ("spk", "evt"):
     mean = cells["spk_mean_hz"] if sig == "spk" else cells["evt_frac"]
+    cells[f"{sig}_mean"] = mean
     for s in ("still", "spot", "travel"):
         for l in ("all", "light", "dark"):
             cells[f"n{sig}_{s}_{l}"] = np.where(mean > 0, cells[f"{sig}_{s}_{l}"] / mean, np.nan)
@@ -77,6 +104,7 @@ for a, b in (("travel", "still"), ("spot", "still"), ("travel", "spot")):
 
 for kind in ("soma", "dend"):
     c = cells[cells.kind == kind]
+    every, mouse = c, animal_of(c.unit)  # all cells of this kind, for the cell-level tests
     n = c.groupby("unit").size()
     units = n[n >= MIN_CELLS].index
     c = c[c.unit.isin(units)]
@@ -96,10 +124,12 @@ for kind in ("soma", "dend"):
             f"  {label}: still {np.nanmedian(v['still']):.2f}, on the spot {np.nanmedian(v['spot']):.2f}, travelling {np.nanmedian(v['travel']):.2f}"
             f" | pooled cells: {c[f'n{sig}_still_all'].median():.2f}, {c[f'n{sig}_spot_all'].median():.2f}, {c[f'n{sig}_travel_all'].median():.2f}"
         )
-        print(
-            f"     Wilcoxon across units: travel vs still p={paired(v['travel'], v['still']):.4f}, spot vs still p={paired(v['spot'], v['still']):.4f}, travel vs spot p={paired(v['travel'], v['spot']):.4f}"
-            f" | units with travel>spot: {int(np.sum(v['travel'] > v['spot']))}/{int(np.sum(np.isfinite(v['travel'] - v['spot'])))}, spot>still: {int(np.sum(v['spot'] > v['still']))}/{int(np.sum(np.isfinite(v['spot'] - v['still'])))}"
-        )
+        for a, b in (("travel", "still"), ("spot", "still"), ("travel", "spot")):
+            r = ratio_test(every[f"n{sig}_{a}_all"], every[f"n{sig}_{b}_all"], mouse)
+            print(
+                f"     {a} vs {b}, all cells: {ratio_text(r)}"
+                f" | units with {a}>{b}: {int(np.sum(v[a] > v[b]))}/{int(np.sum(np.isfinite(v[a] - v[b])))}"
+            )
     print("  single cells (circular-shift test, p < 0.05; 2.5 % expected each way by chance):")
     for a, b in (("travel", "still"), ("spot", "still"), ("travel", "spot")):
         ok = c[f"p_{a}_{b}"].notna()
@@ -117,15 +147,21 @@ for kind in ("soma", "dend"):
     print("\n-- Q2 light against dark")
     for sig in ("spk", "evt"):
         li = med[f"{sig}_light_idx"].to_numpy()
-        txt = f"  {sig}: light index (light-dark)/(light+dark), median over units {np.nanmedian(li):+.3f} (p vs 0 = {paired(li, np.zeros_like(li)):.3f}; positive in {int(np.sum(li > 0))}/{int(np.isfinite(li).sum())})"
+        own = np.where(every[f"{sig}_mean"] > 0, every[f"{sig}_mean"], np.nan)
+        r = ratio_test(every[f"{sig}_light"] / own, every[f"{sig}_dark"] / own, mouse)
+        print(
+            f"  {sig}: light against dark, all cells {ratio_text(r)}"
+            f" | unit medians of the light index positive in {int(np.sum(li > 0))}/{int(np.isfinite(li).sum())}"
+        )
         for s in ("still", "spot", "travel"):
-            x = med[f"{sig}_light_idx_{s}"].to_numpy()
-            txt += f" | within {s}: {np.nanmedian(x):+.3f} (p={paired(x, np.zeros_like(x)):.3f})"
-        print(txt)
+            r = ratio_test(every[f"n{sig}_{s}_light"], every[f"n{sig}_{s}_dark"], mouse)
+            print(f"     within {s}: {ratio_text(r)}")
     for a, b in (("travel", "still"), ("spot", "still"), ("travel", "spot")):
         x, y = med[f"idx_{a}_{b}_light"].to_numpy(), med[f"idx_{a}_{b}_dark"].to_numpy()
+        r = cell_test(every[f"didx_{a}_{b}_light_minus_dark"], mouse)
         print(
-            f"  {a} vs {b} index in light {np.nanmedian(x):+.2f}, in dark {np.nanmedian(y):+.2f} (paired p={paired(x, y):.3f})"
+            f"  {a} vs {b} index, unit medians in light {np.nanmedian(x):+.2f}, in dark {np.nanmedian(y):+.2f};"
+            f" light minus dark, median cell {index_text(r)}"
         )
 
     print(

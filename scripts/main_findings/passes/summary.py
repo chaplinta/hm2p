@@ -1,15 +1,25 @@
-"""Summary of compute.py: window means per unit (animal under one fibre) and paired tests. Local."""
+"""Summary of compute.py: activity around route events against what the movement state gives.
+
+Each test is over cells: the median over counted somas of a per-cell difference, with a bootstrap
+that resamples mice and then cells within each mouse (cell_level.py; Saravanan et al. 2020,
+Neurons, Behavior, Data analysis, and Theory 3(5), PMID 33644783, preprint doi:10.1101/819334).
+The window means per unit (animal under one fibre) are printed beside it as a check that one
+mouse does not carry a result. Local.
+"""
 
 from __future__ import annotations
 
 import collections
-import csv
 import os
 import pickle
+import sys
 from pathlib import Path
 
 import numpy as np
-from scipy.stats import wilcoxon
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from cell_level import cell_test, share_test  # noqa: E402
 
 OUT = (
     os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
@@ -22,6 +32,9 @@ use = [r for r in R.values() if not r["exclude"] and r.get("n_soma_used", 0) >= 
 print(
     f"recordings used: {len(use)} of {len(R)} (not excluded, {MIN_SOMA}+ counted soma with activity); soma {sum(r['n_soma_used'] for r in use)}"
 )
+CW = pd.read_csv(f"{OUT}/cell-windows.csv")
+CW = CW[(CW.exclude == 0) & (CW.n >= MIN_EVENTS)].dropna(subset=["act", "pred"])
+CW["animal"] = CW.animal.astype(str)
 WIN = {
     "-2 to -1 s": (-2.0, -1.0),
     "-0.5 to 0 s": (-0.5, -0.01),
@@ -45,11 +58,18 @@ def wmean(tr, lo, hi):
     return float(np.nanmean(tr[m]))
 
 
-def p_of(a, b=None):
-    a = np.asarray(a, float)
-    x = a if b is None else a - np.asarray(b, float)
-    x = x[np.isfinite(x)]
-    return float(wilcoxon(x).pvalue) if len(x) >= 6 and np.any(x != 0) else np.nan
+def cells_of(event, window):
+    """Per-cell rows of one event type and window, indexed by recording and ROI."""
+    q = CW[(CW.event == event) & (CW.window == window)]
+    return q.set_index(["exp_id", "roi"])
+
+
+def tested(r):
+    """A cell-level difference as text: estimate, interval, p, counts."""
+    return (
+        f"{r['est']:+.3f} ({r['lo']:+.3f} to {r['hi']:+.3f}), p {r['p']:.4f}, "
+        f"{r['n_cells']} cells of {r['n_mice']} mice"
+    )
 
 
 def row(event):
@@ -58,13 +78,15 @@ def row(event):
     n_ev = sum(r["events"][event]["n"] for r in use if event in r["events"])
     print(f"\n{event}: {len(units)} units, {n_ev} events")
     print(
-        "  window        activity  from movement state  difference  units above  p      head speed cm/s  travelling"
+        "  window        activity  from movement state  units above  head speed cm/s  travelling  | cells: activity minus movement state (median, 95 % interval)"
     )
     for name, (lo, hi) in WIN.items():
         a = np.array([wmean(act[u], lo, hi) for u in units])
         q = np.array([wmean(pred[u], lo, hi) for u in units])
+        c = cells_of(event, name)
+        t = tested(cell_test(c.act - c.pred, c.animal)) if len(c) else "no cells"
         print(
-            f"  {name:12s} {np.median(a):8.2f} {np.median(q):12.2f} {np.median(a - q):+17.2f} {int((a > q).sum()):6d}/{len(units)} {p_of(a, q):8.3f} {np.median([wmean(spd[u], lo, hi) for u in units]):12.1f} {np.median([wmean(trav[u], lo, hi) for u in units]):12.2f}"
+            f"  {name:12s} {np.median(a):8.2f} {np.median(q):12.2f} {int((a > q).sum()):12d}/{len(units)} {np.median([wmean(spd[u], lo, hi) for u in units]):12.1f} {np.median([wmean(trav[u], lo, hi) for u in units]):12.2f}  | {t}"
         )
     return units, act, pred
 
@@ -93,87 +115,95 @@ print(
 )
 
 
-def compare(ev_a, ev_b, lo, hi, label):
-    aa, pa = unit_traces(ev_a, "act"), unit_traces(ev_a, "pred")
-    ab, pb = unit_traces(ev_b, "act"), unit_traces(ev_b, "pred")
-    units = sorted(set(aa) & set(ab))
-    if len(units) < 6:
-        print(f"  {label}: {len(units)} units, too few")
+def compare(ev_a, ev_b, window, label):
+    a, b = cells_of(ev_a, window), cells_of(ev_b, window)
+    both = a.join(b[["act", "pred"]], rsuffix="_b", how="inner")
+    if both.animal.nunique() < 6:
+        print(f"  {label}: {both.animal.nunique()} mice with cells in both, too few")
         return
-    xa = np.array([wmean(aa[u], lo, hi) for u in units])
-    xb = np.array([wmean(ab[u], lo, hi) for u in units])
-    ra = xa - np.array([wmean(pa[u], lo, hi) for u in units])
-    rb = xb - np.array([wmean(pb[u], lo, hi) for u in units])
+    raw = cell_test(both.act - both.act_b, both.animal)
+    beyond = cell_test((both.act - both.pred) - (both.act_b - both.pred_b), both.animal)
     print(
-        f"  {label:58s} activity {np.median(xa):5.2f} vs {np.median(xb):5.2f} (first higher {int((xa > xb).sum())}/{len(units)}, p {p_of(xa, xb):.3f}); beyond movement state {np.median(ra):+.2f} vs {np.median(rb):+.2f} (first higher {int((ra > rb).sum())}/{len(units)}, p {p_of(ra, rb):.3f})"
+        f"  {label:58s} activity {both.act.median():5.2f} vs {both.act_b.median():5.2f}, first minus second {tested(raw)}; beyond movement state {tested(beyond)}"
     )
 
 
 print(
-    "\ncomparisons (window in s relative to the event; paired over units, Wilcoxon signed-rank, not corrected)"
+    "\ncomparisons (window in s relative to the event; median over cells of the per-cell difference, bootstrap over mice then cells, not corrected)"
 )
-compare("junction_in", "corridor_in", -0.5, 0.5, "junction entry vs corridor entry, -0.5 to 0.5")
-compare("junction_out", "corridor_out", -0.5, 0.5, "junction exit vs corridor exit, -0.5 to 0.5")
+compare(
+    "junction_in", "corridor_in", "-0.5 to 0.5 s", "junction entry vs corridor entry, -0.5 to 0.5"
+)
+compare(
+    "junction_out", "corridor_out", "-0.5 to 0.5 s", "junction exit vs corridor exit, -0.5 to 0.5"
+)
 compare(
     "junction_out",
     "corridor_out",
-    -1.0,
-    0.0,
+    "-1 to 0 s",
     "second before junction exit vs before corridor exit",
 )
 compare(
     "junction_out/paused",
     "junction_out/moving",
-    -1.0,
-    0.0,
+    "-1 to 0 s",
     "second before exit: paused vs not paused passes",
 )
 compare(
     "junction_out/paused",
     "junction_out/moving",
-    0.0,
-    1.0,
+    "0 to 1 s",
     "second after exit: paused vs not paused passes",
 )
-compare("junction_in/light", "junction_in/dark", -0.5, 0.5, "junction entry: lights on vs off")
-compare("corridor_in/light", "corridor_in/dark", -0.5, 0.5, "corridor entry: lights on vs off")
-compare("junction_out/left", "junction_out/right", -1.0, 0.0, "second before exit: left vs right")
 compare(
-    "junction_out/straight", "junction_out/left", -1.0, 0.0, "second before exit: straight vs left"
+    "junction_in/light", "junction_in/dark", "-0.5 to 0.5 s", "junction entry: lights on vs off"
 )
 compare(
-    "junction_out/back", "junction_out/straight", -1.0, 0.0, "second before exit: back vs straight"
+    "corridor_in/light", "corridor_in/dark", "-0.5 to 0.5 s", "corridor entry: lights on vs off"
+)
+compare(
+    "junction_out/left", "junction_out/right", "-1 to 0 s", "second before exit: left vs right"
+)
+compare(
+    "junction_out/straight",
+    "junction_out/left",
+    "-1 to 0 s",
+    "second before exit: straight vs left",
+)
+compare(
+    "junction_out/back",
+    "junction_out/straight",
+    "-1 to 0 s",
+    "second before exit: back vs straight",
 )
 compare(
     "junction_out/stem",
     "junction_out/bar",
-    -1.0,
-    0.0,
+    "-1 to 0 s",
     "second before exit: came by the stem vs by a bar arm",
 )
 compare(
     "junction_out/withpeek",
     "junction_out",
-    -1.0,
-    0.0,
+    "-1 to 0 s",
     "second before exit: passes with a peek vs all",
 )
 
 # ---- per-cell test of the upcoming arm
-rows = [r for r in csv.DictReader(open(f"{OUT}/cells.csv")) if r["exclude"] == "0"]
+rows = pd.read_csv(f"{OUT}/cells.csv")
+rows = rows[rows.exclude == 0]
+rows["unit"] = rows.animal.astype(str) + " " + rows.fibre
 print(
     f"\nupcoming arm, given junction and arm in: {len(rows)} counted soma of recordings not excluded (permutation within junction and arm in, 1000 shuffles; 5 % expected by chance)"
 )
 for w in ("early", "approach", "inside", "after"):
-    p = np.array([float(r[f"p_{w}"]) for r in rows if r[f"p_{w}"] != ""])
-    byu = collections.defaultdict(list)
-    for r in rows:
-        if r[f"p_{w}"] != "":
-            byu[f"{r['animal']} {r['fibre']}"].append(float(r[f"p_{w}"]) < 0.05)
-    share = np.array([np.mean(v) for v in byu.values() if len(v) >= 5])
-    pv = p_of(share - 0.05)
+    q = rows[rows[f"p_{w}"].notna()]
+    p = q[f"p_{w}"].to_numpy(float)
+    by_unit = (q[f"p_{w}"] < 0.05).groupby(q.unit).agg(["mean", "size"])
+    share = by_unit[by_unit["size"] >= 5]["mean"].to_numpy()
+    t = share_test(p < 0.05, q.animal.astype(str), 0.05)
     print(
-        f"  {w:9s} cells with p < 0.05: {100 * (p < 0.05).mean():5.1f} % of {len(p)}; p < 0.01: {100 * (p < 0.01).mean():4.1f} %; per unit (5+ cells) median {100 * np.median(share):.1f} %, above 5 % in {int((share > 0.05).sum())}/{len(share)}, p {pv:.3f}"
+        f"  {w:9s} cells with p < 0.05: {100 * t['est']:5.1f} % of {len(p)} ({100 * t['lo']:.1f} to {100 * t['hi']:.1f} %), p against 5 % {t['p']:.4f}, {t['n_mice']} mice; p < 0.01: {100 * (p < 0.01).mean():4.1f} %; per unit (5+ cells) median {100 * np.median(share):.1f} %, above 5 % in {int((share > 0.05).sum())}/{len(share)}"
     )
 print(
     "  the same test on behaviour (cos HD, sin HD, head speed), share of recordings with p < 0.05:"

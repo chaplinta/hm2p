@@ -1,8 +1,9 @@
 """First look: soma activity around route events (junction passes, corridor squares, dead ends, peeks).
 
 Local, read-only. Inputs: camera-rate kinematics of 2026-12-19 (route), sync.h5 of 2026-12-22
-(imaging-rate activity with transients). Output: per-recording event-aligned traces in traces.pkl
-and per-cell tests of the upcoming arm in cells.csv.
+(imaging-rate activity with transients). Output: per-recording event-aligned traces in traces.pkl,
+per-cell tests of the upcoming arm in cells.csv, and per-cell mean activity in windows around
+each kind of event in cell-windows.csv (with what the movement state alone gives).
 
 Activity of a cell is its CASCADE rate divided by its own mean over the usable frames; the
 population trace is the mean over counted soma. "Predicted" is what the movement state alone
@@ -39,6 +40,15 @@ KIN_KEYS = (
 )
 TGRID = np.round(np.arange(-3.0, 3.0001, 0.1), 2)
 W = 32  # imaging frames either side (about 3.3 s)
+CELL_WIN = {  # windows of cell-windows.csv, in seconds from the event
+    "-2 to -1 s": (-2.0, -1.0),
+    "-0.5 to 0 s": (-0.5, 0.0),
+    "0 to 0.5 s": (0.0, 0.5),
+    "1 to 2 s": (1.0, 2.0),
+    "-0.5 to 0.5 s": (-0.5, 0.5),
+    "-1 to 0 s": (-1.0, 0.0),
+    "0 to 1 s": (0.0, 1.0),
+}
 N_PERM = 1000
 RNG = np.random.default_rng(20261223)
 
@@ -73,6 +83,31 @@ def window_means(rel, ft, t0, t1):
     n = cn[b] - cn[a]
     with np.errstate(invalid="ignore", divide="ignore"):
         return np.where(n > 0, (cs[:, b] - cs[:, a]) / np.maximum(n, 1), np.nan)
+
+
+def cell_window_rows(rel, pred, ft, times):
+    """Per window of CELL_WIN: events used, and per cell the mean over events of rel and pred.
+
+    Events closer than 3 s to either end of the recording are left out. An event counts for a
+    window when the window holds at least one usable frame.
+    """
+    times = np.asarray(times, dtype=float)
+    times = times[(times >= ft[0] + 3.0) & (times <= ft[-1] - 3.0)]
+    out = {}
+    for name, (lo, hi) in CELL_WIN.items():
+        if times.size == 0:
+            nan = np.full(rel.shape[0], np.nan)
+            out[name] = (0, nan, nan)
+            continue
+        a = window_means(rel, ft, times + lo, times + hi)
+        b = window_means(pred, ft, times + lo, times + hi)
+        ok = np.isfinite(a[0]) & np.isfinite(b[0])
+        if not ok.any():
+            nan = np.full(rel.shape[0], np.nan)
+            out[name] = (0, nan, nan)
+            continue
+        out[name] = (int(ok.sum()), a[:, ok].mean(axis=1), b[:, ok].mean(axis=1))
+    return out
 
 
 def strata_stat(vals, strata, labels):
@@ -119,7 +154,7 @@ animals = {
 sheet = sorted(
     csv.DictReader(open(f"{ROOT}/metadata/experiments.csv", newline="")), key=lambda r: r["exp_id"]
 )
-traces, cell_rows = {}, []
+traces, cell_rows, window_rows = {}, [], []
 for r in sheet:
     e = r["exp_id"]
     animal = e.split("_")[-1]
@@ -127,9 +162,7 @@ for r in sheet:
     with h5py.File(f"{ROOT}/results/rerun-2026-12-26/kin-flat/{e}.kinematics.h5") as f:
         kin = {k: f[k][:] for k in KIN_KEYS}
     s = analyse_session(kin)
-    with h5py.File(
-        f"{ROOT}/results/main-findings/sync/sub-{animal}/{ses}/sync.h5"
-    ) as f:
+    with h5py.File(f"{ROOT}/results/main-findings/sync/sub-{animal}/{ses}/sync.h5") as f:
         ft = f["frame_times"][:].astype(float)
         fps = float(f.attrs["fps_imaging"])
         cells = np.flatnonzero(counted_cells(f["roi_types"][:], f["roi_keep"][:]))
@@ -230,6 +263,22 @@ for r in sheet:
         for k, x in beh.items():
             d[k] = aligned_mean(x, ft, fps, times)[0]
         rec["events"][name] = d
+        for wname, (n_used, a, b) in cell_window_rows(rel, pred, ft, times).items():
+            window_rows += [
+                {
+                    "exp_id": e,
+                    "animal": animal,
+                    "fibre": r["fibre"],
+                    "exclude": r["exclude"],
+                    "roi": int(c),
+                    "event": name,
+                    "window": wname,
+                    "n": n_used,
+                    "act": round(float(a[k]), 4) if np.isfinite(a[k]) else "",
+                    "pred": round(float(b[k]), 4) if np.isfinite(b[k]) else "",
+                }
+                for k, c in enumerate(cells)
+            ]
     traces[e] = rec
 
     # ---- does activity differ by the arm about to be taken, given the junction and the arm in?
@@ -297,4 +346,9 @@ if cell_rows:
         w = csv.DictWriter(fh, fieldnames=list(cell_rows[0].keys()))
         w.writeheader()
         w.writerows(cell_rows)
+if window_rows:
+    with open(f"{OUT}/cell-windows.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(window_rows[0].keys()))
+        w.writeheader()
+        w.writerows(window_rows)
 print("written", len(traces), "recordings,", len(cell_rows), "cells")
