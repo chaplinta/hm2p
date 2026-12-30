@@ -74,6 +74,28 @@ the dead end visited before leaving by the stem (`passes/stem-cells.csv`).
 `passes/past_summary.py` summarises both for every signal that has been run, including
 event onsets (`HM2P_SIGNAL=onsets`). These tests are not on the page.
 
+## First looks that are not on the page
+
+Three exploratory analyses of 30 December 2026 have their scripts under
+`scripts/main_findings/` and write to `results/main-findings/` (not in git). Each is run for
+the four signals and for cell bodies, dendrites and rejected regions, and reads only the
+local files. They are first looks: none has been repeated on independent data, and none is
+shown on the page. The summaries of `neighbours/`, `frames/` and `egocentric/` still compare
+cells with all rejected regions; `robust/first_looks_by_group.py` gives their main measures
+for the control regions alone.
+
+- `neighbours/`: is activity in two maze squares alike by straight-line distance or by path
+  distance (`hm2p.analysis.maze_geometry`)? Maps come from alternating blocks of time, so
+  that two squares of a pair never share a block. `brain_movement.py` tests whether the
+  left-or-right turn preference found there is explained by movement of the image, from
+  the registration shifts of Suite2p (sideways shifts only; depth was not measured).
+- `frames/`: is a direction preference consistent across the maze in the frame of the room,
+  of the maze (towards or away from the centre) or of the body (left or right turn)?
+  `cross_half.py` asks the plainer question whether a preferred head direction measured in
+  one half of the maze holds in the other half, with cells selected in independent frames.
+- `egocentric/`: egocentric boundary maps (`hm2p.analysis.egocentric`), their repeatability
+  between halves of the recording, and what remains after maze square and head direction.
+
 ## Changing the page
 
 The page carries its data as JSON blocks. To change text, style or charts, edit
