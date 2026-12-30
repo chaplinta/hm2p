@@ -5,6 +5,13 @@ Local, read-only. Inputs: camera-rate kinematics of 2026-12-19 (route), sync.h5 
 per-cell tests of the upcoming arm in cells.csv, and per-cell mean activity in windows around
 each kind of event in cell-windows.csv (with what the movement state alone gives).
 
+The mirror image of the upcoming-arm test is in from-cells.csv: does activity differ by the arm
+the mouse came from, given the junction and the arm it leaves by? It is made before the junction
+(where the mouse is still in different arms, so a difference is expected), at the junction, and
+0.5 to 1.5 s and 1.5 to 2.5 s after leaving, for counted cell bodies and for the control ROIs
+(roi_groups.py). from-behaviour.csv has the same test on head direction, head speed and turning.
+This test draws from its own random generator, so the other outputs do not depend on it.
+
 Activity of a cell is its CASCADE rate divided by its own mean over the usable frames; the
 population trace is the mean over counted soma. With HM2P_SIGNAL set to another signal of
 signals.py (dff, deconv, events) that signal is used and the outputs carry its name; dF/F0, which
@@ -27,6 +34,7 @@ from hm2p.analysis.cells import counted_cells
 from hm2p.maze.route_measures import analyse_session
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from roi_groups import read_groups  # noqa: E402
 from signals import POSITIVE, load_signals  # noqa: E402
 
 ROOT = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
@@ -59,6 +67,7 @@ CELL_WIN = {  # windows of cell-windows.csv, in seconds from the event
 }
 N_PERM = 1000
 RNG = np.random.default_rng(20261223)
+RNG_FROM = np.random.default_rng(20261231)  # for the test of the arm the mouse came from
 
 
 def nearest(ft, times):
@@ -131,7 +140,7 @@ def strata_stat(vals, strata, labels):
     return tot
 
 
-def upcoming_arm_test(vals, strata, labels):
+def upcoming_arm_test(vals, strata, labels, rng=RNG):
     """Permutation p per row of vals for a difference by label within strata."""
     keep = np.zeros(len(strata), dtype=bool)
     for s in np.unique(strata):
@@ -150,7 +159,7 @@ def upcoming_arm_test(vals, strata, labels):
         perm = lab.copy()
         for s in np.unique(st):
             m = np.flatnonzero(st == s)
-            perm[m] = lab[RNG.permutation(m)]
+            perm[m] = lab[rng.permutation(m)]
         ge += strata_stat(v, st, perm) >= obs
     return ge / (N_PERM + 1), int(ok.sum())
 
@@ -162,7 +171,7 @@ animals = {
 sheet = sorted(
     csv.DictReader(open(f"{ROOT}/metadata/experiments.csv", newline="")), key=lambda r: r["exp_id"]
 )
-traces, cell_rows, window_rows = {}, [], []
+traces, cell_rows, window_rows, from_rows, from_behaviour = {}, [], [], [], []
 for r in sheet:
     e = r["exp_id"]
     animal = e.split("_")[-1]
@@ -179,6 +188,11 @@ for r in sheet:
         speed = f["speed_head_smooth_cm_s"][:].astype(float)
         hd = f["hd_deg"][:].astype(float)
         spikes = load_signals(f, ROOT, e, cells)[SIGNAL] if cells.size else np.zeros((0, ft.size))
+        ahv = f["ahv_deg_s"][:].astype(float)
+        control = np.flatnonzero(read_groups(f) == "control")
+        control_x = (
+            load_signals(f, ROOT, e, control)[SIGNAL] if control.size else np.zeros((0, ft.size))
+        )
     rec = {
         "exp_id": e,
         "animal": animal,
@@ -335,6 +349,69 @@ for r in sheet:
                 }
             )
         rec["behaviour_p"] = {w: [float(x) for x in res[w][1]] for w in wins}
+
+    # ---- does activity differ by the arm the mouse came from, given the junction and the arm out?
+    if len(q) >= 20:
+        tin, tout = q["t_in"].to_numpy(), q["t_out"].to_numpy()
+        inside = (tin >= ft[0] + 2) & (tout <= ft[-1] - 3)
+        tin, tout = tin[inside], tout[inside]
+        strata = (q["junction"].to_numpy() * 100 + q["arm_out"].to_numpy()).astype(int)[inside]
+        labels = q["arm_in"].to_numpy().astype(int)[inside]
+        hdr = np.deg2rad(np.where(bad, np.nan, hd))
+        behav = np.stack(
+            [np.cos(hdr), np.sin(hdr), np.where(bad, np.nan, speed), np.where(bad, np.nan, ahv)]
+        )
+        control_x[:, bad] = np.nan
+        cm = np.nanmean(control_x, axis=1) if control.size else np.zeros(0)
+        if SIGNAL in POSITIVE:
+            clive = cm > 0
+            crel = control_x[clive] / cm[clive, None]
+        else:
+            csd = np.nanstd(control_x, axis=1) if control.size else np.zeros(0)
+            clive = csd > 0
+            crel = (control_x[clive] - cm[clive, None]) / csd[clive, None]
+        wins_from = {
+            "before": (tin - 1.5, tin - 0.5),
+            "inside": (tin, np.maximum(tout, tin + 0.11)),
+            "after": (tout + 0.5, tout + 1.5),
+            "later": (tout + 1.5, tout + 2.5),
+        }
+        got = {}
+        for group, x, ids in (("soma", rel, cells), ("control", crel, control[clive])):
+            got[group] = {
+                w: upcoming_arm_test(window_means(x, ft, a, b), strata, labels, RNG_FROM)
+                if x.shape[0]
+                else (np.zeros(0), 0)
+                for w, (a, b) in wins_from.items()
+            }
+            for k, c in enumerate(ids):
+                from_rows.append(
+                    {
+                        "exp_id": e,
+                        "animal": animal,
+                        "fibre": r["fibre"],
+                        "exclude": r["exclude"],
+                        "celltype": animals.get(animal),
+                        "group": group,
+                        "roi": int(c),
+                        **{
+                            f"p_{w}": (
+                                round(float(got[group][w][0][k]), 4)
+                                if np.isfinite(got[group][w][0][k])
+                                else ""
+                            )
+                            for w in wins_from
+                        },
+                        "n_passes": got[group]["after"][1],
+                    }
+                )
+        row = {"exp_id": e, "animal": animal, "exclude": r["exclude"]}
+        for w, (a, b) in wins_from.items():
+            pb, n_used = upcoming_arm_test(window_means(behav, ft, a, b), strata, labels, RNG_FROM)
+            for name, v in zip(("cos_hd", "sin_hd", "speed", "turning"), pb, strict=True):
+                row[f"{name}_{w}"] = round(float(v), 4) if np.isfinite(v) else ""
+            row["n_passes"] = n_used
+        from_behaviour.append(row)
     print(
         e,
         "soma",
@@ -364,4 +441,10 @@ if window_rows:
         w = csv.DictWriter(fh, fieldnames=list(window_rows[0].keys()))
         w.writeheader()
         w.writerows(window_rows)
+for name, table in (("from-cells", from_rows), ("from-behaviour", from_behaviour)):
+    if table:
+        with open(f"{OUT}/{name}{TAG}.csv", "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(table[0].keys()))
+            w.writeheader()
+            w.writerows(table)
 print("written", len(traces), "recordings,", len(cell_rows), "cells")
