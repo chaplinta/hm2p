@@ -26,6 +26,8 @@ def sync(tmp_path: Path) -> Path:
         h["transient_masks"] = np.array(
             [[0, 1, 1, 0, 0, 0], [0, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]], dtype=bool
         )
+        h["transients/roi"] = np.array([0, 2, 2, 2, 5], dtype=np.int32)
+        h["transients/onset_frame"] = np.array([1.0, 0.0, 3.2, 3.4, 2.0])
     return path
 
 
@@ -59,5 +61,32 @@ def test_with_a_deconvolved_file_and_a_selection(sync: Path, tmp_path: Path) -> 
 
 
 def test_positive_signals_are_a_subset() -> None:
-    assert set(s.POSITIVE) < set(s.SIGNALS)
+    assert set(s.POSITIVE) - {"onsets"} < set(s.SIGNALS)
     assert "dff" not in s.POSITIVE
+
+
+def test_event_onsets_counts_per_frame(sync: Path) -> None:
+    with h5py.File(sync) as h:
+        got = s.event_onsets(h)
+    assert got.shape == (3, 6)
+    assert got[0].tolist() == [0, 1, 0, 0, 0, 0]
+    assert got[1].sum() == 0
+    assert got[2].tolist() == [
+        1,
+        0,
+        0,
+        2,
+        0,
+        0,
+    ]  # two events start in frame 3; ROI 5 does not exist
+
+
+def test_onsets_only_on_request(sync: Path, tmp_path: Path) -> None:
+    with h5py.File(sync) as h:
+        plain = s.load_signals(h, tmp_path, EXP)
+        with_onsets = s.load_signals(h, tmp_path, EXP, rois=np.array([2]), onsets=True)
+    assert "onsets" not in plain
+    assert list(with_onsets)[-1] == "onsets"
+    assert with_onsets["onsets"].tolist() == [[1, 0, 0, 2, 0, 0]]
+    assert "onsets" in s.POSITIVE
+    assert "onsets" not in s.SIGNALS

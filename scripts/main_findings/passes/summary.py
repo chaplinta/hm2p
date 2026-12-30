@@ -17,7 +17,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import wilcoxon
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cell_level import cell_test, share_test  # noqa: E402
@@ -214,59 +213,3 @@ for w in ("early", "approach", "inside", "after"):
     print(
         f"    {w:9s} cos HD {100 * np.nanmean(b[:, 0] < 0.05):5.1f} %  sin HD {100 * np.nanmean(b[:, 1] < 0.05):5.1f} %  speed {100 * np.nanmean(b[:, 2] < 0.05):5.1f} %  ({len(b)} recordings)"
     )
-
-
-# ---- the arm the mouse came from, given the junction and the arm it leaves by
-def paired_p(a, b):
-    """Wilcoxon signed-rank p over units; NaN with fewer than six pairs or no difference."""
-    d = np.asarray(a, float) - np.asarray(b, float)
-    d = d[np.isfinite(d)]
-    return float(wilcoxon(d).pvalue) if len(d) >= 6 and np.any(d != 0) else np.nan
-
-
-WINDOWS = {
-    "before": "1.5 to 0.5 s before entering (still in the arm it came from)",
-    "inside": "at the junction",
-    "after": "0.5 to 1.5 s after leaving",
-    "later": "1.5 to 2.5 s after leaving",
-}
-for tag, signal in (("", "spike rate"), ("-events", "calcium events")):
-    if not os.path.exists(f"{OUT}/from-cells{tag}.csv"):
-        continue
-    fc = pd.read_csv(f"{OUT}/from-cells{tag}.csv", dtype={"animal": str})
-    fc = fc[fc.exclude == 0]
-    fc["unit"] = fc.animal + " " + fc.fibre
-    print(
-        f"\nthe arm the mouse came from, given junction and arm out, {signal}: share of ROIs with "
-        "p < 0.05 (permutation within junction and arm out; 5 % expected by chance)"
-    )
-    for w, label in WINDOWS.items():
-        parts, per = [], {}
-        for group in ("soma", "control"):
-            q = fc[(fc.group == group) & fc[f"p_{w}"].notna()]
-            t = share_test(q[f"p_{w}"] < 0.05, q.animal, 0.05)
-            n = q.groupby("unit").size()
-            per[group] = (q[f"p_{w}"] < 0.05).groupby(q.unit).mean()[n >= 5]
-            parts.append(
-                f"{group} {100 * t['est']:5.1f} % ({100 * t['lo']:.1f} to {100 * t['hi']:.1f}) of {t['n_cells']}, "
-                f"p against 5 % {t['p']:.4f}, units above 5 %: {int((per[group] > 0.05).sum())}/{len(per[group])}"
-            )
-        both = pd.concat(per, axis=1).dropna()
-        higher = int((both.soma > both.control).sum())
-        print(
-            f"  {label:62s} "
-            + " | ".join(parts)
-            + f" | soma above control in {higher}/{len(both)} units, p {paired_p(both.soma, both.control):.3f}"
-        )
-    fb = pd.read_csv(f"{OUT}/from-behaviour{tag}.csv")
-    fb = fb[fb.exclude == 0]
-    print("  the same test on behaviour, share of recordings with p < 0.05:")
-    for w in WINDOWS:
-        print(
-            f"    {w:7s} "
-            + "  ".join(
-                f"{name} {100 * (fb[f'{name}_{w}'].dropna() < 0.05).mean():5.1f} %"
-                for name in ("cos_hd", "sin_hd", "speed", "turning")
-            )
-            + f"  ({int(fb[f'cos_hd_{w}'].notna().sum())} recordings)"
-        )
