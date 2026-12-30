@@ -32,13 +32,14 @@ FILES = {
     "walls": "data/walls.json",
     "lightdark": "data/lightdark.json",
     "extra": "data/extra.json",
+    "robust": "data/robust.json",
 }
 if "--from-results" in sys.argv[1:]:
     folder = ROOT / "results/main-findings"
     data = {k: json.loads((folder / n).read_text()) for k, n in FILES.items()}
 else:
     data = read_blocks(PAGE.read_text())
-B, C, I, P, M, G, L, S, W, LD, X = (data[k] for k in FILES)
+B, C, I, P, M, G, L, S, W, LD, X, RB = (data[k] for k in FILES)
 
 R = {c["key"]: {r["measure"]: r for r in c["rows"]} for c in B["across"]["comparisons"]}
 en = [e for e in B["entries"] if not e["exclude"]]
@@ -218,46 +219,231 @@ def tag(k):
 
 hdk, pdk = sh["events_hd_dark"], sh["events_place_dark"]
 mx, th = est["rev_maxsp"], est["rev_ap1_threshold"]
-wcp, wch = LD["square_all"]["wc"], LD["hd_all"]["wc"]  # map from the same against the other light
-MAPS = {
-    (True, True): (
-        "but the maps change",
-        "The maps changed, however: a map from one lighting condition predicted activity in the other less well than in its own (place, {p}; head direction, {h}).",
-        "reshapes its maps",
-    ),
-    (True, False): (
-        "and place maps change with the light",
-        "Place maps changed, however: a map from one lighting condition predicted activity in the other less well than in its own ({p}); for head direction the difference was not clear ({h}).",
-        "reshapes its place maps",
-    ),
-    (False, True): (
-        "and head-direction maps change with the light",
-        "Head-direction maps changed, however: a map from one lighting condition predicted activity in the other less well than in its own ({h}); for place the difference was not clear ({p}).",
-        "reshapes its head-direction maps",
-    ),
-    (False, False): (
-        "with no clear change of the maps",
-        "A map from one lighting condition predicted activity in the other about as well as in its own (place, {p}; head direction, {h}).",
-        "does not clearly reshape its maps",
-    ),
+
+# ---------------------------------------------------------------- checks: every signal, control split
+SIGNAL = {
+    "spikes": "Spike rate (CASCADE)",
+    "dff": "dF/F0",
+    "deconv": "Deconvolved",
+    "events": "Calcium events",
 }
-map_title, map_abstract, map_end = MAPS[wcp["p"] < 0.05, wch["p"] < 0.05]
-map_abstract = map_abstract.format(p=pt(wcp["p"]), h=pt(wch["p"]))
-if min(LD["square_all"]["ld"]["p"], LD["hd_all"]["ld"]["p"]) < 0.05:
-    raise SystemExit(
-        "The text says that information per event is not lower in darkness: revise it."
+ROIS = [
+    ("soma", "Cell bodies"),
+    ("dendrite", "Dendrites"),
+    ("control_active", "Not cells, clear transients"),
+    ("control_inactive", "Not cells, the rest"),
+]
+RS = RB["signals"]
+
+
+def eff(r):
+    """An effect over ROIs as text: a ratio, or for dF/F0 a difference in units of its SD."""
+    unit = "" if r["measure"] == "ratio" else " SD"
+    est = n1(r["est"], 2).replace("-", "−")
+    return f"{est}{unit} ({span(r['lo'], r['hi'], 2)})"
+
+
+def shr(r):
+    """A share of ROIs with its interval as text."""
+    return f"{pc(r['est'])} ({span(r['lo'], r['hi'], 0, 100, ' %')})"
+
+
+def html_table(head, rows, first=2):
+    """A table; the first columns are text, the others numbers."""
+    th = "".join(f"<th{'' if i < first else ' class="n"'}>{h}</th>" for i, h in enumerate(head))
+    body = "".join(
+        "<tr>"
+        + "".join(f"<td{'' if i < first else ' class="n"'}>{c}</td>" for i, c in enumerate(r))
+        + "</tr>"
+        for r in rows
     )
-TITLE = "Head-direction and place tuning persists in darkness across Penk+ and Penk⁻CamKII+ neurons of mouse retrosplenial cortex"
+    return f'<div class="scroll"><table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>'
+
+
+def robust_rows():
+    rows = []
+    for key, name in (
+        ("move", "Moving against still"),
+        ("light", "Lights on against off"),
+        ("light_still", "Lights on against off, while still"),
+        ("light_move", "Lights on against off, while moving"),
+    ):
+        for k, lab in ROIS:
+            rows.append([name, lab] + [eff(RB["activity"][key][s][k]) for s in RS])
+    for key, name in (
+        ("hd_all", "Tuned to head direction"),
+        ("place_all", "Tuned to place"),
+        ("hd_dark", "Tuned to head direction, lights off"),
+        ("place_dark", "Tuned to place, lights off"),
+    ):
+        for k, lab in ROIS:
+            rows.append([name, lab] + [shr(RB["tuned"][key][s][k]) for s in RS])
+    for key, name in (
+        ("square", "Place map: same light minus other light"),
+        ("hd", "Head-direction map: same light minus other light"),
+    ):
+        for k, lab in ROIS[:3]:
+            rows.append(
+                [name, lab]
+                + [
+                    f"{n1(RB['maps'][key][s][k]['est'], 3).replace('-', '−')} "
+                    f"({span(RB['maps'][key][s][k]['lo'], RB['maps'][key][s][k]['hi'], 3)})"
+                    for s in RS
+                ]
+            )
+    return rows
+
+
+robust_table = html_table(["Finding", "ROIs"] + [SIGNAL[s] for s in RS], robust_rows())
+RA, RT, RM, RP, RC, RR = (
+    RB["activity"],
+    RB["tuned"],
+    RB["matched"],
+    RB["maps"],
+    RB["celltype_light"],
+    RB["raw_step"],
+)
+thin_h, thin_p, ld_h, ld_p = (
+    RM["thin"]["hd"],
+    RM["thin"]["place"],
+    RM["ld"]["hd"],
+    RM["ld"]["place"],
+)
+n_ctl = RT["hd_all"]["events"]["control"]["n_cells"]
+n_ctl_active = RT["hd_all"]["events"]["control_active"]["n_cells"]
+ct = RC["spikes"]
+ct_once = (min(ct["soma"]["p_once"]), max(ct["soma"]["p_once"]))
+npil = RR["neuropil_step"]["soma"]
+map_sq, map_hd = RP["square"]["spikes"]["counted"]["mean"], RP["hd"]["spikes"]["counted"]["mean"]
+if min(ld_h["dark_test"]["lo"], ld_p["dark_test"]["lo"]) <= 0.05:
+    raise SystemExit("The title says that tuning remains in darkness: revise it.")
+if not (thin_h["soma_minus_control"]["lo"] < 0 < thin_h["soma_minus_control"]["hi"]):
+    raise SystemExit("The text says cell bodies and other ROIs are tuned alike at equal events.")
+if not (ct["soma"]["p"] < 0.05 and ct["control"]["p"] < 0.05 and npil["p"] < 0.05):
+    raise SystemExit("The text on the cell types and light assumes three differences: revise it.")
+
+
+def pts(r):
+    """A difference of two shares in percentage points with its interval."""
+    est = n1(100 * r["est"], 1).replace("-", "−")
+    est = "0.0" if est == "−0.0" else est
+    return f"{est} points, {iv(r['lo'], r['hi'], 1, 100)}"
+
+
+matched_table = html_table(
+    [
+        "Calcium events while moving",
+        "ROIs",
+        "Tuned to head direction",
+        "Tuned to place",
+        "ROIs counted",
+    ],
+    [
+        [b["bin"], lab, pc(b["share"]), pc(q["share"]), str(b["n"])]
+        for b, q, lab in (
+            (b, q, lab)
+            for i in range(len(RM["bins"]["hd"]["soma"]))
+            for k, lab in (("soma", "Cell bodies"), ("control", "Not cells"))
+            for b, q in [(RM["bins"]["hd"][k][i], RM["bins"]["place"][k][i])]
+        )
+    ]
+    + [
+        ["15 drawn at random", lab, shr(thin_h[k]), shr(thin_p[k]), str(thin_h[k]["n_cells"])]
+        for k, lab in (
+            ("soma", "Cell bodies"),
+            ("dendrite", "Dendrites"),
+            ("control", "Not cells"),
+        )
+    ],
+)
+maps_table = html_table(
+    [
+        "Map",
+        "ROIs",
+        "Signal",
+        "Same light",
+        "Other light",
+        "Difference of the means",
+        "Median cell",
+    ],
+    [
+        [
+            name,
+            lab,
+            SIGNAL[sg],
+            n1(RP[v][sg][k]["mean_within"], 3),
+            n1(RP[v][sg][k]["mean_across"], 3),
+            f"{n1(RP[v][sg][k]['mean']['est'], 3).replace('-', '−')} "
+            f"({span(RP[v][sg][k]['mean']['lo'], RP[v][sg][k]['mean']['hi'], 3)})",
+            f"{n1(RP[v][sg][k]['est'], 3).replace('-', '−')} ({span(RP[v][sg][k]['lo'], RP[v][sg][k]['hi'], 3)})",
+        ]
+        for v, name in (("square", "Place"), ("hd", "Head direction"))
+        for k, lab in (("soma", "Cell bodies"), ("counted", "Cell bodies and dendrites"))
+        for sg in RS
+    ],
+    first=3,
+)
+times_of = lambda v: n1(float(np.exp(v)), 2)  # noqa: E731
+type_table = html_table(
+    ["Lights on against off", "ROIs", "Penk+", "Penk⁻CamKII+", "Cliff's delta", "p"],
+    [
+        [
+            SIGNAL[sg],
+            lab,
+            (times_of(RC[sg][k]["penk"]) + " times")
+            if sg != "dff"
+            else n1(RC[sg][k]["penk"], 3) + " SD",
+            (times_of(RC[sg][k]["nonpenk"]) + " times")
+            if sg != "dff"
+            else n1(RC[sg][k]["nonpenk"], 3) + " SD",
+            n1(RC[sg][k]["delta"], 2).replace("-", "−"),
+            n1(RC[sg][k]["p"], 3),
+        ]
+        for sg in RS
+        for k, lab in (("soma", "Cell bodies"), ("control", "Not cells"))
+    ]
+    + [
+        [
+            "Raw fluorescence, still",
+            lab,
+            pc(RR[c][k]["penk"], 1),
+            pc(RR[c][k]["nonpenk"], 1),
+            n1(RR[c][k]["delta"], 2).replace("-", "−"),
+            n1(RR[c][k]["p"], 3),
+        ]
+        for c, k, lab in (
+            ("raw_step", "soma", "Cell bodies"),
+            ("neuropil_step", "soma", "Neuropil around cell bodies"),
+            ("raw_step", "control_inactive", "Not cells, no clear transients"),
+        )
+    ],
+)
+arm_table = html_table(
+    [
+        "Signal",
+        "1.5 to 0.5 s before",
+        "Last 0.5 s before",
+        "At the junction",
+        "0.5 to 1.5 s after leaving",
+    ],
+    [
+        [SIGNAL[sg]] + [shr(RB["arm"][sg][w]) for w in ("early", "approach", "inside", "after")]
+        for sg in RS
+    ],
+    first=1,
+)
+wcp, wch = LD["square_all"]["wc"], LD["hd_all"]["wc"]  # map from the same against the other light
+TITLE = "Weak head-direction and place tuning of mouse retrosplenial neurons remains in darkness, with no clear difference between Penk+ and Penk⁻CamKII+ neurons"
 ABSTRACT = f"""Retrosplenial cortex is thought to combine visual landmarks with self-motion signals to track heading and place, but whether its cell types contribute differently is unclear. We compared neurons that express proenkephalin (Penk+) with CamKII+ neurons that do not (Penk⁻CamKII+).
 In slices, Penk+ neurons were more excitable than unlabelled neighbours, firing up to {mx["med_pos"]:.0f} against {n1(mx["med_neg"])} spikes in one second from a lower threshold; dendritic shape did not clearly differ.
 We then used head-mounted two-photon calcium imaging to record {sum(r["n_soma"] for r in rec)} cell bodies in dorsal retrosplenial cortex of {len({r["animal"] for r in rec})} mice exploring a maze while the room lights went on and off every minute.
 In darkness, mice moved through the maze at a similar rate but looked into side arms about half as often.
-Over all cell bodies, estimated spike rates were {n1(cms["est"])} times higher during movement than at rest and {n1(cls["est"])} times higher in light than in darkness, part of which was shared by the whole image.
-Cell bodies were tuned to head direction ({pc(eh["soma"])}) and place ({pc(ep["soma"])}) more often than image regions that were not cells ({pc(eh["control"])} and {pc(ep["control"])}). Apparent tuning to walls was largely shared with those regions, and activity before a junction did not reveal the coming turn.
-The two populations did not clearly differ, except for a possibly larger effect of light in Penk⁻CamKII+ neurons ({pt(grp["light_idx"]["p"])}, uncorrected).
-Tuning persisted in complete darkness: {pc(hdk["soma"])} of cell bodies were tuned to head direction and {pc(pdk["soma"])} to place, against {pc(hdk["control"])} and {pc(pdk["control"])} of control regions ({pt(hdk["p"])} and {pt(pdk["p"])}), with no detectable loss of information per calcium event.
-{map_abstract}
-Retrosplenial cortex thus appears to hold heading and place signals that do not need continuous vision, while vision raises its activity and {map_end}. The difference in excitability seen in slices had no clear counterpart in the maze."""
+Activity was higher during movement than at rest and higher in light than in darkness in each of four measures of activity (estimated spike rate {n1(cms["est"])} and {n1(cls["est"])} times, calcium events {n1(RA["move"]["events"]["soma"]["est"])} and {n1(RA["light"]["events"]["soma"]["est"])} times). Regions of the image that were rejected as cells changed as much when calcium events were counted, so these changes are not specific to cell bodies.
+{pc(eh["soma"])} of cell bodies were tuned to head direction and {pc(ep["soma"])} to place, where 5 % is expected by chance. Rejected regions with clear calcium transients were tuned nearly as often ({pc(RT["hd_all"]["events"]["control_active"]["est"])} and {pc(RT["place_all"]["events"]["control_active"]["est"])}), and with the number of events made equal there was no difference from cell bodies ({pc(thin_h["control"]["est"])} against {pc(thin_h["soma"]["est"])} for head direction): the tuning is found wherever there are calcium transients. Apparent tuning to walls was largely shared with rejected regions, and activity before a junction did not reveal the coming turn.
+The two populations did not differ in tuning or in the effect of movement. Light raised activity more in Penk⁻CamKII+ mice ({times_of(ct["soma"]["nonpenk"])} against {times_of(ct["soma"]["penk"])} times, {pt(ct["soma"]["p"])}), but also in rejected regions and in the raw fluorescence around the cells, so this difference between the two groups of mice cannot be assigned to the neurons.
+Tuning remained in complete darkness: with equal numbers of events, {pc(ld_h["dark"])} of cell bodies were tuned to head direction with the lights off and {pc(ld_h["light"])} with them on, and {pc(ld_p["dark"])} against {pc(ld_p["light"])} to place. No single cell passed for head direction in the dark after correction for the number of cells.
+Whether the maps change with the light is not settled: a place map from the other lighting condition predicted calcium events less well ({pt(wcp["p"])}; cell bodies alone, {pt(LD["square_soma"]["wc"]["p"])}), but maps made from separate halves of the recording were about as similar across lighting conditions as within one.
+Retrosplenial cortex thus appears to hold weak heading and place signals that do not need continuous vision, while vision raises its activity. The difference in excitability seen in slices had no clear counterpart in the maze."""
 rows = [
     (
         "In slices, Penk+ cells fire more and faster than their neighbours",
@@ -291,24 +477,24 @@ rows = [
     ),
     (
         "Cells are more active when the mouse moves",
-        f"Over all cell bodies the estimated spike rate is {times(cms)} higher when moving than when still, and it is higher in {ms[1]} of {ms[2]} mice. ROIs that are not cells rise too ({n1(cmc['est'])} times), so part of this is shared by the whole image.",
+        f"In every signal: spike rate {times(cms)}, calcium events {n1(RA['move']['events']['soma']['est'])} times, deconvolved {n1(RA['move']['deconv']['soma']['est'])} times, dF/F0 higher by {n1(RA['move']['dff']['soma']['est'], 2)} of its standard deviation; higher in {ms[1]} of {ms[2]} mice. ROIs that are not cells rise as much when events are counted ({n1(RA['move']['events']['control']['est'])} times), so this is not specific to cell bodies.",
         "holds",
         "activity",
     ),
     (
         "Cells are more active with the lights on",
-        f"Over all cell bodies {times(cls, 2)}, in {ls[1]} of {ls[2]} mice, whether the mouse is still ({n1(CL['soma_rate_light_still']['est'], 2)} times) or moving ({n1(CL['soma_rate_light_move']['est'], 2)} times). ROIs that are not cells change by {n1(clc['est'], 2)} times on the same measure and by {n1(clce['est'], 2)} times when counting calcium events.",
+        f"In every signal: spike rate {times(cls, 2)}, calcium events {n1(RA['light']['events']['soma']['est'], 2)} times, deconvolved {n1(RA['light']['deconv']['soma']['est'], 2)} times; in {ls[1]} of {ls[2]} mice, whether the mouse is still ({n1(CL['soma_rate_light_still']['est'], 2)} times) or moving ({n1(CL['soma_rate_light_move']['est'], 2)} times). ROIs that are not cells rise as much when events are counted ({n1(RA['light']['events']['control']['est'], 2)} times).",
         "holds",
         "activity",
     ),
     (
         "Some cells are tuned to head direction and to place",
-        f"Calcium events are tuned to head direction in {pc(eh['soma'])} of cell bodies and to place in {pc(ep['soma'])}. In ROIs that are not cells it is {pc(eh['control'])} and {pc(ep['control'])}, and 5 % is expected by chance.",
+        f"Calcium events are tuned to head direction in {pc(eh['soma'])} of cell bodies and to place in {pc(ep['soma'])}; 5 % is expected by chance. ROIs that are not cells pass less often ({pc(eh['control'])} and {pc(ep['control'])}) because they have fewer events: with 15 events drawn from each ROI, {pc(thin_h['soma']['est'])} of cell bodies and {pc(thin_h['control']['est'])} of the others pass for head direction, {pc(thin_p['soma']['est'])} and {pc(thin_p['control']['est'])} for place. The tuning is weak and not specific to cell bodies.",
         "holds",
         "tuning",
     ),
     (
-        "Wall tuning mostly comes with the image, not the cell",
+        "Wall tuning is not specific to cells",
         f"{pc(ww['bearing', 'L1']['soma'])} of cell bodies follow the direction of the nearest wall, but so do {pc(ww['bearing', 'L1']['control'])} of ROIs that are not cells.",
         "field",
         "walls",
@@ -321,13 +507,13 @@ rows = [
     ),
     (
         "Penk+ and Penk⁻CamKII+ cells look alike in the maze",
-        f"No difference in tuning, event rate or the effect of movement. The effect of light is larger in Penk⁻CamKII+ cells ({pt(grp['light_idx']['p'])}, the only one of {len(G['rows'])} measures below 0.05). With {nu('nonpenk')} against {nu('penk')} data points, modest differences would be missed.",
+        f"No difference in tuning or in the effect of movement, in any of the four signals. Light raises activity more in Penk⁻CamKII+ mice ({times_of(ct['soma']['nonpenk'])} against {times_of(ct['soma']['penk'])} times, {pt(ct['soma']['p'])}; p = {n1(ct_once[0], 3)} to {n1(ct_once[1], 3)} when the mouse recorded under both fibres counts once). The same is found in ROIs that are not cells ({pt(ct['control']['p'])}) and in the raw fluorescence of the neuropil around the cells ({pc(npil['nonpenk'], 1)} against {pc(npil['penk'], 1)} brighter with the lights on, {pt(npil['p'])}), so it is a difference between the two groups of mice and not shown to be one between the neurons. With {nu('nonpenk')} against {nu('penk')} data points, modest differences would be missed.",
         "none",
         "types",
     ),
     (
-        f"Tuning persists in complete darkness, {map_title}",
-        f"With the lights off, {pc(hdk['soma'])} of cell bodies are tuned to head direction and {pc(pdk['soma'])} to place, against {pc(hdk['control'])} and {pc(pdk['control'])} of ROIs that are not cells (higher in {hdk['higher']} and {pdk['higher']} of {len(pdk['units'])} mice). No loss of information per event was found. A map from the same light predicts events better than one from the other light by {bits(wcp)} for place and by {bits(wch)} for head direction.",
+        "Tuning remains in complete darkness; a change of the maps is not established",
+        f"With the lights off, {pc(hdk['soma'])} of cell bodies are tuned to head direction and {pc(pdk['soma'])} to place. With equal numbers of events in the two conditions (median {ld_h['events']:.0f}), it is {pc(ld_h['dark'])} with the lights off against {pc(ld_h['light'])} with them on for head direction (difference {pts(ld_h)}) and {pc(ld_p['dark'])} against {pc(ld_p['light'])} for place. A place map from the other light predicts events less well by {bits(wcp)}, but not clearly with cell bodies alone ({pt(LD['square_soma']['wc']['p'])}) or for head direction ({pt(wch['p'])}). Maps from separate halves of the recording are about as similar across light conditions as within one (rank correlation lower by {n1(map_sq['est'], 3)}, {iv(map_sq['lo'], map_sq['hi'], 3)}, for place).",
         "maybe",
         "tuning",
     ),
@@ -346,6 +532,7 @@ nav = [
     ("tuning", "Head direction and place"),
     ("walls", "Walls and junctions"),
     ("types", "Penk+ against the rest"),
+    ("checks", "Checks"),
     ("ephys", "Slice recordings"),
     ("morphology", "Cell shape"),
     ("limits", "Limits and methods"),
@@ -384,7 +571,7 @@ secs = f"""
 <div class="tiles"><div class="tile"><b>{len({r["animal"] for r in rec})}</b><span>mice ({an("penk")} Penk+, {an("nonpenk")} Penk⁻CamKII+)</span></div><div class="tile"><b>{len(rec)}</b><span>recordings used, of 26</span></div><div class="tile"><b>{sum(r["n_soma"] for r in rec)}</b><span>cell bodies ({ns("penk")} Penk+, {ns("nonpenk")} Penk⁻CamKII+)</span></div><div class="tile"><b>{sum(r["n_dend"] for r in rec)}</b><span>dendrite pieces</span></div><div class="tile"><b>{minutes / 60:.0f} h</b><span>of usable imaging</span></div><div class="tile"><b>{len(P["cells"])} and {len(M["cells"])}</b><span>cells recorded and reconstructed in slices (6 mice)</span></div></div>
 <p>Where a cell is its own control (lights on against off, moving against still, a map from the same against the other light, activity against what the movement gives, a share of cells against chance), the result is given over cells, with a 95 % interval and a p value from a bootstrap that draws mice and then cells within each mouse. Cells of one mouse therefore do not count as independent. The number of mice that show the effect is given beside it.</p>
 <p>Comparisons between the two cell types, between cell bodies and control ROIs, and of behaviour compare mice: each mouse gives one value. One mouse (1117646) was recorded with both fibre types and counts once for each in these comparisons and in the charts, so there are {len(B["across"]["units"])} data points from {len({r["animal"] for r in rec})} mice, called “mice” in the charts; the bootstrap takes it as one mouse. Comparisons that need at least five cell bodies per mouse have {len(eh["units"])}.</p>
-<p>Many results are shown beside a control: ROIs that the classifier rejected because they look like neither a cell body nor a dendrite. They share the image, its movement and the background signal with the cells. Some may contain real processes, so this is a strict comparison.</p>
+<p>Many results are shown beside a control: ROIs that the classifier rejected because they look like neither a cell body nor a dendrite. They share the image, its movement and the background signal with the cells. {n_ctl_active} of the {n_ctl:,} have clear calcium transients by the signal thresholds applied to cells, and are probably processes of labelled neurons; the <a href="#checks">checks</a> treat them apart from the rest.</p>
 {tbl("rec-table", "Table of the recordings")}</section>
 
 <section id="injections"><h2>Both groups were injected in dorsal retrosplenial cortex</h2>
@@ -407,15 +594,16 @@ secs = f"""
 <p>The fit is not final: a syllable lasts a median of {syd:.2f} s, longer than the 0.3 to 0.5 s aimed for, so quick actions are probably merged. The syllables have not been checked against video.</p>
 <div class="grid"><div class="card w7"><h3>How much each syllable is used</h3><p class="cap">Coloured by what the mouse mostly does during it. Syllables below 1 % are in the table.</p><span data-leg="sp"></span><div id="syl-use"></div></div><div class="card w5"><h3>Lights on against lights off</h3><p class="cap">One dot per syllable, median over {S["n_units"]} mice. On the dashed line: used equally.</p><div id="syl-ld"></div></div></div>{tbl("syl-table")}</section>
 
-<section id="activity"><h2>Activity rises with movement and with light, partly across the whole image</h2>
+<section id="activity"><h2>Activity rises with movement and with light in every signal, and not only in cell bodies</h2>
 <p>{pc(st["up05"])} of cell bodies are more active when travelling than when still, and {pc(st["down05"])} are less active. When the lights go off, activity falls within a few seconds and stays low until they come back.</p>
-<p>ROIs that are not cells follow both. For the spike-rate estimate the effects are larger in cell bodies. Movement: {times(cms)} in cell bodies against {times(cmc, 1, False)} in the others; per mouse, cell bodies are higher in {pm[0]} of {pm[1]} ({pt(pm[2])}). Light: {times(cls, 2)} against {times(clc, 2, False)}; higher in {pl[0]} of {pl[1]} ({pt(pl[2])}). Counted as time in calcium events there is no clear difference for light: {times(clse, 2)} against {times(clce, 2, False)}; higher in {ple[0]} of {ple[1]} ({pt(ple[2])}). So the whole image becomes more active, and how much of the change belongs to the cell bodies depends on the measure. Room light reaching the detector was checked on 20 December and explains about 5 % of the effect.</p>
+<p>ROIs that are not cells follow both. For the spike-rate estimate the effects are larger in cell bodies. Movement: {times(cms)} in cell bodies against {times(cmc, 1, False)} in the others; per mouse, cell bodies are higher in {pm[0]} of {pm[1]} ({pt(pm[2])}). Light: {times(cls, 2)} against {times(clc, 2, False)}; higher in {pl[0]} of {pl[1]} ({pt(pl[2])}). Counted as time in calcium events there is no difference, for movement ({times(RA["move"]["events"]["soma"], 2)} against {times(RA["move"]["events"]["control"], 2, False)}) or for light ({times(clse, 2)} against {times(clce, 2, False)}; higher in {ple[0]} of {ple[1]}, {pt(ple[2])}). ROIs that are not cells but have clear transients lie between cell bodies and the rest for the spike rate ({n1(RA["move"]["spikes"]["control_active"]["est"], 2)} times for movement) and do not differ from either for events. This is the pattern a noise floor gives: where the signal is small, part of an estimated rate is noise that follows neither movement nor light, which pulls the ratio towards 1. The changes are therefore not specific to cell bodies, and the larger effect in cell bodies for the spike rate is not evidence that they are. Room light reaching the detector was checked on 20 December and explains about 5 % of the effect; it has not been measured separately for the two groups of mice.</p>
 <div class="grid"><div class="card w4"><h3>By what the mouse is doing</h3><p class="cap">Each line is one mouse (median of its cells); black: median of the mice. 1 = the cell’s average over the recording.</p><div class="ctl" id="act-ctl"></div><span data-leg="types"></span><div id="act-state"></div><p class="cap" id="act-text"></p></div>
 <div class="card w4"><h3>When the lights switch</h3><p class="cap">Median over mice. Move the pointer over the chart to read values.</p><div class="ctl" id="sw-ctl"></div><span data-leg="cc"></span><div id="sw-chart"></div></div>
 <div class="card w4"><h3>Lights on against off, per mouse</h3><p class="cap">How many times as active with the lights on; dashed: no difference. Dots in colour: cell bodies by cell type.</p><div class="ctl" id="ld-ctl"></div><span data-leg="ctl"></span><div id="ld-ratio"></div></div></div></section>
 
-<section id="tuning"><h2>A minority of cells is tuned to head direction or place, more than expected from the image alone</h2>
-<p>With calcium events, cell bodies beat the control ROIs for head direction in {eh["higher"]} of {len(eh["units"])} mice and for place in {ep["higher"]} of {len(ep["units"])}. With the estimated spike rate more ROIs pass, but the ones that are not cells do too ({pc(kh["control"])} and {pc(kp["control"])}), and for head direction the cells are no longer clearly ahead ({pt(kh["p"])}). The events are therefore the safer measure. The tuning is weak and rests on few events: a cell has a median of {np.median([c["n_moving"] for c in C["cells"]]):.0f} while the mouse moves. {eh["bh"]} cells for head direction and {ep["bh"]} for place remain after correcting for the number of cells.</p>
+<section id="tuning"><h2>A minority of cells is tuned to head direction or place, and so are other ROIs with calcium transients</h2>
+<p>With calcium events, {pc(eh["soma"])} of cell bodies are tuned to head direction and {pc(ep["soma"])} to place, against {pc(eh["control"])} and {pc(ep["control"])} of the ROIs that are not cells (cell bodies higher in {eh["higher"]} and {ep["higher"]} of {len(eh["units"])} mice). That gap follows the number of events. The share of ROIs that pass rises with the number of events they have, in cell bodies and in the other ROIs alike, and a cell body has a median of {np.median([c["n_moving"] for c in C["cells"]]):.0f} events while the mouse moves where most of the other ROIs have fewer than 10. With 15 events drawn from each ROI that has that many, {shr(thin_h["soma"])} of cell bodies and {shr(thin_h["control"])} of the other ROIs pass for head direction, and {shr(thin_p["soma"])} against {shr(thin_p["control"])} for place (differences: {pts(thin_h["soma_minus_control"])}; {pts(thin_p["soma_minus_control"])}). ROIs that are not cells but have clear transients pass about as often as cell bodies in every signal ({pc(RT["hd_all"]["events"]["control_active"]["est"])} and {pc(RT["place_all"]["events"]["control_active"]["est"])} with events). So the tuning is found wherever there are calcium transients, and cell bodies are not special.</p>
+<p>With the continuous signals more ROIs pass, also among the ROIs without clear transients ({pc(RT["hd_all"]["spikes"]["control_inactive"]["est"])} for head direction with the spike rate, {pc(RT["hd_all"]["dff"]["control_inactive"]["est"])} with dF/F0), where calcium events give {pc(RT["hd_all"]["events"]["control_inactive"]["est"])}, near the 5 % expected by chance. Those tests therefore also respond to signals that are not calcium transients, and the events are the safer measure. The tuning is weak: {eh["bh"]} cells for head direction and {ep["bh"]} for place remain after correcting for the number of cells.</p>
 <div class="grid"><div class="card w6"><h3>Share of tuned ROIs in each mouse</h3><p class="cap" id="tun-text"></p><div class="ctl" id="tun-ctl"></div><span data-leg="types"></span><div id="tun-chart"></div></div>
 <div class="card w6"><h3>Light against dark with the same number of events</h3><p class="cap" id="ldm-text"></p><div class="ctl" id="ldm-ctl"></div><span data-leg="types"></span><div id="ldm-chart"></div><p class="cap">How well held-out events are predicted by a map made from other events, above what shuffled events give. Cell bodies and dendrites, travelling only.</p></div>
 <div class="card w12"><h3>Look at single cells</h3><p class="cap">All {len(C["cells"])} cell bodies, best first. Arrow keys move through the list. Expect about {0.05 * len(C["cells"]):.0f} cells below p = 0.05 by chance alone.</p><div class="ctl" id="cb-ctl"></div><p class="cap" id="cb-n"></p><div class="cb"><div class="list" id="cb-list"></div><div id="cb-pane"></div></div></div></div>{tbl("tun-table")}</section>
@@ -426,8 +614,9 @@ secs = f"""
 <div class="card w5"><h3>Does the cell know where the mouse will go?</h3><p class="cap">Cells whose activity differs by the arm taken, for the same junction and the same way in. {arm["approach"]["n"]} cells; each dot is a mouse, the bar all cells together.</p><div id="arm-chart"></div></div>
 <div class="card w7"><h3>Activity around moves</h3><p class="cap">Activity peaks as the head crosses into the next square. Below the chart it is compared, cell by cell, with what the movement state alone gives.</p><div class="ctl" id="pass-ctl"></div><div id="pass-chart"></div><p class="cap" id="pass-text"></p></div></div></section>
 
-<section id="types"><h2>In the maze, Penk+ and Penk⁻CamKII+ cells look alike, except perhaps for the effect of light</h2>
-<p>Penk⁻CamKII+ cells are {light_ratio(gm("light_idx", "nonpenk")):.1f} times as active with the lights on, Penk+ cells {light_ratio(gm("light_idx", "penk")):.1f} times ({pt(grp["light_idx"]["p"])}). One measure in {len(G["rows"])} below 0.05 is about what chance gives, and the measure from calcium events gives {pt(grp["ev_light_idx"]["p"]) if "ev_light_idx" in grp else "no separate test"}. Treat it as a question for more mice.</p>
+<section id="types"><h2>In the maze, Penk+ and Penk⁻CamKII+ cells look alike; light has a larger effect in Penk⁻CamKII+ mice, in the cells and around them</h2>
+<p>Light raises the activity of Penk⁻CamKII+ cells more than that of Penk+ cells: {times_of(ct["soma"]["nonpenk"])} against {times_of(ct["soma"]["penk"])} times for the spike rate ({pt(ct["soma"]["p"])}; p = {n1(ct_once[0], 3)} to {n1(ct_once[1], 3)} when the mouse recorded under both fibres counts once), and likewise for dF/F0 ({pt(RC["dff"]["soma"]["p"])}) and the deconvolved signal ({pt(RC["deconv"]["soma"]["p"])}), but not clearly for calcium events ({pt(RC["events"]["soma"]["p"])}). The chart below shows the earlier form of this measure, the median over the cells of a mouse ({pt(grp["light_idx"]["p"])}).</p>
+<p>The same difference is found in the ROIs that are not cells ({times_of(ct["control"]["nonpenk"])} against {times_of(ct["control"]["penk"])} times, {pt(ct["control"]["p"])}) and, before any processing, in the raw fluorescence of the neuropil around the cell bodies while the mouse is still: {pc(npil["nonpenk"], 1)} brighter with the lights on in Penk⁻CamKII+ mice against {pc(npil["penk"], 1)} in Penk+ mice ({pt(npil["p"])}). It is therefore a difference between the two groups of mice, which also differ in the virus and in the months of recording, and it can be optical (room light reaching the detector) as well as neural. No other measure differs between the groups in any signal.</p>
 <p>This does not show that the two groups are the same. There are {nu("penk")} against {nu("nonpenk")} data points, so only large differences would show.</p>
 <div class="grid"><div class="card w7"><h3>Size of the difference</h3><p class="cap">Cliff’s delta: 0 = same, 1 = every mouse of one group above every mouse of the other, compared within each fibre type. Blue: p below 0.05 before correction. Click a row to see the mice.</p><div id="grp-forest"></div></div><div class="card w5"><h3 id="grp-name"></h3><p class="cap" id="grp-p"></p><div id="grp-units"></div></div></div>{tbl("grp-table")}</section>
 
@@ -444,6 +633,17 @@ secs = f"""
 <div class="grid"><div class="card w5"><h3>All cells</h3><p class="cap">Each drawn to fill its box, so sizes cannot be compared here. Click one to see it to scale.</p><div class="trees" id="tree-list"></div></div><div class="card w7"><h3 id="tree-name"></h3><p class="cap" id="tree-txt"></p><div class="ctl" id="tree-ctl"></div><div id="tree-big"></div></div>
 <div class="card w6"><h3>Branching with distance</h3><p class="cap">Dendrites crossed by circles around the cell body. Thick: median.</p><div class="ctl" id="sh-ctl"></div><span data-leg="vt"></span><div id="sholl"></div></div><div class="card w6"><h3>Measures</h3><p class="cap" id="mo-text"></p><div class="ctl" id="mo-ctl"></div><div id="mo-strip"></div></div></div>{tbl("mo-table")}</section>
 
+<section id="checks"><h2>Checks: four signals, the control ROIs split in two, equal numbers of events</h2>
+<p>Each main result was repeated with four measures of activity: the spike rate estimated by CASCADE, dF/F0, dF/F0 deconvolved with a non-negative first-order model, and calcium events. The ROIs that are not cells were split into the {n_ctl_active} with clear calcium transients and the {n_ctl - n_ctl_active:,} others.</p>
+<p>What holds in every signal: in cell bodies, activity rises with movement and with light; a share of ROIs above chance is tuned to head direction and to place, with the lights on and off; activity does not give away the next turn. What depends on the signal is whether cell bodies differ from the other ROIs: they do for the two rate-like signals and do not for calcium events or dF/F0.</p>
+<div class="grid">
+<div class="card w12"><h3>Every result in every signal</h3><p class="cap">Over ROIs, with 95 % intervals. Movement and light: mean activity in one condition divided by that in the other; for dF/F0, which has no zero, the difference in units of the ROI’s own standard deviation. Tuned: share of ROIs with p &lt; 0.05, 5 % expected by chance. Maps: rank correlation between maps from separate halves of the recording, same light minus other light, median over ROIs.</p>{robust_table}</div>
+<div class="card w6"><h3>Tuning with equal numbers of events</h3><p class="cap">Calcium events. Top: share of ROIs passing, by the number of events they have while the mouse moves. Bottom: 15 events drawn at random from each ROI that has that many, five times; share of draws that pass, with its interval.</p>{matched_table}<p class="cap" style="margin-top:8px">Lights on against off, each thinned to the smaller of its two event counts (median {ld_h["events"]:.0f}; {ld_h["n_cells"]} cell bodies): head direction {shr(ld_h["light_test"])} against {shr(ld_h["dark_test"])}, place {shr(ld_p["light_test"])} against {shr(ld_p["dark_test"])}.</p></div>
+<div class="card w6"><h3>Maps from separate halves of the recording</h3><p class="cap">The light cycles of each condition were split into odd and even ones, which gives four maps from equal, interleaved shares of the recording. Same light: rank correlation of the two maps of one condition. Other light: of one lit and one dark map. Travelling only; maze squares or 30° of head direction.</p>{maps_table}</div>
+<div class="card w6"><h3>The two cell types and light</h3><p class="cap">Median over mice of the effect of light in each group; exact permutation within fibre type. Raw fluorescence: lights on minus off as a share of the mean above the dark level of the detector, still frames only, no correction of any kind.</p>{type_table}</div>
+<div class="card w6"><h3>Cell bodies that differ by the upcoming arm</h3><p class="cap">Share with p &lt; 0.05 for the same junction and the same way in; 5 % expected by chance. After leaving, the mouse is in different arms, so a difference then is expected.</p>{arm_table}</div>
+</div></section>
+
 <section id="limits"><h2>Limits and methods</h2>
 <div class="grid"><div class="card w6"><h3>What to keep in mind</h3><ul style="margin:6px 0 0;padding-left:20px;max-width:88ch">
 <li>Few Penk⁻CamKII+ mice ({an("nonpenk")}).</li>
@@ -453,12 +653,14 @@ secs = f"""
 <li>The intervals over cells come from {len({r["animal"] for r in rec})} mice. With so few, such an interval can be somewhat narrower than 95 %, which is why the number of mice showing an effect is given with each result.</li>
 <li>Three recordings are left out ({", ".join(e["exp_id"][:4] + "-" + e["exp_id"][4:6] + "-" + e["exp_id"][6:8] for e in B["entries"] if e["exclude"])}). Repeated recordings of a mouse are averaged where mice are compared, and their cells are taken together in the results over cells; order of exposure to the maze is not used.</li>
 <li>The imaged side of mouse 1118317 is not settled. It only appears under the injection sites.</li>
-<li>The quality-control pages and labelled videos in the repository still show the data from before the new DeepLabCut model.</li></ul></div>
+</ul></div>
 <div class="card w6"><h3>How it was done</h3><ul style="margin:6px 0 0;padding-left:20px;max-width:88ch">
 <li><b>Tracking:</b> DeepLabCut, eight points on the mouse. Position in the maze is that of the head for routes and walls, and of the body for place maps.</li>
 <li><b>Movement:</b> still = smoothed head speed below 1.5 cm/s; travelling = the body moves 1.5 cm or more within two seconds; the rest is on the spot.</li>
 <li><b>Imaging:</b> Suite2p ROIs, sorted into cell body, dendrite or neither by a classifier; background removed with FISSA; calcium events at least five noise units high; spike rate estimated with CASCADE.</li>
+<li><b>Signals:</b> spike rate from CASCADE; dF/F0 after the FISSA correction; calcium events; and dF/F0 deconvolved with a non-negative first-order decay model without sparsity penalty, time constant 0.4 s (Friedrich et al. 2017. “Fast online deconvolution of calcium imaging data.” PLoS Computational Biology 13(3): e1005423. doi:10.1371/journal.pcbi.1005423). Suite2p’s own deconvolution is switched off in this pipeline.</li>
 <li><b>Tuning:</b> frames with speed of 2.5 cm/s or more; 2,000 time shifts of the activity within those frames give the p value.</li>
+<li><b>ROIs with clear transients:</b> event signal-to-noise of 3 or more, decay between 0.2 and 4 s, correlation with the neuropil of 0.6 or less, and 5 % or more of the time in events.</li>
 <li><b>Walls:</b> share of the variance explained by each variable against 500 time shifts, after removing speed, turning and light.</li>
 <li><b>Frames left out:</b> times marked in the recording sheet as the mouse being caught in the fibre or cable, and frames marked as bad imaging, in every analysis of the maze recordings.</li>
 <li><b>Tests over cells:</b> each cell is divided by its own mean; the result is the mean over cells in one condition divided by the mean in the other (or a share of cells, or bits per event pooled over cells). Interval and p value: hierarchical bootstrap, 10,000 draws of mice and then of cells within each mouse; 2.5th to 97.5th percentile; p is twice the smaller share of draws on either side of no effect (Saravanan et al. 2020. “Application of the hierarchical bootstrap to multi-level data in neuroscience.” Neurons, Behavior, Data analysis, and Theory 3(5). PMID 33644783; preprint doi:10.1101/819334).</li>

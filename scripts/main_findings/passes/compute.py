@@ -6,7 +6,9 @@ per-cell tests of the upcoming arm in cells.csv, and per-cell mean activity in w
 each kind of event in cell-windows.csv (with what the movement state alone gives).
 
 Activity of a cell is its CASCADE rate divided by its own mean over the usable frames; the
-population trace is the mean over counted soma. "Predicted" is what the movement state alone
+population trace is the mean over counted soma. With HM2P_SIGNAL set to another signal of
+signals.py (dff, deconv, events) that signal is used and the outputs carry its name; dF/F0, which
+has no meaningful zero, is put in units of its own standard deviation about its mean. "Predicted" is what the movement state alone
 gives: each cell's mean rate in the state of that frame (still, on the spot, travelling, unknown).
 """
 
@@ -15,6 +17,7 @@ from __future__ import annotations
 import csv
 import os
 import pickle
+import sys
 from pathlib import Path
 
 import h5py
@@ -23,8 +26,13 @@ import numpy as np
 from hm2p.analysis.cells import counted_cells
 from hm2p.maze.route_measures import analyse_session
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from signals import POSITIVE, load_signals  # noqa: E402
+
 ROOT = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
 OUT = f"{ROOT}/results/main-findings/passes"
+SIGNAL = os.environ.get("HM2P_SIGNAL", "spikes")
+TAG = "" if SIGNAL == "spikes" else f"-{SIGNAL}"  # suffix of the output files
 KIN_KEYS = (
     "frame_times",
     "x_head_mm",
@@ -170,7 +178,7 @@ for r in sheet:
         state = f["move_state"][:]
         speed = f["speed_head_smooth_cm_s"][:].astype(float)
         hd = f["hd_deg"][:].astype(float)
-        spikes = f["spikes"][:][cells].astype(float) if cells.size else np.zeros((0, ft.size))
+        spikes = load_signals(f, ROOT, e, cells)[SIGNAL] if cells.size else np.zeros((0, ft.size))
     rec = {
         "exp_id": e,
         "animal": animal,
@@ -184,8 +192,13 @@ for r in sheet:
     if cells.size:
         spikes[:, bad] = np.nan
         mean = np.nanmean(spikes, axis=1)
-        live = mean > 0
-        rel = spikes[live] / mean[live, None]
+        if SIGNAL in POSITIVE:
+            live = mean > 0
+            rel = spikes[live] / mean[live, None]
+        else:
+            sd = np.nanstd(spikes, axis=1)
+            live = sd > 0
+            rel = (spikes[live] - mean[live, None]) / sd[live, None]
         cells = cells[live]
         rec["n_soma_used"] = int(live.sum())
     if not cells.size:
@@ -339,15 +352,15 @@ for r in sheet:
         flush=True,
     )
 
-with open(f"{OUT}/traces.pkl", "wb") as fh:
+with open(f"{OUT}/traces{TAG}.pkl", "wb") as fh:
     pickle.dump({"tgrid": TGRID, "recordings": traces}, fh)
 if cell_rows:
-    with open(f"{OUT}/cells.csv", "w", newline="") as fh:
+    with open(f"{OUT}/cells{TAG}.csv", "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(cell_rows[0].keys()))
         w.writeheader()
         w.writerows(cell_rows)
 if window_rows:
-    with open(f"{OUT}/cell-windows.csv", "w", newline="") as fh:
+    with open(f"{OUT}/cell-windows{TAG}.csv", "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(window_rows[0].keys()))
         w.writeheader()
         w.writerows(window_rows)
