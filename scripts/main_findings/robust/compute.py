@@ -1,9 +1,8 @@
 """Per ROI: the measures behind the main findings, for each activity signal.
 
 Signals: CASCADE spikes, dF/F0, deconvolved dF/F0 and calcium events (signals.py). ROIs: counted
-cell bodies, counted dendrites, and ROIs labelled artefact (the control), with a flag for the
-ROIs that pass the signal thresholds of stage 4 (event SNR, decay, neuropil correlation, share of
-time in events; hm2p.calcium.qc.flag_roi_qc without the bleaching criterion).
+cell bodies, counted dendrites, and ROIs labelled artefact, with the group of roi_groups.py: of
+the rejected ROIs only those of the group "control" serve as the control.
 
 Three tables in results/main-findings/robust:
 
@@ -44,9 +43,9 @@ from scipy.stats import rankdata
 
 from hm2p.analysis.significance import hd_tuning_significance, place_tuning_significance
 from hm2p.analysis.tuning import frames_with_hd, place_bin_edges
-from hm2p.calcium.qc import flag_roi_qc
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from roi_groups import read_groups  # noqa: E402
 from signals import POSITIVE, load_signals  # noqa: E402
 
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
@@ -121,16 +120,7 @@ def one(r):
     with h5py.File(F + f"sync/sub-{q[4]}/ses-{q[0]}T{q[1]}{q[2]}{q[3]}/sync.h5") as h:
         fps = float(h.attrs["fps_imaging"])
         ty, keep = h["roi_types"][:], h["roi_keep"][:].astype(bool)
-        qc = {
-            "roi_qc/" + k: h["roi_qc/" + k][:]
-            for k in (
-                "snr_event",
-                "decay_tau_s",
-                "fneu_dff_corr",
-                "bleach_slope",
-                "active_fraction",
-            )
-        }
+        group = read_groups(h)
         light = h["light_on"][:].astype(bool)
         bad = h["bad_frames"][:].astype(bool)
         state = h["move_state"][:]
@@ -146,11 +136,10 @@ def one(r):
         rois = np.flatnonzero(kind != "")
         sig = load_signals(h, R, e, rois)
     n = len(light)
-    passes = ~flag_roi_qc(qc, bleach_max_loss=-np.inf)[rois]
     base = dict(
         exp_id=e, unit=f"{q[4]}-{r['fibre']}", animal=q[4], celltype=AN[q[4]], fibre=r["fibre"]
     )
-    ident = pd.DataFrame(dict(base, kind=kind[rois], roi=rois, active=passes))
+    ident = pd.DataFrame(dict(base, kind=kind[rois], group=group[rois], roi=rois))
     good = ~bad
     still, moving = (state == 0) & good, np.isin(state, (1, 2)) & good
     cond = dict(

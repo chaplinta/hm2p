@@ -1,0 +1,68 @@
+"""Groups of ROIs for the main-findings scripts: cells, the control, and what is left out.
+
+The classifier rejects ROIs that look like neither a cell body nor a dendrite. Many of them have
+calcium events like those of cells and are probably cells or their processes, so they do not
+belong in a control. Rejected ROIs are therefore split by their own activity:
+
+``rejected_cell_like``  event signal-to-noise of MIN_SNR or more, decay time constant within
+                        TAU_RANGE_S, and MIN_EVENTS or more events in the recording. Left out.
+``rejected_no_event``   no calcium event detected in the recording. Left out: measures that
+                        count events cannot be made in them.
+``control``             the other rejected ROIs: some events, but too few or with a decay
+                        outside the range of cells. This is the control of every comparison
+                        of cells with ROIs that are not cells (decision of 2026-12-31).
+
+Counted cell bodies and dendrites keep the labels ``soma`` and ``dendrite``; ROIs of those types
+that are not counted (a second outline, a piece of a soma, a doubtful soma) get an empty label.
+"""
+
+from __future__ import annotations
+
+import h5py
+import numpy as np
+
+MIN_SNR = 3.0
+TAU_RANGE_S = (0.2, 4.0)
+MIN_EVENTS = 5
+GROUPS = ("soma", "dendrite", "control", "rejected_cell_like", "rejected_no_event")
+
+
+def rejected_group(snr, tau_s, n_events) -> np.ndarray:
+    """Group of each rejected ROI from its event signal-to-noise, decay and number of events.
+
+    A value that is not finite counts as not meeting its criterion.
+    """
+    snr, tau = np.asarray(snr, dtype=float), np.asarray(tau_s, dtype=float)
+    n = np.asarray(n_events)
+    with np.errstate(invalid="ignore"):
+        cell_like = (
+            (snr >= MIN_SNR)
+            & (tau >= TAU_RANGE_S[0])
+            & (tau <= TAU_RANGE_S[1])
+            & (n >= MIN_EVENTS)
+        )
+    return np.where(
+        cell_like, "rejected_cell_like", np.where(n <= 0, "rejected_no_event", "control")
+    )
+
+
+def roi_groups(roi_types, roi_keep, snr, tau_s, n_events) -> np.ndarray:
+    """Group of every ROI; an empty string for ROIs that are in no group."""
+    types, keep = np.asarray(roi_types), np.asarray(roi_keep).astype(bool)
+    rejected = rejected_group(snr, tau_s, n_events)
+    return np.where(
+        (types == 0) & keep,
+        "soma",
+        np.where((types == 1) & keep, "dendrite", np.where(types == 2, rejected, "")),
+    )
+
+
+def read_groups(h: h5py.File) -> np.ndarray:
+    """Group of every ROI of an open sync.h5."""
+    return roi_groups(
+        h["roi_types"][:],
+        h["roi_keep"][:],
+        h["roi_qc/snr_event"][:],
+        h["roi_qc/decay_tau_s"][:],
+        h["transients_roi/count"][:],
+    )

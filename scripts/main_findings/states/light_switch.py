@@ -1,6 +1,7 @@
 """Activity with the room lights on and off and with movement.
 
-Counted somas, and ROIs labelled artefact as a control.
+Counted somas, and as a control the rejected ROIs of the group "control" (roi_groups.py: not
+cell-like, with at least one calcium event). The keys of the control keep the name "artefact".
 
 Per unit (animal under one fibre): mean activity around the switching of the lights. Per ROI:
 mean activity with the lights on and off (over all frames, and over the frames still and the
@@ -26,6 +27,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cell_level import ratio_test  # noqa: E402
+from roi_groups import read_groups  # noqa: E402
 
 MIN_FRAMES = 300  # about 30 s in a condition before a mean is reported
 
@@ -52,6 +54,7 @@ def one(r):
         )
         S = h["spikes"][:]
         M = h["transient_masks"][:]
+        group = read_groups(h)
     out = dict(unit=q[4] + " " + r["fibre"], type=AN[q[4]])
     rows = []
     still, moving = (st == 0) & ~bad, np.isin(st, (1, 2)) & ~bad
@@ -65,7 +68,7 @@ def one(r):
         light_move=li & moving,
         dark_move=~li & moving,
     )
-    for nm, sel in (("soma", (ty == 0) & k), ("artefact", ty == 2)):
+    for nm, sel in (("soma", (ty == 0) & k), ("artefact", group == "control")):
         for sg, X in (("rate", S), ("events", M)):
             X = X[sel].astype(float)
             m = X[:, ~bad].mean(1) if len(X) else np.zeros(0)

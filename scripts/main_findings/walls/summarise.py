@@ -14,6 +14,12 @@ F = (
 )
 c = pd.read_csv(F + "walls/cells.csv", dtype={"animal": str})
 c = c[c.exclude != 1]
+# of the rejected ROIs that compute.py sampled, the control is the group "control" (roi_groups.py)
+g = pd.read_csv(F + "tuning/pvalues.csv", usecols=["exp", "roi", "group"]).rename(
+    columns={"exp": "exp_id"}
+)
+c = c.merge(g, on=["exp_id", "roi"], how="left")
+c = c[(c.kind == "soma") | (c.group == "control")]
 c["unit"] = c.animal + " " + c.fibre
 print(len(c), c.groupby("kind").size().to_dict(), "recordings", c.exp_id.nunique())
 n = c[c.kind == "soma"].groupby("unit").size()

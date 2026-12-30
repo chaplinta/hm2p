@@ -6,7 +6,9 @@ Tests over cells use the bootstrap of cell_level.py (mice, then cells within eac
 Saravanan et al. 2020, Neurons, Behavior, Data analysis, and Theory 3(5), PMID 33644783, preprint
 doi:10.1101/819334). Comparisons of cell bodies with control ROIs per mouse use the Wilcoxon
 signed-rank test over units (animal under one fibre, five or more ROIs of each kind). The two
-cell types are compared within fibre type with an exact permutation test (mouse_level.py).
+cell types are compared within fibre type with an exact permutation test (mouse_level.py). The
+control is the group "control" of roi_groups.py: rejected ROIs with calcium events that are not
+cell-like. Rejected ROIs with cell-like events, or with none, are left out.
 
 For spikes, deconvolved and events an effect is the ratio of mean activity in two conditions,
 each ROI divided by its own mean. dF/F0 has no meaningful zero, so its effect is the mean over
@@ -46,15 +48,8 @@ CONTRASTS = {
 
 
 def kinds(d):
-    """Row masks of the ROI groups."""
-    art = d.kind == "artefact"
-    return {
-        "soma": d.kind == "soma",
-        "dendrite": d.kind == "dendrite",
-        "control": art,
-        "control_active": art & d.active,
-        "control_inactive": art & ~d.active,
-    }
+    """Row masks of the ROI groups (roi_groups.py); the control is the group of that name."""
+    return {name: d.group == name for name in ("soma", "dendrite", "control")}
 
 
 def num(v):
@@ -110,26 +105,22 @@ for c, (a, b) in CONTRASTS.items():
         A[c][s] = {name: rnd(effect(x[m], a, b, s)) for name, m in k.items()}
         us = unit_effect(x[k["soma"]], a, b, s)
         A[c][s]["soma_vs_control"] = paired(us, unit_effect(x[k["control"]], a, b, s))
-        A[c][s]["soma_vs_control_active"] = paired(
-            us, unit_effect(x[k["control_active"]], a, b, s)
-        )
         r = A[c][s]
         print(
             f"{c:11s} {s:7s} "
             + " | ".join(
                 f"{n} {r[n]['est']:.2f} ({r[n]['lo']:.2f} to {r[n]['hi']:.2f})"
-                for n in ("soma", "dendrite", "control", "control_active", "control_inactive")
+                for n in ("soma", "dendrite", "control")
             )
             + f" | per mouse soma>control {r['soma_vs_control']['higher']}/{r['soma_vs_control']['n']}"
-            f" p {r['soma_vs_control']['p']}, >active control "
-            f"{r['soma_vs_control_active']['higher']}/{r['soma_vs_control_active']['n']} p {r['soma_vs_control_active']['p']}",
+            f" p {r['soma_vs_control']['p']}",
             flush=True,
         )
 out["activity"] = A
 
 # ---------------------------------------------------------------- share of tuned ROIs
 pv = pd.read_csv(F + "tuning/pvalues.csv").rename(columns={"exp": "exp_id"})
-pv = pv[pv.rate > 0].drop(columns=["kind", "unit", "celltype", "fibre"])
+pv = pv[pv.rate > 0].drop(columns=["kind", "group", "unit", "celltype", "fibre"])
 t = tun.merge(pv, on=["exp_id", "roi"], how="inner")
 T = {}
 for var in ("hd", "place"):
@@ -142,22 +133,19 @@ for var in ("hd", "place"):
             hit = x[col] < 0.05
             k = kinds(x)
             T[key][s] = {name: rnd(share_test(hit[m], x.animal[m], 0.05)) for name, m in k.items()}
-            per = hit.groupby([x.unit, x.kind]).mean().unstack()
+            per = hit.groupby([x.unit, x.group]).mean().unstack()
             n_soma = x[k["soma"]].groupby("unit").size()
             per = per.loc[n_soma[n_soma >= MIN_UNIT].index]
-            T[key][s]["soma_vs_control"] = paired(per.soma, per.artefact)
-            act_c = hit[k["control_active"]].groupby(x.unit[k["control_active"]]).mean()
-            T[key][s]["soma_vs_control_active"] = paired(per.soma, act_c)
+            T[key][s]["soma_vs_control"] = paired(per.soma, per.control)
             r = T[key][s]
             print(
                 f"tuned {key:11s} {s:7s} "
                 + " | ".join(
                     f"{n} {100 * r[n]['est']:.1f} % of {r[n]['n_cells']}"
-                    for n in ("soma", "dendrite", "control", "control_active", "control_inactive")
+                    for n in ("soma", "dendrite", "control")
                 )
                 + f" | per mouse soma>control {r['soma_vs_control']['higher']}/{r['soma_vs_control']['n']}"
-                f" p {r['soma_vs_control']['p']}, >active {r['soma_vs_control_active']['higher']}/"
-                f"{r['soma_vs_control_active']['n']} p {r['soma_vs_control_active']['p']}",
+                f" p {r['soma_vs_control']['p']}",
                 flush=True,
             )
 out["tuned"] = T
@@ -175,7 +163,7 @@ for var in ("hd", "place"):
         for n in ("soma", "dendrite", "control")
     }
     both = x[k["soma"] | k["control"]]
-    v = np.column_stack([both[col], both.kind == "soma"])
+    v = np.column_stack([both[col], both.group == "soma"])
     M["thin"][var]["soma_minus_control"] = rnd(
         cell_test(
             v,
@@ -194,9 +182,9 @@ for var in ("hd", "place"):
             )
             for lab in labels
         ]
-        for name, m in (("soma", t.kind == "soma"), ("control", t.kind == "artefact"))
+        for name, m in (("soma", t.group == "soma"), ("control", t.group == "control"))
     }
-    x = t[(t.kind == "soma") & t[f"ld_{var}_light"].notna()]
+    x = t[(t.group == "soma") & t[f"ld_{var}_light"].notna()]
     M["ld"][var] = dict(
         light=float(x[f"ld_{var}_light"].mean()),
         dark=float(x[f"ld_{var}_dark"].mean()),
@@ -229,7 +217,7 @@ for var in ("square", "hd"):
         k = kinds(x)
         k["counted"] = k["soma"] | k["dendrite"]
         P[var][s] = {}
-        for name in ("soma", "dendrite", "counted", "control_active", "control"):
+        for name in ("soma", "dendrite", "counted", "control"):
             q = x[k[name]]
             d = q.within - q.across
             n = q.groupby("unit").size()
@@ -251,7 +239,7 @@ for var in ("square", "hd"):
                 f"{n} within {r[n]['within']:.3f} across {r[n]['across']:.3f} median diff {r[n]['est']:.3f} "
                 f"({r[n]['lo']:.3f} to {r[n]['hi']:.3f}), mean diff {r[n]['mean']['est']:.3f} "
                 f"({r[n]['mean']['lo']:.3f} to {r[n]['mean']['hi']:.3f}) n {r[n]['n_cells']} mice {r[n]['units_higher']}/{r[n]['n_units']}"
-                for n in ("soma", "counted", "control_active")
+                for n in ("soma", "counted", "control")
             ),
             flush=True,
         )
@@ -301,11 +289,11 @@ for name in ("move", "light", "hd_all", "place_all", "hd_dark", "place_dark"):
     K[name] = {}
     for s in SIG:
         if name in CONTRASTS:
-            x = act[(act.signal == s) & (act.kind == "soma")]
+            x = act[(act.signal == s) & (act.group == "soma")]
             v = unit_effect(x, *CONTRASTS[name], s)
         else:
             col = f"{s}_{name}"
-            x = t[(t.kind == "soma") & t[col].notna()]
+            x = t[(t.group == "soma") & t[col].notna()]
             n = x.groupby("unit").size()
             v = (x[col] < 0.05).groupby(x.unit).mean()[n >= MIN_UNIT]
         ty, fb = info.celltype[v.index].to_numpy(), info.fibre[v.index].to_numpy()
