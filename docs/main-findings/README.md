@@ -75,7 +75,9 @@ shown on the page.
 
 - `neighbours/`: is activity in two maze squares alike by straight-line distance or by path
   distance (`hm2p.analysis.maze_geometry`)? Maps come from alternating blocks of time, so
-  that two squares of a pair never share a block.
+  that two squares of a pair never share a block. `brain_movement.py` tests whether the
+  left-or-right turn preference found there is explained by movement of the image, from
+  the registration shifts of Suite2p (sideways shifts only; depth was not measured).
 - `frames/`: is a direction preference consistent across the maze in the frame of the room,
   of the maze (towards or away from the centre) or of the body (left or right turn)?
   `cross_half.py` asks the plainer question whether a preferred head direction measured in
