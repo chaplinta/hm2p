@@ -9,10 +9,12 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from hm2p.analysis.mixed_stats import (
+    _resample_nested_indices,
     animal_summary_test,
     cluster_permutation_test,
     confound_check,
     fdr_correct,
+    hierarchical_bootstrap,
     interaction_contrast,
     run_between_group_test,
     within_cell_test,
@@ -199,6 +201,223 @@ class TestWithinCellTest:
         df = pd.DataFrame({"a": [1.0], "b": [2.0]})
         with pytest.raises(ValueError, match="at least 2"):
             within_cell_test(df, "a", "b")
+
+
+# ============================================================================
+# hierarchical_bootstrap
+# ============================================================================
+
+
+def _make_clustered(
+    cluster_means: list[float],
+    cells_per_cluster: int = 10,
+    noise: float = 0.2,
+    seed: int = 0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Synthetic per-cell values with a given mean per cluster."""
+    rng = np.random.default_rng(seed)
+    values = np.concatenate([rng.normal(mu, noise, cells_per_cluster) for mu in cluster_means])
+    clusters = np.repeat(np.arange(len(cluster_means)), cells_per_cluster)
+    return values, clusters
+
+
+class TestResampleNestedIndices:
+    """Tests for _resample_nested_indices."""
+
+    def test_indices_are_existing_rows(self) -> None:
+        """Every drawn index belongs to one of the clusters."""
+        rows = [np.array([0, 1, 2]), np.array([3, 4]), np.array([5])]
+        idx = _resample_nested_indices(rows, np.random.default_rng(0))
+        assert set(idx.tolist()) <= set(range(6))
+
+    def test_length_with_equal_clusters(self) -> None:
+        """With equal cluster sizes the resample has the original length."""
+        rows = [np.arange(0, 4), np.arange(4, 8), np.arange(8, 12)]
+        idx = _resample_nested_indices(rows, np.random.default_rng(1))
+        assert idx.size == 12
+
+    def test_blocks_come_from_one_cluster(self) -> None:
+        """Each block of the resample holds rows of a single cluster."""
+        rows = [np.arange(0, 4), np.arange(4, 8), np.arange(8, 12)]
+        idx = _resample_nested_indices(rows, np.random.default_rng(2))
+        for block in idx.reshape(3, 4):
+            assert np.unique(block // 4).size == 1
+
+    def test_clusters_are_resampled(self) -> None:
+        """Over many draws some resamples leave a cluster out entirely."""
+        rows = [np.arange(0, 4), np.arange(4, 8), np.arange(8, 12)]
+        rng = np.random.default_rng(3)
+        n_present = [np.unique(_resample_nested_indices(rows, rng) // 4).size for _ in range(50)]
+        assert min(n_present) < 3
+
+
+class TestHierarchicalBootstrap:
+    """Tests for hierarchical_bootstrap."""
+
+    def test_estimate_is_statistic_of_observed(self) -> None:
+        """The estimate is the median of the observed values by default."""
+        values, clusters = _make_clustered([0.5, 1.0, 1.5, 2.0])
+        result = hierarchical_bootstrap(values, clusters, n_boot=200)
+        assert result["estimate"] == pytest.approx(np.median(values))
+        assert result["n_obs"] == values.size
+        assert result["n_clusters"] == 4
+        assert result["n_boot_valid"] == 200
+
+    def test_consistent_effect_is_detected(self) -> None:
+        """Values above zero in every cluster give an interval above zero."""
+        values, clusters = _make_clustered([1.0] * 8, seed=1)
+        result = hierarchical_bootstrap(values, clusters, n_boot=999)
+        assert result["ci_low"] > 0
+        assert result["p_value"] == pytest.approx(2 / 1000)
+
+    def test_no_effect_gives_large_p(self) -> None:
+        """Values symmetric about zero in every cluster give an interval around zero."""
+        half = np.linspace(0.1, 1.0, 6)
+        values = np.tile(np.concatenate([-half, half]), 5)
+        clusters = np.repeat(np.arange(5), 12)
+        result = hierarchical_bootstrap(values, clusters, n_boot=500)
+        assert result["ci_low"] < 0 < result["ci_high"]
+        assert result["p_value"] > 0.2
+
+    def test_interval_reflects_differences_between_clusters(self) -> None:
+        """Cluster-level spread widens the interval relative to ignoring clusters."""
+        values, clusters = _make_clustered(
+            [-0.3, 0.7, -0.3, 0.7, -0.3, 0.7], cells_per_cluster=40, noise=0.05, seed=2
+        )
+        nested = hierarchical_bootstrap(values, clusters, statistic=np.mean, n_boot=500)
+        flat = hierarchical_bootstrap(
+            values, np.arange(values.size), statistic=np.mean, n_boot=500
+        )
+        width_nested = nested["ci_high"] - nested["ci_low"]
+        width_flat = flat["ci_high"] - flat["ci_low"]
+        assert width_nested > 3 * width_flat
+
+    def test_effect_in_one_cluster_only_is_not_significant(self) -> None:
+        """An effect carried by one of six clusters does not pass at cluster level."""
+        values, clusters = _make_clustered(
+            [3.0, 0.0, 0.0, 0.0, 0.0, 0.0], cells_per_cluster=30, noise=0.5, seed=4
+        )
+        result = hierarchical_bootstrap(values, clusters, statistic=np.mean, n_boot=999)
+        assert result["estimate"] > 0.3
+        assert result["p_value"] > 0.05
+
+    def test_two_column_statistic(self) -> None:
+        """A statistic over two columns (ratio of sums) is resampled by row."""
+        rng = np.random.default_rng(5)
+        den = rng.uniform(5.0, 10.0, 40)
+        values = np.column_stack([2.0 * den + rng.normal(0, 0.1, 40), den])
+        clusters = np.repeat(np.arange(4), 10)
+
+        def ratio(v: np.ndarray) -> float:
+            return float(v[:, 0].sum() / v[:, 1].sum())
+
+        result = hierarchical_bootstrap(
+            values, clusters, statistic=ratio, null_value=1.0, n_boot=300
+        )
+        assert result["estimate"] == pytest.approx(ratio(values))
+        assert result["ci_low"] > 1.5
+        assert result["ci_high"] < 2.5
+        assert result["p_value"] < 0.05
+
+    def test_non_finite_rows_are_dropped(self) -> None:
+        """Rows with NaN or inf do not enter the statistic or the counts."""
+        values, clusters = _make_clustered([1.0, 1.2, 0.8], seed=6)
+        values[[0, 11]] = np.nan
+        values[22] = np.inf
+        result = hierarchical_bootstrap(values, clusters, n_boot=100)
+        assert result["n_obs"] == values.size - 3
+        assert result["estimate"] == pytest.approx(np.median(values[np.isfinite(values)]))
+
+    def test_same_seed_same_result(self) -> None:
+        """The result is reproducible for a given seed and changes with it."""
+        values, clusters = _make_clustered([0.2, 0.5, 0.9, 0.1], seed=7)
+        a = hierarchical_bootstrap(values, clusters, n_boot=200, seed=11)
+        b = hierarchical_bootstrap(values, clusters, n_boot=200, seed=11)
+        c = hierarchical_bootstrap(values, clusters, n_boot=200, seed=12)
+        assert a == b
+        assert (a["ci_low"], a["ci_high"]) != (c["ci_low"], c["ci_high"])
+
+    def test_string_cluster_labels(self) -> None:
+        """Cluster labels can be strings such as animal identifiers."""
+        values, clusters = _make_clustered([1.0, 1.1, 0.9], seed=8)
+        named = np.array(["1114353", "1115465", "1117217"])[clusters]
+        a = hierarchical_bootstrap(values, clusters, n_boot=100)
+        b = hierarchical_bootstrap(values, named, n_boot=100)
+        assert a == b
+
+    def test_non_finite_resamples_are_left_out(self) -> None:
+        """Resamples with a non-finite statistic are excluded and counted."""
+        values = np.concatenate([np.zeros(5), np.ones(15)])
+        clusters = np.repeat(np.arange(4), 5)
+
+        def inverse_zero_count(v: np.ndarray) -> float:
+            n_zero = np.sum(v == 0)
+            return float(1.0 / n_zero) if n_zero else float("inf")
+
+        result = hierarchical_bootstrap(values, clusters, statistic=inverse_zero_count, n_boot=200)
+        assert 0 < result["n_boot_valid"] < 200
+        assert np.isfinite(result["ci_low"])
+        assert np.isfinite(result["ci_high"])
+
+    def test_no_finite_resample_raises(self) -> None:
+        """A statistic that is never finite raises ValueError."""
+        values, clusters = _make_clustered([1.0, 2.0])
+        with pytest.raises(ValueError, match="finite statistic"):
+            hierarchical_bootstrap(values, clusters, statistic=lambda v: np.nan, n_boot=20)
+
+    def test_length_mismatch_raises(self) -> None:
+        """Values and clusters of different length raise ValueError."""
+        with pytest.raises(ValueError, match="one label per row"):
+            hierarchical_bootstrap(np.arange(6.0), np.array([0, 0, 1, 1]))
+
+    def test_three_dimensional_values_raise(self) -> None:
+        """Values with more than two dimensions raise ValueError."""
+        with pytest.raises(ValueError, match="1-D or 2-D"):
+            hierarchical_bootstrap(np.zeros((4, 2, 2)), np.array([0, 0, 1, 1]))
+
+    def test_single_cluster_raises(self) -> None:
+        """Fewer than two clusters with finite values raise ValueError."""
+        with pytest.raises(ValueError, match="at least 2 clusters"):
+            hierarchical_bootstrap(np.arange(5.0), np.zeros(5, dtype=int))
+        values = np.array([1.0, 2.0, np.nan, np.nan])
+        with pytest.raises(ValueError, match="at least 2 clusters"):
+            hierarchical_bootstrap(values, np.array([0, 0, 1, 1]))
+
+    def test_two_dimensional_values_need_statistic(self) -> None:
+        """2-D values without a statistic raise ValueError."""
+        with pytest.raises(ValueError, match="statistic is required"):
+            hierarchical_bootstrap(np.ones((4, 2)), np.array([0, 0, 1, 1]))
+
+    @pytest.mark.parametrize(
+        ("kwargs", "match"),
+        [({"n_boot": 0}, "n_boot"), ({"ci": 1.0}, "ci must"), ({"ci": 0.0}, "ci must")],
+    )
+    def test_bad_settings_raise(self, kwargs: dict, match: str) -> None:
+        """n_boot below 1 or ci outside (0, 1) raise ValueError."""
+        values, clusters = _make_clustered([1.0, 2.0])
+        with pytest.raises(ValueError, match=match):
+            hierarchical_bootstrap(values, clusters, **kwargs)
+
+    @given(
+        data=st.lists(
+            st.floats(min_value=-1e3, max_value=1e3, allow_nan=False), min_size=6, max_size=40
+        ),
+        n_clusters=st.integers(min_value=2, max_value=5),
+        shift=st.floats(min_value=-100.0, max_value=100.0, allow_nan=False),
+    )
+    @settings(max_examples=30, deadline=None)
+    def test_shift_moves_estimate_and_interval(
+        self, data: list[float], n_clusters: int, shift: float
+    ) -> None:
+        """Adding a constant shifts estimate and interval by it; p stays in (0, 1]."""
+        values = np.array(data)
+        clusters = np.arange(values.size) % n_clusters
+        a = hierarchical_bootstrap(values, clusters, n_boot=100, seed=3)
+        b = hierarchical_bootstrap(values + shift, clusters, n_boot=100, seed=3)
+        assert a["ci_low"] <= a["ci_high"]
+        assert 0.0 < a["p_value"] <= 1.0
+        for key in ("estimate", "ci_low", "ci_high"):
+            assert b[key] == pytest.approx(a[key] + shift, abs=1e-6)
 
 
 # ============================================================================
