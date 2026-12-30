@@ -384,7 +384,9 @@ def run(row: dict) -> dict:
     add("hd", hd_bin, N_HD, masks["all"])
     add("place", pl_bin, NL, masks["all"])
     r_i, c_i = np.concatenate(rows_i), np.concatenate(cols_i)
-    mat = sparse.csr_matrix((np.ones(r_i.size, dtype=np.float32), (r_i, c_i)), shape=(n_good, col0))
+    mat = sparse.csr_matrix(
+        (np.ones(r_i.size, dtype=np.float32), (r_i, c_i)), shape=(n_good, col0)
+    )
     counts = np.asarray(mat.sum(axis=0)).ravel()
     n_lh = np.zeros((NL, N_HD))
     okh = (hd_bin >= 0) & ~bad
@@ -432,16 +434,16 @@ def run(row: dict) -> dict:
         spd_t = np.where(state == st, cf.tertiles(speed, ~bad & (state == st)), spd_t)
     strata = np.where(moving & (spd_t >= 0), (state.astype(np.int64) - 1) * 3 + spd_t, -1)[good]
 
-    shifts = rng.integers(
-        int(MIN_SHIFT_S * fps), n_good - int(MIN_SHIFT_S * fps), size=N_SHIFT
-    )
+    shifts = rng.integers(int(MIN_SHIFT_S * fps), n_good - int(MIN_SHIFT_S * fps), size=N_SHIFT)
     base = np.arange(n_good)
     score_rows, harm_rows, arm_rows, nulls = [], [], [], {}
     n_onsets = block(np.asarray(mat.T @ onset[:, good].T).T, "hd").sum(axis=1)
     for name, full in sig.items():
         if full.shape != (n_roi, n_all):
             raise ValueError(f"{e}: signal {name} has shape {full.shape}")
-        s = np.ascontiguousarray(np.nan_to_num(full[:, good]).T.astype(np.float32))  # (frames, rois)
+        s = np.ascontiguousarray(
+            np.nan_to_num(full[:, good]).T.astype(np.float32)
+        )  # (frames, rois)
         tot = np.asarray(mat.T @ s).T.astype(float)  # (rois, columns)
         obs = all_scores(tot, CONDS)
         lib = {}
@@ -536,16 +538,33 @@ def run(row: dict) -> dict:
             m_c = masks[c]
             fs = cf.frame_scores(
                 np.stack([v_ for v_ in ind_full.values()]).astype(float),
-                np.where(m_c, loc, -1), np.where(m_c, lab, -1), lib_signs, 0, rng,
+                np.where(m_c, loc, -1),
+                np.where(m_c, lab, -1),
+                lib_signs,
+                0,
+                rng,
             )
             for fr in ("allo", "root"):
                 ct[c][f"lib_{fr}_{tag}"] = fs.loc[fs["frame"] == fr, "score"].to_numpy()
     cross = pd.DataFrame(
         [
-            {"exp_id": e, "animal": animal, "cond": c, "indicator": k, **{
-                f: float(ct[c][f][i]) for f in (
-                    *KEYS, "scr_mean", "lib_allo_travel", "lib_root_travel",
-                    "lib_allo_facing", "lib_root_facing")}}
+            {
+                "exp_id": e,
+                "animal": animal,
+                "cond": c,
+                "indicator": k,
+                **{
+                    f: float(ct[c][f][i])
+                    for f in (
+                        *KEYS,
+                        "scr_mean",
+                        "lib_allo_travel",
+                        "lib_root_travel",
+                        "lib_allo_facing",
+                        "lib_root_facing",
+                    )
+                },
+            }
             for c in ct
             for i, k in enumerate(ind)
         ]
@@ -595,15 +614,15 @@ def run(row: dict) -> dict:
         "v_maze_body": cramers_v(tm, tt),
         "hd_map_R": float(np.abs(z)),
         "hd_map_offset_deg": float(np.degrees(np.angle(z))),
-        "ahv_dhd_spearman": float(
-            pd.Series(dh[oka]).corr(pd.Series(ahv[oka]), method="spearman")
-        ),
+        "ahv_dhd_spearman": float(pd.Series(dh[oka]).corr(pd.Series(ahv[oka]), method="spearman")),
         "signals": " ".join(sig),
         "n_soma": int((kind == "soma").sum()),
         "n_dendrite": int((kind == "dendrite").sum()),
         "n_control": int((kind == "control").sum()),
     }
-    print(e, f"{time.time() - t0:.0f}s", "rois", n_roi, "target frames", beh["n_target"], flush=True)
+    print(
+        e, f"{time.time() - t0:.0f}s", "rois", n_roi, "target frames", beh["n_target"], flush=True
+    )
     return {
         "exp_id": e,
         "scores": pd.concat(score_rows, ignore_index=True),
@@ -618,7 +637,11 @@ def run(row: dict) -> dict:
 
 def main() -> None:
     sheet = sorted(
-        (r for r in csv.DictReader(open(f"{ROOT}/metadata/experiments.csv", newline="")) if r["exclude"] != "1"),
+        (
+            r
+            for r in csv.DictReader(open(f"{ROOT}/metadata/experiments.csv", newline=""))
+            if r["exclude"] != "1"
+        ),
         key=lambda r: r["exp_id"],
     )
     if len(sys.argv) > 1:
@@ -628,7 +651,9 @@ def main() -> None:
         res = pool.map(run, sheet, chunksize=1)
     tag = "" if len(sys.argv) == 1 else "-test"
     for k in ("scores", "harmonics", "arms", "cross"):
-        pd.concat([r[k] for r in res], ignore_index=True).to_csv(OUT / f"{k}{tag}.csv", index=False)
+        pd.concat([r[k] for r in res], ignore_index=True).to_csv(
+            OUT / f"{k}{tag}.csv", index=False
+        )
     pd.DataFrame([r["behaviour"] for r in res]).to_csv(OUT / f"behaviour{tag}.csv", index=False)
     for r in res:
         np.savez_compressed(OUT / "null" / f"{r['exp_id']}.npz", kind=r["kind"], **r["nulls"])

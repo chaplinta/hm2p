@@ -85,16 +85,22 @@ def preferences(tot: np.ndarray, n: np.ndarray) -> dict[str, np.ndarray]:
             (n[None] * back).sum(axis=2).ravel(),
         ),
         "body": pair_mean(
-            tot[:, :, :, 0].reshape(r, -1), n[:, :, 0].ravel(),
-            tot[:, :, :, 2].reshape(r, -1), n[:, :, 2].ravel(),
+            tot[:, :, :, 0].reshape(r, -1),
+            n[:, :, 0].ravel(),
+            tot[:, :, :, 2].reshape(r, -1),
+            n[:, :, 2].ravel(),
         ),
         "room_ew": pair_mean(
-            tot[:, :, 0, :].reshape(r, -1), n[:, 0, :].ravel(),
-            tot[:, :, 2, :].reshape(r, -1), n[:, 2, :].ravel(),
+            tot[:, :, 0, :].reshape(r, -1),
+            n[:, 0, :].ravel(),
+            tot[:, :, 2, :].reshape(r, -1),
+            n[:, 2, :].ravel(),
         ),
         "room_sn": pair_mean(
-            tot[:, :, 1, :].reshape(r, -1), n[:, 1, :].ravel(),
-            tot[:, :, 3, :].reshape(r, -1), n[:, 3, :].ravel(),
+            tot[:, :, 1, :].reshape(r, -1),
+            n[:, 1, :].ravel(),
+            tot[:, :, 3, :].reshape(r, -1),
+            n[:, 3, :].ravel(),
         ),
     }
     return out
@@ -134,7 +140,13 @@ def run(row: dict) -> pd.DataFrame:
     mz[okf] = LABELS.root_out[sq[okf], quad[okf]]
     main_bin = np.where(okf & (mz >= 0), sq * NB + quad * 3 + turn, -1)
     par = cf.epoch_parity(light)
-    masks = {"all": np.ones(n_all, bool), "half0": par == 0, "half1": par == 1, "light": light, "dark": ~light}
+    masks = {
+        "all": np.ones(n_all, bool),
+        "half0": par == 0,
+        "half1": par == 1,
+        "light": light,
+        "dark": ~light,
+    }
     for h in (0, 1):  # alternate light cycles within lights on and within lights off
         masks[f"light{h}"], masks[f"dark{h}"] = light & (par == h), ~light & (par == h)
     good = np.flatnonzero(~bad)
@@ -156,9 +168,19 @@ def run(row: dict) -> pd.DataFrame:
     for name, full in sig.items():
         x = np.nan_to_num(full[:, good]).astype(float)
         mean, sd = x.mean(axis=1), x.std(axis=1)
-        z = np.ascontiguousarray(((x - mean[:, None]) / np.where(sd > 0, sd, 1.0)[:, None]).T.astype(np.float32))
+        z = np.ascontiguousarray(
+            ((x - mean[:, None]) / np.where(sd > 0, sd, 1.0)[:, None]).T.astype(np.float32)
+        )
         tot = np.asarray(mat.T @ z).T.astype(float).reshape(n_roi, len(CONDS), NL, 4, 3)
-        d = {"exp_id": e, "animal": animal, "roi": np.arange(n_roi), "kind": kind, "signal": name, "mean": mean, "sd": sd}
+        d = {
+            "exp_id": e,
+            "animal": animal,
+            "roi": np.arange(n_roi),
+            "kind": kind,
+            "signal": name,
+            "mean": mean,
+            "sd": sd,
+        }
         for i, c in enumerate(CONDS):
             for k, v in preferences(tot[:, i], counts[i]).items():
                 d[f"{k}_{c}"] = v
@@ -190,16 +212,26 @@ def summarise(n_boot: int) -> None:
     def ct(v, animals, statistic=np.mean, null_value=0.0) -> str:
         v = np.asarray(v, dtype=float)
         ok = np.isfinite(v) if v.ndim == 1 else np.isfinite(v).all(axis=1)
-        r = cell_test(v[ok], np.asarray(animals)[ok], statistic=statistic, null_value=null_value, n_boot=n_boot)
+        r = cell_test(
+            v[ok],
+            np.asarray(animals)[ok],
+            statistic=statistic,
+            null_value=null_value,
+            n_boot=n_boot,
+        )
         return f"{r['est']:+.3f} [{r['lo']:+.3f},{r['hi']:+.3f}]"
 
     for p in PREFS:
         df[f"{p}_z"] = (df[f"{p}_all"] - df[f"{p}_null"]) / df[f"{p}_null_sd"]
         for c in CONDS:
             # preference with the mean of the ROIs of the same kind in the recording removed
-            df[f"{p}_{c}_rel"] = df[f"{p}_{c}"] - df.groupby(["exp_id", "signal", "kind"])[f"{p}_{c}"].transform("mean")
+            df[f"{p}_{c}_rel"] = df[f"{p}_{c}"] - df.groupby(["exp_id", "signal", "kind"])[
+                f"{p}_{c}"
+            ].transform("mean")
     say("units: standard deviations of the ROI's activity. z: against the ROI's own time shifts.")
-    say("\n== mean signed preference over ROIs (a common direction), share of ROIs with |z| > 1.96 (5 % expected), spread of z (1 expected)")
+    say(
+        "\n== mean signed preference over ROIs (a common direction), share of ROIs with |z| > 1.96 (5 % expected), spread of z (1 expected)"
+    )
     for s in SIGNALS:
         for k in KINDS:
             d = df[(df["signal"] == s) & (df["kind"] == k)]
@@ -211,7 +243,9 @@ def summarise(n_boot: int) -> None:
                     f" |z|>1.96 {ct((zz.abs() > 1.96).astype(float).where(zz.notna()), d['animal'], null_value=0.05)} sd(z) {zz.std():.2f}"
                 )
             say(f"{s:7s} {k:9s} " + "\n                  ".join(txt))
-    say("\n== does an ROI keep its preference? Spearman over ROIs between halves, and between lights on and off")
+    say(
+        "\n== does an ROI keep its preference? Spearman over ROIs between halves, and between lights on and off"
+    )
     say("   raw, and (rel) after removing the mean of the ROIs of the same kind in the recording")
     for s in SIGNALS:
         for k in KINDS:
@@ -219,18 +253,38 @@ def summarise(n_boot: int) -> None:
             txt = []
             for p in PREFS:
                 a = ct(d[[f"{p}_half0", f"{p}_half1"]].to_numpy(), d["animal"], statistic=spearman)
-                b = ct(d[[f"{p}_half0_rel", f"{p}_half1_rel"]].to_numpy(), d["animal"], statistic=spearman)
-                c = ct(d[[f"{p}_light_rel", f"{p}_dark_rel"]].to_numpy(), d["animal"], statistic=spearman)
+                b = ct(
+                    d[[f"{p}_half0_rel", f"{p}_half1_rel"]].to_numpy(),
+                    d["animal"],
+                    statistic=spearman,
+                )
+                c = ct(
+                    d[[f"{p}_light_rel", f"{p}_dark_rel"]].to_numpy(),
+                    d["animal"],
+                    statistic=spearman,
+                )
                 txt.append(f"{p} halves {a} rel {b} | on-off rel {c}")
             say(f"{s:7s} {k:9s} " + "\n                  ".join(txt))
-    say("\n== lights on and off: Spearman over ROIs of the preference (recording mean removed) between halves within on,")
-    say("   within off, and between on and off (mean of the four pairs of halves); common = between / sqrt(on * off)")
+    say(
+        "\n== lights on and off: Spearman over ROIs of the preference (recording mean removed) between halves within on,"
+    )
+    say(
+        "   within off, and between on and off (mean of the four pairs of halves); common = between / sqrt(on * off)"
+    )
 
     def light_stats(v: np.ndarray) -> np.ndarray:
         r = lambda a, b: stats.spearmanr(v[:, a], v[:, b]).statistic  # noqa: E731
         on, off = r(0, 1), r(2, 3)
         across = np.mean([r(0, 2), r(0, 3), r(1, 2), r(1, 3)])
-        return np.array([on, off, across, on - off, across / np.sqrt(on * off) if on > 0 and off > 0 else np.nan])
+        return np.array(
+            [
+                on,
+                off,
+                across,
+                on - off,
+                across / np.sqrt(on * off) if on > 0 and off > 0 else np.nan,
+            ]
+        )
 
     for s in SIGNALS:
         for k in KINDS:
@@ -238,16 +292,28 @@ def summarise(n_boot: int) -> None:
             txt = []
             for p in PREFS:
                 v = d[[f"{p}_{c}_rel" for c in ("light0", "light1", "dark0", "dark1")]].to_numpy()
-                parts = [ct(v, d["animal"], statistic=lambda x, i=i: float(light_stats(x)[i])) for i in range(5)]
-                txt.append(f"{p} on {parts[0]} off {parts[1]} between {parts[2]} on-off {parts[3]} common {parts[4]}")
+                parts = [
+                    ct(v, d["animal"], statistic=lambda x, i=i: float(light_stats(x)[i]))
+                    for i in range(5)
+                ]
+                txt.append(
+                    f"{p} on {parts[0]} off {parts[1]} between {parts[2]} on-off {parts[3]} common {parts[4]}"
+                )
             say(f"{s:7s} {k:9s} " + "\n                  ".join(txt))
-    say("\n== mean signed preference with the lights on and off (a common direction in one condition)")
+    say(
+        "\n== mean signed preference with the lights on and off (a common direction in one condition)"
+    )
     for s in SIGNALS:
         for k in KINDS:
             d = df[(df["signal"] == s) & (df["kind"] == k)]
-            txt = [f"{p} on {ct(d[f'{p}_light'], d['animal'])} off {ct(d[f'{p}_dark'], d['animal'])}" for p in PREFS]
+            txt = [
+                f"{p} on {ct(d[f'{p}_light'], d['animal'])} off {ct(d[f'{p}_dark'], d['animal'])}"
+                for p in PREFS
+            ]
             say(f"{s:7s} {k:9s} " + "; ".join(txt))
-    say("\n== size as a share of the ROI's mean activity: median over ROIs of |preference| * sd / mean, and of the shifts' spread")
+    say(
+        "\n== size as a share of the ROI's mean activity: median over ROIs of |preference| * sd / mean, and of the shifts' spread"
+    )
     for s in ("spikes", "deconv", "events", "onsets"):
         for k in KINDS:
             d = df[(df["signal"] == s) & (df["kind"] == k) & (df["mean"] > 0)]
@@ -257,16 +323,22 @@ def summarise(n_boot: int) -> None:
                 n0 = np.sqrt(2 / np.pi) * d[f"{p}_null_sd"] * d["sd"] / d["mean"]
                 txt.append(f"{p} {f.median():.2f} (shifts {n0.median():.2f})")
             say(f"{s:7s} {k:9s} " + "; ".join(txt))
-    say("\n== size: mean absolute preference minus the same for the shifts' spread (sqrt(2/pi) * null sd), lights on and off")
+    say(
+        "\n== size: mean absolute preference minus the same for the shifts' spread (sqrt(2/pi) * null sd), lights on and off"
+    )
     for s in SIGNALS:
         for k in KINDS:
             d = df[(df["signal"] == s) & (df["kind"] == k)]
             txt = []
             for p in PREFS:
                 ex = d[f"{p}_all"].abs() - np.sqrt(2 / np.pi) * d[f"{p}_null_sd"]
-                txt.append(f"{p} |pref| {d[f'{p}_all'].abs().mean():.3f} excess {ct(ex, d['animal'])} on-off |pref| {ct(d[f'{p}_light'].abs() - d[f'{p}_dark'].abs(), d['animal'])}")
+                txt.append(
+                    f"{p} |pref| {d[f'{p}_all'].abs().mean():.3f} excess {ct(ex, d['animal'])} on-off |pref| {ct(d[f'{p}_light'].abs() - d[f'{p}_dark'].abs(), d['animal'])}"
+                )
             say(f"{s:7s} {k:9s} " + "; ".join(txt))
-    say("\n== per recording: mean preference of cell bodies against that of control ROIs (Spearman over recordings)")
+    say(
+        "\n== per recording: mean preference of cell bodies against that of control ROIs (Spearman over recordings)"
+    )
     for s in SIGNALS:
         d = df[df["signal"] == s]
         g = d.groupby(["exp_id", "kind"])[[f"{p}_all" for p in PREFS]].mean().unstack("kind")
@@ -276,7 +348,13 @@ def summarise(n_boot: int) -> None:
             ok = a.notna() & b.notna()
             txt.append(f"{p} rho {stats.spearmanr(a[ok], b[ok]).statistic:+.2f} (n={ok.sum()})")
         say(f"{s:7s} " + "; ".join(txt))
-    g = df[df["signal"] == "spikes"].groupby(["exp_id", "animal", "kind"])[[f"{p}_all" for p in ("maze", "body")]].mean().unstack("kind").round(3)
+    g = (
+        df[df["signal"] == "spikes"]
+        .groupby(["exp_id", "animal", "kind"])[[f"{p}_all" for p in ("maze", "body")]]
+        .mean()
+        .unstack("kind")
+        .round(3)
+    )
     say("\n== per recording, spikes: mean preference by kind")
     say(g.to_string())
 
@@ -286,7 +364,11 @@ def main() -> None:
         summarise(int(sys.argv[2]) if len(sys.argv) > 2 else 2000)
         return
     sheet = sorted(
-        (r for r in csv.DictReader(open(f"{ROOT}/metadata/experiments.csv", newline="")) if r["exclude"] != "1"),
+        (
+            r
+            for r in csv.DictReader(open(f"{ROOT}/metadata/experiments.csv", newline=""))
+            if r["exclude"] != "1"
+        ),
         key=lambda r: r["exp_id"],
     )
     with Pool(2) as pool:

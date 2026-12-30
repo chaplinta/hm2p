@@ -38,7 +38,14 @@ def boot(values, animals, statistic=np.mean, null_value=0.0) -> dict:
     v = np.asarray(values, dtype=float)
     ok = np.isfinite(v) if v.ndim == 1 else np.isfinite(v).all(axis=1)
     if ok.sum() < 5 or pd.unique(np.asarray(animals)[ok]).size < 2:
-        return {"est": np.nan, "lo": np.nan, "hi": np.nan, "p": np.nan, "n_cells": int(ok.sum()), "n_mice": 0}
+        return {
+            "est": np.nan,
+            "lo": np.nan,
+            "hi": np.nan,
+            "p": np.nan,
+            "n_cells": int(ok.sum()),
+            "n_mice": 0,
+        }
     return cell_test(v, animals, statistic=statistic, null_value=null_value, n_boot=N_BOOT)
 
 
@@ -48,7 +55,9 @@ def mice(values, animals) -> tuple[int, int]:
     return int((m > 0).sum()), int(m.size)
 
 
-def add(analysis: str, signal: str, kind: str, what: str, cond: str, values, animals, **kw) -> dict:
+def add(
+    analysis: str, signal: str, kind: str, what: str, cond: str, values, animals, **kw
+) -> dict:
     r = boot(values, animals, **kw)
     pos, tot = mice(values, animals) if np.asarray(values).ndim == 1 else (np.nan, np.nan)
     row = {"analysis": analysis, "signal": signal, "kind": kind, "what": what, "cond": cond, **r}
@@ -93,7 +102,9 @@ for f in FRAMES:
 sc["scr_c"] = sc["scr_mean"] - np.where(
     np.isfinite(sc["maze_null"]),
     sc["maze_null"],
-    base["maze_null"].reindex(pd.MultiIndex.from_frame(sc[["exp_id", "roi", "signal"]])).to_numpy(),
+    base["maze_null"]
+    .reindex(pd.MultiIndex.from_frame(sc[["exp_id", "roi", "signal"]]))
+    .to_numpy(),
 )
 celltype = {
     r["animal_id"]: r["celltype"]
@@ -106,9 +117,23 @@ say(sc[sc["cond"] == "all"].groupby(["signal", "kind"]).size().unstack().to_stri
 # ---------------------------------------------------------------- behaviour
 say("\n== behaviour per recording (median, min, max)")
 for c in (
-    "n_target", "n_squares", "n_squares_two_facings", "n_bins", "n_passes", "share_away",
-    "share_left_of_turns", "share_turning", "speed_towards", "speed_away", "speed_left",
-    "speed_right", "v_room_maze", "v_room_body", "v_maze_body", "hd_map_R", "hd_map_offset_deg",
+    "n_target",
+    "n_squares",
+    "n_squares_two_facings",
+    "n_bins",
+    "n_passes",
+    "share_away",
+    "share_left_of_turns",
+    "share_turning",
+    "speed_towards",
+    "speed_away",
+    "speed_left",
+    "speed_right",
+    "v_room_maze",
+    "v_room_body",
+    "v_maze_body",
+    "hd_map_R",
+    "hd_map_offset_deg",
     "ahv_dhd_spearman",
 ):
     say(f"{c:24s} {beh[c].median():9.3f} {beh[c].min():9.3f} {beh[c].max():9.3f}")
@@ -117,7 +142,15 @@ ct["family"] = ct["indicator"].str.split("/").str[0]
 cols = [c for c in ct.columns if c not in ("exp_id", "animal", "cond", "indicator", "family")]
 say("\n== cross-talk from the behaviour alone: score of a signal that follows one frame exactly")
 say("median over recordings (rows: the frame the signal follows; columns: the frame scored)")
-say(ct[ct["cond"] == "all"].groupby(["exp_id", "family"])[cols].mean().groupby("family").median().round(2).to_string())
+say(
+    ct[ct["cond"] == "all"]
+    .groupby(["exp_id", "family"])[cols]
+    .mean()
+    .groupby("family")
+    .median()
+    .round(2)
+    .to_string()
+)
 say("min and max over recordings")
 g = ct[ct["cond"] == "all"].groupby(["exp_id", "family"])[cols].mean().groupby("family")
 say(g.min().round(2).to_string())
@@ -136,7 +169,16 @@ for s in SIGNALS:
     d = sc[(sc["signal"] == s) & (sc["cond"] == "all") & sc["kind"].isin(("soma", "control"))]
     for f in FRAMES:
         v = np.column_stack([d[f"{f}_c"], (d["kind"] == "soma").astype(float)])
-        r = add("soma_minus_control", s, "soma-control", f, "all", v, d["animal"], statistic=cell_minus_control)
+        r = add(
+            "soma_minus_control",
+            s,
+            "soma-control",
+            f,
+            "all",
+            v,
+            d["animal"],
+            statistic=cell_minus_control,
+        )
         per = d.groupby(["animal", "kind"])[f"{f}_c"].mean().unstack().dropna()
         r["mice_pos"], r["mice_total"] = int((per["soma"] > per["control"]).sum()), len(per)
         say(f"{s:7s} {f:7s} {fmt(r)}")
@@ -157,14 +199,37 @@ for s in SIGNALS:
         txt = []
         for f in FRAMES:
             ok = d[f"{f}_p"].notna()
-            r = add("share_p05", s, k, f, "all", (d.loc[ok, f"{f}_p"] < 0.05).astype(float), d.loc[ok, "animal"], null_value=0.05)
+            r = add(
+                "share_p05",
+                s,
+                k,
+                f,
+                "all",
+                (d.loc[ok, f"{f}_p"] < 0.05).astype(float),
+                d.loc[ok, "animal"],
+                null_value=0.05,
+            )
             txt.append(f"{f} {r['est']:.3f} [{r['lo']:.3f},{r['hi']:.3f}]")
         three = d[["room_c", "maze_c", "body_c"]].dropna()
         best = three.to_numpy().argmax(axis=1)
         share = [float((best == i).mean()) for i in range(3)]
         for i, f in enumerate(("room", "maze", "body")):
-            ROWS.append({"analysis": "best_frame_share", "signal": s, "kind": k, "what": f, "cond": "all", "est": share[i], "n_cells": len(three)})
-        say(f"{s:7s} {k:9s} " + "; ".join(txt) + f" | best room/maze/body {share[0]:.2f}/{share[1]:.2f}/{share[2]:.2f}")
+            ROWS.append(
+                {
+                    "analysis": "best_frame_share",
+                    "signal": s,
+                    "kind": k,
+                    "what": f,
+                    "cond": "all",
+                    "est": share[i],
+                    "n_cells": len(three),
+                }
+            )
+        say(
+            f"{s:7s} {k:9s} "
+            + "; ".join(txt)
+            + f" | best room/maze/body {share[0]:.2f}/{share[1]:.2f}/{share[2]:.2f}"
+        )
 
 # ---------------------------------------------------------------- population-level shift null
 say("\n== mean raw score over ROIs against the same mean for each time shift (100 shifts)")
@@ -185,11 +250,27 @@ for s in SIGNALS:
                 o, nm = float(d[f].mean()), np.nanmean(null[f], axis=1)
                 zv = (o - nm.mean()) / nm.std()
                 p = (1 + (nm >= o).sum()) / (1 + nm.size)
-                ROWS.append({"analysis": "population_shift", "signal": s, "kind": k, "what": f, "cond": cond, "est": o - nm.mean(), "lo": np.quantile(nm, 0.025) - nm.mean(), "hi": np.quantile(nm, 0.975) - nm.mean(), "p": p, "z": zv, "n_cells": len(d)})
+                ROWS.append(
+                    {
+                        "analysis": "population_shift",
+                        "signal": s,
+                        "kind": k,
+                        "what": f,
+                        "cond": cond,
+                        "est": o - nm.mean(),
+                        "lo": np.quantile(nm, 0.025) - nm.mean(),
+                        "hi": np.quantile(nm, 0.975) - nm.mean(),
+                        "p": p,
+                        "z": zv,
+                        "n_cells": len(d),
+                    }
+                )
                 txt.append(f"{f} {o - nm.mean():+.3f} z={zv:+.1f}")
             if cond == "all":
                 # share of ROIs whose best frame is room, maze or body when the activity is shifted
-                st = np.stack([null[f] - np.nanmean(null[f], axis=0) for f in ("room", "maze", "body")])
+                st = np.stack(
+                    [null[f] - np.nanmean(null[f], axis=0) for f in ("room", "maze", "body")]
+                )
                 okc = np.isfinite(st).all(axis=0)
                 b = np.where(okc, st.argmax(axis=0), -1)
                 sh = [(b == i).sum() / okc.sum() for i in range(3)]
@@ -198,7 +279,11 @@ for s in SIGNALS:
 
 # ---------------------------------------------------------------- lights on against off
 say("\n== lights on and off: score minus shift mean, and the difference on - off within an ROI")
-wide = sc.pivot_table(index=["exp_id", "animal", "roi", "kind", "signal"], columns="cond", values=[f"{f}_c" for f in FRAMES]).reset_index()
+wide = sc.pivot_table(
+    index=["exp_id", "animal", "roi", "kind", "signal"],
+    columns="cond",
+    values=[f"{f}_c" for f in FRAMES],
+).reset_index()
 wide.columns = ["_".join(c).rstrip("_") if isinstance(c, tuple) else c for c in wide.columns]
 for s in SIGNALS:
     for k in KINDS:
@@ -206,25 +291,49 @@ for s in SIGNALS:
         for f in FRAMES:
             on = add("score", s, k, f, "light", d[f"{f}_c_light"], d["animal"])
             off = add("score", s, k, f, "dark", d[f"{f}_c_dark"], d["animal"])
-            r = add("light_minus_dark", s, k, f, "light-dark", d[f"{f}_c_light"] - d[f"{f}_c_dark"], d["animal"])
-            say(f"{s:7s} {k:9s} {f:7s} on {on['est']:+.3f} [{on['lo']:+.3f},{on['hi']:+.3f}] off {off['est']:+.3f} [{off['lo']:+.3f},{off['hi']:+.3f}] on-off {fmt(r)}")
+            r = add(
+                "light_minus_dark",
+                s,
+                k,
+                f,
+                "light-dark",
+                d[f"{f}_c_light"] - d[f"{f}_c_dark"],
+                d["animal"],
+            )
+            say(
+                f"{s:7s} {k:9s} {f:7s} on {on['est']:+.3f} [{on['lo']:+.3f},{on['hi']:+.3f}] off {off['est']:+.3f} [{off['lo']:+.3f},{off['hi']:+.3f}] on-off {fmt(r)}"
+            )
         for a, b in (("room", "maze"), ("room", "body"), ("room", "route")):
             v = (d[f"{a}_c_light"] - d[f"{a}_c_dark"]) - (d[f"{b}_c_light"] - d[f"{b}_c_dark"])
-            r = add("light_interaction", s, k, f"({a} on-off)-({b} on-off)", "light-dark", v, d["animal"])
+            r = add(
+                "light_interaction",
+                s,
+                k,
+                f"({a} on-off)-({b} on-off)",
+                "light-dark",
+                v,
+                d["animal"],
+            )
             say(f"{s:7s} {k:9s} ({a} on-off)-({b} on-off) {fmt(r)}")
 
 # ---------------------------------------------------------------- reliability between halves
-say("\n== reliability: Spearman correlation over ROIs between the two halves (alternate light cycles)")
+say(
+    "\n== reliability: Spearman correlation over ROIs between the two halves (alternate light cycles)"
+)
 for s in SIGNALS:
     for k in KINDS:
         d = wide[(wide["signal"] == s) & (wide["kind"] == k)]
         txt = []
         for f in (*FRAMES, "room-maze"):
             if f == "room-maze":
-                v = np.column_stack([d["room_c_half0"] - d["maze_c_half0"], d["room_c_half1"] - d["maze_c_half1"]])
+                v = np.column_stack(
+                    [d["room_c_half0"] - d["maze_c_half0"], d["room_c_half1"] - d["maze_c_half1"]]
+                )
             else:
                 v = np.column_stack([d[f"{f}_c_half0"], d[f"{f}_c_half1"]])
-            r = add("split_half_spearman", s, k, f, "half0,half1", v, d["animal"], statistic=spearman)
+            r = add(
+                "split_half_spearman", s, k, f, "half0,half1", v, d["animal"], statistic=spearman
+            )
             txt.append(f"{f} {r['est']:+.2f} [{r['lo']:+.2f},{r['hi']:+.2f}]")
         say(f"{s:7s} {k:9s} " + "; ".join(txt))
 say("\n== the same between lights on and off")
@@ -234,12 +343,16 @@ for s in SIGNALS:
         txt = []
         for f in FRAMES:
             v = np.column_stack([d[f"{f}_c_light"], d[f"{f}_c_dark"]])
-            r = add("light_dark_spearman", s, k, f, "light,dark", v, d["animal"], statistic=spearman)
+            r = add(
+                "light_dark_spearman", s, k, f, "light,dark", v, d["animal"], statistic=spearman
+            )
             txt.append(f"{f} {r['est']:+.2f} [{r['lo']:+.2f},{r['hi']:+.2f}]")
         say(f"{s:7s} {k:9s} " + "; ".join(txt))
 
 # ---------------------------------------------------------------- speed and movement state
-say("\n== speed and movement state: score with their means removed (resid) and travelling only, minus all")
+say(
+    "\n== speed and movement state: score with their means removed (resid) and travelling only, minus all"
+)
 for s in SIGNALS:
     for k in ("soma", "control"):
         d = wide[(wide["signal"] == s) & (wide["kind"] == k)]
@@ -251,7 +364,9 @@ for s in SIGNALS:
         say(f"{s:7s} {k:9s} " + "; ".join(txt))
 
 # ---------------------------------------------------------------- tested library functions
-say("\n== conjunctive_frame.frame_scores as it is (sign prediction, no minimum distance, no shifts): mean raw score")
+say(
+    "\n== conjunctive_frame.frame_scores as it is (sign prediction, no minimum distance, no shifts): mean raw score"
+)
 d0 = sc[sc["cond"] == "all"]
 for s in SIGNALS:
     for k in KINDS:
@@ -261,12 +376,22 @@ for s in SIGNALS:
             for fr in ("allo", "root"):
                 r = add("library", s, k, f"{fr}_{tag}", "all", d[f"lib_{fr}_{tag}"], d["animal"])
                 txt.append(f"{fr}/{tag} {r['est']:+.3f} [{r['lo']:+.3f},{r['hi']:+.3f}]")
-            r = add("library", s, k, f"allo-root_{tag}", "all", d[f"lib_allo_{tag}"] - d[f"lib_root_{tag}"], d["animal"])
+            r = add(
+                "library",
+                s,
+                k,
+                f"allo-root_{tag}",
+                "all",
+                d[f"lib_allo_{tag}"] - d[f"lib_root_{tag}"],
+                d["animal"],
+            )
             txt.append(f"allo-root/{tag} {r['est']:+.3f} [{r['lo']:+.3f},{r['hi']:+.3f}]")
         say(f"{s:7s} {k:9s} " + "; ".join(txt))
 
 # ---------------------------------------------------------------- two-direction tuning
-say("\n== head-direction harmonics: share of ROIs with p < 0.05 against shifts; a = tuning curve, r = after the place prediction")
+say(
+    "\n== head-direction harmonics: share of ROIs with p < 0.05 against shifts; a = tuning curve, r = after the place prediction"
+)
 hm = pd.read_csv(OUT / "harmonics.csv", dtype={"animal": str})
 hm = hm[hm["kind"].isin(KINDS)].copy()
 for j in range(1, 5):
@@ -281,7 +406,16 @@ for s in SIGNALS:
         d = hm[(hm["signal"] == s) & (hm["kind"] == k)]
         txt = []
         for c in ("a1", "a2", "a4", "r1", "r2", "r3", "r4"):
-            r = add("harmonic_share_p05", s, k, c, "all", (d[f"{c}_p"] < 0.05).astype(float), d["animal"], null_value=0.05)
+            r = add(
+                "harmonic_share_p05",
+                s,
+                k,
+                c,
+                "all",
+                (d[f"{c}_p"] < 0.05).astype(float),
+                d["animal"],
+                null_value=0.05,
+            )
             txt.append(f"{c} {r['est']:.2f} [{r['lo']:.2f},{r['hi']:.2f}]")
         for c in ("two_dir", "one_dir"):
             r = add("harmonic_class", s, k, c, "all", d[c], d["animal"])
@@ -290,20 +424,36 @@ for s in SIGNALS:
             r = add("harmonic_mean", s, k, c, "all", d[c], d["animal"])
             txt.append(f"{c} {r['est']:+.2f} [{r['lo']:+.2f},{r['hi']:+.2f}]")
         say(f"{s:7s} {k:9s} " + "; ".join(txt))
-say("\n== Spearman over ROIs between harmonic strength (z against shifts, after the place prediction) and frame scores")
-m = hm.merge(sc[sc["cond"] == "all"][["exp_id", "roi", "signal", "room_c", "maze_c", "body_c", "route_c"]], on=["exp_id", "roi", "signal"])
+say(
+    "\n== Spearman over ROIs between harmonic strength (z against shifts, after the place prediction) and frame scores"
+)
+m = hm.merge(
+    sc[sc["cond"] == "all"][["exp_id", "roi", "signal", "room_c", "maze_c", "body_c", "route_c"]],
+    on=["exp_id", "roi", "signal"],
+)
 for s in SIGNALS:
     for k in KINDS:
         d = m[(m["signal"] == s) & (m["kind"] == k)]
         txt = []
         for h in ("r1_z", "r2_z", "r4_z", "bi_r"):
             for f in ("room_c", "maze_c"):
-                r = add("harmonic_vs_frame", s, k, f"{h}~{f}", "all", d[[h, f]].to_numpy(), d["animal"], statistic=spearman)
+                r = add(
+                    "harmonic_vs_frame",
+                    s,
+                    k,
+                    f"{h}~{f}",
+                    "all",
+                    d[[h, f]].to_numpy(),
+                    d["animal"],
+                    statistic=spearman,
+                )
                 txt.append(f"{h}~{f} {r['est']:+.2f} [{r['lo']:+.2f},{r['hi']:+.2f}]")
         say(f"{s:7s} {k:9s} " + "; ".join(txt))
 
 # ---------------------------------------------------------------- dead-end arms
-say("\n== dead-end arms of the corner modules, facing the end wall: share of the variance between the eight arms per contrast (1/7 expected)")
+say(
+    "\n== dead-end arms of the corner modules, facing the end wall: share of the variance between the eight arms per contrast (1/7 expected)"
+)
 ar = pd.read_csv(OUT / "arms.csv", dtype={"animal": str})
 ar = ar[ar["kind"].isin(KINDS) & (ar["min_frames"] >= 30)].copy()
 side = np.array([-1, 1, -1, 1, -1, 1, -1, 1])
@@ -330,14 +480,20 @@ for s in SIGNALS:
         d = ar[(ar["signal"] == s) & (ar["kind"] == k)]
         txt = []
         for name in CON:
-            r = add("arm_variance_share", s, k, name, "all", d[name], d["animal"], null_value=1 / 7)
+            r = add(
+                "arm_variance_share", s, k, name, "all", d[name], d["animal"], null_value=1 / 7
+            )
             txt.append(f"{name.split(' (')[0]} {r['est']:.3f} [{r['lo']:.3f},{r['hi']:.3f}]")
         say(f"{s:7s} {k:9s} n={d[list(CON)[0]].notna().sum()} " + "; ".join(txt))
 
 # ---------------------------------------------------------------- per mouse and by cell type
 say("\n== per mouse, cell bodies, spikes: mean score minus shift mean (and control ROIs)")
 d = sc[(sc["signal"] == "spikes") & (sc["cond"] == "all")]
-pm = d.groupby(["animal", "kind"])[[f"{f}_c" for f in ("room", "maze", "body", "route")]].mean().unstack("kind")
+pm = (
+    d.groupby(["animal", "kind"])[[f"{f}_c" for f in ("room", "maze", "body", "route")]]
+    .mean()
+    .unstack("kind")
+)
 pm.insert(0, "n_soma", d[d["kind"] == "soma"].groupby("animal").size())
 pm.insert(0, "celltype", [celltype.get(a, "") for a in pm.index])
 say(pm.round(3).to_string())
@@ -349,10 +505,26 @@ for s in SIGNALS:
     g["celltype"] = [celltype.get(a, "") for a in g.index]
     txt = []
     for f in ("room", "maze", "body", "route"):
-        a, b = g.loc[g["celltype"] == "penk", f"{f}_c"].dropna(), g.loc[g["celltype"] == "nonpenk", f"{f}_c"].dropna()
+        a, b = (
+            g.loc[g["celltype"] == "penk", f"{f}_c"].dropna(),
+            g.loc[g["celltype"] == "nonpenk", f"{f}_c"].dropna(),
+        )
         p = stats.mannwhitneyu(a, b).pvalue if len(a) > 1 and len(b) > 1 else np.nan
-        ROWS.append({"analysis": "celltype_mouse", "signal": s, "kind": "soma", "what": f, "cond": "penk,nonpenk", "est": a.median() - b.median(), "p": p, "n_mice": len(a) + len(b)})
-        txt.append(f"{f} penk {a.median():+.3f} (n={len(a)}) nonpenk {b.median():+.3f} (n={len(b)}) p={p:.2f}")
+        ROWS.append(
+            {
+                "analysis": "celltype_mouse",
+                "signal": s,
+                "kind": "soma",
+                "what": f,
+                "cond": "penk,nonpenk",
+                "est": a.median() - b.median(),
+                "p": p,
+                "n_mice": len(a) + len(b),
+            }
+        )
+        txt.append(
+            f"{f} penk {a.median():+.3f} (n={len(a)}) nonpenk {b.median():+.3f} (n={len(b)}) p={p:.2f}"
+        )
     say(f"{s:7s} " + "; ".join(txt))
 
 pd.DataFrame(ROWS).to_csv(OUT / "summary.csv", index=False)
