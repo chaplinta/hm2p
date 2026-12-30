@@ -1,13 +1,33 @@
-"""Mean activity around the switching of the room lights: counted somas, and ROIs labelled artefact as a control. Unit = animal under one fibre."""
+"""Activity with the room lights on and off and with movement.
+
+Counted somas, and ROIs labelled artefact as a control.
+
+Per unit (animal under one fibre): mean activity around the switching of the lights. Per ROI:
+mean activity with the lights on and off (over all frames, and over the frames still and the
+frames moving), and while still and while moving (on the spot or travelling), written to
+states/light-move-cells.csv. Each ROI is divided by its own mean over the
+usable frames. The contrasts are tested at the level of the ROI: mean over ROIs in one condition
+divided by the mean in the other, with a bootstrap that resamples mice and then ROIs within each
+mouse (cell_level.py; Saravanan et al. 2020, Neurons, Behavior, Data analysis, and Theory 3(5),
+PMID 33644783, preprint doi:10.1101/819334). The values per unit are kept for the charts and for
+the paired comparison of somas with control ROIs.
+"""
 
 import csv
 import json
 import os
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import h5py
 import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from cell_level import ratio_test  # noqa: E402
+
+MIN_FRAMES = 300  # about 30 s in a condition before a mean is reported
 
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
 F = R + "results/main-findings/"
@@ -33,11 +53,40 @@ def one(r):
         S = h["spikes"][:]
         M = h["transient_masks"][:]
     out = dict(unit=q[4] + " " + r["fibre"], type=AN[q[4]])
+    rows = []
+    still, moving = (st == 0) & ~bad, np.isin(st, (1, 2)) & ~bad
+    conditions = dict(
+        light=li & ~bad,
+        dark=~li & ~bad,
+        still=still,
+        move=moving,
+        light_still=li & still,
+        dark_still=~li & still,
+        light_move=li & moving,
+        dark_move=~li & moving,
+    )
     for nm, sel in (("soma", (ty == 0) & k), ("artefact", ty == 2)):
         for sg, X in (("rate", S), ("events", M)):
             X = X[sel].astype(float)
             m = X[:, ~bad].mean(1) if len(X) else np.zeros(0)
             X = X[m > 0] / m[m > 0, None]
+            means = {
+                c: X[:, f].mean(1) if f.sum() > MIN_FRAMES else np.full(len(X), np.nan)
+                for c, f in conditions.items()
+            }
+            rows += [
+                dict(
+                    exp_id=e,
+                    unit=out["unit"],
+                    animal=q[4],
+                    type=out["type"],
+                    kind=nm,
+                    signal=sg,
+                    roi=int(i),
+                    **{c: float(v[j]) for c, v in means.items()},
+                )
+                for j, i in enumerate(np.flatnonzero(sel)[m > 0])
+            ]
             if len(X) < 3:
                 continue
             pop = X.mean(0)
@@ -81,7 +130,7 @@ def one(r):
             ]
             out[f"{nm}_{sg}_still"] = still
             out[f"{nm}_{sg}_move"] = mov
-    return out
+    return out, rows
 
 
 if __name__ == "__main__":
@@ -91,9 +140,12 @@ if __name__ == "__main__":
         if r["exclude"] != "1"
     ]
     with ProcessPoolExecutor(3) as p:
-        res = list(p.map(one, ex))
+        both = list(p.map(one, ex))
+    res = [o for o, _ in both]
+    cells = pd.DataFrame([row for _, rows in both for row in rows])
+    cells.to_csv(F + "states/light-move-cells.csv", index=False)
     U = sorted({r["unit"] for r in res})
-    D = {"t": G.tolist(), "units": []}
+    D = {"t": G.tolist(), "units": [], "cells": {}}
     for u in U:
         rs = [r for r in res if r["unit"] == u]
         d = dict(unit=u, type=rs[0]["type"])
@@ -104,24 +156,23 @@ if __name__ == "__main__":
             )
             d[k] = [None if not np.isfinite(x) else round(float(x), 3) for x in np.atleast_1d(v)]
         D["units"].append(d)
-    json.dump(D, open(F + "data/lightswitch.json", "w"), allow_nan=False)
-    from scipy.stats import wilcoxon
-
     for nm in ("soma", "artefact"):
         for sg in ("rate", "events"):
-            for c in ("ratios", "still", "move"):
-                v = np.array(
-                    [d[f"{nm}_{sg}_{c}"] for d in D["units"] if f"{nm}_{sg}_{c}" in d], float
-                )
-                v = v[np.isfinite(v).all(1) & (v > 0).all(1)]
-                ra = v[:, 0] / v[:, 1]
+            x = cells[(cells.kind == nm) & (cells.signal == sg)]
+            for name, a, b in (
+                ("light", "light", "dark"),
+                ("move", "move", "still"),
+                ("light_still", "light_still", "dark_still"),
+                ("light_move", "light_move", "dark_move"),
+            ):
+                t = ratio_test(x[a], x[b], x.animal)
+                D["cells"][f"{nm}_{sg}_{name}"] = t
                 print(
                     nm,
                     sg,
-                    c,
-                    "light/dark median ratio",
-                    round(np.median(ra), 2),
-                    f"{(ra > 1).sum()}/{len(ra)}",
-                    "p",
-                    round(wilcoxon(np.log(ra)).pvalue, 4),
+                    name,
+                    f"ratio of means {t['est']:.2f} ({t['lo']:.2f} to {t['hi']:.2f})",
+                    f"p {t['p']:.4f}",
+                    f"{t['n_cells']} ROIs, {t['n_mice']} mice",
                 )
+    json.dump(D, open(F + "data/lightswitch.json", "w"), allow_nan=False)

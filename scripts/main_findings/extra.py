@@ -1,15 +1,35 @@
-"""Collect the remaining tables for the page: shares of tuned ROIs per unit, activity by movement state, junction traces, overview counts."""
+"""Collect the remaining tables for the page.
+
+Shares of tuned ROIs per unit, activity by movement state, junction traces, overview counts.
+
+Somas against control ROIs is a paired Wilcoxon test over units (animal under one fibre). Results
+in which a cell is its own control (light against dark, one movement state against another,
+activity against what the movement state gives, share of cells against chance) are tested over
+cells with a bootstrap that resamples mice and then cells within each mouse (cell_level.py;
+Saravanan et al. 2020, Neurons, Behavior, Data analysis, and Theory 3(5), PMID 33644783,
+preprint doi:10.1101/819334).
+"""
 
 import collections
 import json
 import os
 import pickle
+import sys
 import warnings
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy.stats import wilcoxon
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cell_level import (  # noqa: E402
+    animal_of,
+    cell_test,
+    mean_difference_test,
+    ratio_test,
+    share_test,
+)
 
 warnings.filterwarnings("ignore")
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[2])) + "/"
@@ -74,11 +94,15 @@ for s in ("events", "spikes"):
         B = sh[f"{s}_{v}_dark"]["units"]
         x = np.array([p["soma"] for p in A])
         y = np.array([p["soma"] for p in B])
+        # share of cell bodies tuned with the lights on minus off, over cells tested in both
+        c = t[(t.kind == "soma") & t[f"{s}_{v}_light"].notna() & t[f"{s}_{v}_dark"].notna()]
+        a, b = c[f"{s}_{v}_light"] < 0.05, c[f"{s}_{v}_dark"] < 0.05
         o[f"ld_share_{s}_{v}"] = dict(
-            light=float(np.median(x)),
-            dark=float(np.median(y)),
+            light=float(a.mean()),
+            dark=float(b.mean()),
             higher_light=int((x > y).sum()),
-            p=float(wilcoxon(x, y).pvalue),
+            n_units=len(x),
+            **mean_difference_test(a, b, animal_of(c.unit)),
         )
         print(s, v, o[f"ld_share_{s}_{v}"])
 st = pd.read_csv(F + "states/cells.csv")
@@ -109,13 +133,18 @@ for kd in ("soma", "dend"):
         )
         for u in UU
     ]
-    w = lambda a, b: float(wilcoxon(md[a], md[b]).pvalue)  # noqa: E731
+    mouse = animal_of(x.unit)
+    tests = {
+        sg: {
+            f"{a}_{b}": ratio_test(x[f"r_{sg}_{a}_all"], x[f"r_{sg}_{b}_all"], mouse)
+            for a, b in (("travel", "still"), ("spot", "still"), ("travel", "spot"))
+        }
+        for sg in ("spk", "evt")
+    }
     out[kd] = dict(
         units=rows,
         n=len(x),
-        p_ts=w("r_spk_travel_all", "r_spk_still_all"),
-        p_ps=w("r_spk_spot_all", "r_spk_still_all"),
-        p_tp=w("r_spk_travel_all", "r_spk_spot_all"),
+        tests=tests,
         up=float(((x.p_travel_still < 0.025) & (x.idx_travel_still > 0)).mean()),
         down=float(((x.p_travel_still < 0.025) & (x.idx_travel_still < 0)).mean()),
         up05=float(((x.p_travel_still < 0.05) & (x.idx_travel_still > 0)).mean()),
@@ -126,9 +155,15 @@ for kd in ("soma", "dend"):
         {
             q: (round(v, 4) if isinstance(v, float) else v)
             for q, v in out[kd].items()
-            if q != "units"
+            if q not in ("units", "tests")
         },
     )
+    for sg, d in tests.items():
+        for q, r in d.items():
+            print(
+                f"  {sg} {q}: ratio of means {r['est']:.2f} ({r['lo']:.2f} to "
+                f"{r['hi']:.2f}), p {r['p']:.4f}, {r['n_cells']} ROIs, {r['n_mice']} mice"
+            )
 o["states"] = out
 d = pickle.load(open(F + "passes/traces.pkl", "rb"))
 T, RR = np.asarray(d["tgrid"]), d["recordings"]
@@ -171,7 +206,15 @@ for e in (
                 for k in keys
             },
         )
-o["passes"] = dict(t=T.tolist(), ev=ev)
+# activity in the half second after the crossing against what the movement state alone gives
+cw = pd.read_csv(F + "passes/cell-windows.csv")
+cw = cw[(cw.exclude == 0) & (cw.window == "0 to 0.5 s") & (cw.n >= 10)]
+pt = {}
+for e in ("junction_in", "junction_out", "corridor_in", "deadend_in"):
+    q = cw[cw.event == e]
+    pt[e] = cell_test(q.act - q.pred, q.animal.astype(str))
+    print(e, {k: round(v, 4) for k, v in pt[e].items()})
+o["passes"] = dict(t=T.tolist(), ev=ev, tests=pt)
 print({k: (v["n"], v["units"], [q for q in v if q not in ("n", "units")]) for k, v in ev.items()})
 c = pd.read_csv(F + "passes/cells.csv")
 c = c[c.exclude == 0]
@@ -181,12 +224,13 @@ for k in ("early", "approach", "inside", "after"):
     p = c["p_" + k]
     g = c[p.notna()].assign(s=lambda x: x["p_" + k] < 0.05).groupby("unit").s.agg(["mean", "size"])
     g = g[g["size"] >= 5]["mean"]
+    ok = p.notna()
     arm[k] = dict(
         share=float((p.dropna() < 0.05).mean()),
         n=int(p.notna().sum()),
         units=[round(float(v), 3) for v in g],
         above=int((g > 0.05).sum()),
-        p=float(wilcoxon(g - 0.05).pvalue),
+        test=share_test(p[ok] < 0.05, c.animal[ok].astype(str), 0.05),
     )
 o["arm"] = arm
 print(arm)

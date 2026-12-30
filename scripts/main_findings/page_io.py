@@ -23,6 +23,16 @@ def pc(x: float, d: int = 0) -> str:
     return f"{100 * x:.{d}f} %"
 
 
+def span(lo: float, hi: float, d: int = 2, scale: float = 1.0, unit: str = "") -> str:
+    """A range as text, each end with ``d`` decimals after multiplying by ``scale``."""
+    return f"{scale * lo:.{d}f} to {scale * hi:.{d}f}{unit}".replace("-", "−")
+
+
+def iv(lo: float, hi: float, d: int = 2, scale: float = 1.0, unit: str = "") -> str:
+    """A 95 % interval as text; see :func:`span`."""
+    return "95 % interval " + span(lo, hi, d, scale, unit)
+
+
 def dirn(r: dict) -> str:
     """How many units go in the more common direction, as "a of n"."""
     return f"{max(r['n'] - r['n_higher'], r['n_higher'])} of {r['n']}"

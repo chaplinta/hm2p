@@ -33,6 +33,19 @@ def test_numbers() -> None:
     assert p.pc(0.0825, 1) == "8.2 %"
 
 
+def test_iv_formats_an_interval() -> None:
+    assert p.iv(1.234, 1.567) == "95 % interval 1.23 to 1.57"
+    assert p.iv(1.234, 1.567, 1) == "95 % interval 1.2 to 1.6"
+    assert p.iv(0.031, 0.082, 1, 100, " %") == "95 % interval 3.1 to 8.2 %"
+    assert p.iv(-0.012, 0.004, 3) == "95 % interval −0.012 to 0.004"
+
+
+def test_span_is_the_interval_without_its_label() -> None:
+    assert p.span(1.234, 1.567, 1) == "1.2 to 1.6"
+    assert p.span(-0.5, -0.25, 2) == "−0.50 to −0.25"
+    assert p.span(0.031, 0.082, 0, 100, " %") == "3 to 8 %"
+
+
 @pytest.mark.parametrize(("higher", "text"), [(14, "14 of 16"), (2, "14 of 16"), (8, "8 of 16")])
 def test_dirn_gives_the_more_common_direction(higher: int, text: str) -> None:
     assert p.dirn({"n": 16, "n_higher": higher}) == text
