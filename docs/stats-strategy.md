@@ -320,6 +320,9 @@ Statistics in use on the main-findings page (`scripts/main_findings/cell_level.p
 | Map from the same against the other light; lights on against off, in bits per event | Difference of the scores pooled over the events of all cells | 0 |
 | Share of cells tuned with the lights on against off | Mean of the per-cell difference of the two flags | 0 |
 | Share of cells that differ by the upcoming arm | Share of cells | 0.05 |
+| Share of ROIs tuned with the number of calcium events held fixed (15 drawn at random, five times) | Mean over ROIs of the share of draws with p < 0.05 | 0.05 |
+| Maps from separate halves of the recording, same against other light | Median, and mean, of the per-cell difference in rank correlation | 0 |
+| An effect in dF/F0, which has no meaningful zero | Mean over cells of the difference between two conditions in units of the cell's own standard deviation | 0 |
 
 A ratio is taken of the means and not per cell. A region with few calcium
 events often has all of them in one condition, so its own ratio is zero or
@@ -327,6 +330,19 @@ infinite, and the median of such ratios does not describe the population:
 for calcium events in rejected regions, moving against still, 35 % of the
 regions had every event during movement, and the median per-region ratio was
 6.4 against 3.2 for the ratio of the means (2026-12-30).
+
+Comparisons of a rate between groups of regions need a signal without a
+noise floor. For the spike rate and the deconvolved trace, the ratio between
+two conditions is closer to 1 in regions with little signal, because part of
+the estimated rate is noise that follows neither condition. Calcium events
+do not have this problem; a ratio in events is equal in cell bodies and in
+rejected regions where the two rate-like signals show a difference
+(2026-12-31, `scripts/main_findings/robust/`).
+
+The two cell types are compared within fibre type with an exact permutation
+test on one value per mouse under one fibre
+(`scripts/main_findings/mouse_level.py`). One mouse was recorded under both
+fibres; results are also given with either of its two values left out.
 
 Saravanan et al. 2020. "Application of the hierarchical bootstrap to
 multi-level data in neuroscience." Neurons, Behavior, Data analysis, and

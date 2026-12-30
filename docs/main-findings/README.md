@@ -44,6 +44,45 @@ neuroscience." Neurons, Behavior, Data analysis, and Theory 3(5). PMID 33644783,
 PMC7906290; preprint doi:10.1101/819334.
 Code: <https://github.com/soberlab/Hierarchical-Bootstrap-Paper>
 
+## Activity signals
+
+Four signals are compared (`scripts/main_findings/signals.py`): the spike rate estimated by
+CASCADE, dF/F0, calcium events, and deconvolved dF/F0. Suite2p's own deconvolution is switched
+off in this pipeline, so the synchronised files hold no deconvolved trace.
+`deconv/compute.py` makes one with the same method (non-negative first-order model, no
+sparsity penalty; `hm2p.calcium.deconv`) from dF/F0 after the FISSA correction, with a decay
+time constant of 0.4 s, the median measured in the counted cell bodies. It differs from what
+Suite2p would store in that it starts from the FISSA trace and not from Suite2p's own
+neuropil subtraction.
+
+Friedrich et al. 2017. "Fast online deconvolution of calcium imaging data." PLoS
+Computational Biology 13(3): e1005423. doi:10.1371/journal.pcbi.1005423
+Code: <https://github.com/j-friedrich/OASIS>
+
+`robust/compute.py` and `robust/summarise.py` repeat the main measures for each signal and
+for three groups of regions of interest: counted cells, rejected regions that pass the signal
+thresholds of stage 4 (clear calcium transients), and the other rejected regions. They also
+repeat the tuning tests with the number of calcium events held fixed. `passes/compute.py`
+runs on another signal when `HM2P_SIGNAL` is set.
+
+## First looks that are not on the page
+
+Three exploratory analyses of 30 December 2026 have their scripts under
+`scripts/main_findings/` and write to `results/main-findings/` (not in git). Each is run for
+the four signals and for cell bodies, dendrites and rejected regions, and reads only the
+local files. They are first looks: none has been repeated on independent data, and none is
+shown on the page.
+
+- `neighbours/`: is activity in two maze squares alike by straight-line distance or by path
+  distance (`hm2p.analysis.maze_geometry`)? Maps come from alternating blocks of time, so
+  that two squares of a pair never share a block.
+- `frames/`: is a direction preference consistent across the maze in the frame of the room,
+  of the maze (towards or away from the centre) or of the body (left or right turn)?
+  `cross_half.py` asks the plainer question whether a preferred head direction measured in
+  one half of the maze holds in the other half, with cells selected in independent frames.
+- `egocentric/`: egocentric boundary maps (`hm2p.analysis.egocentric`), their repeatability
+  between halves of the recording, and what remains after maze square and head direction.
+
 ## Changing the page
 
 The page carries its data as JSON blocks. To change text, style or charts, edit
@@ -63,10 +102,11 @@ under the repository root, or under `HM2P_ROOT` if that is set, and are not in g
 read from or written to S3. Run with `PYTHONPATH=src`, in this order:
 
 1. `build_sync.py`, `behaviour/compute.py`, `syll/compute.py`, `prep_static.py`
-2. `states/activity_by_state.py`, `states/light_switch.py`, `tuning/cells.py`,
-   `tuning/controls.py`, `tuning/light_dark_events.py`, `walls/compute.py`, `passes/compute.py`
+2. `deconv/compute.py`, then `states/activity_by_state.py`, `states/light_switch.py`,
+   `tuning/cells.py`, `tuning/controls.py`, `tuning/light_dark_events.py`, `walls/compute.py`,
+   `passes/compute.py`, `robust/compute.py`
 3. `states/summarise.py`, `tuning/groups.py`, `tuning/ld_summary.py`, `walls/summarise.py`,
-   `passes/summary.py`
+   `passes/summary.py`, `robust/summarise.py`
 4. `extra.py`, then `build.py --from-results`
 
 `states/light_switch.py` also writes one row per region to `states/light-move-cells.csv`, and
