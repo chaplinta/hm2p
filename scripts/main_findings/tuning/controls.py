@@ -1,12 +1,20 @@
-"""Share of ROIs passing the stage 6 tests: counted somas, counted dendrites, ROIs labelled artefact, in the same recordings."""
+"""Share of ROIs passing the stage 6 tests: counted somas, counted dendrites, ROIs labelled artefact.
+
+``kind`` is the label of the classifier. ``group`` is the group of roi_groups.py: rejected ROIs
+with cell-like calcium events or with no event at all are not part of the control.
+"""
 
 import csv
 import os
+import sys
 from pathlib import Path
 
 import h5py
 import numpy as np
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from roi_groups import read_groups  # noqa: E402
 
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
 rows = []
@@ -19,8 +27,11 @@ for r in csv.DictReader(open(R + "metadata/experiments.csv", newline="")):
         continue
     q = r["exp_id"].split("_")
     rel = f"sub-{q[4]}/ses-{q[0]}T{q[1]}{q[2]}{q[3]}"
+    with h5py.File(R + f"results/main-findings/sync/{rel}/sync.h5") as s:
+        group = read_groups(s)
     with h5py.File(R + f"results/rerun-2026-12-26/analysis/{rel}/analysis.h5") as h:
         t, k = h["roi_types"][:], h["roi_keep"][:].astype(bool)
+        assert len(t) == len(group)
         d = dict(
             exp=r["exp_id"],
             unit=q[4] + "-" + r["fibre"],
@@ -32,6 +43,7 @@ for r in csv.DictReader(open(R + "metadata/experiments.csv", newline="")):
                 "soma",
                 np.where((t == 1) & k, "dendrite", np.where(t == 2, "artefact", "left out")),
             ),
+            group=np.where(group == "", "left out", group),
         )
         for s in ("spikes", "events", "dff"):
             for v in ("hd", "place"):
@@ -45,6 +57,8 @@ t = pd.concat(rows)
 t.to_csv(R + "results/main-findings/tuning/pvalues.csv", index=False)
 live = t[(t.rate > 0)]
 print(live.groupby("kind").size().to_dict())
+print(live.groupby("group").size().to_dict())
+live = live.assign(kind=live.group.replace({"control": "artefact"}))  # the control alone below
 cols = [c for c in t.columns if c.split("_")[0] in ("spikes", "events", "dff")]
 print(
     (live.groupby("kind")[cols].agg(lambda x: 100 * (x.dropna() < 0.05).mean()))

@@ -28,10 +28,8 @@ the reference image.
    by the preference in the other half, beside that of the image shifts. A change of brightness
    caused by movement follows the turn without delay; a calcium transient lags and outlasts it.
 
-Rejected ROIs are split in three, because those with cell-like calcium events are probably cells
-and do not belong in a control: "cell-like" (event signal-to-noise of MIN_SNR or more, decay
-within TAU_S, MIN_EVENTS or more events in the recording), "no event" (no calcium event detected
-at all, the control proper), and the others.
+ROIs are grouped as in roi_groups.py. The control is the rejected ROIs with calcium events that
+are not cell-like; rejected ROIs with cell-like events and those with no event are shown apart.
 
 Outputs in results/main-findings/neighbours: brain-movement-recordings.csv, brain-movement-rois.csv,
 brain-movement-timing.csv, and a printed summary. Local.
@@ -51,6 +49,7 @@ from summarise import TURN
 
 sys.path.insert(0, str(ROOT / "scripts" / "main_findings"))
 from cell_level import cell_test  # noqa: E402
+from roi_groups import read_groups  # noqa: E402
 from signals import load_signals  # noqa: E402
 
 from hm2p.maze.discretize import discretize_position_fast  # noqa: E402
@@ -66,11 +65,10 @@ LAGS = np.arange(-20, 31)  # frames, about -2 to +3 s
 KINDS = {
     "soma": "cell bodies",
     "dendrite": "dendrites",
+    "control": "control",
     "rejected_cell_like": "rejected, cell-like",
-    "rejected_other": "rejected, other",
     "rejected_no_event": "rejected, no event",
 }
-MIN_SNR, TAU_S, MIN_EVENTS = 3.0, (0.2, 4.0), 5  # a rejected ROI with cell-like calcium events
 rng = np.random.default_rng(20261231)
 
 
@@ -244,22 +242,7 @@ def one(rec: dict) -> tuple[dict, pd.DataFrame, pd.DataFrame] | None:
         if stored.shape != raw.shape or not np.allclose(stored[:3, :2000], raw[:3, :2000]):
             print(e, "the stored registration is not that of sync.h5: left out", flush=True)
             return None
-        ty, keep = h["roi_types"][:], h["roi_keep"][:].astype(bool)
-        snr, tau = h["roi_qc/snr_event"][:], h["roi_qc/decay_tau_s"][:]
-        n_events = h["transients_roi/count"][:]
-        cell_like = (
-            (snr >= MIN_SNR) & (tau >= TAU_S[0]) & (tau <= TAU_S[1]) & (n_events >= MIN_EVENTS)
-        )
-        rejected = np.where(
-            cell_like,
-            "rejected_cell_like",
-            np.where(n_events == 0, "rejected_no_event", "rejected_other"),
-        )
-        kind = np.where(
-            (ty == 0) & keep,
-            "soma",
-            np.where((ty == 1) & keep, "dendrite", np.where(ty == 2, rejected, "")),
-        )
+        kind = read_groups(h)
         rois = np.flatnonzero(kind != "")
         kind = kind[rois]
         t = h["frame_times"][:].astype(float)

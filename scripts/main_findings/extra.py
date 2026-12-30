@@ -45,6 +45,11 @@ def bh(p, q=0.05):
 
 t = pd.read_csv(F + "tuning/pvalues.csv")
 t = t[t.rate > 0]
+o["n_group"] = t.groupby("group").size().to_dict()
+# the control is the rejected ROIs of the group "control" (roi_groups.py); the other rejected
+# ROIs are left out
+t = t[t.group.isin(["soma", "dendrite", "control"])]
+t["kind"] = t.group.replace({"control": "artefact"})
 t["unit"] = t.unit.str.replace("-", " ")
 n = t[t.kind == "soma"].groupby("unit").size()
 U = n[n >= 5].index

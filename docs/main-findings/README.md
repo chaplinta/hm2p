@@ -19,8 +19,12 @@ those of the reviews of 25 and 26 December ([patching-review](../patching-review
 [qc-reports.md](../qc-reports.md), [stats-strategy.md](../stats-strategy.md),
 [maze-route.md](../maze-route.md) and [calcium-transients.md](../calcium-transients.md).
 
-Regions of interest that the classifier rejected (neither cell body nor dendrite) serve as a
-control for signals shared by the whole image. Some of them may contain real processes.
+The control is a subset of the regions of interest that the classifier rejected (neither
+cell body nor dendrite). Rejected regions whose calcium events are like those of cells
+(event signal-to-noise of 3 or more, decay between 0.2 and 4 s, five or more events) are
+probably cells or their processes and are left out, as are rejected regions with no calcium
+event at all. The control is the rest: 1,167 of 2,872 (decision of 31 December 2026;
+`scripts/main_findings/roi_groups.py`).
 
 ## Unit of analysis
 
@@ -59,10 +63,9 @@ Friedrich et al. 2017. "Fast online deconvolution of calcium imaging data." PLoS
 Computational Biology 13(3): e1005423. doi:10.1371/journal.pcbi.1005423
 Code: <https://github.com/j-friedrich/OASIS>
 
-`robust/compute.py` and `robust/summarise.py` repeat the main measures for each signal and
-for three groups of regions of interest: counted cells, rejected regions that pass the signal
-thresholds of stage 4 (clear calcium transients), and the other rejected regions. They also
-repeat the tuning tests with the number of calcium events held fixed. `passes/compute.py`
+`robust/compute.py` and `robust/summarise.py` repeat the main measures for each signal, for
+cell bodies, dendrites and the control regions. They also repeat the tuning tests with the
+number of calcium events held fixed. `passes/compute.py`
 runs on another signal when `HM2P_SIGNAL` is set.
 
 ## First looks that are not on the page
@@ -71,7 +74,9 @@ Three exploratory analyses of 30 December 2026 have their scripts under
 `scripts/main_findings/` and write to `results/main-findings/` (not in git). Each is run for
 the four signals and for cell bodies, dendrites and rejected regions, and reads only the
 local files. They are first looks: none has been repeated on independent data, and none is
-shown on the page.
+shown on the page. The summaries of `neighbours/`, `frames/` and `egocentric/` still compare
+cells with all rejected regions; `robust/first_looks_by_group.py` gives their main measures
+for the control regions alone.
 
 - `neighbours/`: is activity in two maze squares alike by straight-line distance or by path
   distance (`hm2p.analysis.maze_geometry`)? Maps come from alternating blocks of time, so

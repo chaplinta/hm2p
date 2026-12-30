@@ -10,13 +10,15 @@ detector). Output: results/main-findings/robust/raw-step.csv. Local.
 
 import csv
 import os
+import sys
 from pathlib import Path
 
 import h5py
 import numpy as np
 import pandas as pd
 
-from hm2p.calcium.qc import flag_roi_qc
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from roi_groups import read_groups  # noqa: E402
 
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
 F = R + "results/main-findings/"
@@ -38,16 +40,7 @@ for r in csv.DictReader(open(R + "metadata/experiments.csv", newline="")):
         still = (h["move_state"][:] == 0) & good
         dark_level = float(h.attrs["dark_level"])
         raw, neuropil = h["F_raw"][:].astype(float), h["Fneu_raw"][:].astype(float)
-        qc = {
-            "roi_qc/" + k: h["roi_qc/" + k][:]
-            for k in (
-                "snr_event",
-                "decay_tau_s",
-                "fneu_dff_corr",
-                "bleach_slope",
-                "active_fraction",
-            )
-        }
+        group = read_groups(h)
     kind = np.where(
         (ty == 0) & keep,
         "soma",
@@ -65,7 +58,7 @@ for r in csv.DictReader(open(R + "metadata/experiments.csv", newline="")):
             fibre=r["fibre"],
             kind=kind,
             roi=np.arange(len(ty)),
-            active=~flag_roi_qc(qc, bleach_max_loss=-np.inf),
+            group=group,
         )
     )
     for name, x in (("raw", raw), ("neuropil", neuropil)):
