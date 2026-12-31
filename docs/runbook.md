@@ -89,7 +89,7 @@ is under `kinematics/`.
 | `syllables.npz` | keypoint-MoSeq fit of 2026-12-27/28: kappa 1e5, 10 components, 200 + 50 iterations, confidence 0.7 | `kinematics/kpms_summary.json` on S3 |
 | `sync/`, `analysis/` | stages 5 and 6 of 2026-12-27 (tag `20261227-stage56`); stage 5 again on 2026-12-28 (tag `20261228-stage5b`) once the syllables were there | same section |
 | QC pages | collected and built 2026-12-28 | same section |
-| Main findings | results of 2026-12-28; tests over cells added 2026-12-30; tuning to turning speed, the comparison of the cell types on every analysis and the model of each cell added 2026-12-31 | [main-findings/README.md](main-findings/README.md), "Record of the results" |
+| Main findings | results of 2026-12-28; tests over cells added 2026-12-30; tuning to turning speed, the comparison of the cell types on every analysis and the model of each cell added 2026-12-31; its test replaced and properties of the cells without behaviour added 2026-12-31 | [main-findings/README.md](main-findings/README.md), "Record of the results" |
 
 ## 3. Before running anything
 
@@ -660,7 +660,7 @@ or under `HM2P_ROOT` if that is set.
 | `results/rerun-2026-12-26/analysis/sub-*/ses-*/analysis.h5` | stage 6 | `tuning/` |
 | `results/rerun-2026-12-26/syllables/sub-*/ses-*/syllables.npz` | stage 3b, the fit of December | `syll/compute.py` |
 | `data/s3/hm2p-derivatives/movement/sub-*/ses-*/timestamps.h5` | stage 0 | `build_sync.py` |
-| `results/stage1/full-2026-12-18/sub-*/ses-*/suite2p/plane0/` | `ops.npy`, `stat.npy`, `F.npy` | `neighbours/brain_movement.py`, `turning/compute.py` with `HM2P_TURN_RESID=1`, `encoding/shared.py` |
+| `results/stage1/full-2026-12-18/sub-*/ses-*/suite2p/plane0/` | `ops.npy`, `stat.npy`, `F.npy` | `neighbours/brain_movement.py`, `turning/compute.py` with `HM2P_TURN_RESID=1`, `encoding/shared.py`, `celltype/basic.py` |
 | `results/anatomy/`, `results/patching_review/`, `~/.brainglobe/allen_mouse_25um_v1.2` | injection sites, slice recordings, atlas | `prep_static.py` |
 
 `results/rerun-2026-12-26/kinematics/*/*/syllables.npz` are the syllables of the
@@ -723,10 +723,16 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   - `cells.py` and `shared.py` also fit each recording to the cell bodies of another
     mouse (the next recording in `experiments.csv` of a different animal) as a check
     of the test; those rows have `data` = `other`.
+  - `encoding/peeks.py 8` (about a minute and a half) reads the times of the peeks from
+    `behaviour/behaviour.json` and writes `encoding/peeks-rois.csv`, which
+    `celltype/compare.py` reads when it is there.
   - `page_data.py` writes `data/encoding.json`; it needs `all-summary.csv`,
     `cells-summary.csv`, `shared-summary.csv` and the per-cell tables beside them.
 - **The comparison of the cell types** (`celltype/compare.py`) reads the per-cell
-  tables of the other folders and writes `data/celltype.json`. Run it after every
+  tables of the other folders and writes `data/celltype.json`. It needs
+  `celltype/basic-cells.csv` and `celltype/basic-classifier.csv`, which
+  `celltype/basic.py` writes from `sync.h5` and the Suite2p files (about one minute),
+  and stops without them. Run it after every
   script whose table it reads, the model included. It leaves out the rows of the
   model without a message when `encoding/cells-rois.csv` or
   `encoding/shared-rois.csv` is missing; the page then lists fewer comparisons.

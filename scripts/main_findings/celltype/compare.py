@@ -15,7 +15,8 @@ A measure is a number per cell body (an effect size, or 1 / 0 for "passes its te
 whose mean is a share). Measures of the mice themselves (behaviour) and those that exist per
 mouse only are compared per mouse.
 
-Analyses covered: properties of the calcium signal (from sync.h5); activity with movement and
+Analyses covered: properties of the calcium signal and of the cells without behaviour
+(celltype/basic.py); activity with movement and
 light (robust/); head-direction and place tuning, with equal numbers of events, and the
 similarity of maps within and across light (tuning/, robust/); wall tuning (walls/); junction
 passes: the coming turn, the turn taken, the arm and the dead end the mouse came from
@@ -42,7 +43,6 @@ import os
 import sys
 from pathlib import Path
 
-import h5py
 import numpy as np
 import pandas as pd
 
@@ -141,53 +141,40 @@ def cells(frame: pd.DataFrame) -> pd.DataFrame:
     return frame.merge(KEYS, on=["exp_id", "roi"], how="inner")
 
 
-# ---------------------------------------------------------------- the calcium signal itself
-basic = []
-for rec in RECS:
-    e = rec["exp_id"]
-    q = e.split("_")
-    k = KEYS.roi[KEYS.exp_id == e].to_numpy()
-    if k.size == 0:
-        continue
-    with h5py.File(
-        F / "sync" / f"sub-{q[-1]}" / f"ses-{q[0]}T{q[1]}{q[2]}{q[3]}" / "sync.h5"
-    ) as h:
-        t = h["frame_times"][:].astype(float)
-        good = ~h["bad_frames"][:].astype(bool)
-        fps = 1.0 / np.median(np.diff(t))
-        order = np.sort(k)
-        spikes = h["spikes"][order][:, good].astype(float)
-        raw, npil = h["F_raw"][order].astype(float), h["Fneu_raw"][order].astype(float)
-        tr_roi = h["transients/roi"][:].astype(int)
-        amp, decay = h["transients/amplitude"][:], h["transients/half_decay_s"][:]
-        minutes = t.size / fps / 60.0
-        one = pd.DataFrame(
-            dict(
-                exp_id=e,
-                roi=order,
-                rate_hz=spikes.mean(1) * fps,
-                events_per_min=h["transients_roi/count"][:][order] / minutes,
-                noise_sd=h["transients_roi/noise_sd"][:][order],
-                snr_event=h["roi_qc/snr_event"][:][order],
-                decay_tau_s=h["roi_qc/decay_tau_s"][:][order],
-                f_over_neuropil=raw.mean(1) / npil.mean(1),
-            )
-        )
-        tr = pd.DataFrame(dict(roi=tr_roi, amp=amp, decay=decay)).groupby("roi").median()
-        one["amplitude"] = one.roi.map(tr.amp)
-        one["half_decay_s"] = one.roi.map(tr.decay)
-        basic.append(one)
-basic = pd.concat(basic, ignore_index=True)
+# ---------------------------------------------------------------- the cells without behaviour
+basic = cells(pd.read_csv(OUT / "basic-cells.csv"))
 for col, name in (
     ("rate_hz", "Estimated spike rate (Hz)"),
     ("events_per_min", "Calcium events per minute"),
     ("amplitude", "Size of a calcium event (median, dF/F0)"),
-    ("half_decay_s", "Half-decay of a calcium event (median, s)"),
+    ("half_decay_all_s", "Half-decay of a calcium event (median, s)"),
     ("snr_event", "Event size over noise"),
     ("noise_sd", "Noise of the trace (dF/F0)"),
     ("f_over_neuropil", "Brightness of the cell over its surround"),
 ):
     put("Calcium signal", name, "", basic[["exp_id", "roi"]].assign(value=basic[col]))
+for col, name in (
+    ("rise_s", "Rise time of a calcium event (median, s)"),
+    ("width_s", "Width of a calcium event (median, s)"),
+    ("size_cv", "Spread of the event sizes over their mean"),
+    ("interval_cv", "Irregularity of the intervals between events"),
+    ("near_share", "Share of events within 2 s of the one before"),
+    ("fano", "Variance over mean of the event counts in 10 s"),
+    ("duty", "Share of the time inside a calcium event"),
+    ("top_share", "Share of the spike rate in the most active tenth of the seconds"),
+    ("ac_2s", "Spike rate against itself 2 s later (rank correlation)"),
+    ("ac_10s", "Spike rate against itself 10 s later (rank correlation)"),
+    ("drift", "Spike rate, last third of the recording minus first third, over the mean"),
+    ("coupling", "Spike rate against the mean of the other cell bodies (rank correlation)"),
+    ("on_size", "Change of the spike rate when the lights go on, over the mean"),
+    ("on_rose", "Share of the switches to light at which the rate rose"),
+    ("off_size", "Change of the spike rate when the lights go off, over the mean"),
+    ("off_rose", "Share of the switches to dark at which the rate rose"),
+    ("npix", "Pixels of the ROI"),
+    ("aspect_ratio", "Aspect ratio of the ROI"),
+    ("compact", "Compactness of the ROI"),
+):
+    put("Cell properties", name, "", basic[["exp_id", "roi"]].assign(value=basic[col]))
 
 # ---------------------------------------------------------------- activity with movement and light
 act = pd.read_csv(F / "robust" / "activity.csv", dtype={"animal": str})
@@ -376,6 +363,19 @@ if enc.exists():
             q.assign(value=q.ev_full_5),
         )
 
+pk = F / "encoding" / "peeks-rois.csv"
+if pk.exists():
+    pe = pd.read_csv(pk, dtype={"animal": str})
+    pe = pe[(pe.data == "real") & pe.p_peek.notna()]
+    for s in ("spikes", "events"):
+        x = pe[pe.signal == s]
+        put(
+            "Encoding model",
+            "Peeks add to the prediction",
+            s,
+            x.assign(value=x.p_peek < 0.05),
+            "share",
+        )
 sh = F / "encoding" / "shared-rois.csv"
 if sh.exists():
     so = pd.read_csv(sh, dtype={"animal": str})
@@ -469,6 +469,10 @@ summary = dict(
     smallest_q_mouse=clean(out.q_mouse.min()),
     smallest_q_cell=clean(out.q_cell.min()),
     signal_name=SIGNAL_NAME,
+    classifier=[
+        {k: clean(v) for k, v in r.items()}
+        for r in pd.read_csv(OUT / "basic-classifier.csv").to_dict("records")
+    ],
 )
 with open(F / "data" / "celltype.json", "w") as fh:
     json.dump(dict(rows=records, summary=summary), fh, allow_nan=False)
@@ -504,4 +508,4 @@ print(
         ]
     ].to_string(index=False)
 )
-print({k: v for k, v in summary.items() if k != "signal_name"})
+print({k: v for k, v in summary.items() if k not in ("signal_name", "classifier")})

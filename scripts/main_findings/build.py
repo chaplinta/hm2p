@@ -429,6 +429,20 @@ ct_place15 = ctr["Tuning", "Tuned to place with 15 events drawn", "events"]
 ct_move = ctr["Activity", "Moving against still", "spikes"]
 ct_light = ctr["Activity", "Lights on against off", "spikes"]
 ct_still = ctr["Behaviour", "Share of time still", ""]
+ct_cv = ctr["Cell properties", "Irregularity of the intervals between events", ""]
+ct_near = ctr["Cell properties", "Share of events within 2 s of the one before", ""]
+if min(ct_near["p_cell"], ct_near["p_mouse"]) < 0.05:
+    raise SystemExit(
+        "Summary of the cell types: events in quick succession now differ: revise it."
+    )
+CT_CLF = {r["properties"]: r for r in CTS["classifier"]}
+clf_all, clf_time, clf_size = (
+    CT_CLF["all properties"],
+    CT_CLF["timing and course of the activity"],
+    CT_CLF["size of the signal and the ROI"],
+)
+if not (clf_all["p"] < 0.05 and clf_size["p"] < 0.05 <= clf_time["p"]):
+    raise SystemExit("Cell types: the result of the held-out-mouse check has changed: revise it.")
 if CTS["q_mouse_below_05"] or CTS["q_cell_below_05"]:
     raise SystemExit("A cell-type difference remains after correction: revise the text.")
 if CTS["both_below_05"] != 1 or not (ct_bright["p_mouse"] < 0.05 and ct_bright["p_cell"] < 0.05):
@@ -495,6 +509,7 @@ ct_text = f"""<h3 style="margin-top:18px">Every analysis, compared between the t
 <p>The main measures of every analysis on this page and of the first looks listed in the README, {CTS["rows"]} in all, were each compared in two ways. They cover the calcium signal itself, activity with movement and light, tuning, walls, junction passes, turning, direction frames, wall maps around the head, what each variable adds to a model of the activity on held-out time, and the behaviour of the mice. Per mouse: one value per mouse under one fibre type, tested by permutation within fibre type. This is the primary test, because every cell of a mouse has the same type. Over cells: the difference of the means over cells, with the mice and then the cells resampled within each type. With {an("nonpenk")} Penk⁻CamKII+ mice the second test is the more lenient one.</p>
 <p>{CTS["mouse_below_05"]} measures differ at p &lt; 0.05 per mouse and {CTS["cell_below_05"]} over cells, where about {round(0.05 * CTS["rows"])} are expected by chance in each, and none remains after correction for the number of comparisons (smallest corrected p {n1(CTS["smallest_q_mouse"], 2)} per mouse and {n1(CTS["smallest_q_cell"], 2)} over cells). One difference is supported by both tests: Penk+ cell bodies are brighter against their surround ({n1(ct_bright["penk"], 2)} against {n1(ct_bright["nonpenk"], 2)} times), which is a property of the labelling and not of what the cells do. The larger effect of light in Penk⁻CamKII+ mice is found per mouse only; over cells it is {n1(ct_light["ratio_nonpenk"], 2)} against {n1(ct_light["ratio_penk"], 2)} times (p = {n1(ct_light["p_cell"], 2)}).</p>
 <p>Two leans are consistent across signals without being established. Place tuning is more frequent in Penk+ cell bodies in all {len(ct_place)} comparisons (calcium events: {pc(ct_place_ev["penk"])} against {pc(ct_place_ev["nonpenk"])}; with 15 events drawn from each cell: {pc(ct_place15["penk"], 1)} against {pc(ct_place15["nonpenk"], 1)}, p = {n1(ct_place15["p_cell"], 2)} over cells and {n1(ct_place15["p_mouse"], 2)} per mouse). Movement raises the spike rate more in Penk+ cell bodies ({n1(ct_move["ratio_penk"], 1)} against {n1(ct_move["ratio_nonpenk"], 1)} times, p = {n1(ct_move["p_cell"], 2)} over cells and {n1(ct_move["p_mouse"], 2)} per mouse). Head-direction tuning shows no lean. The Penk+ mice were also still for more of the recording ({pc(ct_still["penk"])} against {pc(ct_still["nonpenk"])} of the time), so these leans cannot be told apart from a difference in behaviour between the two groups of mice.</p>
+<p>Properties of the cells that need no behaviour were added on 31 December 2026: the timing and shape of the calcium events, how irregular they are in time, the course of the spike rate over seconds, how far a cell follows the other cells of its recording, its response at the switches of the lights, and the size and shape of the ROI. One of them leans: the intervals between events are more irregular in Penk+ cell bodies ({n1(ct_cv["penk"], 2)} against {n1(ct_cv["nonpenk"], 2)}, where 1 is what events at random times give; p = {n1(ct_cv["p_cell"], 3)} over cells and {n1(ct_cv["p_mouse"], 2)} per mouse). Taken together, these properties tell the cell type of a mouse that was left out of the fit: the area under the curve over mice is {n1(clf_all["auc"], 2)} (p = {n1(clf_all["p"], 3)} against cell types given to the mice at random). The size of the signal and the ROI do so on their own ({n1(clf_size["auc"], 2)}, p = {n1(clf_size["p"], 3)}); the timing and course of the activity do not ({n1(clf_time["auc"], 2)}, p = {n1(clf_time["p"], 2)}). The two groups of mice can therefore be told apart, mostly by how the cells are labelled and imaged and not by what they do.</p>
 <details><summary>Table of every comparison</summary><p class="cap">Counted cell bodies. A value in per cent is the share of cell bodies that pass the test of that measure at p &lt; 0.05. For activity, the value is the difference between the two conditions as a share of the mean activity of the cell (for dF/F0, in units of its standard deviation). The difference is Penk⁻CamKII+ minus Penk+. The p values are not corrected for the number of comparisons.</p>{ct_table}</details>"""
 type_table = html_table(
     ["Lights on against off", "ROIs", "Penk+", "Penk⁻CamKII+", "Cliff's delta", "p"],
@@ -616,6 +631,15 @@ CT_LEAN = [
         "",
     ),
 ]
+CT_LEAN.append(
+    (
+        "Irregularity of the intervals between calcium events (1 = at random times)",
+        ct_cv,
+        f"Needs no behaviour. Events in quick succession are as frequent in both ({pc(ct_near['penk'])} and {pc(ct_near['nonpenk'])} within 2 s of the one before), so the difference lies in long gaps.",
+        0,
+        "",
+    )
+)
 CT_NONE = [
     ("Estimated spike rate (Hz)", ctr["Calcium signal", "Estimated spike rate (Hz)", ""], ""),
     ("Calcium events per minute", ctr["Calcium signal", "Calcium events per minute", ""], ""),

@@ -53,7 +53,18 @@ fibre type; the primary test, because cell type is fixed per mouse) and over cel
 of the means, with the mice and then the cells of each cell type resampled;
 `cell_level.group_difference_test`). The page lists every comparison in its section on the cell
 types, with p values that are not corrected, and states how many remain after the
-Benjamini-Hochberg correction over all of them. The first section of the page has a short
+Benjamini-Hochberg correction over all of them.
+
+`celltype/basic.py` (31 December 2026) gives every cell body a set of properties that need no behaviour:
+timing and shape of the calcium events, how irregular they are in time, the course of the spike
+rate over seconds, how far a cell follows the other cell bodies of its recording, its response
+at the switches of the lights, and the size and shape of the ROI (helpers in
+`celltype_stats.py`, with unit tests). `celltype/compare.py` tests each of them like every
+other measure. The script also asks whether the properties together tell the cell type of a
+mouse left out of the fit (logistic regression, area under the curve over mice, tested by
+giving the mice other cell types at random). The size of a calcium event and the spike rate
+depend on the background correction of each ROI, so those two are not comparable between cells
+in absolute terms; the properties of timing do not have this limit. The first section of the page has a short
 table of the differences with the most support and of the main measures in which none was
 found; the build stops if a measure no longer belongs in the group the table puts it in. A new analysis should add its main measure
 there.
@@ -162,6 +173,11 @@ for the control regions alone.
     patterns they have most in common (fitted without the fold that is then predicted), and
     every cell is fitted again with K weights on those patterns. `shared_summary.py`
     summarises both.
+  - `peeks.py` (31 December 2026) asks whether cell bodies respond to peeks: bumps over the time from
+    the start of each peek are added to the full model and tested in the same way. Peeks add
+    to the prediction in about 10 % of cell bodies, and in 9 to 12 % of the cell bodies of
+    another mouse, so no response to peeks is shown; for this sparse regressor the check
+    itself is above 5 %.
   - `pilot.py` and `pilot_summary.py` are the first version, which also fitted control ROIs
     and set chance by one shift of the activity per ROI. `cells.py` takes the regressors and
     the ridge strength per recording from it (`pilot.py 7 all` first).
@@ -200,6 +216,7 @@ Medial Entorhinal Cortex." Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03
 | 2026-12-30 | tests over cells (hierarchical bootstrap) | pull requests 112 and 113 | junction outputs reproduced exactly |
 | 2026-12-31 | four signals, control group, first looks; tuning to turning speed; cell types on every analysis; model of each cell with its section on the page | pull requests 114 to 117, 121, 122 | unit tests of the helper modules; the page opened in a browser after each build |
 | 2026-12-31 | model of each cell again with the test over blocks of held-out time: `encoding/cells.py 8` (about 6 min), `cells_summary.py`, `shared.py 8` (about 3 min), `shared_summary.py`, `page_data.py`, `celltype/compare.py`, `build.py --from-results`, all run on the Mac | branch `fix/model-chance-test` | 0.5 to 5.8 % of the cells of another mouse pass; 26 unit tests of `encoding_stats.py`; page opened in a browser, no script errors |
+| 2026-12-31 | properties of the cell bodies that need no behaviour (`celltype/basic.py`), peeks in the model (`encoding/peeks.py 8`), then `celltype/compare.py` and `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 8 unit tests of `celltype_stats.py`; the seven earlier rows of the calcium signal reproduced exactly from the new table; page opened in a browser, no script errors |
 
 ## Changing the page
 
@@ -263,7 +280,8 @@ read from or written to S3. Run with `PYTHONPATH=src`, in this order:
    `encoding/pilot.py 7 all`, `encoding/pilot_summary.py all`, `encoding/cells.py 8`,
    `encoding/cells_summary.py`,
    `encoding/shared.py 8`, `encoding/shared_summary.py`, `encoding/page_data.py`
-6. `celltype/compare.py`, then `build.py --from-results`
+6. `encoding/peeks.py 8`, `celltype/basic.py`, `celltype/compare.py`, then
+   `build.py --from-results`
 
 The commands as they are typed, what each step reads that is easy to miss, and which results
 of an earlier run are reused are in section 7 of [the runbook](../runbook.md).
