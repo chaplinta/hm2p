@@ -122,9 +122,13 @@ FIBRE = {
 
 
 def design(
-    exp_id: str, variant: str
+    exp_id: str, variant: str, min_column: float = MIN_COLUMN
 ) -> tuple[sparse.csr_matrix | np.ndarray, dict, np.ndarray, np.ndarray]:
-    """Regressors of a recording: matrix (frames used, columns), columns per group, frames, fold."""
+    """Regressors of a recording: matrix (frames used, columns), columns per group, frames, fold.
+
+    A regressor that is non-zero in fewer than ``min_column`` frames is left out; with 0 every
+    recording gets the same columns.
+    """
     b = load_behaviour(exp_id)
     with h5py.File(sync_path(exp_id)) as h:
         hd = h["hd_deg"][:].astype(float)
@@ -173,7 +177,7 @@ def design(
     for name, m in blocks.items():
         if m is None:
             continue
-        m = m[:, (m != 0).sum(axis=0) >= MIN_COLUMN]
+        m = m[:, (m != 0).sum(axis=0) >= min_column]
         cols[name] = np.arange(start, start + m.shape[1])
         start += m.shape[1]
         kept.append(m)

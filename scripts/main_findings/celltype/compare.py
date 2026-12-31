@@ -376,6 +376,27 @@ if enc.exists():
             q.assign(value=q.ev_full_5),
         )
 
+sh = F / "encoding" / "shared-rois.csv"
+if sh.exists():
+    so = pd.read_csv(sh, dtype={"animal": str})
+    so = so[(so.data == "real") & so.gain_both.notna()]
+    for s in ("spikes", "events"):
+        x = so[so.signal == s]
+        put(
+            "Encoding model",
+            "Other cells add to the prediction from behaviour",
+            s,
+            x.assign(value=x.p_peer_unique < 0.05)[x.p_peer_unique.notna()],
+            "share",
+        )
+        q = x[x.ev_both_5.notna()]
+        put(
+            "Encoding model",
+            "Variance over 5 s accounted for by behaviour and other cells",
+            s,
+            q.assign(value=q.ev_both_5),
+        )
+
 # ---------------------------------------------------------------- squares of the same kind (per mouse)
 for s in ("spikes", "events"):
     pm = pd.read_csv(F / "neighbours" / f"per_mouse_{s}.csv", dtype={"animal": str})

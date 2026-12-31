@@ -259,3 +259,41 @@ def test_explained_variance():
     assert (coarse > fine).all() and (coarse > 0.8).all()  # averaging removes the counting noise
     assert np.isnan(es.explained_variance(np.ones((20, 1)), np.ones((20, 1)), 5)).all()
     assert np.isnan(es.explained_variance(y[:3], rate[:3], 5)).all()  # shorter than one bin
+
+
+# ---------------------------------------------------------------- other cells, shared shapes
+
+
+def test_peer_regressors_scale_and_order():
+    rng = np.random.default_rng(15)
+    a = rng.gamma(0.5, 2.0, size=(500, 4))
+    a[:, 2] = 0.0  # a silent ROI
+    a[:, 3] = 1.7  # a constant one
+    p = es.peer_regressors(a, 0.3)
+    np.testing.assert_allclose(p[:, :2].mean(axis=0), 0.0, atol=1e-12)
+    np.testing.assert_allclose(p[:, :2].std(axis=0), 0.3)
+    assert not p[:, 2].any() and not p[:, 3].any() and np.isfinite(p).all()
+    order = np.argsort(a[:, 0])
+    assert (np.diff(p[order, 0]) >= -1e-12).all()  # more activity, larger regressor
+    # a burst is compressed: ten times the activity is far less than ten times the regressor
+    lo, hi = np.percentile(a[:, 0], [50, 99])
+    assert (p[:, 0].max() - p[:, 0].min()) < 0.3 * 12 and hi > 5 * lo
+
+
+def test_shared_shapes_recover_a_low_rank_structure():
+    rng = np.random.default_rng(16)
+    shapes = np.linalg.qr(rng.normal(size=(30, 2)))[0]  # two patterns over 30 features
+    weights = rng.normal(size=(2, 50)) * np.array([[5.0], [1.0]])
+    coef = shapes @ weights + 0.01 * rng.normal(size=(30, 50))
+    u, s = es.shared_shapes(coef, 2)
+    assert u.shape == (30, 2) and s.size == 30
+    np.testing.assert_allclose(u.T @ u, np.eye(2), atol=1e-10)
+    np.testing.assert_allclose(u @ (u.T @ shapes), shapes, atol=0.02)  # same subspace
+    assert abs(u[:, 0] @ shapes[:, 0]) > 0.99 and s[0] > 3 * s[1] > 30 * s[2]
+
+
+def test_shared_shapes_skip_cells_without_a_fit_and_small_inputs():
+    coef = np.array([[1.0, np.nan, 2.0], [0.0, 1.0, 0.0]])
+    u, s = es.shared_shapes(coef, 5)
+    assert u.shape == (2, 2) and s.size == 2
+    np.testing.assert_allclose(np.abs(u[:, 0]), [1.0, 0.0], atol=1e-12)

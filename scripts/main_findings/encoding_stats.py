@@ -269,3 +269,38 @@ def explained_variance(y: np.ndarray, mu: np.ndarray, bin_frames: int) -> np.nda
     total = ((yb - yb.mean(axis=0)) ** 2).sum(axis=0)
     with np.errstate(invalid="ignore", divide="ignore"):
         return np.where(total > 0, 1.0 - ((yb - mb) ** 2).sum(axis=0) / total, np.nan)
+
+
+def peer_regressors(activity: np.ndarray, scale: float = 0.3) -> np.ndarray:
+    """Activity of every ROI as a regressor for the activity of the others.
+
+    Each column of ``activity`` (frames, rois) becomes ``log(1 + activity / its mean)``, centred
+    and scaled to a standard deviation of ``scale``, which is about that of the bumps of the
+    behavioural regressors, so that one ridge strength suits both. The logarithm keeps a burst
+    from dominating. A column without activity or without variation is all zero.
+    """
+    a = np.asarray(activity, dtype=float)
+    mean = a.mean(axis=0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        v = np.log1p(a / np.where(mean > 0, mean, np.nan))
+    v = v - v.mean(axis=0)
+    sd = v.std(axis=0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out = v * (scale / sd)
+    out[:, ~(np.isfinite(sd) & (sd > 0))] = 0.0
+    return out
+
+
+def shared_shapes(coef: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
+    """The ``n`` coefficient patterns that the cells share most.
+
+    ``coef`` is (features, cells), one column of model coefficients per cell. Returns the first
+    ``n`` left singular vectors (features, n), orthonormal and ordered by how much of the
+    coefficients of all cells they account for, and all singular values. The matrix is not
+    centred, so the first pattern is close to the mean coefficients of the cells. Columns that
+    are not finite are left out. With fewer cells or features than ``n`` fewer are returned.
+    """
+    c = np.asarray(coef, dtype=float)
+    c = c[:, np.isfinite(c).all(axis=0)]
+    u, s, _ = np.linalg.svd(c, full_matrices=False)
+    return u[:, :n], s
