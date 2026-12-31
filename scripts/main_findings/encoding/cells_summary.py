@@ -1,11 +1,13 @@
-"""Summary of encoding/rolls.py: the encoding model of every cell body against rolls of its own
-activity, how much of the activity it accounts for, and the light test.
+"""Summary of encoding/cells.py: the encoding model of every cell body, how much of the activity
+it accounts for, and the light test.
 
-A cell passes a test at p < 0.05 of its own roll distribution. Shares of cells are given with
-the bootstrap of cell_level.py (mice, then cells within each mouse) against 5 %.
+A cell passes a test at p < 0.05 of the signed-rank test over its blocks of held-out time.
+Shares of cells are given with the bootstrap of cell_level.py (mice, then cells within each
+mouse) against 5 %.
 
-check       the shares at p < 0.05 in activity moved by whole light periods before the fit:
-            5 % expected for ``beh`` and for every group but the lights
+check       the shares at p < 0.05 when the model of a recording is fitted to the activity of
+            another mouse: 5 % or fewer expected for ``beh`` and for every group but the
+            lights, which the two mice share
 passes      share of cells in which all regressors together, the behaviour beyond the lights,
             and each group coming last improve the held-out prediction
 explained   share of the deviance and of the variance of held-out activity that the model
@@ -16,7 +18,7 @@ light       each group within the frames with the lights on and within those wit
 cell types  Penk-negative CamKII+ against Penk+ on the above, per mouse and fibre (permutation
             within fibre, mouse_level.py) and over cells (cell_level.group_difference_test)
 
-Writes results/main-findings/encoding/rolls-summary.csv and rolls-celltype.csv; prints tables.
+Writes results/main-findings/encoding/cells-summary.csv and cells-celltype.csv; prints tables.
 """
 
 from __future__ import annotations
@@ -52,7 +54,7 @@ MIN_UNIT, N_BOOT = 5, 2000
 rows: list[dict] = []
 ct: list[dict] = []
 
-d = pd.read_csv(OUT / "rolls-rois.csv", dtype={"animal": str})
+d = pd.read_csv(OUT / "cells-rois.csv", dtype={"animal": str})
 d["unit"] = d.animal + "-" + d.fibre
 
 
@@ -121,12 +123,14 @@ def txt(r: dict) -> str:
 
 for signal in ("spikes", "events"):
     real = d[(d.signal == signal) & (d.data == "real")]
-    moved = d[(d.signal == signal) & (d.data == "shifted")]
+    moved = d[(d.signal == signal) & (d.data == "other")]
     print(
         f"\n==================== {signal}: {len(real)} cell bodies of {real.animal.nunique()} mice"
     )
     # ---- check of the test
-    print("check, activity moved by whole light periods: share at p < 0.05 (5 % expected)")
+    print(
+        f"check, activity of another mouse ({len(moved)} cells): share at p < 0.05 (5 % or fewer expected)"
+    )
     out = []
     for v in ("beh", *TESTED):
         r = share(moved, f"p_{v}", signal, f"check_{v}")
@@ -134,12 +138,14 @@ for signal in ("spikes", "events"):
             f"{LABEL[v]} {100 * r['est']:.1f} % ({100 * r['lo']:.0f} to {100 * r['hi']:.0f})"
         )
     print("  " + "; ".join(out))
+    for v in ("light", "full"):
+        share(moved, f"p_{v}", signal, f"check_{v}")
     print(
-        f"  kept on purpose: lights {100 * (moved.p_light < 0.05).mean():.0f} %, "
+        f"  the two mice share the light schedule: lights {100 * (moved.p_light < 0.05).mean():.0f} %, "
         f"all together {100 * (moved.p_full < 0.05).mean():.0f} %"
     )
     # ---- what passes
-    print("cells in which the held-out prediction improves, p < 0.05 against their own rolls")
+    print("cells in which the held-out prediction improves, p < 0.05 over blocks of held-out time")
     for v in ("full", "beh", *ORDER):
         col = "gain_full" if v == "full" else "gain_beh" if v == "beh" else f"unique_{v}"
         r = share(real, f"p_{v}", signal, f"pass_{v}", median_bits=float(real[col].median()))
@@ -238,9 +244,9 @@ for signal in ("spikes", "events"):
             celltype(real, f"p_inter_{v}", signal, f"inter_{v}", True)
         print(line)
 
-pd.DataFrame(rows).to_csv(OUT / "rolls-summary.csv", index=False)
+pd.DataFrame(rows).to_csv(OUT / "cells-summary.csv", index=False)
 c = pd.DataFrame(ct)
-c.to_csv(OUT / "rolls-celltype.csv", index=False)
+c.to_csv(OUT / "cells-celltype.csv", index=False)
 print(
     "\n==================== cell types (Penk+ | Penk-negative CamKII+); rows with p < 0.1 in either test"
 )

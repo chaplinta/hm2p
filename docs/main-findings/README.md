@@ -1,12 +1,15 @@
 # Main findings report
 
 [main-findings.html](main-findings.html) is an interactive page on the main findings of the
-project as of 28 December 2026, with the tests over cells added on 30 December. It is one
-self-contained file: open it in a browser.
+project as of 28 December 2026, with the tests over cells added on 30 December and the
+comparison of the cell types on every analysis and the model of each cell added on
+31 December ("Record of the results" below). It is one self-contained file: open it in a
+browser.
 
-It starts with an executive summary (title, abstract, key findings with how firm each one is)
-and has sections on the injection sites, behaviour in the maze, movement syllables, activity
-with movement and light, tuning to head direction and place, walls and junctions, Penk+ against
+It starts with an executive summary (title, abstract, key findings with how firm each one is,
+and a summary table of the differences between the two cell types) and has sections on the
+injection sites, behaviour in the maze, movement syllables, activity with movement and light,
+tuning to head direction and place, walls and junctions, a model of each cell, Penk+ against
 Penk⁻CamKII+ neurons, slice recordings and cell shape. The last section lists limits and
 methods. The abstract is a summary of this page, not of a paper.
 
@@ -133,15 +136,25 @@ for the control regions alone.
   without one group of regressors are compared on blocks of time left out of the fit, after
   Hardcastle et al. 2017, so that a variable is credited only with what the others cannot
   explain.
-  - `rolls.py` is the analysis in use. Chance is set for each cell from its own activity: the
-    activity of each held-out fold is rolled against the behaviour 1,000 times
-    (`encoding_stats.roll_pvalues`). It also gives the share of the deviance and of the
-    variance of held-out activity that the model accounts for, and the light test: each group
-    within the frames with the lights on and within those with them off, and whether a
-    separate curve for the lit frames improves the prediction. The same procedure on activity
-    moved by whole light periods before the fit checks the test; it passes 7 to 13 % of cells
-    where 5 % is expected, so shares of cells are to be read against about 10 %.
-    `rolls_summary.py` summarises it and compares the two cell types.
+  - `cells.py` is the analysis in use. Each cell is tested on its own held-out time: the gain
+    of one model over another in log-likelihood is summed within each block of two light
+    cycles, about fifteen per recording, and tested across the blocks with a one-sided
+    Wilcoxon signed-rank test (`encoding_stats.block_gains`, `signed_rank_p`), as in
+    Hardcastle et al. 2017. It also gives the share of the deviance and of the variance of
+    held-out activity that the model accounts for, and the light test: each group within the
+    frames with the lights on and within those with them off, and whether a separate curve
+    for the lit frames improves the prediction. As a check the model of every recording is
+    also fitted to the cell bodies of another mouse, frame for frame; 0.5 to 5.8 % of those
+    cells pass for the behaviour and its parts, where 5 % or fewer are expected.
+    `cells_summary.py` summarises it and compares the two cell types.
+  - A first version of the test shifted the activity of each held-out fold against the
+    behaviour 1,000 times. With the behaviour of another mouse it passed about 10 % of the
+    cells, with p values piled up at both ends: activity and prediction both vary more with
+    the lights on and early in a session, and a shift breaks that. Removing the rhythm of
+    the lights or slow drift from the prediction, folds made of unbroken stretches and
+    shifts of less than a minute did not change this (tried on eight recordings on
+    2026-12-31), so the test was replaced. The shares of cells on the page before the
+    replacement were too high (all regressors 88 %, now 67 %; heading 27 %, now 12 %).
   - `shared.py` adds two things. The activity of the other cell bodies of the recording (those
     at least 30 pixels away) as a predictor, alone and with the behaviour, which gives how
     much of a cell's activity is shared with other cells and not explained by the behaviour.
@@ -150,7 +163,7 @@ for the control regions alone.
     every cell is fitted again with K weights on those patterns. `shared_summary.py`
     summarises both.
   - `pilot.py` and `pilot_summary.py` are the first version, which also fitted control ROIs
-    and set chance by one shift of the activity per ROI. `rolls.py` takes the regressors and
+    and set chance by one shift of the activity per ROI. `cells.py` takes the regressors and
     the ridge strength per recording from it (`pilot.py 7 all` first).
   Helpers in `encoding_stats.py`, with unit tests; the basis functions are those of
   `hm2p.analysis.encoding`.
@@ -178,6 +191,15 @@ cortex." Neuron 110(3):532-543.e9. doi:10.1016/j.neuron.2021.10.031
 
 Hardcastle et al. 2017. "A Multiplexed, Heterogeneous, and Adaptive Code for Navigation in
 Medial Entorhinal Cortex." Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03.025
+
+## Record of the results
+
+| Date | What was computed | Code | Checks |
+| --- | --- | --- | --- |
+| 2026-12-28 | all sections of the page from the re-run of stages 3 to 6 | `scripts/main_findings/` at that date | listed in the pull requests of that date |
+| 2026-12-30 | tests over cells (hierarchical bootstrap) | pull requests 112 and 113 | junction outputs reproduced exactly |
+| 2026-12-31 | four signals, control group, first looks; tuning to turning speed; cell types on every analysis; model of each cell with its section on the page | pull requests 114 to 117, 121, 122 | unit tests of the helper modules; the page opened in a browser after each build |
+| 2026-12-31 | model of each cell again with the test over blocks of held-out time: `encoding/cells.py 8` (about 6 min), `cells_summary.py`, `shared.py 8` (about 3 min), `shared_summary.py`, `page_data.py`, `celltype/compare.py`, `build.py --from-results`, all run on the Mac | branch `fix/model-chance-test` | 0.5 to 5.8 % of the cells of another mouse pass; 26 unit tests of `encoding_stats.py`; page opened in a browser, no script errors |
 
 ## Changing the page
 
@@ -229,16 +251,22 @@ read from or written to S3. Run with `PYTHONPATH=src`, in this order:
 1. `build_sync.py`, `behaviour/compute.py`, `syll/compute.py`, `prep_static.py`
 2. `deconv/compute.py`, then `states/activity_by_state.py`, `states/light_switch.py`,
    `tuning/cells.py`, `tuning/controls.py`, `tuning/light_dark_events.py`, `walls/compute.py`,
-   `passes/compute.py`, `robust/compute.py`
+   `passes/compute.py` (once as it is and once each with `HM2P_SIGNAL=dff`,
+   `HM2P_SIGNAL=deconv` and `HM2P_SIGNAL=events`), `robust/compute.py`,
+   `robust/raw_light_step.py`
 3. `states/summarise.py`, `tuning/groups.py`, `tuning/ld_summary.py`, `walls/summarise.py`,
    `passes/summary.py`, `robust/summarise.py`
 4. `extra.py`
 5. the first looks whose per-cell tables the cell-type comparison reads: `neighbours/compute.py`,
    `neighbours/summarise.py`, `neighbours/brain_movement.py`, `frames/compute.py`,
    `frames/cross_half.py`, `egocentric/compute.py`, `turning/compute.py`, `turning/summarise.py`,
-   `encoding/pilot.py 7 all`, `encoding/rolls.py 8`, `encoding/rolls_summary.py`,
+   `encoding/pilot.py 7 all`, `encoding/pilot_summary.py all`, `encoding/cells.py 8`,
+   `encoding/cells_summary.py`,
    `encoding/shared.py 8`, `encoding/shared_summary.py`, `encoding/page_data.py`
 6. `celltype/compare.py`, then `build.py --from-results`
+
+The commands as they are typed, what each step reads that is easy to miss, and which results
+of an earlier run are reused are in section 7 of [the runbook](../runbook.md).
 
 `states/light_switch.py` also writes one row per region to `states/light-move-cells.csv`, and
 `passes/compute.py` one row per cell, event and time window to `passes/cell-windows.csv`. The

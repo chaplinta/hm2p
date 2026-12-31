@@ -89,7 +89,7 @@ is under `kinematics/`.
 | `syllables.npz` | keypoint-MoSeq fit of 2026-12-27/28: kappa 1e5, 10 components, 200 + 50 iterations, confidence 0.7 | `kinematics/kpms_summary.json` on S3 |
 | `sync/`, `analysis/` | stages 5 and 6 of 2026-12-27 (tag `20261227-stage56`); stage 5 again on 2026-12-28 (tag `20261228-stage5b`) once the syllables were there | same section |
 | QC pages | collected and built 2026-12-28 | same section |
-| Main findings | results of 2026-12-28; tests over cells added 2026-12-30 | [main-findings/README.md](main-findings/README.md) |
+| Main findings | results of 2026-12-28; tests over cells added 2026-12-30; tuning to turning speed, the comparison of the cell types on every analysis and the model of each cell added 2026-12-31 | [main-findings/README.md](main-findings/README.md), "Record of the results" |
 
 ## 3. Before running anything
 
@@ -660,7 +660,7 @@ or under `HM2P_ROOT` if that is set.
 | `results/rerun-2026-12-26/analysis/sub-*/ses-*/analysis.h5` | stage 6 | `tuning/` |
 | `results/rerun-2026-12-26/syllables/sub-*/ses-*/syllables.npz` | stage 3b, the fit of December | `syll/compute.py` |
 | `data/s3/hm2p-derivatives/movement/sub-*/ses-*/timestamps.h5` | stage 0 | `build_sync.py` |
-| `results/stage1/full-2026-12-18/sub-*/ses-*/suite2p/plane0/` | `ops.npy`, `stat.npy`, `F.npy` | `neighbours/brain_movement.py` |
+| `results/stage1/full-2026-12-18/sub-*/ses-*/suite2p/plane0/` | `ops.npy`, `stat.npy`, `F.npy` | `neighbours/brain_movement.py`, `turning/compute.py` with `HM2P_TURN_RESID=1`, `encoding/shared.py` |
 | `results/anatomy/`, `results/patching_review/`, `~/.brainglobe/allen_mouse_25um_v1.2` | injection sites, slice recordings, atlas | `prep_static.py` |
 
 `results/rerun-2026-12-26/kinematics/*/*/syllables.npz` are the syllables of the
@@ -681,16 +681,55 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   neighbours by plain name.
 - Create `results/main-findings/` and its folders `behaviour`, `data`, `states`,
   `tuning`, `walls` and `passes` first. Most scripts do not create their output
-  folder.
-- Two things are missing from the order in the README:
-  - `robust/raw_light_step.py` must run before `robust/summarise.py`;
-  - `passes/compute.py` must also run with `HM2P_SIGNAL=dff`, `HM2P_SIGNAL=deconv`
-    and `HM2P_SIGNAL=events` before `robust/summarise.py`
-    (`HM2P_SIGNAL=onsets` is needed only for `passes/past_summary.py`).
+  folder. The scripts of `turning/`, `encoding/` and `celltype/` create theirs;
+  `celltype/compare.py` and `encoding/page_data.py` also write into `data/`.
+- `robust/summarise.py` reads two things that are easy to leave out (read from the
+  script; both are in the order of the README since 2026-12-31):
+  - `robust/raw-step.csv`, made by `robust/raw_light_step.py`;
+  - `passes/cells-dff.csv`, `cells-deconv.csv` and `cells-events.csv`, made by
+    `passes/compute.py` with `HM2P_SIGNAL=dff`, `HM2P_SIGNAL=deconv` and
+    `HM2P_SIGNAL=events` (`HM2P_SIGNAL=onsets` is needed only for
+    `passes/past_summary.py`).
 - **Results of an earlier run are reused.** `build_sync.py` skips a `sync.h5` that
-  exists, and `egocentric/compute.py` skips finished parts. After a stage has been
-  run again, remove `results/main-findings/sync/` and the `parts/` folders (to the
-  Trash) before computing.
+  exists, and `egocentric/compute.py` skips finished parts. The scripts of the model
+  of each cell read finished jobs back: `encoding/pilot.py` from `encoding/parts/`,
+  `encoding/cells.py` from `encoding/cells-parts/`, `encoding/shared.py` from
+  `encoding/shared-parts/`. After a stage has been run again, or after a change to
+  the code of the model, remove `results/main-findings/sync/` and the `parts/`
+  folders (to the Trash) before computing.
+- **The model of each cell** (`encoding/`, added 2026-12-31) runs in this order, as
+  run on the Mac on that day; the first argument is the number of worker processes:
+
+  ```bash
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/encoding/pilot.py 7 all
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/encoding/pilot_summary.py all
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/encoding/cells.py 8
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/encoding/cells_summary.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/encoding/shared.py 8
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/encoding/shared_summary.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/encoding/page_data.py
+  ```
+
+  - Time on the Mac on 2026-12-31, read from the seconds each job reports: `pilot.py 7 all`
+    about 26 min, `cells.py 8` about 6 min, `shared.py 8` about 3 min.
+  - `pilot.py` without `all` runs four recordings and names its tables `pilot-…`;
+    the page needs the tables named `all-…`.
+  - `cells.py` and `shared.py` take the ridge strength of each recording and signal
+    from `encoding/all-recordings.csv`, which `pilot.py 7 all` writes. Without that
+    file they use fixed values (0.001 for the spike rate, 0.01 for calcium events)
+    and print no warning.
+  - `shared.py` reads `stat.npy` and `F.npy` of the Suite2p run (table above) and
+    stops for a recording whose `F.npy` is not the `F_raw` of its `sync.h5`.
+  - `cells.py` and `shared.py` also fit each recording to the cell bodies of another
+    mouse (the next recording in `experiments.csv` of a different animal) as a check
+    of the test; those rows have `data` = `other`.
+  - `page_data.py` writes `data/encoding.json`; it needs `all-summary.csv`,
+    `cells-summary.csv`, `shared-summary.csv` and the per-cell tables beside them.
+- **The comparison of the cell types** (`celltype/compare.py`) reads the per-cell
+  tables of the other folders and writes `data/celltype.json`. Run it after every
+  script whose table it reads, the model included. It leaves out the rows of the
+  model without a message when `encoding/cells-rois.csv` or
+  `encoding/shared-rois.csv` is missing; the page then lists fewer comparisons.
 - Sessions: `exclude == 1` in `metadata/experiments.csv` removes 3 of the 26
   recordings from the results. `primary_exp` does not filter anything.
 - ROIs: cell bodies and dendrites are the ROIs with `roi_keep`
@@ -705,6 +744,9 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/build.py --from-
 
 - Without `--from-results` the page is built again from the data blocks inside the
   existing page: text, style and charts change, results do not.
+- With `--from-results` the build reads every file listed in `FILES` of `build.py`
+  from `results/main-findings/` and stops if one is missing; since 2026-12-31 these
+  include `data/celltype.json` and `data/encoding.json`.
 - The build stops (`SystemExit`) when a sentence of the page no longer agrees with
   the numbers. Change the sentence in `build.py`, not the test.
 - Nothing compares the numbers of a rebuilt page with the committed page.

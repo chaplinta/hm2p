@@ -1,25 +1,30 @@
-"""The encoding model of every cell body against rolls of its own activity, how much of the
-activity it accounts for, and the light test.
+"""The encoding model of every cell body: which variables improve the prediction on held-out
+time, how much of the activity the model accounts for, and the light test.
 
 The strict design of encoding/pilot.py and the ridge strength that run chose per recording and
-signal. Counted cell bodies only: chance is set for each cell from its own activity, and no
+signal. Counted cell bodies only: every cell is tested on its own held-out activity, and no
 other group of ROIs serves as a reference.
 
-Chance. A model is fitted without one fold and predicts that fold; the gain of model a over
-model b on the held-out frames is tested by rolling the activity of each fold against the
-behaviour ``N_ROLL`` times (``encoding_stats.roll_pvalues``). This gives each cell its own null
-distribution and a p value for
+Test. A model is fitted without one fold and predicts that fold. The gain of model a over
+model b in held-out log-likelihood is summed within each block of two light cycles (about
+fifteen per recording) and tested per cell with a one-sided Wilcoxon signed-rank test across
+the blocks (``encoding_stats.block_gains``, ``signed_rank_p``), as in the nested-model
+comparison of Hardcastle et al. 2017 (reference in ``encoding_stats.py``):
 
   full          all groups of regressors against drift alone
   beh           all groups against drift and the lights: what the behaviour adds to the lights
   unique_<v>    the full model against the full model without group v
 
-As a check of the test, the whole procedure is repeated on activity moved against the behaviour
-before the fit (``data`` = "shifted"), by a whole number of light periods near half the
-recording. A shift by any other amount would leave the activity, which follows the lights, in a
-fixed phase to them, and the lights would still predict it. With whole periods the lights keep
-their relation to the activity and everything else loses it: 5 % of the cells should reach
-p < 0.05 for ``beh`` and for every group but the lights.
+A first version tested the alignment of the activity with the prediction against circular
+shifts of the activity. On activity paired with the behaviour of another mouse it passed about
+10 % of the cells at p < 0.05, because activity and prediction both vary more with the lights
+on and early in a session and a shift breaks that; the test over blocks does not assume an
+even spread over the recording.
+
+Check of the test (``data`` = "other"). The model of a recording is fitted to the activity of
+the cell bodies of another mouse, frame for frame. The two mice share only the schedule of
+the lights, so ``beh`` and every group but the lights should pass in 5 % of the cells or
+fewer; the lights, and with them ``full``, should still pass.
 
 How much is accounted for, on held-out frames, for the full model and for drift alone:
   dev_*     share of the Poisson deviance of a constant rate that the model removes
@@ -37,10 +42,10 @@ Light test.
            value. Zero when the curve is the same in both conditions.
 Mice are more active with the lights on, so a test in the light has more events to work with.
 
-Outputs in results/main-findings/encoding: ``rolls-rois.csv`` (one row per cell body, signal and
-data) and ``rolls-recordings.csv``; each job is saved under ``rolls-parts/``. Local, read-only.
+Outputs in results/main-findings/encoding: ``cells-rois.csv`` (one row per cell body, signal and
+data) and ``cells-recordings.csv``; each job is saved under ``cells-parts/``. Local, read-only.
 
-Usage: PYTHONPATH=src python scripts/main_findings/encoding/rolls.py [workers] [exp_id ...]
+Usage: PYTHONPATH=src python scripts/main_findings/encoding/cells.py [workers] [exp_id ...]
 """
 
 from __future__ import annotations
@@ -48,7 +53,6 @@ from __future__ import annotations
 import csv
 import sys
 import time
-import zlib
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -72,11 +76,13 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from encoding_stats import (  # noqa: E402
     bits_per_unit,
+    block_gains,
     cv_predict,
     explained_variance,
+    light_blocks,
     poisson_deviance,
     poisson_loglik,
-    roll_pvalues,
+    signed_rank_p,
 )
 from roi_groups import read_groups  # noqa: E402
 from scipy import sparse  # noqa: E402
@@ -85,9 +91,8 @@ from signals import load_signals  # noqa: E402
 ALL = VARIABLES["strict"]
 TESTED = tuple(v for v in ALL if v != "light")
 DEFAULT_ALPHA = {"spikes": 1e-3, "events": 1e-2}
-N_ROLL, MIN_ROLL_S = 1000, 30.0
 BINS_S = (0.0, 1.0, 5.0, 30.0)  # 0: single frames
-PARTS = OUT / "rolls-parts"
+PARTS = OUT / "cells-parts"
 
 
 def chosen_alpha() -> dict:
@@ -100,8 +105,8 @@ def chosen_alpha() -> dict:
     return {(e, s): float(a) for e, s, a in zip(r.exp_id, r.signal, r.alpha, strict=True)}
 
 
-def gains(x, y, fold, cols, variables, alpha, min_roll, rng, tag="") -> tuple[dict, np.ndarray]:
-    """Held-out gain of the full model and of each group when it comes last, with roll p values.
+def gains(x, y, fold, block, cols, variables, alpha, tag="") -> tuple[dict, np.ndarray]:
+    """Held-out gain of the full model and of each group when it comes last, with p values.
 
     Returns the values per ROI (keys end in ``tag``) and the held-out log rate of the full model.
     """
@@ -110,63 +115,58 @@ def gains(x, y, fold, cols, variables, alpha, min_roll, rng, tag="") -> tuple[di
     eta_full, fits = cv_predict(x[:, full], y, fold, alpha)
     eta_null, _ = cv_predict(x[:, null], y, fold, alpha)
     ll_full = poisson_loglik(y, eta_full)
-    p, z = roll_pvalues(y, eta_full - eta_null, fold, N_ROLL, min_roll, rng)
     out = {
         f"activity{tag}": activity,
         f"gain_full{tag}": bits_per_unit(ll_full, poisson_loglik(y, eta_null), activity),
-        f"p_full{tag}": p,
-        f"z_full{tag}": z,
+        f"p_full{tag}": signed_rank_p(block_gains(y, eta_full, eta_null, block)),
     }
     if "light" in variables:
         eta, _ = cv_predict(x[:, columns(cols, ["light"])], y, fold, alpha)
         out[f"gain_beh{tag}"] = bits_per_unit(ll_full, poisson_loglik(y, eta), activity)
-        out[f"p_beh{tag}"], out[f"z_beh{tag}"] = roll_pvalues(
-            y, eta_full - eta, fold, N_ROLL, min_roll, rng
-        )
+        out[f"p_beh{tag}"] = signed_rank_p(block_gains(y, eta_full, eta, block))
     for v in variables:
         keep = columns(cols, [u for u in variables if u != v])
         eta, _ = cv_predict(x[:, keep], y, fold, alpha, start=sub_start(fits, full, keep))
-        p, z = roll_pvalues(y, eta_full - eta, fold, N_ROLL, min_roll, rng)
         out[f"unique_{v}{tag}"] = bits_per_unit(ll_full, poisson_loglik(y, eta), activity)
-        out[f"p_{v}{tag}"], out[f"z_{v}{tag}"] = p, z
+        out[f"p_{v}{tag}"] = signed_rank_p(block_gains(y, eta_full, eta, block))
     out["_eta_null"], out["_fits"] = eta_null, fits
     return out, eta_full
 
 
-def part_path(job: tuple[str, str], ext: str) -> Path:
+def soma_activity(exp_id: str, signal: str) -> tuple[np.ndarray, np.ndarray]:
+    """ROI numbers and activity (rois, frames) of the cell bodies of a recording."""
+    with h5py.File(sync_path(exp_id)) as h:
+        rois = np.flatnonzero(read_groups(h) == "soma")
+        return rois, np.maximum(np.nan_to_num(load_signals(h, ROOT, exp_id, rois)[signal]), 0.0)
+
+
+def part_path(job: tuple[str, str, str], ext: str) -> Path:
     return PARTS / f"{job[0]}-{job[1]}.{ext}"
 
 
-def one(job: tuple[str, str], alphas: dict) -> tuple[pd.DataFrame, dict]:
-    exp_id, signal = job
+def one(job: tuple[str, str, str], alphas: dict) -> tuple[pd.DataFrame, dict]:
+    exp_id, signal, other = job
     t0 = time.time()
-    rng = np.random.default_rng(zlib.crc32(f"{exp_id}-{signal}".encode()))
     alpha = alphas.get((exp_id, signal), DEFAULT_ALPHA[signal])
     x, cols, idx, fold = design(exp_id, "strict")
     x = sparse.csr_matrix(x)
     lit = np.asarray(x[:, cols["light"]].todense()).ravel() > 0
     with h5py.File(sync_path(exp_id)) as h:
-        kind = read_groups(h)
-        rois = np.flatnonzero(kind == "soma")
         fps = float(1.0 / np.median(np.diff(h["frame_times"][:])))
-        switches = np.flatnonzero(np.diff(h["light_on"][:].astype(np.int8)) != 0)
-        y_all = np.maximum(np.nan_to_num(load_signals(h, ROOT, exp_id, rois)[signal]), 0.0)
+        block = light_blocks(h["light_on"][:])[idx]
+    rois, y_all = soma_activity(exp_id, signal)
     y = y_all[:, idx].T
-    period = 2.0 * float(np.median(np.diff(switches)))  # frames in one cycle of on and off
-    moved = int(round(period * round(y_all.shape[1] / period / 2.0)))
-    min_roll = int(round(MIN_ROLL_S * fps))
     animal = exp_id.split("_")[-1]
     base = dict(
         exp_id=exp_id,
         animal=animal,
         celltype=AN[animal],
         fibre=FIBRE[exp_id],
-        roi=rois,
         signal=signal,
         alpha=alpha,
     )
     # ---- all frames
-    row, eta_full = gains(x, y, fold, cols, ALL, alpha, min_roll, rng)
+    row, eta_full = gains(x, y, fold, block, cols, ALL, alpha)
     eta_null, fits = row.pop("_eta_null"), row.pop("_fits")
     eta_mean, _ = cv_predict(np.zeros((x.shape[0], 0)), y, fold, alpha)
     d_mean = poisson_deviance(y, eta_mean)
@@ -179,7 +179,7 @@ def one(job: tuple[str, str], alphas: dict) -> tuple[pd.DataFrame, dict]:
         row[f"ev_drift_{sec:g}"] = explained_variance(y, np.exp(eta_null), k)
     # ---- within one light condition
     for cond, m in (("light", lit), ("dark", ~lit)):
-        r, _ = gains(x[m], y[m], fold[m], cols, TESTED, alpha, min_roll, rng, f"_{cond}")
+        r, _ = gains(x[m], y[m], fold[m], block[m], cols, TESTED, alpha, f"_{cond}")
         r.pop("_eta_null"), r.pop("_fits")
         row.update(r)
     # ---- between the conditions: a second curve for the lit frames
@@ -193,14 +193,16 @@ def one(job: tuple[str, str], alphas: dict) -> tuple[pd.DataFrame, dict]:
         start = [(b, np.vstack([w, np.zeros((extra.shape[1], w.shape[1]))])) for b, w in fits]
         eta, _ = cv_predict(sparse.hstack([xb, extra], format="csr"), y, fold, alpha, start=start)
         row[f"inter_{v}"] = bits_per_unit(poisson_loglik(y, eta), ll_full, activity)
-        row[f"p_inter_{v}"], row[f"z_inter_{v}"] = roll_pvalues(
-            y, eta - eta_full, fold, N_ROLL, min_roll, rng
-        )
-    tables = [pd.DataFrame(dict(**base, data="real", **row))]
-    # ---- check of the test: activity moved by whole light periods before the fit
-    r, _ = gains(x, np.roll(y_all, moved, axis=1)[:, idx].T, fold, cols, ALL, alpha, min_roll, rng)
+        row[f"p_inter_{v}"] = signed_rank_p(block_gains(y, eta, eta_full, block))
+    tables = [pd.DataFrame(dict(**base, roi=rois, data="real", activity_from=exp_id, **row))]
+    # ---- check of the test: the activity of another mouse, frame for frame
+    other_rois, other_all = soma_activity(other, signal)
+    ok = idx < other_all.shape[1]
+    r, _ = gains(x[ok], other_all[:, idx[ok]].T, fold[ok], block[ok], cols, ALL, alpha)
     r.pop("_eta_null"), r.pop("_fits")
-    tables.append(pd.DataFrame(dict(**base, data="shifted", **r)))
+    tables.append(
+        pd.DataFrame(dict(**base, roi=other_rois, data="other", activity_from=other, **r))
+    )
     table = pd.concat(tables, ignore_index=True)
     info = dict(
         exp_id=exp_id,
@@ -209,9 +211,11 @@ def one(job: tuple[str, str], alphas: dict) -> tuple[pd.DataFrame, dict]:
         fps=round(fps, 3),
         frames=int(x.shape[0]),
         frames_light=int(lit.sum()),
-        period_frames=round(period, 1),
-        moved_frames=moved,
+        blocks=int(np.unique(block).size),
         rois=int(rois.size),
+        other=other,
+        other_rois=int(other_rois.size),
+        other_frames=int(ok.sum()),
         seconds=round(time.time() - t0, 1),
     )
     PARTS.mkdir(parents=True, exist_ok=True)
@@ -221,7 +225,7 @@ def one(job: tuple[str, str], alphas: dict) -> tuple[pd.DataFrame, dict]:
     return table, info
 
 
-def run(args: tuple[tuple[str, str], dict]) -> tuple[pd.DataFrame, dict] | None:
+def run(args: tuple[tuple[str, str, str], dict]) -> tuple[pd.DataFrame, dict] | None:
     """One job, read from its saved result if there is one; None if it fails."""
     job, alphas = args
     if part_path(job, "csv").exists() and part_path(job, "info.csv").exists():
@@ -234,23 +238,35 @@ def run(args: tuple[tuple[str, str], dict]) -> tuple[pd.DataFrame, dict] | None:
         return None
 
 
+def partners(exps: tuple[str, ...]) -> dict:
+    """For each recording, the next one in the list that is of another mouse."""
+    out = {}
+    for i, e in enumerate(exps):
+        later = [exps[(i + k) % len(exps)] for k in range(1, len(exps))]
+        out[e] = next(o for o in later if o.split("_")[-1] != e.split("_")[-1])
+    return out
+
+
 def main() -> None:
     workers = int(sys.argv[1]) if len(sys.argv) > 1 else 4
-    exps = tuple(sys.argv[2:]) or tuple(
+    every = tuple(
         r["exp_id"]
         for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
         if r["exclude"] != "1"
     )
+    exps = tuple(sys.argv[2:]) or every
+    other = partners(every)
     alphas = chosen_alpha()
-    jobs = [((e, s), alphas) for e in exps for s in USED]
+    jobs = [((e, s, other[e]), alphas) for e in exps for s in USED]
     if workers > 1:
         with ProcessPoolExecutor(workers) as pool:
             res = list(pool.map(run, jobs))
     else:
         res = [run(j) for j in jobs]
     res = [r for r in res if r is not None]
-    pd.concat([r[0] for r in res], ignore_index=True).to_csv(OUT / "rolls-rois.csv", index=False)
-    pd.DataFrame([r[1] for r in res]).to_csv(OUT / "rolls-recordings.csv", index=False)
+    name = "cells" if exps == every else "cells-some"
+    pd.concat([r[0] for r in res], ignore_index=True).to_csv(OUT / f"{name}-rois.csv", index=False)
+    pd.DataFrame([r[1] for r in res]).to_csv(OUT / f"{name}-recordings.csv", index=False)
     print(f"{len(res)} of {len(jobs)} jobs", flush=True)
 
 

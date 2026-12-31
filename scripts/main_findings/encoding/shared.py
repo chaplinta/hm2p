@@ -11,13 +11,17 @@ predictor, and tuning shapes that the cells share.
    (``encoding_stats.peer_regressors``). ``both`` against ``beh`` is what the other cells add
    to the behaviour: activity shared between cells that none of the measured variables
    explains. ``both`` against ``peer`` is what the behaviour adds to the other cells. Each is
-   tested against rolls of the activity of the cell (``encoding_stats.roll_pvalues``). The
-   share of the variance and of the deviance of held-out activity is given for each model.
-   Activity that cells share can come from common input, from behaviour that was not measured,
-   and from anything that changes the brightness of the whole image together.
+   tested per cell with the signed-rank test over blocks of held-out time of encoding/cells.py
+   (``encoding_stats.block_gains``, ``signed_rank_p``). The share of the variance and of the
+   deviance of held-out activity is given for each model. Activity that cells share can come
+   from common input, from behaviour that was not measured, and from anything that changes
+   the brightness of the whole image together.
 
-   Check: the activity of the cell is moved by whole light periods before the fit, the
-   regressors are left as they are (``data`` = "shifted"); 5 % should then reach p < 0.05.
+   Check (``data`` = "other"): the cell bodies of another mouse are predicted, frame for frame,
+   from the behaviour and the cell bodies of this recording. The two mice share only the
+   schedule of the lights, so what the cells of one add to the prediction of the other, beyond
+   the behaviour and the lights as a regressor, is what the common light schedule alone
+   produces.
 
 2. Shared shapes. The behavioural model is fitted to every cell with the same columns in every
    recording. For each fold, the coefficients of all cells of all recordings, fitted without
@@ -42,11 +46,11 @@ from __future__ import annotations
 import csv
 import sys
 import time
-import zlib
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cells import partners  # noqa: E402
 from pilot import (  # noqa: E402  (sets the thread limits and the module path first)
     AN,
     FIBRE,
@@ -64,14 +68,16 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from encoding_stats import (  # noqa: E402
     bits_per_unit,
+    block_gains,
     cv_predict,
     explained_variance,
     fit_poisson_ridge,
+    light_blocks,
     peer_regressors,
     poisson_deviance,
     poisson_loglik,
-    roll_pvalues,
     shared_shapes,
+    signed_rank_p,
 )
 from roi_groups import read_groups  # noqa: E402
 from scipy import sparse  # noqa: E402
@@ -82,7 +88,6 @@ S2P = ROOT / "results" / "stage1" / "full-2026-12-18"
 PARTS = OUT / "shared-parts"
 DEFAULT_ALPHA = {"spikes": 1e-3, "events": 1e-2}
 MIN_PEER_PX, MIN_PEERS = 30.0, 3
-N_ROLL, MIN_ROLL_S = 1000, 30.0
 BINS_S = (0.0, 1.0, 5.0, 30.0)
 RANKS = (1, 2, 3, 5, 8, 12, 20)
 RANK_ALPHAS = (1e-4, 1e-3, 1e-2, 1e-1)  # ridge strengths tried for the weights on the shapes
@@ -117,12 +122,10 @@ def load(exp_id: str, signal: str):
         kind = read_groups(h)
         rois = np.flatnonzero(kind == "soma")
         fps = float(1.0 / np.median(np.diff(h["frame_times"][:])))
-        switches = np.flatnonzero(np.diff(h["light_on"][:].astype(np.int8)) != 0)
+        block = light_blocks(h["light_on"][:])[idx]
         y_all = np.maximum(np.nan_to_num(load_signals(h, ROOT, exp_id, rois)[signal]), 0.0)
         raw_head = h["F_raw"][:3, :2000]
-    period = 2.0 * float(np.median(np.diff(switches)))
-    moved = int(round(period * round(y_all.shape[1] / period / 2.0)))
-    return x, cols, idx, fold, rois, fps, y_all, moved, raw_head
+    return x, cols, idx, fold, block, rois, fps, y_all, raw_head
 
 
 def peers_models(x, full, drift, y, peers, near, fold, alpha, fits_beh):
@@ -147,19 +150,44 @@ def peers_models(x, full, drift, y, peers, near, fold, alpha, fits_beh):
     return eta_peer, eta_both
 
 
-def stage_a(args: tuple[tuple[str, str], dict]) -> dict | None:
+def compare(target, x, cols, fold, block, peers, near, alpha) -> tuple[dict, dict, list]:
+    """The three models of a set of target cells: gains with p values, held-out log rates, fits."""
+    full, drift = columns(cols, ALL), columns(cols, ())
+    activity = target.sum(axis=0)
+    eta_beh, fits = cv_predict(x[:, full], target, fold, alpha)
+    eta_null, _ = cv_predict(x[:, drift], target, fold, alpha)
+    eta_peer, eta_both = peers_models(x, full, drift, target, peers, near, fold, alpha, fits)
+    has = np.isfinite(eta_both).all(axis=0)
+    eta = {"null": eta_null, "beh": eta_beh, "peer": eta_peer, "both": eta_both}
+    eta = {k: np.where(np.isfinite(e), e, 0.0) for k, e in eta.items()}
+    ll = {k: poisson_loglik(target, e) for k, e in eta.items()}
+    row = dict(activity=activity)
+    for name, a, b in (
+        ("beh", "beh", "null"),
+        ("peer", "peer", "null"),
+        ("both", "both", "null"),
+        ("peer_unique", "both", "beh"),
+        ("beh_unique", "both", "peer"),
+    ):
+        ok = has if name != "beh" else np.ones(has.size, bool)
+        p = signed_rank_p(block_gains(target, eta[a], eta[b], block))
+        row[f"gain_{name}"] = np.where(ok, bits_per_unit(ll[a], ll[b], activity), np.nan)
+        row[f"p_{name}"] = np.where(ok, p, np.nan)
+    eta = {k: np.where(has[None, :] | (k in ("null", "beh")), e, np.nan) for k, e in eta.items()}
+    return row, eta, fits
+
+
+def stage_a(args: tuple[tuple[str, str, str], dict]) -> dict | None:
     """Part 1 for one recording and signal; saves the table and the coefficients of the folds."""
-    (exp_id, signal), alphas = args
+    (exp_id, signal, other), alphas = args
     part = PARTS / f"{exp_id}-{signal}"
     if part.with_suffix(".csv").exists() and part.with_suffix(".npz").exists():
         return pd.read_csv(part.with_suffix(".info.csv")).iloc[0].to_dict()
     try:
         t0 = time.time()
-        rng = np.random.default_rng(zlib.crc32(f"shared-{exp_id}-{signal}".encode()))
         alpha = alphas.get((exp_id, signal), DEFAULT_ALPHA[signal])
-        x, cols, idx, fold, rois, fps, y_all, moved, raw_head = load(exp_id, signal)
+        x, cols, idx, fold, block, rois, fps, y_all, raw_head = load(exp_id, signal)
         y = y_all[:, idx].T
-        min_roll = int(round(MIN_ROLL_S * fps))
         full, drift = columns(cols, ALL), columns(cols, ())
         beh = np.setdiff1d(full, drift)
         xy = centres(exp_id, rois, raw_head)
@@ -171,64 +199,67 @@ def stage_a(args: tuple[tuple[str, str], dict]) -> dict | None:
             animal=animal,
             celltype=AN[animal],
             fibre=FIBRE[exp_id],
-            roi=rois,
             signal=signal,
             alpha=alpha,
-            n_peers=(~near).sum(axis=1),
         )
-        tables, coefs = [], None
-        for data, target in (("real", y), ("shifted", np.roll(y_all, moved, axis=1)[:, idx].T)):
-            activity = target.sum(axis=0)
-            eta_beh, fits = cv_predict(x[:, full], target, fold, alpha)
-            eta_null, _ = cv_predict(x[:, drift], target, fold, alpha)
-            eta_peer, eta_both = peers_models(
-                x, full, drift, target, peers, near, fold, alpha, fits
+        # ---- the cells of the recording
+        row, eta, fits = compare(y, x, cols, fold, block, peers, near, alpha)
+        coefs = np.stack([w[np.searchsorted(full, beh)] for _, w in fits])
+        eta_mean, _ = cv_predict(np.zeros((x.shape[0], 0)), y, fold, alpha)
+        d_mean = poisson_deviance(y, eta_mean)
+        for name in ("beh", "peer", "both"):
+            e = eta[name]
+            ok = np.isfinite(e).all(axis=0)
+            e0 = np.where(ok[None, :], np.nan_to_num(e), 0.0)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                dev = 1 - poisson_deviance(y, e0) / d_mean
+            row[f"dev_{name}"] = np.where(ok & (d_mean > 0), dev, np.nan)
+            for sec in BINS_S:
+                k = max(1, int(round(sec * fps)))
+                row[f"ev_{name}_{sec:g}"] = np.where(
+                    ok, explained_variance(y, np.exp(e0), k), np.nan
+                )
+        tables = [
+            pd.DataFrame(
+                dict(
+                    **base,
+                    roi=rois,
+                    data="real",
+                    activity_from=exp_id,
+                    n_peers=(~near).sum(axis=1),
+                    **row,
+                )
             )
-            has = np.isfinite(eta_both).all(axis=0)
-            ll = {
-                k: poisson_loglik(target, np.where(np.isfinite(e), e, 0.0))
-                for k, e in (
-                    ("null", eta_null),
-                    ("beh", eta_beh),
-                    ("peer", eta_peer),
-                    ("both", eta_both),
+        ]
+        # ---- check: the cell bodies of another mouse predicted from this recording
+        with h5py.File(sync_path(other)) as h:
+            other_rois = np.flatnonzero(read_groups(h) == "soma")
+            other_all = np.maximum(
+                np.nan_to_num(load_signals(h, ROOT, other, other_rois)[signal]), 0.0
+            )
+        ok = idx < other_all.shape[1]
+        row, _, _ = compare(
+            other_all[:, idx[ok]].T,
+            x[ok],
+            cols,
+            fold[ok],
+            block[ok],
+            peers[ok],
+            np.zeros((other_rois.size, rois.size), bool),
+            alpha,
+        )
+        tables.append(
+            pd.DataFrame(
+                dict(
+                    **base,
+                    roi=other_rois,
+                    data="other",
+                    activity_from=other,
+                    n_peers=rois.size,
+                    **row,
                 )
-            }
-            row = dict(activity=activity)
-            for name, a, b in (
-                ("beh", "beh", "null"),
-                ("peer", "peer", "null"),
-                ("both", "both", "null"),
-                ("peer_unique", "both", "beh"),
-                ("beh_unique", "both", "peer"),
-            ):
-                ea, eb = (
-                    {"null": eta_null, "beh": eta_beh, "peer": eta_peer, "both": eta_both}[k]
-                    for k in (a, b)
-                )
-                ok = has if "peer" in (a, b) or "both" in (a, b) else np.ones(has.size, bool)
-                delta = np.where(ok[None, :], np.nan_to_num(ea - eb), 0.0)
-                p, z = roll_pvalues(target, delta, fold, N_ROLL, min_roll, rng)
-                row[f"gain_{name}"] = np.where(ok, bits_per_unit(ll[a], ll[b], activity), np.nan)
-                row[f"p_{name}"], row[f"z_{name}"] = (
-                    np.where(ok, p, np.nan),
-                    np.where(ok, z, np.nan),
-                )
-            if data == "real":
-                coefs = np.stack([w[np.searchsorted(full, beh)] for _, w in fits])
-                eta_mean, _ = cv_predict(np.zeros((x.shape[0], 0)), target, fold, alpha)
-                d_mean = poisson_deviance(target, eta_mean)
-                for name, e in (("beh", eta_beh), ("peer", eta_peer), ("both", eta_both)):
-                    ok = np.isfinite(e).all(axis=0)
-                    e0 = np.where(ok[None, :], np.nan_to_num(e), 0.0)
-                    with np.errstate(invalid="ignore", divide="ignore"):
-                        dev = 1 - poisson_deviance(target, e0) / d_mean
-                    row[f"dev_{name}"] = np.where(ok & (d_mean > 0), dev, np.nan)
-                    for sec in BINS_S:
-                        k = max(1, int(round(sec * fps)))
-                        ev = explained_variance(target, np.exp(e0), k)
-                        row[f"ev_{name}_{sec:g}"] = np.where(ok, ev, np.nan)
-            tables.append(pd.DataFrame(dict(**base, data=data, **row)))
+            )
+        )
         PARTS.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(
             part.with_suffix(".npz"),
@@ -243,9 +274,11 @@ def stage_a(args: tuple[tuple[str, str], dict]) -> dict | None:
             alpha=alpha,
             fps=round(fps, 3),
             frames=int(x.shape[0]),
+            blocks=int(np.unique(block).size),
             rois=int(rois.size),
             with_peers=int(((~near).sum(axis=1) >= MIN_PEERS).sum()),
             behaviour_columns=int(beh.size),
+            other=other,
             seconds=round(time.time() - t0, 1),
         )
         pd.DataFrame([info]).to_csv(part.with_suffix(".info.csv"), index=False)
@@ -266,7 +299,7 @@ def stage_c(args: tuple[tuple[str, str], dict]) -> pd.DataFrame | None:
     (exp_id, signal), alphas = args
     try:
         shapes = np.load(OUT / f"shared-shapes-{signal}.npz")["by_fold"]  # (folds, columns, K)
-        x, cols, idx, fold, rois, fps, y_all, _, _ = load(exp_id, signal)
+        x, cols, idx, fold, _, rois, fps, y_all, _ = load(exp_id, signal)
         y = y_all[:, idx].T
         full, drift = columns(cols, ALL), columns(cols, ())
         xb, xd = x[:, np.setdiff1d(full, drift)].tocsr(), x[:, drift].toarray()
@@ -317,9 +350,19 @@ def main() -> None:
         if r["exclude"] != "1"
     )
     alphas = chosen_alpha()
+    every = tuple(
+        r["exp_id"]
+        for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+        if r["exclude"] != "1"
+    )
+    other = partners(every)
     jobs = [(e, s) for e in exps for s in USED]
     with ProcessPoolExecutor(workers) as pool:
-        infos = [i for i in pool.map(stage_a, [(j, alphas) for j in jobs]) if i is not None]
+        infos = [
+            i
+            for i in pool.map(stage_a, [((e, s, other[e]), alphas) for e, s in jobs])
+            if i is not None
+        ]
     done = [(i["exp_id"], i["signal"]) for i in infos]
     pd.DataFrame(infos).to_csv(OUT / "shared-recordings.csv", index=False)
     pd.concat(

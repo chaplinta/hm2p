@@ -1,7 +1,7 @@
 """The numbers of the encoding model that the main-findings page shows, gathered in one file.
 
-Reads the summaries of encoding/rolls_summary.py and encoding/shared_summary.py, the per-cell
-tables of rolls.py and shared.py, the shared shapes, and the binned tuning tests of stage 6
+Reads the summaries of encoding/cells_summary.py and encoding/shared_summary.py, the per-cell
+tables of cells.py and shared.py, the shared shapes, and the binned tuning tests of stage 6
 (tuning/pvalues.csv), and writes results/main-findings/data/encoding.json. It computes nothing
 new except the cross-table with the binned tests. Local.
 """
@@ -39,14 +39,14 @@ def pick(table: dict, signal: str, measure: str, keys=("est", "lo", "hi")) -> di
     return {k: num(r.get(k)) for k in keys}
 
 
-rolls = {
-    (r.signal, r.measure): r._asdict() for r in pd.read_csv(ENC / "rolls-summary.csv").itertuples()
+summary = {
+    (r.signal, r.measure): r._asdict() for r in pd.read_csv(ENC / "cells-summary.csv").itertuples()
 }
 shared = {
     (r.signal, r.measure): r._asdict()
     for r in pd.read_csv(ENC / "shared-summary.csv").itertuples()
 }
-cells = pd.read_csv(ENC / "rolls-rois.csv", dtype={"animal": str})
+cells = pd.read_csv(ENC / "cells-rois.csv", dtype={"animal": str})
 cells = cells[cells.data == "real"]
 peers = pd.read_csv(ENC / "shared-rois.csv", dtype={"animal": str})
 peers = peers[peers.data == "real"]
@@ -66,30 +66,31 @@ for s in SIGNALS:
     c = cells[cells.signal == s]
     p = peers[(peers.signal == s) & peers.gain_both.notna()]
     o = dict(
-        check={v: pick(rolls, s, f"check_{v}") for v in ("beh", *TESTED)},
+        check={v: pick(summary, s, f"check_{v}") for v in ("beh", *TESTED, "light", "full")},
+        n_check=int(summary[s, "check_beh"]["n"]),
         passes={
             v: {
-                **pick(rolls, s, f"pass_{v}", with_units),
-                "bits": num(rolls[s, f"pass_{v}"]["median_bits"]),
+                **pick(summary, s, f"pass_{v}", with_units),
+                "bits": num(summary[s, f"pass_{v}"]["median_bits"]),
             }
             for v in ("full", "beh", *ORDER)
         },
-        deviance=pick(rolls, s, "dev_full"),
+        deviance=pick(summary, s, "dev_full"),
         variance={
             b: {
-                **pick(rolls, s, f"ev_full_{b}"),
-                "top_tenth": num(rolls[s, f"ev_full_{b}"]["top_tenth"]),
-                "drift": num(rolls[s, f"ev_full_{b}"]["drift"]),
+                **pick(summary, s, f"ev_full_{b}"),
+                "top_tenth": num(summary[s, f"ev_full_{b}"]["top_tenth"]),
+                "drift": num(summary[s, f"ev_full_{b}"]["drift"]),
             }
             for b in BINS
         },
         activity_light_over_dark=num(c.activity_light.sum() / c.activity_dark.sum(), 3),
         light={
             v: dict(
-                lit=pick(rolls, s, f"light_{v}"),
-                dark=pick(rolls, s, f"dark_{v}"),
-                bits=pick(rolls, s, f"light_minus_dark_bits_{v}", ("est", "lo", "hi", "p")),
-                **({} if v == "full" else {"curve": pick(rolls, s, f"inter_{v}", with_units)}),
+                lit=pick(summary, s, f"light_{v}"),
+                dark=pick(summary, s, f"dark_{v}"),
+                bits=pick(summary, s, f"light_minus_dark_bits_{v}", ("est", "lo", "hi", "p")),
+                **({} if v == "full" else {"curve": pick(summary, s, f"inter_{v}", with_units)}),
             )
             for v in ("full", *TESTED)
         },
@@ -171,7 +172,7 @@ if first.exists():
     }
 
 # ---- cell types
-ct = pd.concat([pd.read_csv(ENC / "rolls-celltype.csv"), pd.read_csv(ENC / "shared-celltype.csv")])
+ct = pd.concat([pd.read_csv(ENC / "cells-celltype.csv"), pd.read_csv(ENC / "shared-celltype.csv")])
 lean = ct[(ct.signal == "events") & (ct.measure == "ev_both_5")].iloc[0]
 out["celltype"] = dict(
     n=int(len(ct)),

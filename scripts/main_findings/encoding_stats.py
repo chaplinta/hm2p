@@ -2,7 +2,8 @@
 
 A ridge-penalised Poisson regression with a log link is fitted to every ROI of a recording at
 once, and models with and without a group of regressors are compared by their log-likelihood on
-frames that were left out of the fit. The design follows the model comparison of
+frames that were left out of the fit. The comparison is tested per ROI with a signed-rank
+test over blocks of held-out time. The design follows the model comparison of
 
     Hardcastle et al. 2017. "A Multiplexed, Heterogeneous, and Adaptive Code for Navigation in
     Medial Entorhinal Cortex." Neuron 94:375-387. doi:10.1016/j.neuron.2017.03.025
@@ -16,9 +17,21 @@ from __future__ import annotations
 import numpy as np
 from scipy import sparse
 from scipy.linalg import cho_factor, cho_solve
+from scipy.stats import wilcoxon
 
 ETA_CLIP = 30.0
 RATE_FLOOR = 1e-12
+
+
+def light_blocks(light, cycles_per_block: int = 2) -> np.ndarray:
+    """Block of every frame: light cycles counted from the first frame, ``cycles_per_block`` each.
+
+    A light cycle is one stretch of lights on or lights off, so with two cycles a block holds
+    one stretch of each (two minutes in these recordings).
+    """
+    light = np.asarray(light).astype(np.int8)
+    cycle = np.cumsum(np.r_[0, np.abs(np.diff(light))])
+    return (cycle // cycles_per_block).astype(np.int64)
 
 
 def block_folds(t, light, n_folds: int, gap_s: float, cycles_per_block: int = 2) -> np.ndarray:
@@ -30,9 +43,8 @@ def block_folds(t, light, n_folds: int, gap_s: float, cycles_per_block: int = 2)
     a boundary between blocks get -1 and belong to no fold, which keeps the slow decay of a
     calcium transient from linking a training frame to a test frame.
     """
-    t, light = np.asarray(t, dtype=float), np.asarray(light).astype(np.int8)
-    cycle = np.cumsum(np.r_[0, np.abs(np.diff(light))])
-    block = cycle // cycles_per_block
+    t = np.asarray(t, dtype=float)
+    block = light_blocks(light, cycles_per_block)
     fold = (block % n_folds).astype(np.int64)
     edge = np.flatnonzero(np.diff(block) != 0)
     if edge.size and gap_s > 0:
@@ -198,53 +210,6 @@ def cv_predict(
     return eta, fits
 
 
-def roll_pvalues(
-    y: np.ndarray,
-    delta: np.ndarray,
-    fold: np.ndarray,
-    n_roll: int,
-    min_roll: int,
-    rng: np.random.Generator,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Is held-out activity aligned in time with what one model predicts beyond another?
-
-    ``delta`` is the held-out log rate of model a minus that of model b (frames, rois), each
-    frame predicted without its own fold (:func:`cv_predict`). The log-likelihood of a minus
-    that of b is ``sum(y * delta)`` minus a term that does not depend on when the activity
-    happened, so the statistic is ``sum(y * delta)``. Its null distribution comes from rolling
-    the activity against the behaviour: within the frames of each fold the activity is shifted
-    circularly by a random number of frames, at least ``min_roll`` from zero either way, and
-    the statistic is summed over the folds. The model is not fitted again, which is valid
-    because under the null hypothesis the activity of a held-out fold has no relation to a
-    prediction made without it.
-
-    Returns the one-sided p value of each ROI, ``(1 + rolls with a statistic at least as large)
-    / (1 + n_roll)``, and the observed statistic in units of the standard deviation of its
-    rolls above their mean. Folds too short to roll are left out; NaN if none can be rolled.
-    The same rolls are used for every ROI.
-    """
-    n_roi = y.shape[1]
-    obs, null, used = np.zeros(n_roi), np.zeros((n_roll, n_roi)), False
-    for k in np.unique(fold):
-        m = fold == k
-        n = int(m.sum())
-        if k < 0 or n <= 2 * min_roll:
-            continue
-        used = True
-        c = np.fft.irfft(
-            np.fft.rfft(y[m], axis=0) * np.conj(np.fft.rfft(delta[m], axis=0)), n=n, axis=0
-        )  # c[j] = sum over frames of y[t + j] * delta[t]
-        obs += c[0]
-        null += c[rng.integers(min_roll, n - min_roll + 1, n_roll)]
-    if not used:
-        return np.full(n_roi, np.nan), np.full(n_roi, np.nan)
-    p = (1 + (null >= obs[None, :] - 1e-9).sum(axis=0)) / (1 + n_roll)
-    sd = null.std(axis=0)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        z = np.where(sd > 0, (obs - null.mean(axis=0)) / sd, np.nan)
-    return p, z
-
-
 def poisson_deviance(y: np.ndarray, eta: np.ndarray) -> np.ndarray:
     """Poisson deviance of each column: ``2 * sum(y * log(y / mu) - (y - mu))``, mu = exp(eta)."""
     mu = np.exp(np.clip(eta, -ETA_CLIP, ETA_CLIP))
@@ -304,3 +269,46 @@ def shared_shapes(coef: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
     c = c[:, np.isfinite(c).all(axis=0)]
     u, s, _ = np.linalg.svd(c, full_matrices=False)
     return u[:, :n], s
+
+
+def block_gains(
+    y: np.ndarray, eta_a: np.ndarray, eta_b: np.ndarray, block: np.ndarray
+) -> np.ndarray:
+    """Held-out log-likelihood of model a minus that of model b, summed within each block.
+
+    ``y`` is the activity and ``eta_a``, ``eta_b`` the held-out log rates of the two models
+    (frames, rois), each frame predicted without its own fold (:func:`cv_predict`); ``block``
+    gives the block of every frame. Returns (blocks, rois), the blocks in increasing order;
+    the sum over blocks is the difference of :func:`poisson_loglik` of the two models.
+    """
+    ea = np.clip(eta_a, -ETA_CLIP, ETA_CLIP)
+    eb = np.clip(eta_b, -ETA_CLIP, ETA_CLIP)
+    gain = y * (ea - eb) - (np.exp(ea) - np.exp(eb))
+    _, code = np.unique(block, return_inverse=True)
+    ind = sparse.csr_matrix((np.ones(code.size), (code, np.arange(code.size))))
+    return np.asarray(ind @ gain)
+
+
+def signed_rank_p(gains: np.ndarray, min_blocks: int = 5) -> np.ndarray:
+    """One-sided p value per ROI that the gain of a model is above zero, over blocks of time.
+
+    ``gains`` is (blocks, rois) from :func:`block_gains`. The test is the Wilcoxon signed-rank
+    test across the blocks, each block of held-out time being one observation, with the
+    alternative that model a predicts better. It is the test of the nested-model comparison
+    of Hardcastle et al. 2017 (reference in the module docstring), with blocks of two light
+    cycles in place of folds so that a recording gives about fifteen observations.
+
+    Unlike a test that shifts the activity against the behaviour, it does not assume that the
+    activity and the prediction vary evenly over the recording: both are larger with the
+    lights on and early in a session, and a shift breaks that alignment. When a variable
+    carries nothing the gain on held-out blocks is slightly negative, so the test errs
+    towards not passing. NaN for an ROI with fewer than ``min_blocks`` blocks whose gain is
+    not zero.
+    """
+    gains = np.asarray(gains, dtype=float)
+    p = np.full(gains.shape[1], np.nan)
+    ok = ((gains != 0) & np.isfinite(gains)).sum(axis=0) >= min_blocks
+    if ok.any():
+        with np.errstate(all="ignore"):
+            p[ok] = wilcoxon(gains[:, ok], axis=0, alternative="greater", nan_policy="omit").pvalue
+    return p
