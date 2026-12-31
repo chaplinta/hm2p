@@ -341,7 +341,7 @@ for s in ("spikes", "events"):
         put("Walls around the head", name, s, x.assign(value=x[col] < 0.05), "share")
 
 # ---------------------------------------------------------------- encoding model
-enc = F / "encoding" / "rolls-rois.csv"
+enc = F / "encoding" / "cells-rois.csv"
 if enc.exists():
     en = pd.read_csv(enc, dtype={"animal": str})
     en = en[en.data == "real"]

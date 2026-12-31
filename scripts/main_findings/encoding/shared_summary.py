@@ -3,8 +3,8 @@
 Part 1, over the cell bodies that have enough other cells: the share of held-out variance and
 deviance accounted for by the behaviour, by the other cells and by both; the share of cells in
 which the other cells add to the behaviour and the behaviour adds to the other cells (p < 0.05
-against rolls of the cell's own activity, with the check on activity moved by whole light
-periods); and the two cell types on these measures.
+in the signed-rank test over blocks of held-out time, with the check on the cell bodies of
+another mouse); and the two cell types on these measures.
 
 Part 2: held-out gain of a model with K shared shapes against the separate model of each cell,
 and what the first shapes are made of (share of each group of regressors in a shape).
@@ -88,7 +88,7 @@ def celltype(x: pd.DataFrame, col: str, signal: str, measure: str, flag: bool) -
 
 for signal in ("spikes", "events"):
     real = d[(d.signal == signal) & (d.data == "real") & d.gain_both.notna()]
-    moved = d[(d.signal == signal) & (d.data == "shifted") & d.gain_both.notna()]
+    moved = d[(d.signal == signal) & (d.data == "other") & d.gain_both.notna()]
     everyone = d[(d.signal == signal) & (d.data == "real")]
     print(
         f"\n==================== {signal}: {len(real)} of {len(everyone)} cell bodies have other cells "
@@ -101,8 +101,8 @@ for signal in ("spikes", "events"):
     ):
         r = share(moved, f"p_{name}", signal, f"check_{name}")
         out.append(f"{label} {100 * r['est']:.1f} % ({100 * r['lo']:.0f} to {100 * r['hi']:.0f})")
-    print("check, activity moved by whole light periods (5 % expected): " + "; ".join(out))
-    print("cells at p < 0.05 against their own rolls")
+    print("check, cell bodies of another mouse (the light schedule is shared): " + "; ".join(out))
+    print("cells at p < 0.05 over blocks of held-out time")
     for name, label in (
         ("beh", "behaviour"),
         ("peer", "other cells"),

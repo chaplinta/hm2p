@@ -51,7 +51,7 @@ pull request.
 
 | Document | Subject |
 | --- | --- |
-| [main-findings/main-findings.html](main-findings/main-findings.html) | Main findings, results of 2026-12-28 |
+| [main-findings/main-findings.html](main-findings/main-findings.html) | Main findings: results of 2026-12-28, tests over cells of 2026-12-30, cell types on every analysis and the model of each cell of 2026-12-31 |
 | [qc/](qc/) | The eight QC pages, collected 2026-12-28 |
 | [patching-review/](patching-review/) | Slice recordings and cell shape, reviews of 2026-12-25 and 26 |
 | [results-penk-vs-nonpenk.md](results-penk-vs-nonpenk.md), `.html` | Earlier summary of the cell-type comparison. Its in vivo numbers come from before the stage 1 re-run of 2026-12-13 and were not computed again |

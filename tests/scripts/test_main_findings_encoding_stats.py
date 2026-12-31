@@ -188,48 +188,6 @@ def test_cv_predict_gives_the_log_likelihood_of_cv_loglik():
     np.testing.assert_allclose(eta[fold == 1], b[None, :] + x[fold == 1] @ w, atol=1e-8)
 
 
-# ---------------------------------------------------------------- rolls of the activity
-
-
-def test_roll_pvalues_match_explicit_rolls():
-    rng = np.random.default_rng(11)
-    y = rng.poisson(1.0, size=(60, 3)).astype(float)
-    delta = rng.normal(size=(60, 3))
-    fold = np.zeros(60, int)
-    p, z = es.roll_pvalues(y, delta, fold, 500, 5, np.random.default_rng(0))
-    obs = (y * delta).sum(axis=0)
-    shifts = np.random.default_rng(0).integers(5, 60 - 5 + 1, 500)
-    null = np.array([(np.roll(y, -s, axis=0) * delta).sum(axis=0) for s in shifts])
-    np.testing.assert_allclose(p, (1 + (null >= obs - 1e-9).sum(0)) / 501)
-    np.testing.assert_allclose(z, (obs - null.mean(0)) / null.std(0), atol=1e-8)
-    assert shifts.min() >= 5 and shifts.max() <= 55
-
-
-def test_roll_pvalues_find_alignment_and_are_uniform_without_it():
-    rng = np.random.default_rng(12)
-    n = 1200
-    fold = np.repeat(np.arange(4), 300)
-    delta = np.repeat(rng.normal(size=(n // 10, 1)), 10, axis=0) * np.ones((1, 301))
-    y = rng.poisson(1.0, size=(n, 301)).astype(float)
-    y[:, 0] = rng.poisson(np.exp(0.8 * delta[:, 0]))  # the first ROI follows the prediction
-    p, z = es.roll_pvalues(y, delta, fold, 400, 30, np.random.default_rng(1))
-    assert p[0] == pytest.approx(1 / 401) and z[0] > 4
-    assert 0.02 < (p[1:] < 0.05).mean() < 0.09  # about 5 % of the unrelated ROIs
-    assert 0.4 < p[1:].mean() < 0.6
-
-
-def test_roll_pvalues_skip_short_folds_and_unused_frames():
-    rng = np.random.default_rng(13)
-    y = rng.poisson(1.0, size=(100, 2)).astype(float)
-    delta = rng.normal(size=(100, 2))
-    fold = np.r_[np.zeros(80, int), np.ones(10, int), -np.ones(10, int)]
-    p, _ = es.roll_pvalues(y, delta, fold, 200, 10, np.random.default_rng(2))
-    only, _ = es.roll_pvalues(y[:80], delta[:80], fold[:80], 200, 10, np.random.default_rng(2))
-    np.testing.assert_allclose(p, only)  # the fold of 10 frames and the unused frames add nothing
-    none, z = es.roll_pvalues(y, delta, fold, 50, 60, np.random.default_rng(3))
-    assert np.isnan(none).all() and np.isnan(z).all()
-
-
 # ---------------------------------------------------------------- how much is explained
 
 
@@ -297,3 +255,67 @@ def test_shared_shapes_skip_cells_without_a_fit_and_small_inputs():
     u, s = es.shared_shapes(coef, 5)
     assert u.shape == (2, 2) and s.size == 2
     np.testing.assert_allclose(np.abs(u[:, 0]), [1.0, 0.0], atol=1e-12)
+
+
+# ---------------------------------------------------------------- the test over blocks of time
+
+
+def test_light_blocks_group_cycles_and_block_folds_use_them():
+    light = np.r_[np.zeros(5), np.ones(5), np.zeros(5), np.ones(5), np.zeros(3)].astype(bool)
+    assert es.light_blocks(light).tolist() == [0] * 10 + [1] * 10 + [2] * 3
+    assert es.light_blocks(light, 1).tolist() == [0] * 5 + [1] * 5 + [2] * 5 + [3] * 5 + [4] * 3
+    t = np.arange(23.0)
+    np.testing.assert_array_equal(es.block_folds(t, light, 2, 0.0), es.light_blocks(light) % 2)
+
+
+def test_block_gains_sum_to_the_difference_of_log_likelihoods():
+    rng = np.random.default_rng(21)
+    y = rng.poisson(1.0, size=(120, 3)).astype(float)
+    ea, eb = rng.normal(scale=0.3, size=(120, 3)), rng.normal(scale=0.3, size=(120, 3))
+    block = np.repeat([4, 7, 9, 12], 30)
+    g = es.block_gains(y, ea, eb, block)
+    assert g.shape == (4, 3)
+    np.testing.assert_allclose(g.sum(axis=0), es.poisson_loglik(y, ea) - es.poisson_loglik(y, eb))
+    m = block == 9
+    np.testing.assert_allclose(
+        g[2], es.poisson_loglik(y[m], ea[m]) - es.poisson_loglik(y[m], eb[m])
+    )
+    np.testing.assert_allclose(es.block_gains(y, ea, ea, block), 0.0, atol=1e-12)
+
+
+def test_signed_rank_p_matches_scipy_and_needs_enough_blocks():
+    from scipy.stats import wilcoxon
+
+    rng = np.random.default_rng(22)
+    g = rng.normal(size=(15, 4)) + np.array([0.0, 1.5, -1.5, 0.0])
+    g[:, 3] = 0.0
+    g[:4, 3] = [1.0, 2.0, -0.5, 3.0]  # only four blocks with a gain
+    p = es.signed_rank_p(g)
+    for j in range(3):
+        assert p[j] == pytest.approx(wilcoxon(g[:, j], alternative="greater").pvalue)
+    assert p[1] < 0.01 < 0.99 < p[2] and np.isnan(p[3])
+    assert np.isfinite(es.signed_rank_p(g, min_blocks=4)[3])
+
+
+def test_signed_rank_p_holds_its_level_when_variances_line_up():
+    # activity and prediction are unrelated, but both vary more in the same blocks: a test
+    # that shifts one against the other passes too often here, the test over blocks does not
+    rng = np.random.default_rng(23)
+    n_block, per, n_roi = 16, 60, 400
+    block = np.repeat(np.arange(n_block), per)
+    loud = np.repeat(np.where(np.arange(n_block) % 2 == 0, 3.0, 0.3), per)[:, None]
+    y = rng.poisson(loud * np.ones((1, n_roi))).astype(float)
+    eta_b = np.log(loud) * np.ones((1, n_roi))
+    eta_a = eta_b + 0.2 * np.sqrt(loud) * rng.normal(size=(n_block * per, n_roi))
+    p = es.signed_rank_p(es.block_gains(y, eta_a, eta_b, block))
+    assert (p < 0.05).mean() <= 0.05  # a prediction with added noise costs, so fewer than 5 %
+
+
+def test_signed_rank_p_finds_a_real_gain():
+    rng = np.random.default_rng(24)
+    n_block, per, n_roi = 15, 80, 50
+    block = np.repeat(np.arange(n_block), per)
+    drive = rng.normal(size=(n_block * per, n_roi))
+    y = rng.poisson(np.exp(0.4 * drive)).astype(float)
+    p = es.signed_rank_p(es.block_gains(y, 0.4 * drive, np.zeros_like(drive), block))
+    assert (p < 0.05).mean() > 0.9

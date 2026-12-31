@@ -1,12 +1,15 @@
 # Main findings report
 
 [main-findings.html](main-findings.html) is an interactive page on the main findings of the
-project as of 28 December 2026, with the tests over cells added on 30 December. It is one
-self-contained file: open it in a browser.
+project as of 28 December 2026, with the tests over cells added on 30 December and the
+comparison of the cell types on every analysis and the model of each cell added on
+31 December ("Record of the results" below). It is one self-contained file: open it in a
+browser.
 
-It starts with an executive summary (title, abstract, key findings with how firm each one is)
-and has sections on the injection sites, behaviour in the maze, movement syllables, activity
-with movement and light, tuning to head direction and place, walls and junctions, Penk+ against
+It starts with an executive summary (title, abstract, key findings with how firm each one is,
+and a summary table of the differences between the two cell types) and has sections on the
+injection sites, behaviour in the maze, movement syllables, activity with movement and light,
+tuning to head direction and place, walls and junctions, a model of each cell, Penk+ against
 Penk⁻CamKII+ neurons, slice recordings and cell shape. The last section lists limits and
 methods. The abstract is a summary of this page, not of a paper.
 
@@ -133,7 +136,7 @@ for the control regions alone.
   without one group of regressors are compared on blocks of time left out of the fit, after
   Hardcastle et al. 2017, so that a variable is credited only with what the others cannot
   explain.
-  - `rolls.py` is the analysis in use. Chance is set for each cell from its own activity: the
+  - `cells.py` is the analysis in use. Chance is set for each cell from its own activity: the
     activity of each held-out fold is rolled against the behaviour 1,000 times
     (`encoding_stats.roll_pvalues`). It also gives the share of the deviance and of the
     variance of held-out activity that the model accounts for, and the light test: each group
@@ -141,7 +144,7 @@ for the control regions alone.
     separate curve for the lit frames improves the prediction. The same procedure on activity
     moved by whole light periods before the fit checks the test; it passes 7 to 13 % of cells
     where 5 % is expected, so shares of cells are to be read against about 10 %.
-    `rolls_summary.py` summarises it and compares the two cell types.
+    `cells_summary.py` summarises it and compares the two cell types.
   - `shared.py` adds two things. The activity of the other cell bodies of the recording (those
     at least 30 pixels away) as a predictor, alone and with the behaviour, which gives how
     much of a cell's activity is shared with other cells and not explained by the behaviour.
@@ -150,7 +153,7 @@ for the control regions alone.
     every cell is fitted again with K weights on those patterns. `shared_summary.py`
     summarises both.
   - `pilot.py` and `pilot_summary.py` are the first version, which also fitted control ROIs
-    and set chance by one shift of the activity per ROI. `rolls.py` takes the regressors and
+    and set chance by one shift of the activity per ROI. `cells.py` takes the regressors and
     the ridge strength per recording from it (`pilot.py 7 all` first).
   Helpers in `encoding_stats.py`, with unit tests; the basis functions are those of
   `hm2p.analysis.encoding`.
@@ -229,16 +232,22 @@ read from or written to S3. Run with `PYTHONPATH=src`, in this order:
 1. `build_sync.py`, `behaviour/compute.py`, `syll/compute.py`, `prep_static.py`
 2. `deconv/compute.py`, then `states/activity_by_state.py`, `states/light_switch.py`,
    `tuning/cells.py`, `tuning/controls.py`, `tuning/light_dark_events.py`, `walls/compute.py`,
-   `passes/compute.py`, `robust/compute.py`
+   `passes/compute.py` (once as it is and once each with `HM2P_SIGNAL=dff`,
+   `HM2P_SIGNAL=deconv` and `HM2P_SIGNAL=events`), `robust/compute.py`,
+   `robust/raw_light_step.py`
 3. `states/summarise.py`, `tuning/groups.py`, `tuning/ld_summary.py`, `walls/summarise.py`,
    `passes/summary.py`, `robust/summarise.py`
 4. `extra.py`
 5. the first looks whose per-cell tables the cell-type comparison reads: `neighbours/compute.py`,
    `neighbours/summarise.py`, `neighbours/brain_movement.py`, `frames/compute.py`,
    `frames/cross_half.py`, `egocentric/compute.py`, `turning/compute.py`, `turning/summarise.py`,
-   `encoding/pilot.py 7 all`, `encoding/rolls.py 8`, `encoding/rolls_summary.py`,
+   `encoding/pilot.py 7 all`, `encoding/pilot_summary.py all`, `encoding/cells.py 8`,
+   `encoding/cells_summary.py`,
    `encoding/shared.py 8`, `encoding/shared_summary.py`, `encoding/page_data.py`
 6. `celltype/compare.py`, then `build.py --from-results`
+
+The commands as they are typed, what each step reads that is easy to miss, and which results
+of an earlier run are reused are in section 7 of [the runbook](../runbook.md).
 
 `states/light_switch.py` also writes one row per region to `states/light-move-cells.csv`, and
 `passes/compute.py` one row per cell, event and time window to `passes/cell-windows.csv`. The
