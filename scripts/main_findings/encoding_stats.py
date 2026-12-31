@@ -174,3 +174,98 @@ def bits_per_unit(ll_a: np.ndarray, ll_b: np.ndarray, activity: np.ndarray) -> n
     activity = np.asarray(activity, dtype=float)
     with np.errstate(invalid="ignore", divide="ignore"):
         return np.where(activity > 0, (ll_a - ll_b) / (np.log(2.0) * activity), np.nan)
+
+
+def cv_predict(
+    x, y: np.ndarray, fold: np.ndarray, alpha: float, start: list | None = None
+) -> tuple[np.ndarray, list]:
+    """Held-out log rate of every frame and ROI: each fold is predicted by the fit to the others.
+
+    Returns ``eta`` (frames, rois), NaN in frames with a negative fold, and the fits of the
+    folds (as :func:`cv_loglik`). ``poisson_loglik(y[fold >= 0], eta[fold >= 0])`` is the
+    held-out log-likelihood of :func:`cv_loglik`.
+    """
+    folds = [k for k in np.unique(fold) if k >= 0]
+    eta = np.full(y.shape, np.nan)
+    fits = []
+    for i, k in enumerate(folds):
+        train, test = (fold >= 0) & (fold != k), fold == k
+        b, w, _ = fit_poisson_ridge(
+            x[train], y[train], alpha, start=None if start is None else start[i]
+        )
+        eta[test] = b[None, :] + x[test] @ w
+        fits.append((b, w))
+    return eta, fits
+
+
+def roll_pvalues(
+    y: np.ndarray,
+    delta: np.ndarray,
+    fold: np.ndarray,
+    n_roll: int,
+    min_roll: int,
+    rng: np.random.Generator,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Is held-out activity aligned in time with what one model predicts beyond another?
+
+    ``delta`` is the held-out log rate of model a minus that of model b (frames, rois), each
+    frame predicted without its own fold (:func:`cv_predict`). The log-likelihood of a minus
+    that of b is ``sum(y * delta)`` minus a term that does not depend on when the activity
+    happened, so the statistic is ``sum(y * delta)``. Its null distribution comes from rolling
+    the activity against the behaviour: within the frames of each fold the activity is shifted
+    circularly by a random number of frames, at least ``min_roll`` from zero either way, and
+    the statistic is summed over the folds. The model is not fitted again, which is valid
+    because under the null hypothesis the activity of a held-out fold has no relation to a
+    prediction made without it.
+
+    Returns the one-sided p value of each ROI, ``(1 + rolls with a statistic at least as large)
+    / (1 + n_roll)``, and the observed statistic in units of the standard deviation of its
+    rolls above their mean. Folds too short to roll are left out; NaN if none can be rolled.
+    The same rolls are used for every ROI.
+    """
+    n_roi = y.shape[1]
+    obs, null, used = np.zeros(n_roi), np.zeros((n_roll, n_roi)), False
+    for k in np.unique(fold):
+        m = fold == k
+        n = int(m.sum())
+        if k < 0 or n <= 2 * min_roll:
+            continue
+        used = True
+        c = np.fft.irfft(
+            np.fft.rfft(y[m], axis=0) * np.conj(np.fft.rfft(delta[m], axis=0)), n=n, axis=0
+        )  # c[j] = sum over frames of y[t + j] * delta[t]
+        obs += c[0]
+        null += c[rng.integers(min_roll, n - min_roll + 1, n_roll)]
+    if not used:
+        return np.full(n_roi, np.nan), np.full(n_roi, np.nan)
+    p = (1 + (null >= obs[None, :] - 1e-9).sum(axis=0)) / (1 + n_roll)
+    sd = null.std(axis=0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        z = np.where(sd > 0, (obs - null.mean(axis=0)) / sd, np.nan)
+    return p, z
+
+
+def poisson_deviance(y: np.ndarray, eta: np.ndarray) -> np.ndarray:
+    """Poisson deviance of each column: ``2 * sum(y * log(y / mu) - (y - mu))``, mu = exp(eta)."""
+    mu = np.exp(np.clip(eta, -ETA_CLIP, ETA_CLIP))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        term = np.where(y > 0, y * (np.log(y) - np.log(mu)), 0.0)
+    return 2.0 * (term - (y - mu)).sum(axis=0)
+
+
+def explained_variance(y: np.ndarray, mu: np.ndarray, bin_frames: int) -> np.ndarray:
+    """Share of the variance of the activity that a prediction accounts for, per column.
+
+    Activity and prediction are averaged over consecutive stretches of ``bin_frames`` frames
+    (a last, shorter stretch is dropped) and the result is ``1 - sum((y - mu) ** 2) /
+    sum((y - mean(y)) ** 2)``: 1 for a perfect prediction, 0 for one no better than the mean
+    of the activity, negative for a worse one. NaN where the binned activity does not vary.
+    """
+    n = (y.shape[0] // bin_frames) * bin_frames
+    if n == 0:
+        return np.full(y.shape[1], np.nan)
+    yb = y[:n].reshape(-1, bin_frames, y.shape[1]).mean(axis=1)
+    mb = mu[:n].reshape(-1, bin_frames, y.shape[1]).mean(axis=1)
+    total = ((yb - yb.mean(axis=0)) ** 2).sum(axis=0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(total > 0, 1.0 - ((yb - mb) ** 2).sum(axis=0) / total, np.nan)

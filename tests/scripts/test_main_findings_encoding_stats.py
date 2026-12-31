@@ -167,3 +167,95 @@ def test_bits_per_unit():
     got = es.bits_per_unit(np.array([2.0, 1.0, 3.0]), np.array([1.0, 1.0, 0.0]), [10, 4, 0])
     assert got[0] == pytest.approx(1.0 / (np.log(2) * 10))
     assert got[1] == 0.0 and np.isnan(got[2])
+
+
+# ---------------------------------------------------------------- held-out prediction
+
+
+def test_cv_predict_gives_the_log_likelihood_of_cv_loglik():
+    x, y, _, _ = _data(seed=10, n=1200)
+    fold = np.repeat(np.arange(3), 400)
+    fold[::40] = -1
+    eta, fits = es.cv_predict(x, y, fold, 1e-3)
+    assert eta.shape == y.shape and len(fits) == 3
+    assert np.isnan(eta[fold < 0]).all() and np.isfinite(eta[fold >= 0]).all()
+    ll, _ = es.cv_loglik(x, y, fold, 1e-3)
+    np.testing.assert_allclose(es.poisson_loglik(y[fold >= 0], eta[fold >= 0]), ll, rtol=1e-9)
+    # a frame is predicted by a fit that did not see its fold
+    b, w, _ = es.fit_poisson_ridge(
+        x[(fold >= 0) & (fold != 1)], y[(fold >= 0) & (fold != 1)], 1e-3
+    )
+    np.testing.assert_allclose(eta[fold == 1], b[None, :] + x[fold == 1] @ w, atol=1e-8)
+
+
+# ---------------------------------------------------------------- rolls of the activity
+
+
+def test_roll_pvalues_match_explicit_rolls():
+    rng = np.random.default_rng(11)
+    y = rng.poisson(1.0, size=(60, 3)).astype(float)
+    delta = rng.normal(size=(60, 3))
+    fold = np.zeros(60, int)
+    p, z = es.roll_pvalues(y, delta, fold, 500, 5, np.random.default_rng(0))
+    obs = (y * delta).sum(axis=0)
+    shifts = np.random.default_rng(0).integers(5, 60 - 5 + 1, 500)
+    null = np.array([(np.roll(y, -s, axis=0) * delta).sum(axis=0) for s in shifts])
+    np.testing.assert_allclose(p, (1 + (null >= obs - 1e-9).sum(0)) / 501)
+    np.testing.assert_allclose(z, (obs - null.mean(0)) / null.std(0), atol=1e-8)
+    assert shifts.min() >= 5 and shifts.max() <= 55
+
+
+def test_roll_pvalues_find_alignment_and_are_uniform_without_it():
+    rng = np.random.default_rng(12)
+    n = 1200
+    fold = np.repeat(np.arange(4), 300)
+    delta = np.repeat(rng.normal(size=(n // 10, 1)), 10, axis=0) * np.ones((1, 301))
+    y = rng.poisson(1.0, size=(n, 301)).astype(float)
+    y[:, 0] = rng.poisson(np.exp(0.8 * delta[:, 0]))  # the first ROI follows the prediction
+    p, z = es.roll_pvalues(y, delta, fold, 400, 30, np.random.default_rng(1))
+    assert p[0] == pytest.approx(1 / 401) and z[0] > 4
+    assert 0.02 < (p[1:] < 0.05).mean() < 0.09  # about 5 % of the unrelated ROIs
+    assert 0.4 < p[1:].mean() < 0.6
+
+
+def test_roll_pvalues_skip_short_folds_and_unused_frames():
+    rng = np.random.default_rng(13)
+    y = rng.poisson(1.0, size=(100, 2)).astype(float)
+    delta = rng.normal(size=(100, 2))
+    fold = np.r_[np.zeros(80, int), np.ones(10, int), -np.ones(10, int)]
+    p, _ = es.roll_pvalues(y, delta, fold, 200, 10, np.random.default_rng(2))
+    only, _ = es.roll_pvalues(y[:80], delta[:80], fold[:80], 200, 10, np.random.default_rng(2))
+    np.testing.assert_allclose(p, only)  # the fold of 10 frames and the unused frames add nothing
+    none, z = es.roll_pvalues(y, delta, fold, 50, 60, np.random.default_rng(3))
+    assert np.isnan(none).all() and np.isnan(z).all()
+
+
+# ---------------------------------------------------------------- how much is explained
+
+
+def test_poisson_deviance():
+    y = np.array([[0.0, 2.0], [3.0, 1.0], [1.0, 0.0]])
+    assert es.poisson_deviance(y, np.log(np.maximum(y, 1e-300))) == pytest.approx(
+        [0.0, 0.0], abs=1e-9
+    )
+    mu = np.full_like(y, 1.5)
+    want = 2 * np.where(y > 0, y * np.log(np.maximum(y, 1e-300) / mu), 0.0).sum(0) - 2 * (
+        y - mu
+    ).sum(0)
+    np.testing.assert_allclose(es.poisson_deviance(y, np.log(mu)), want)
+    assert (es.poisson_deviance(y, np.log(mu)) > 0).all()
+
+
+def test_explained_variance():
+    rng = np.random.default_rng(14)
+    rate = np.repeat(rng.gamma(2.0, 1.0, size=(200, 2)), 10, axis=0)  # steps of 10 frames
+    y = rng.poisson(rate).astype(float)
+    np.testing.assert_allclose(es.explained_variance(y, y, 1), 1.0)
+    np.testing.assert_allclose(
+        es.explained_variance(y, np.ones_like(y) * y.mean(0), 1), 0.0, atol=1e-12
+    )
+    assert (es.explained_variance(y, np.zeros_like(y), 1) < 0).all()
+    fine, coarse = es.explained_variance(y, rate, 1), es.explained_variance(y, rate, 10)
+    assert (coarse > fine).all() and (coarse > 0.8).all()  # averaging removes the counting noise
+    assert np.isnan(es.explained_variance(np.ones((20, 1)), np.ones((20, 1)), 5)).all()
+    assert np.isnan(es.explained_variance(y[:3], rate[:3], 5)).all()  # shorter than one bin

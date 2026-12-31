@@ -125,6 +125,31 @@ for the control regions alone.
   the tuned ROIs are spread evenly or drawn to the two axes of the maze, against what the
   sampling of head direction alone produces (activity shifted in time).
 
+- `encoding/` (31 December 2026): one Poisson model per cell body predicts its activity in
+  every frame from turning speed, heading, place, place by heading, the distance to the walls
+  around the head, speed and movement state, and the lights, all at once. Models with and
+  without one group of regressors are compared on blocks of time left out of the fit, after
+  Hardcastle et al. 2017, so that a variable is credited only with what the others cannot
+  explain.
+  - `rolls.py` is the analysis in use. Chance is set for each cell from its own activity: the
+    activity of each held-out fold is rolled against the behaviour 1,000 times
+    (`encoding_stats.roll_pvalues`). It also gives the share of the deviance and of the
+    variance of held-out activity that the model accounts for, and the light test: each group
+    within the frames with the lights on and within those with them off, and whether a
+    separate curve for the lit frames improves the prediction. The same procedure on activity
+    moved by whole light periods before the fit checks the test; it passes 7 to 13 % of cells
+    where 5 % is expected, so shares of cells are to be read against about 10 %.
+    `rolls_summary.py` summarises it and compares the two cell types.
+  - `pilot.py` and `pilot_summary.py` are the first version, which also fitted control ROIs
+    and set chance by one shift of the activity per ROI. `rolls.py` takes the regressors and
+    the ridge strength per recording from it (`pilot.py 7 all` first).
+  Helpers in `encoding_stats.py`, with unit tests; the basis functions are those of
+  `hm2p.analysis.encoding`.
+
+- `tuning/preferred_direction.py` (31 December 2026): whether the preferred head directions of
+  the tuned ROIs are spread evenly or drawn to the two axes of the maze, against what the
+  sampling of head direction alone produces (activity shifted in time).
+
 - `encoding/` (31 December 2026; a pilot on four recordings, then all 23): one Poisson model per ROI predicts
   its activity in every frame from turning speed, heading, place, the distance to the walls
   around the head, speed and movement state, and the lights, all at once. Models with and
@@ -173,7 +198,7 @@ read from or written to S3. Run with `PYTHONPATH=src`, in this order:
 5. the first looks whose per-cell tables the cell-type comparison reads: `neighbours/compute.py`,
    `neighbours/summarise.py`, `neighbours/brain_movement.py`, `frames/compute.py`,
    `frames/cross_half.py`, `egocentric/compute.py`, `turning/compute.py`, `turning/summarise.py`,
-   `encoding/pilot.py 7 all`, `encoding/pilot_summary.py all`
+   `encoding/pilot.py 7 all`, `encoding/rolls.py 8`, `encoding/rolls_summary.py`
 6. `celltype/compare.py`, then `build.py --from-results`
 
 `states/light_switch.py` also writes one row per region to `states/light-move-cells.csv`, and
