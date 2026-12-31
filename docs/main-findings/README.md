@@ -167,6 +167,27 @@ for the control regions alone.
   the tuned ROIs are spread evenly or drawn to the two axes of the maze, against what the
   sampling of head direction alone produces (activity shifted in time).
 
+- `decoding_stats.py` (31 December 2026): functions for decoding head direction from all ROIs
+  of a recording at once, with 23 unit tests on a simulated ring population. No script has
+  run them on the recordings yet. Three decoders, each fitted on training folds and applied to
+  held-out folds (the folds of the encoding model): a Bayesian decoder with independent
+  Poisson likelihoods from the tuning curve of each ROI (Zhang et al. 1998), with a flat prior
+  or the distribution of head direction at a label of the frame such as the maze square; a
+  ridge regression onto the cosine and sine of head direction; and the prior alone, which is
+  the reference for how far head direction follows from the position of the mouse.
+  `cv_decode` takes separate masks for training and test frames, so that a decoder fitted with
+  the lights on can be tested in darkness on the same held-out frames as one fitted in
+  darkness. The decoded minus the actual direction is the measure of drift in darkness
+  (Ajabi et al. 2023). On the simulation the median absolute error is 9 degrees for 40 sharply
+  tuned ROIs and 30 to 33 degrees for 100 weakly tuned ones, against 83 degrees with head
+  direction shifted in time; the population-vector decoder of `hm2p.analysis.decoder`, which
+  was there before, gives 11 and 29 degrees on the same data. It has no masks for training and
+  test, no posterior and no prior, which the comparisons between light and dark need.
+  Zhang et al. 1998. "Interpreting neuronal population activity by reconstruction: unified
+  framework with application to hippocampal place cells." Journal of Neurophysiology
+  79(2):1017-1044. doi:10.1152/jn.1998.79.2.1017. Ajabi et al. 2023. "Population dynamics of
+  head-direction neurons during drift and reorientation." Nature 615(7954):892-899.
+  doi:10.1038/s41586-023-05813-2.
 - `encoding/` (31 December 2026): one Poisson model per cell body predicts its activity in
   every frame from turning speed, heading, place, place by heading, the distance to the walls
   around the head, speed and movement state, and the lights, all at once. Models with and
