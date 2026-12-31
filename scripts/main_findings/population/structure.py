@@ -54,7 +54,9 @@ Outputs in results/main-findings/population:
   pairs.csv        one row per pair of ROIs, all bins. ``r_plain`` is the Spearman correlation
                    of rate minus prediction, kept as a record of why it is not used
   distance.csv     one row per recording, group, series and bin of distance
-  cells.csv        one row per cell body: median correlation with the others
+  cells.csv        one row per cell body (``exp_id``, ``animal``, ``celltype``, ``roi``):
+                   median correlation with the cell bodies at least 30 pixels away, total
+                   and residual, over all of them and (``..._10``) within the sets of ten
   dimension.csv    one row per recording, series and condition (measure 4)
   events.csv       one row per recording and condition (measure 5)
   event-counts.csv share of bins by number of active cells, observed and shifted, all bins
@@ -443,6 +445,10 @@ def main() -> None:
         for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
         if r["exclude"] != "1"
     ]
+    celltype = {
+        r["animal_id"]: r["celltype"]
+        for r in csv.DictReader(open(ROOT / "metadata" / "animals.csv", newline=""))
+    }
     jobs = [(i, e) for i, e in enumerate(every) if not sys.argv[2:] or e in sys.argv[2:]]
     with ProcessPoolExecutor(workers) as pool:
         res = [r for r in pool.map(one, jobs) if r is not None]
@@ -456,8 +462,11 @@ def main() -> None:
 
     for name in TABLES:
         t = table(name)
-        if name == "cells" and len(t) and len(table("matched")):
-            t = t.merge(table("matched"), on=["exp_id", "roi"], how="left")
+        if name == "cells" and len(t):
+            if len(table("matched")):
+                t = t.merge(table("matched"), on=["exp_id", "roi"], how="left")
+            t.insert(1, "animal", t.exp_id.str.split("_").str[-1])
+            t.insert(2, "celltype", t.animal.map(celltype))
         t.to_csv(OUT / f"{tag}{name}.csv", index=False)
     print(f"{len(res)} of {len(jobs)} recordings", flush=True)
 
