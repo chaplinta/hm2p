@@ -728,8 +728,14 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
     `celltype/compare.py` reads when it is there.
   - `page_data.py` writes `data/encoding.json`; it needs `all-summary.csv`,
     `cells-summary.csv`, `shared-summary.csv` and the per-cell tables beside them.
-- **The comparison of the cell types** (`celltype/compare.py`) reads the per-cell
-  tables of the other folders and writes `data/celltype.json`. It needs
+- **The comparison of the cell types** (`celltype/compare.py`, about 75 s) reads the
+  per-cell tables of the other folders and writes `data/celltype.json`. For every
+  measure over cells it also runs the bootstrap with the cell types given to the mice
+  in every other way (`cell_level.group_shuffle_check`), which is most of its run
+  time. Fibre type is not used in it. The page also takes comparisons of the cell
+  types from `tuning/groups.py` (`data/groups.json`) and `robust/summarise.py`
+  (`data/robust.json`, about 2 min); both compare one value per mouse without fibre
+  type. It needs
   `celltype/basic-cells.csv` and `celltype/basic-classifier.csv`, which
   `celltype/basic.py` writes from `sync.h5` and the Suite2p files (about one minute),
   and stops without them. Run it after every

@@ -339,18 +339,27 @@ do not have this problem; a ratio in events is equal in cell bodies and in
 rejected regions where the two rate-like signals show a difference
 (2026-12-31, `scripts/main_findings/robust/`).
 
-The two cell types are compared within fibre type with an exact permutation
-test on one value per mouse under one fibre
-(`scripts/main_findings/mouse_level.py`). One mouse was recorded under both
-fibres; results are also given with either of its two values left out.
+The two cell types are compared over cells (decision of 2026-12-31): the
+difference of the means over cells, with the mice of each cell type resampled
+and then the cells of each drawn mouse (`cell_level.group_difference_test`).
+Cell type is fixed per mouse, so the spread between mice of one type is the
+yardstick for a difference between types, and one group has four mice. The
+bootstrap is therefore checked on the data themselves
+(`cell_level.group_shuffle_check`): the cell types are given to the mice in
+every other way with the group sizes kept (1,364 ways for 11 against 4 mice)
+and the bootstrap is run for each. On 2026-12-31, over 181 measures, it gave
+p < 0.05 in 3.9 % of the shuffled labellings on average (median 3.2 %; 10th to
+90th percentile of the measures 0.9 % to 7.8 %), so it does not exceed its
+nominal level on average in this design. It does exceed it in single measures
+that differ strongly between mice (up to 14 %). For that reason two further p
+values are reported beside it: the exact permutation p value of the
+cell-level difference over the labellings of the mice (same function), and an
+exact permutation test on one value per mouse
+(`scripts/main_findings/mouse_level.py`).
 
-A comparison of the two cell types over cells is available beside it
-(`cell_level.group_difference_test`, 2026-12-31): the difference of the means
-over cells, with the mice of each cell type resampled and then the cells of
-each drawn mouse. Cell type is fixed per mouse, so the spread between mice of
-one type is the yardstick for a difference between types; with four mice in
-one group the percentile interval of this bootstrap is narrower than its
-nominal level, and the test with one value per mouse stays the primary one.
+The fibre type of a recording is not used when the cell types are compared
+(decision of 2026-12-31). Before that date the test with one value per mouse
+under one fibre type, permuted within fibre type, was the primary one.
 
 Saravanan et al. 2020. "Application of the hierarchical bootstrap to
 multi-level data in neuroscience." Neurons, Behavior, Data analysis, and

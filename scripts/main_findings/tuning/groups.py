@@ -1,4 +1,8 @@
-"""Penk+ against Penk-CamKII+ (and fibre): exact stratified permutation on unit values. Unit = animal under one fibre with 5 or more counted somas."""
+"""Penk+ against Penk-CamKII+: exact permutation of the cell type over mice.
+
+One value per mouse with 5 or more counted somas over all its recordings. The fibre type of a
+recording is not used.
+"""
 
 import json
 import os
@@ -19,7 +23,7 @@ D = json.load(open(F + "data/cells.json"))
 c = pd.DataFrame(
     [{k: v for k, v in x.items() if k not in ("map", "hd", "ev", "top")} for x in D["cells"]]
 )
-c["unit"] = c.animal + " " + c.fibre
+c["unit"] = c.animal.astype(str)
 for g in ("events", "spikes"):
     for v in ("hd", "place"):
         for i, k in enumerate(("all", "light", "dark")):
@@ -93,7 +97,8 @@ def strat(v, group, strata, a):
 
 n = c.groupby("unit").size()
 units = n[n >= 5].index
-info = c.groupby("unit")[["type", "fibre", "animal"]].first().loc[units]
+info = c.groupby("unit")[["type", "animal"]].first().loc[units]
+one = np.zeros(len(units), dtype=int)
 rows = []
 for k, lab, how in M:
     v = (
@@ -105,8 +110,7 @@ for k, lab, how in M:
         .reindex(units)
         .to_numpy(float)
     )
-    d, p = strat(v, info.type.to_numpy(), info.fibre.to_numpy(), "nonpenk")
-    df, pf = strat(v, info.fibre.to_numpy(), info.type.to_numpy(), "TFB")
+    d, p = strat(v, info.type.to_numpy(), one, "nonpenk")
     rows.append(
         dict(
             key=k,
@@ -115,21 +119,19 @@ for k, lab, how in M:
             values=[None if not np.isfinite(x) else round(float(x), 4) for x in v],
             delta=d,
             p=p,
-            delta_fibre=df,
-            p_fibre=pf,
             n_perm=None,
         )
     )
 out = dict(
-    units=[dict(unit=u, type=info.type[u], fibre=info.fibre[u], n=int(n[u])) for u in units],
+    units=[dict(unit=u, type=info.type[u], n=int(n[u])) for u in units],
     rows=rows,
 )
 json.dump(out, open(F + "data/groups.json", "w"), allow_nan=False)
-print(len(units), info.groupby(["type", "fibre"]).size().to_dict())
+print(len(units), info.groupby("type").size().to_dict())
 med = lambda r, t: np.nanmedian(
     [np.nan if x is None else x for x, u in zip(r["values"], out["units"]) if u["type"] == t]
 )  # noqa: E731
 for r in rows:
     print(
-        f"{r['label'][:58]:58s} penk {med(r, 'penk'):.3f} non {med(r, 'nonpenk'):.3f} delta {r['delta']:+.2f} p {r['p']:.3f} | fibre {r['delta_fibre']:+.2f} p {r['p_fibre']:.3f}"
+        f"{r['label'][:58]:58s} penk {med(r, 'penk'):.3f} non {med(r, 'nonpenk'):.3f} delta {r['delta']:+.2f} p {r['p']:.3f}"
     )

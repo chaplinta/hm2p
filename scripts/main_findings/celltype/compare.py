@@ -4,12 +4,18 @@ Reads the per-ROI tables that the other scripts of scripts/main_findings have wr
 none of them) and, for counted cell bodies, compares the two cell types on each measure in two
 ways:
 
-per mouse   one value per mouse under one fibre type (mean over its cell bodies, five or more),
-            exact permutation of the cell type within fibre type (mouse_level.py). This is the
-            primary test: cell type is fixed per mouse.
 over cells  difference of the means over cells, with the mice of each cell type and then the
-            cells of each drawn mouse resampled (cell_level.group_difference_test). With four
-            Penk-negative mice its interval is narrower than its nominal level.
+            cells of each drawn mouse resampled (cell_level.group_difference_test): ``p_cell``.
+            Because cell type is fixed per mouse and one group has four mice, the same
+            bootstrap is run with the cell types given to the mice in every other way
+            (cell_level.group_shuffle_check): ``false_positive`` is the share of those
+            labellings in which it gives p < 0.05, and ``p_shuffle`` is the exact permutation
+            p value of the cell-level difference over the labellings of the mice.
+per mouse   one value per mouse (mean over its cell bodies, five or more, of all its
+            recordings), exact permutation of the cell type over the mice (mouse_level.py):
+            ``p_mouse``.
+
+The fibre type of a recording is not used: a mouse recorded with both fibre types is one mouse.
 
 A measure is a number per cell body (an effect size, or 1 / 0 for "passes its test at p < 0.05",
 whose mean is a share). Measures of the mice themselves (behaviour) and those that exist per
@@ -48,7 +54,7 @@ import pandas as pd
 
 ROOT = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])))
 sys.path.insert(0, str(ROOT / "scripts" / "main_findings"))
-from cell_level import group_difference_test  # noqa: E402
+from cell_level import group_difference_test, group_shuffle_check  # noqa: E402
 from mouse_level import stratified_permutation  # noqa: E402
 from signals import POSITIVE  # noqa: E402
 
@@ -57,7 +63,7 @@ from hm2p.patching.statistics import fdr_correct  # noqa: E402
 F = ROOT / "results" / "main-findings"
 OUT = F / "celltype"
 SIGNAL_NAME = {"spikes": "spike rate", "dff": "dF/F0", "deconv": "deconvolved", "events": "events"}
-MIN_UNIT, N_BOOT = 5, 2000
+MIN_UNIT, N_BOOT, N_BOOT_SHUFFLE = 5, 2000, 1000
 AN = {
     r["animal_id"]: r["celltype"]
     for r in csv.DictReader(open(ROOT / "metadata" / "animals.csv", newline=""))
@@ -67,23 +73,21 @@ RECS = [
     for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
     if r["exclude"] != "1"
 ]
-FIBRE = {r["exp_id"]: r["fibre"] for r in RECS}
+EXPS = {r["exp_id"] for r in RECS}
 rows: list[dict] = []
 
 
 def label(frame: pd.DataFrame) -> pd.DataFrame:
-    """Add animal, cell type, fibre and unit to a table with ``exp_id``."""
-    frame = frame[frame.exp_id.isin(FIBRE)].copy()
+    """Add animal and cell type to a table with ``exp_id``."""
+    frame = frame[frame.exp_id.isin(EXPS)].copy()
     frame["animal"] = frame.exp_id.str.split("_").str[-1]
     frame["celltype"] = frame.animal.map(AN)
-    frame["fibre"] = frame.exp_id.map(FIBRE)
-    frame["unit"] = frame.animal + "-" + frame.fibre
     return frame
 
 
 def per_mouse(per: pd.DataFrame) -> dict:
-    """Permutation within fibre over a table with one row per unit: mean, celltype, fibre."""
-    t = stratified_permutation(per["mean"], per.celltype, per.fibre, "nonpenk")
+    """Exact permutation over mice of a table with one row per mouse: mean, celltype."""
+    t = stratified_permutation(per["mean"], per.celltype, np.zeros(len(per), dtype=int), "nonpenk")
     return dict(
         p_mouse=t["p"],
         delta_mouse=t["delta"],
@@ -111,18 +115,22 @@ def put(analysis, measure, signal, frame, kind="mean", ratio=None) -> None:
     try:
         c = group_difference_test(x.value, x.animal, x.celltype, "nonpenk", n_boot=N_BOOT)
         row.update(diff=c["est"], lo=c["lo"], hi=c["hi"], p_cell=c["p"])
+        k = group_shuffle_check(x.value, x.animal, x.celltype, "nonpenk", n_boot=N_BOOT_SHUFFLE)
+        row.update(
+            false_positive=k["false_positive"],
+            p_shuffle=k["p_shuffle"],
+            n_shuffles=k["n_shuffles"],
+        )
     except ValueError:
         pass
-    per = x.groupby(["unit", "celltype", "fibre"]).value.agg(["mean", "size"]).reset_index()
+    per = x.groupby(["animal", "celltype"]).value.agg(["mean", "size"]).reset_index()
     row.update(per_mouse(per[per["size"] >= MIN_UNIT]))
     rows.append(row)
 
 
-def put_mouse(analysis, measure, signal, per: pd.DataFrame, by_fibre=True) -> None:
-    """Compare the cell types on a table with one value per mouse (or mouse and fibre)."""
+def put_mouse(analysis, measure, signal, per: pd.DataFrame) -> None:
+    """Compare the cell types on a table with one value per mouse."""
     per = per[np.isfinite(per["mean"])].copy()
-    if not by_fibre:
-        per["fibre"] = "all"
     row = dict(analysis=analysis, measure=measure, signal=signal, kind="mean", level="mice")
     for ty in ("penk", "nonpenk"):
         row[ty] = float(per["mean"][per.celltype == ty].mean())
@@ -407,14 +415,13 @@ for s in ("spikes", "events"):
         "Squares of the same kind are more alike than of different kinds",
         s,
         pm.assign(mean=pm.S_type_same - pm.S_type_diff),
-        by_fibre=False,
     )
 
 # ---------------------------------------------------------------- behaviour of the mice
 beh = json.load(open(F / "behaviour" / "behaviour.json"))
 brows = []
 for en in beh["entries"]:
-    if en["exp_id"] not in FIBRE:
+    if en["exp_id"] not in EXPS:
         continue
     su = en["summary"]
     st = su["states"]
@@ -439,11 +446,12 @@ for col, name in (
     ("peeks", "Peeks into side arms per minute"),
     ("still_dark_minus_light", "Share of time still, lights off minus on"),
 ):
-    per = bt.groupby(["unit", "celltype", "fibre"])[col].mean().reset_index(name="mean")
+    per = bt.groupby(["animal", "celltype"])[col].mean().reset_index(name="mean")
     put_mouse("Behaviour", name, "", per)
 
 out = pd.DataFrame(rows)
 out["q_mouse"], out["q_cell"] = fdr_correct(out.p_mouse)[1], fdr_correct(out.p_cell)[1]
+out["q_shuffle"] = fdr_correct(out.p_shuffle)[1]
 OUT.mkdir(parents=True, exist_ok=True)
 out.to_csv(OUT / "comparison.csv", index=False)
 
@@ -468,6 +476,16 @@ summary = dict(
     q_cell_below_05=int((out.q_cell < 0.05).sum()),
     smallest_q_mouse=clean(out.q_mouse.min()),
     smallest_q_cell=clean(out.q_cell.min()),
+    shuffle_tested=int(out.p_shuffle.notna().sum()),
+    shuffle_below_05=int((out.p_shuffle < 0.05).sum()),
+    cell_and_shuffle_below_05=int(((out.p_shuffle < 0.05) & (out.p_cell < 0.05)).sum()),
+    q_shuffle_below_05=int((out.q_shuffle < 0.05).sum()),
+    smallest_q_shuffle=clean(out.q_shuffle.min()),
+    false_positive_median=clean(out.false_positive.median()),
+    false_positive_low=clean(out.false_positive.quantile(0.1)),
+    false_positive_high=clean(out.false_positive.quantile(0.9)),
+    false_positive_mean=clean(out.false_positive.mean()),
+    n_shuffles=int(out.n_shuffles.max()),
     signal_name=SIGNAL_NAME,
     classifier=[
         {k: clean(v) for k, v in r.items()}

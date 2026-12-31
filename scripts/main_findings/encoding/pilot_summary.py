@@ -10,9 +10,9 @@ recordings (5 % expected when nothing is encoded). The share that passes is give
 the bootstrap of cell_level.py (mice, then ROIs within each mouse).
 
 Cell types (run on every recording): for cell bodies, the share that passes and the mean value,
-Penk-negative CamKII+ against Penk+, per mouse (one value per mouse under one fibre type,
-permutation within fibre type; mouse_level.py) and over cells (mice and then cells resampled
-within each type; cell_level.group_difference_test).
+Penk-negative CamKII+ against Penk+, over cells (mice and then cells resampled within each
+type; cell_level.group_difference_test) and with one value per mouse (permutation of the cell
+type over mice; mouse_level.py). Fibre type is not used in that comparison.
 
 Also: whether the turning curve of the model points the way of the left-against-right difference
 of turning/compute.py in the same cell bodies.
@@ -150,13 +150,11 @@ if soma.groupby("celltype").animal.nunique().min() >= 2:
                     continue
                 q = x[x[col].notna()]
                 c = group_difference_test(q[col], q.animal, q.celltype, "nonpenk", n_boot=N_BOOT)
-                per = (
-                    q.groupby(["unit", "celltype", "fibre"])[col]
-                    .agg(["mean", "size"])
-                    .reset_index()
-                )
+                per = q.groupby(["animal", "celltype"])[col].agg(["mean", "size"]).reset_index()
                 per = per[per["size"] >= MIN_UNIT]
-                m = stratified_permutation(per["mean"], per.celltype, per.fibre, "nonpenk")
+                m = stratified_permutation(
+                    per["mean"], per.celltype, np.zeros(len(per), dtype=int), "nonpenk"
+                )
                 means = q.groupby("celltype")[col].mean()
                 ct.append(
                     dict(

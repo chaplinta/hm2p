@@ -17,7 +17,8 @@ Check (``data`` = "other"): the cell bodies of another mouse, frame for frame, a
 and behaviour of this recording; 5 % or fewer should pass.
 
 Outputs in results/main-findings/encoding: ``peeks-rois.csv`` and ``peeks-recordings.csv``; a
-summary is printed, with the two cell types compared per mouse and over cells. Local.
+summary is printed. celltype/compare.py compares the two cell types on the share of cell bodies
+that pass. Local.
 
 Usage: PYTHONPATH=src python scripts/main_findings/encoding/peeks.py [workers]
 """
@@ -37,7 +38,7 @@ from pilot import AN, FIBRE, OUT, ROOT, USED, columns, design, sync_path  # noqa
 import h5py  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
-from cell_level import group_difference_test, share_test  # noqa: E402
+from cell_level import share_test  # noqa: E402
 from encoding_stats import (  # noqa: E402
     bits_per_unit,
     block_gains,
@@ -47,7 +48,6 @@ from encoding_stats import (  # noqa: E402
     poisson_loglik,
     signed_rank_p,
 )
-from mouse_level import stratified_permutation  # noqa: E402
 from scipy import sparse  # noqa: E402
 
 from hm2p.analysis.encoding import linear_basis  # noqa: E402
@@ -159,23 +159,6 @@ def main() -> None:
             f"cells of another mouse {100 * c['est']:.1f} % ({100 * c['lo']:.0f} to {100 * c['hi']:.0f}); "
             f"median gain {real.gain_peek.median():+.4f} bits; of the {len(hit)} that pass, "
             f"{int((hit.peek_change > 0).sum())} are more active around a peek and {int((hit.peek_change < 0).sum())} less"
-        )
-        flag = (real.p_peek < 0.05).astype(float)
-        g = group_difference_test(
-            flag, real.animal.astype(str), real.celltype, "nonpenk", n_boot=N_BOOT
-        )
-        pm = (
-            real.assign(v=flag)
-            .groupby(["unit", "celltype", "fibre"])
-            .v.agg(["mean", "size"])
-            .reset_index()
-        )
-        pm = pm[pm["size"] >= MIN_UNIT]
-        m = stratified_permutation(pm["mean"], pm.celltype, pm.fibre, "nonpenk")
-        means = flag.groupby(real.celltype).mean()
-        print(
-            f"   cell types: Penk+ {100 * means['penk']:.1f} %, Penk-negative CamKII+ {100 * means['nonpenk']:.1f} %; "
-            f"over cells p {g['p']:.3f}, per mouse p {m['p']:.3f}"
         )
 
 

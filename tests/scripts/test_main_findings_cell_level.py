@@ -262,3 +262,57 @@ def test_group_difference_needs_two_mice_per_group() -> None:
     group = np.array(["a", "a", "a", "a", "b", "b"])
     with pytest.raises(ValueError, match="two mice"):
         c.group_difference_test(values, animals, group, "b", n_boot=N_BOOT)
+
+
+def test_labellings_lists_every_choice_with_the_true_one_first() -> None:
+    rng = np.random.default_rng(0)
+    every = c._labellings(6, 2, 100, rng)
+    assert every[0] == (0, 1) and len(every) == 15 and len(set(every)) == 15
+    part = c._labellings(15, 4, 50, rng)
+    assert part[0] == (0, 1, 2, 3) and len(part) == 50 and len(set(part)) == 50
+    assert all(len(set(q)) == 4 and max(q) < 15 for q in part)
+
+
+def test_shuffle_check_agrees_with_the_bootstrap_on_the_true_labels() -> None:
+    for seed, shift, spread in ((0, 0.0, 0.5), (1, 0.6, 0.5), (2, 3.0, 0.3)):
+        values, animals, group = _two_groups(np.random.default_rng(seed), 6, 15, shift, spread)
+        ref = c.group_difference_test(values, animals, group, "b", n_boot=N_BOOT)
+        r = c.group_shuffle_check(values, animals, group, "b", n_boot=1000, max_shuffles=20)
+        assert r["p_boot"] == pytest.approx(ref["p"], abs=0.07)
+        assert np.sign(r["z"]) == np.sign(ref["est"])
+
+
+def test_shuffle_check_finds_a_clear_difference() -> None:
+    values, animals, group = _two_groups(np.random.default_rng(3), 5, 20, 4.0, 0.2)
+    r = c.group_shuffle_check(values, animals, group, "b", n_boot=500)
+    assert r["n_shuffles"] == 251  # 10 mice, 5 in the group: 252 labellings
+    # only the true labels and their mirror image separate the groups fully
+    assert r["p_shuffle"] == pytest.approx(2 / 252)
+    assert r["p_boot"] < 0.01
+    json.dumps(r, allow_nan=False)
+
+
+def test_shuffle_check_without_a_difference() -> None:
+    values, animals, group = _two_groups(np.random.default_rng(4), 6, 30, 0.0, 1.0)
+    r = c.group_shuffle_check(values, animals, group, "b", n_boot=500, max_shuffles=300)
+    assert r["n_shuffles"] == 299
+    assert 0.0 <= r["false_positive"] <= 0.3
+    assert r["p_shuffle"] > 0.05
+
+
+def test_shuffle_check_constant_values_and_missing_values() -> None:
+    animals = np.repeat(["m1", "m2", "m3", "m4", "m5"], 4)
+    group = np.repeat(["a", "a", "a", "b", "b"], 4)
+    r = c.group_shuffle_check(np.ones(20), animals, group, "b", n_boot=200)
+    assert r["z"] == 0.0 and r["p_boot"] == 1.0
+    assert r["false_positive"] == 0.0 and r["p_shuffle"] == 1.0 and r["n_shuffles"] == 9
+    values = np.arange(20.0)
+    values[[0, 7]] = np.nan
+    assert c.group_shuffle_check(values, animals, group, "b", n_boot=200)["n_shuffles"] == 9
+
+
+def test_shuffle_check_needs_two_mice_per_group() -> None:
+    animals = np.array(["m1", "m1", "m2", "m2", "m3", "m3"])
+    group = np.array(["a", "a", "a", "a", "b", "b"])
+    with pytest.raises(ValueError, match="two mice"):
+        c.group_shuffle_check(np.arange(6.0), animals, group, "b", n_boot=100)

@@ -48,12 +48,38 @@ and of behaviour compare mice, with one value per mouse.
 
 `celltype/compare.py` compares the two cell types on the main measures of every analysis, those
 on the page and the first looks below, from the per-cell tables the other scripts have written.
-Each measure is tested per mouse (one value per mouse under one fibre type, permutation within
-fibre type; the primary test, because cell type is fixed per mouse) and over cells (difference
-of the means, with the mice and then the cells of each cell type resampled;
-`cell_level.group_difference_test`). The page lists every comparison in its section on the cell
-types, with p values that are not corrected, and states how many remain after the
-Benjamini-Hochberg correction over all of them.
+Each measure has three p values (decision of 31 December 2026; before that the test per mouse
+within fibre type was the primary one):
+
+- **Over cells, the primary test**: difference of the means over cell bodies, with the mice and
+  then the cells of each cell type resampled (`cell_level.group_difference_test`).
+- **Cell types shuffled over mice**: the same cell-level difference, divided by the standard
+  deviation of its bootstrap values, against every other way of giving the cell types to the
+  mice (1,364 ways for 11 against 4 mice; `cell_level.group_shuffle_check`). This is an exact
+  permutation test of the cell-level difference in which the mice are exchanged. The same
+  function gives `false_positive`, the share of the shuffled labellings in which the
+  bootstrap gives p < 0.05, as a check that the bootstrap keeps its level with four mice in
+  one group.
+- **Per mouse**: one value per mouse (mean over its cell bodies of all its recordings, five or
+  more), exact permutation of the cell type over mice (`mouse_level.py`).
+
+The fibre type of a recording is not used when the cell types are compared (decision of
+31 December 2026), here and in `robust/summarise.py`, `tuning/groups.py`, `turning/summarise.py`
+and the summaries of `encoding/`. A mouse recorded with both fibre types is one mouse. The
+comparisons of cell bodies with control ROIs and of behaviour still take that mouse once per
+fibre type. The page lists every comparison in its section on the cell types, with p values
+that are not corrected, and states how many remain after the Benjamini-Hochberg correction
+over all of them.
+
+Result of the check on 31 December 2026, 181 measures: with the cell types shuffled over mice
+the bootstrap gives p < 0.05 in 3.9 % of cases on average (median 3.2 %; 10th to 90th
+percentile of the measures 0.9 % to 7.8 %; largest 14 %). It is above 5 % mostly in measures
+that differ strongly between mice, among them those with the smallest p values (brightness
+12 %, irregularity of the intervals 13 %, effect of movement on events 10 %); for those the p
+value against the shuffles is the safer one. Over cells 9 measures are below 0.05, against the
+shuffles 12, per mouse 5; none remains after correction. Taking the fibre type out changed one
+result: the larger effect of light in Penk-negative CamKII+ mice had p = 0.007 per mouse within
+fibre type and has p = 0.076 per mouse without it (0.52 over cells).
 
 `celltype/basic.py` (31 December 2026) gives every cell body a set of properties that need no behaviour:
 timing and shape of the calcium events, how irregular they are in time, the course of the spike
@@ -134,8 +160,8 @@ for the control regions alone.
   half of the recording signed by the preference of the other half; lights on against off;
   and the time course around the turn. `HM2P_TURN_RESID=1` repeats it after movement of the
   image is regressed out of the traces. Helpers in `turning_stats.py`, with unit tests.
-  `summarise.py` also compares the two cell types, per mouse and over cells
-  (`cell_level.group_difference_test`).
+  `summarise.py` also compares the two cell types, per mouse (fibre type not used) and over
+  cells (`cell_level.group_difference_test`).
 
 - `tuning/preferred_direction.py` (31 December 2026): whether the preferred head directions of
   the tuned ROIs are spread evenly or drawn to the two axes of the maze, against what the
@@ -217,6 +243,7 @@ Medial Entorhinal Cortex." Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03
 | 2026-12-31 | four signals, control group, first looks; tuning to turning speed; cell types on every analysis; model of each cell with its section on the page | pull requests 114 to 117, 121, 122 | unit tests of the helper modules; the page opened in a browser after each build |
 | 2026-12-31 | model of each cell again with the test over blocks of held-out time: `encoding/cells.py 8` (about 6 min), `cells_summary.py`, `shared.py 8` (about 3 min), `shared_summary.py`, `page_data.py`, `celltype/compare.py`, `build.py --from-results`, all run on the Mac | branch `fix/model-chance-test` | 0.5 to 5.8 % of the cells of another mouse pass; 26 unit tests of `encoding_stats.py`; page opened in a browser, no script errors |
 | 2026-12-31 | properties of the cell bodies that need no behaviour (`celltype/basic.py`), peeks in the model (`encoding/peeks.py 8`), then `celltype/compare.py` and `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 8 unit tests of `celltype_stats.py`; the seven earlier rows of the calcium signal reproduced exactly from the new table; page opened in a browser, no script errors |
+| 2026-12-31 | cell types compared without fibre type and with the cell-level test checked by shuffling the cell types over mice: `celltype/compare.py` (about 75 s), `tuning/groups.py`, `robust/summarise.py` (2 min), `encoding/cells_summary.py`, `shared_summary.py`, `page_data.py`, `turning/summarise.py`, `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 6 new unit tests of `cell_level.group_shuffle_check`; the page opened in a browser, no script errors, 189 rows in the table of every comparison; no mention of a comparison within fibre type left on the page except the note that it was used before |
 
 ## Changing the page
 
