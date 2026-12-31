@@ -17,8 +17,9 @@ repeat     rank correlation over the ROIs of a recording between the differences
            halves, and between lights on and lights off; median over recordings
 lag        the held-out difference with the activity taken before or after the turn
 celltype   held-out difference of cell bodies, Penk-negative CamKII+ against Penk+: one value per
-           mouse and fibre, permutation within fibre (mouse_level.py), and over cells with mice
-           and then cells resampled within each cell type (cell_level.group_difference_test)
+           mouse, permutation of the cell type over mice (mouse_level.py; fibre type is not
+           used), and over cells with mice and then cells resampled within each cell type
+           (cell_level.group_difference_test)
 
 Over ROIs, intervals and p values come from the bootstrap of cell_level.py (mice, then ROIs
 within each mouse). Writes results/main-findings/turning/summary.csv, per-roi.csv (the held-out
@@ -257,9 +258,11 @@ with np.errstate(invalid="ignore"), warnings.catch_warnings():
             )
             x["fibre"] = meta.fibre[g].to_numpy()
             x = x[np.isfinite(x.v)]
-            per = x.groupby(["unit", "celltype", "fibre"]).v.agg(["mean", "size"]).reset_index()
+            per = x.groupby(["animal", "celltype"]).v.agg(["mean", "size"]).reset_index()
             per = per[per["size"] >= MIN_UNIT]
-            t = stratified_permutation(per["mean"], per.celltype, per.fibre, "nonpenk")
+            t = stratified_permutation(
+                per["mean"], per.celltype, np.zeros(len(per), dtype=int), "nonpenk"
+            )
             c = group_difference_test(x.v, x.animal, x.celltype, "nonpenk", n_boot=N_FAST)
             means = x.groupby("celltype").v.mean()
             rows.append(
@@ -358,5 +361,5 @@ for signal in SIGNALS:
     for r in s[s.measure.str.startswith("celltype")].itertuples():
         print(
             f"  {r.measure:22s} Penk+ {r.penk:.3f}, Penk-CamKII+ {r.nonpenk:.3f}; over cells "
-            f"{cell(r)} p {r.p:.3f}; per mouse and fibre p {r.p_mouse:.3f} (n {int(r.n_units)})"
+            f"{cell(r)} p {r.p:.3f}; per mouse p {r.p_mouse:.3f} (n {int(r.n_units)})"
         )

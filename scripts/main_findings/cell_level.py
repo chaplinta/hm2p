@@ -15,6 +15,8 @@ Code: https://github.com/soberlab/Hierarchical-Bootstrap-Paper
 from __future__ import annotations
 
 from collections.abc import Callable
+from itertools import combinations
+from math import comb
 
 import numpy as np
 
@@ -155,6 +157,89 @@ def group_difference_test(
         "p": float(min(1.0, 2 * (1 + tail) / (n_boot + 1))),
         "n_cells": [int(sum(c.size for c in cells)) for cells in sides],
         "n_mice": [len(cells) for cells in sides],
+    }
+
+
+def _labellings(n_mice: int, n_positive: int, max_shuffles: int, rng) -> list[tuple[int, ...]]:
+    """Every way of choosing which mice form the positive group, or a random part of them.
+
+    The first entry is always (0, ..., n_positive - 1), which the caller takes as the true
+    labels. With more than ``max_shuffles`` ways, that many are returned: the true one and
+    others drawn at random without repeats.
+    """
+    true = tuple(range(n_positive))
+    if comb(n_mice, n_positive) <= max_shuffles:
+        return [true] + [c for c in combinations(range(n_mice), n_positive) if c != true]
+    seen = {true}
+    while len(seen) < max_shuffles:
+        seen.add(tuple(sorted(rng.choice(n_mice, n_positive, replace=False).tolist())))
+    return [true] + sorted(seen - {true})
+
+
+def group_shuffle_check(
+    values, animals, group, positive, n_boot: int = 1000, seed: int = 42, max_shuffles: int = 2000
+) -> dict:
+    """The cell-level comparison of two groups of mice with the group labels shuffled over mice.
+
+    The bootstrap of ``group_difference_test`` (mice of each group resampled, then the cells of
+    each drawn mouse) is run for the true labels and for every other way of giving the labels
+    to the mice with the group sizes kept. If the mice of the two groups do not differ, every
+    labelling is as likely as the true one, so the shuffled labellings show what the test does
+    when there is no difference between the groups:
+
+    ``false_positive``  share of the shuffled labellings in which the bootstrap gives p < 0.05.
+                        A test that keeps its nominal level gives 0.05.
+    ``p_shuffle``       share of all labellings, the true one included, whose difference of
+                        the cell means, divided by the standard deviation of its bootstrap
+                        values, is at least as far from zero as that of the true labels. This
+                        is an exact permutation test of the cell-level difference in which
+                        the mice, and not the cells, are exchanged.
+
+    The resampled cell sums of every mouse are drawn once (``n_boot`` per mouse) and reused for
+    all labellings, with an independent choice among them at every draw of a mouse.
+
+    Also returns ``p_boot`` and ``z`` for the true labels and ``n_shuffles`` (labellings other
+    than the true one). Values that are not finite are left out. Raises ValueError when a group
+    has fewer than two mice.
+    """
+    values = np.asarray(values, dtype=float)
+    animals, group = np.asarray(animals).astype(str), np.asarray(group)
+    ok = np.isfinite(values)
+    values, animals, group = values[ok], animals[ok], group[ok]
+    pos = sorted(set(animals[group == positive].tolist()))
+    neg = sorted(set(animals[group != positive].tolist()))
+    if min(len(pos), len(neg)) < 2:
+        raise ValueError("each group needs at least two mice")
+    rng = np.random.default_rng(seed)
+    cells = [values[animals == a] for a in (*pos, *neg)]  # the positive mice come first
+    size = np.array([c.size for c in cells])
+    total = np.array([c.sum() for c in cells])
+    pool = np.stack([c[rng.integers(0, c.size, (n_boot, c.size))].sum(axis=1) for c in cells])
+    everyone = np.arange(len(cells))
+
+    def side_means(mice: np.ndarray) -> np.ndarray:
+        draw = mice[rng.integers(0, mice.size, (n_boot, mice.size))]
+        pick = rng.integers(0, n_boot, draw.shape)
+        return pool[draw, pick].sum(axis=1) / size[draw].sum(axis=1)
+
+    def one(chosen: tuple[int, ...]) -> tuple[float, float]:
+        a = np.array(chosen)
+        b = np.setdiff1d(everyone, a)
+        boot = side_means(a) - side_means(b)
+        est = total[a].sum() / size[a].sum() - total[b].sum() / size[b].sum()
+        tail = min(int((boot <= 0).sum()), int((boot >= 0).sum()))
+        sd = boot.std()
+        z = est / sd if sd > 0 else (0.0 if est == 0 else float(np.sign(est)) * np.inf)
+        return min(1.0, 2 * (1 + tail) / (n_boot + 1)), float(z)
+
+    res = np.array([one(c) for c in _labellings(len(cells), len(pos), max_shuffles, rng)])
+    p, z = res[:, 0], np.abs(res[:, 1])
+    return {
+        "p_boot": float(p[0]),
+        "z": float(res[0, 1]),
+        "false_positive": float((p[1:] < 0.05).mean()),
+        "p_shuffle": float((z >= z[0] - 1e-12).mean()),
+        "n_shuffles": int(len(p) - 1),
     }
 
 
