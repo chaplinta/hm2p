@@ -15,6 +15,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from roi_groups import read_groups  # noqa: E402
+from stage_paths import stage_root  # noqa: E402
 
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
 rows = []
@@ -29,7 +30,7 @@ for r in csv.DictReader(open(R + "metadata/experiments.csv", newline="")):
     rel = f"sub-{q[4]}/ses-{q[0]}T{q[1]}{q[2]}{q[3]}"
     with h5py.File(R + f"results/main-findings/sync/{rel}/sync.h5") as s:
         group = read_groups(s)
-    with h5py.File(R + f"results/rerun-2026-12-26/analysis/{rel}/analysis.h5") as h:
+    with h5py.File(stage_root() / "analysis" / rel / "analysis.h5") as h:
         t, k = h["roi_types"][:], h["roi_keep"][:].astype(bool)
         assert len(t) == len(group)
         d = dict(

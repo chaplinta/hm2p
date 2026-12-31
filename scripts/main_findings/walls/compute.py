@@ -51,6 +51,9 @@ from hm2p.analysis.cells import SOMA, counted_cells
 from hm2p.maze.route import fit_maze_affine, frame_squares
 from hm2p.maze.topology import build_rose_maze
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from stage_paths import stage_root  # noqa: E402
+
 ROOT = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
 OUT = f"{ROOT}/results/main-findings/walls"
 KIN_KEYS = (
@@ -118,7 +121,7 @@ def load_recording(e, with_cells):
     """Behaviour at the imaging frames of one recording, and the activity of its counted cells."""
     animal = e.split("_")[-1]
     ses = f"ses-{e[:8]}T{e[9:11]}{e[12:14]}{e[15:17]}"
-    with h5py.File(f"{ROOT}/results/rerun-2026-12-26/kin-flat/{e}.kinematics.h5") as f:
+    with h5py.File(stage_root() / "kin-flat" / f"{e}.kinematics.h5") as f:
         kin = {k: f[k][:] for k in KIN_KEYS}
     t = kin["frame_times"].astype(float)
     fit = fit_maze_affine(kin["x_body_mm"], kin["y_body_mm"], kin["x_maze"], kin["y_maze"])

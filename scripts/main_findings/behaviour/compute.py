@@ -3,6 +3,7 @@
 import csv
 import json
 import os
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -15,6 +16,9 @@ from hm2p.qc.behaviour import (
     maze_layout,
     summarise_behaviour,
 )
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from stage_paths import stage_root  # noqa: E402
 
 ROOT = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
 OUT = f"{ROOT}/results/main-findings/behaviour"
@@ -30,7 +34,7 @@ def f(v, n=3):
 
 def one(r):
     e = r["exp_id"]
-    with h5py.File(f"{ROOT}/results/rerun-2026-12-26/kin-flat/{e}.kinematics.h5") as h:
+    with h5py.File(stage_root() / "kin-flat" / f"{e}.kinematics.h5") as h:
         kin = {k: h[k][:] for k in h if isinstance(h[k], h5py.Dataset)}
         at = dict(h.attrs)
     s = summarise_behaviour(kin, at)

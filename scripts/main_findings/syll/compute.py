@@ -3,6 +3,7 @@
 import csv
 import json
 import os
+import sys
 from pathlib import Path
 
 import h5py
@@ -10,8 +11,11 @@ import numpy as np
 import pandas as pd
 from scipy.stats import wilcoxon
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from stage_paths import stage_root  # noqa: E402
+
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
-N = R + "results/rerun-2026-12-26/"
+N = str(stage_root()) + "/"
 F = R + "results/main-findings/"
 AN = {
     r["animal_id"]: r["celltype"]

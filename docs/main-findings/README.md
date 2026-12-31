@@ -122,6 +122,10 @@ outputs get there. In short:
   `results/patching_review/` and the atlas in `~/.brainglobe`. The scripts that read
   the behaviour take it from `results/rerun-2026-12-26/kin-flat/<exp_id>.kinematics.h5`,
   which are links to the files under `kinematics/`.
+- **One folder in place of those three.** With `HM2P_STAGE_ROOT=<folder>` the scripts
+  read the stage outputs, the DAQ times and the Suite2p files from one folder that
+  `scripts/fetch_stage_outputs.py` fills from S3 (runbook, sections 4.4 and 7).
+  Without the variable nothing changes.
 - **Output folders.** Most scripts do not create their output folder. Create
   `results/main-findings/` with `behaviour`, `data`, `states`, `tuning`, `walls` and
   `passes` before the first run.

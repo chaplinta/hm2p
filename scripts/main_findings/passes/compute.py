@@ -45,6 +45,7 @@ from hm2p.maze.topology import build_rose_maze
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from roi_groups import read_groups  # noqa: E402
 from signals import POSITIVE, load_signals  # noqa: E402
+from stage_paths import stage_root  # noqa: E402
 
 ROOT = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
 OUT = f"{ROOT}/results/main-findings/passes"
@@ -259,7 +260,7 @@ for r in sheet:
     e = r["exp_id"]
     animal = e.split("_")[-1]
     ses = f"ses-{e[:8]}T{e[9:11]}{e[12:14]}{e[15:17]}"
-    with h5py.File(f"{ROOT}/results/rerun-2026-12-26/kin-flat/{e}.kinematics.h5") as f:
+    with h5py.File(stage_root() / "kin-flat" / f"{e}.kinematics.h5") as f:
         kin = {k: f[k][:] for k in KIN_KEYS}
     s = analyse_session(kin)
     with h5py.File(f"{ROOT}/results/main-findings/sync/sub-{animal}/{ses}/sync.h5") as f:

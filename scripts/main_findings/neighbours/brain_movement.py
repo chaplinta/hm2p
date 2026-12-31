@@ -51,10 +51,11 @@ sys.path.insert(0, str(ROOT / "scripts" / "main_findings"))
 from cell_level import cell_test  # noqa: E402
 from roi_groups import read_groups  # noqa: E402
 from signals import load_signals  # noqa: E402
+from stage_paths import stage1_root  # noqa: E402
 
 from hm2p.maze.discretize import discretize_position_fast  # noqa: E402
 
-S2P = ROOT / "results" / "stage1" / "full-2026-12-18"
+S2P = stage1_root()
 OUT = ROOT / "results" / "main-findings" / "neighbours"
 USED = ("spikes", "dff", "events")
 TURN_DEG_S, SPEED_CM_S = 45.0, 2.5

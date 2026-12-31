@@ -93,6 +93,7 @@ from hm2p.maze.topology import build_rose_maze
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from signals import load_signals  # noqa: E402
+from stage_paths import stage_root  # noqa: E402
 
 ROOT = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
 # HM2P_FRAMES_TAG writes a variant to a subfolder; used for the check with another MIN_DIST
@@ -290,7 +291,7 @@ def run(row: dict) -> dict:
     ses = f"ses-{e[:8]}T{e[9:11]}{e[12:14]}{e[15:17]}"
     rng = np.random.default_rng(SEED)
     cats = frame_categories(rng)
-    with h5py.File(f"{ROOT}/results/rerun-2026-12-26/kin-flat/{e}.kinematics.h5") as f:
+    with h5py.File(stage_root() / "kin-flat" / f"{e}.kinematics.h5") as f:
         kin = {k: f[k][:] for k in KIN_KEYS}
     passes = analyse_session(kin).passes
     with h5py.File(f"{ROOT}/results/main-findings/sync/sub-{animal}/{ses}/sync.h5") as f:

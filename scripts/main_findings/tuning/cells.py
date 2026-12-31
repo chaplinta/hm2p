@@ -3,6 +3,7 @@
 import csv
 import json
 import os
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -10,6 +11,9 @@ import h5py
 import numpy as np
 
 from hm2p.analysis.tuning import compute_place_rate_map
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from stage_paths import stage_root  # noqa: E402
 
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
 F = R + "results/main-findings/"
@@ -40,7 +44,7 @@ def one(r):
         s = h5py.File(F + f"sync/{rel}/sync.h5")
     except OSError:
         return e, None, []
-    with s, h5py.File(R + f"results/rerun-2026-12-26/analysis/{rel}/analysis.h5") as h:
+    with s, h5py.File(stage_root() / "analysis" / rel / "analysis.h5") as h:
         t, k = s["roi_types"][:], s["roi_keep"][:].astype(bool)
         assert np.array_equal(t, h["roi_types"][:]) and np.array_equal(
             k, h["roi_keep"][:].astype(bool)

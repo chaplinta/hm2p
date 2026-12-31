@@ -215,9 +215,43 @@ coverage. It has no ruff, mypy, pytest-cov, pynapple, roiextractors or torch.
 | `results/main-findings/` | results of the main findings scripts | `build.py --from-results` |
 | `results/anatomy/`, `results/patching_review/` | injection-site tables and figures; slice-recording tables | `scripts/main_findings/prep_static.py` |
 
-How these folders were filled was not recorded as commands (section 10, point 4).
-`data/s3/hm2p-derivatives/` is out of date in parts: its `dlc-champion.json` names
-the model of May 2026 and its `pose/` holds the earlier pose files.
+On the Mac of the December runs these folders were filled by hand, before the
+script below existed (section 10, point 4). `data/s3/hm2p-derivatives/` is out of
+date in parts: its `dlc-champion.json` names the model of May 2026 and its `pose/`
+holds the earlier pose files.
+
+**Filling a folder from S3.** `scripts/fetch_stage_outputs.py` downloads the stage
+outputs into one folder that has the keys of `hm2p-derivatives`, and makes the
+links `kin-flat/` and `syllables/` in it. It lists and downloads only; nothing is
+written to S3.
+
+```bash
+PYTHONPATH=src results/venv-qc/bin/python scripts/fetch_stage_outputs.py --root results/stage-outputs --dry-run
+PYTHONPATH=src results/venv-qc/bin/python scripts/fetch_stage_outputs.py --root results/stage-outputs
+```
+
+- The one folder serves the three readers: `make_qc_reports.py --local-root`,
+  `render_tracking_qc_videos.py --mirror` (section 6) and the main findings scripts
+  with `HM2P_STAGE_ROOT` (section 7).
+- Per recording it fetches `movement/…/timestamps.h5`, `kinematics/`, `calcium/`,
+  `sync/`, `analysis/`, `ca_extraction/…/suite2p/plane0/`, and from `pose/` the pose
+  file of the model named in `dlc-champion.json` with its `_meta.pickle` and
+  `dlc_meta.json`. Once: `dlc-champion.json`, `dlc-champion-history/`, the test
+  errors of the training run in use, and the summary, status and text files of the
+  keypoint-MoSeq fit.
+- Not fetched: pose files of earlier models, the labelled videos in `pose/`,
+  `kinematics/kpms_model/results.h5`, and the rest of `dlc-retrain/`.
+- `--groups` and `--sessions` limit the run; `--verbose` prints one line per object.
+- `--videos` adds the cropped overhead videos of `hm2p-rawdata` to `--raw-root`
+  (default `data/s3/hm2p-rawdata`; about 3 GB, with a retrieval charge).
+- A local file is kept when it has the size of the object and is not older than it;
+  when the object is newer the MD5 is compared with the ETag. **A local file that
+  differs is listed and left as it is.** `--replace` moves it to
+  `<root>/_replaced/<time>/` and fetches the object. After a stage has been run
+  again, the local files of that stage differ, so the fetch needs `--replace`.
+- The exit code is 1 when a download failed, when a local file differs and was
+  left, or when a recording has no object for a group.
+- AWS profile `hm2p-agent`; `HM2P_AWS_PROFILE` or `--profile` overrides.
 
 Several of these folders also hold one-off helper scripts that were written during
 a run and never committed. Section 10, point 5 lists the ones a repeat run would
@@ -582,6 +616,10 @@ and `data/s3/hm2p-rawdata/` for the cropped overhead videos. Without a mirror th
 collection downloads from S3 (profile `hm2p-agent`), about 140 MB of video per
 session for the tracking page.
 
+On another machine the same content is one folder filled by
+`fetch_stage_outputs.py --root <folder> --videos` (section 4.4). Give that folder
+as `--local-root` and `--mirror` in the commands below.
+
 **2. Annotated tracking videos**, before the tracking page is collected (the page
 compares the model id beside each video with the model in use):
 
@@ -659,6 +697,20 @@ or under `HM2P_ROOT` if that is set.
 
 `results/rerun-2026-12-26/kinematics/*/*/syllables.npz` are the syllables of the
 earlier fit; the page uses the files under `syllables/`.
+
+**One folder in place of the first seven rows.** With `HM2P_STAGE_ROOT=<folder>`
+the scripts read the stage outputs from one folder that has the keys of the bucket,
+as `scripts/fetch_stage_outputs.py` fills it (section 4.4): `kinematics/`,
+`kin-flat/`, `calcium/`, `analysis/` and `syllables/` from the folder itself, the
+DAQ times from `movement/` and the Suite2p files from `ca_extraction/` in it. In
+such a folder `syllables/` holds links to `kinematics/*/*/syllables.npz`, which on
+S3 are the fit of December. Without the variable the paths of the table are used.
+A relative path is taken from the repository root. The three paths are defined in
+`scripts/main_findings/stage_paths.py`.
+
+```bash
+HM2P_STAGE_ROOT=results/stage-outputs PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/build_sync.py
+```
 
 **The scripts make their own `sync.h5`.** `build_sync.py` runs stage 5 on the local
 files into `results/main-findings/sync/`, without syllables. These files differ from
@@ -798,10 +850,12 @@ These are the gaps found on 2026-12-31. Each needs either a decision or a commit
 3. **Which AWS identity starts the machines.** The launchers need to start EC2
    instances, read the instance profile through IAM and pass the role. The profile
    used on the Mac and its permissions are not written down.
-4. **How the local folders of section 4.4 were filled.** They are copies of S3
-   prefixes with the same keys, plus the links of `kin-flat/` and of
-   `results/qc/root-2026-12-28/`. The commands were not recorded and no script makes
-   them.
+4. **The local folders of section 4.4.** `scripts/fetch_stage_outputs.py` now makes
+   such a folder (section 4.4). Still open: the script has been tested on synthetic
+   objects only and has not been run against the bucket. The folders on the Mac of
+   the December runs were filled by hand and are not known to equal S3; in
+   `results/rerun-2026-12-26/kinematics/` the `syllables.npz` files are of the fit
+   of October, which the script reports as differing.
 5. **Helper scripts that exist only in `results/`** (not in git, one machine):
    - after stage 1: `results/stage1/reapply_classifier.py`, `apply_flags.py`,
      `rerun-2026-12-18/upload_labels.py` (put a refitted classifier onto stored

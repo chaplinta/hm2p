@@ -5,8 +5,10 @@ import os
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+from stage_paths import stage_root, timestamps_root
+
 ROOT = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[2])))
-N = ROOT / "results/rerun-2026-12-26"
+N = stage_root()
 OUT = ROOT / "results/main-findings/sync"
 
 
@@ -28,7 +30,7 @@ def one(e):
         ca_h5=ca,
         session_id=rel,
         output_path=tmp,
-        timestamps_h5=ROOT / "data/s3/hm2p-derivatives/movement" / rel / "timestamps.h5",
+        timestamps_h5=timestamps_root() / rel / "timestamps.h5",
     )
     os.replace(tmp, out)
     return e, "made"
