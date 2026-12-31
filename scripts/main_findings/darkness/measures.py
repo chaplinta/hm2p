@@ -32,6 +32,11 @@ Measures. Each continuous measure is the mean of a value per frame (darkness_sta
   headbody_*   circular variance of the angle of the head on the body about its mean
                direction in the recording: mean of 1 - cos(angle - mean direction)
 with * = moving (on the spot or travelling), spot or travel: the frames the mean is taken over.
+  headbody_far_moving    share of the moving frames in which that angle is more than 135 deg
+               from its mean direction: the head direction or the body axis is reversed. The
+               other task found the head direction opposite to the direction of fast travel
+               more often in the dark, so these frames are counted apart, and
+  headbody_near_moving   is headbody_moving without them
 Events, from the route of behaviour/compute.py, per minute with the head in a maze square
 (``*_per_min``) and per minute of that time in which the mouse moved (``*_per_moving_min``):
   moves      moves between squares
@@ -119,6 +124,7 @@ MIN_BIN_FRAMES = 30  # frames in a time bin of a recording, all periods together
 MIN_PERIODS = 5  # periods with both neighbours before a recording has a difference
 MIN_PASSES = 30  # junction passes for an entropy (hm2p.maze.route_measures)
 FEW_EVENTS = 5
+FAR_DEG = 135.0  # head-on-body angle further than this from its mean direction: reversed
 N_BOOT, N_BOOT_COURSE = 10000, 2000
 
 STATES = (("still", 0), ("spot", 1), ("travel", 2))
@@ -150,8 +156,11 @@ PRIMARY = (
     "dead_end_per_min",
     "choice_entropy",
 )
-CONTINUOUS = [f"frac_{k}" for k, _ in STATES] + [
-    f"{m}_{k}" for m in ("speed", "ahv", "midline", "headbody") for k in KINDS
+CONTINUOUS = [
+    *(f"frac_{k}" for k, _ in STATES),
+    *(f"{m}_{k}" for m in ("speed", "ahv", "midline", "headbody") for k in KINDS),
+    "headbody_near_moving",
+    "headbody_far_moving",
 ]
 RATES = [f"{e}_{d}" for e in EVENTS for d in ("per_min", "per_moving_min")]
 MEASURES = [*CONTINUOUS, *RATES, "choice_entropy"]
@@ -224,6 +233,9 @@ def one(r: dict, beh: dict) -> dict:
     for k, m in kinds.items():
         for name, v in values.items():
             frame[f"{name}_{k}"] = np.where(m, v, np.nan)
+    far = values["headbody"] > 1.0 - np.cos(np.radians(FAR_DEG))  # NaN compares as False
+    frame["headbody_near_moving"] = np.where(moving & ~far, values["headbody"], np.nan)
+    frame["headbody_far_moving"] = np.where(moving & np.isfinite(hb), far, np.nan)
 
     per, pooled, n_pooled, course, fine_course = {}, {}, {}, {}, {}
     for m, v in frame.items():
@@ -424,6 +436,8 @@ def pooled_over_mice(values, animals, statistic, n_boot: int = N_BOOT_COURSE) ->
 
 
 def unit_of(measure: str) -> str:
+    if measure == "headbody_far_moving":
+        return "share of moving frames"
     return UNITS[measure.split("_")[0]] + (
         " of movement" if measure.endswith("per_moving_min") else ""
     )
