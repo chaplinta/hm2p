@@ -545,6 +545,140 @@ arm_table = html_table(
 )
 wcp, wch = LD["square_all"]["wc"], LD["hd_all"]["wc"]  # map from the same against the other light
 TITLE = "Weak head-direction and place tuning of mouse retrosplenial neurons remains in darkness, with no clear difference between Penk+ and Penk⁻CamKII+ neurons"
+# ---------------------------------------------------------------- cell types: summary on the first page
+ct_wall_s = ctr[
+    "Walls around the head", "Map of the walls around the head repeats between halves", "spikes"
+]
+ct_wall_e = ctr[
+    "Walls around the head", "Map of the walls around the head repeats between halves", "events"
+]
+ct_move_e = ctr["Activity", "Moving against still", "events"]
+
+
+def ct_row(label, r, reading, ratio=0, unit=""):
+    """One row of the summary: label, the two values, the two p values and how to read it."""
+    if ratio:
+        a, b = (n1(r[f"ratio_{t}"], ratio) + " times" for t in ("penk", "nonpenk"))
+    else:
+        a, b = (ct_num(r, t) + unit for t in ("penk", "nonpenk"))
+    cells = [a, b, ct_p(r.get("p_cell")), ct_p(r.get("p_mouse"))]
+    return (
+        f"<tr><td>{label}</td>"
+        + "".join(f'<td class="n">{c}</td>' for c in cells)
+        + f"<td>{reading}</td></tr>"
+    )
+
+
+def ct_head(text):
+    return f'<tr><td colspan="6" style="padding-top:14px"><b>{text}</b></td></tr>'
+
+
+CT_BOTH = [
+    (
+        "Brightness of the cell body against its surround",
+        ct_bright,
+        "A property of the labelling, not of what the cells do.",
+        0,
+        " times",
+    )
+]
+CT_MOUSE = [
+    (
+        "Rise in spike rate with the lights on",
+        ct_light,
+        "Also found in control ROIs and in the raw neuropil, so a difference between the two groups of mice.",
+        2,
+        "",
+    ),
+    (
+        "Cell bodies whose map of the walls around the head repeats (spike rate)",
+        ct_wall_s,
+        f"Not seen when calcium events are counted ({pc(ct_wall_e['penk'])} against {pc(ct_wall_e['nonpenk'])}).",
+        0,
+        "",
+    ),
+]
+CT_LEAN = [
+    (
+        "Rise in spike rate when the mouse moves",
+        ct_move,
+        "The same direction in all four signals.",
+        1,
+        "",
+    ),
+    ("Rise in calcium events when the mouse moves", ct_move_e, "", 1, ""),
+    (
+        "Cell bodies tuned to place, 15 events drawn from each",
+        ct_place15,
+        f"Place tuning is more frequent in Penk+ cell bodies in all {len(ct_place)} comparisons.",
+        0,
+        "",
+    ),
+]
+CT_NONE = [
+    ("Estimated spike rate (Hz)", ctr["Calcium signal", "Estimated spike rate (Hz)", ""], ""),
+    ("Calcium events per minute", ctr["Calcium signal", "Calcium events per minute", ""], ""),
+    (
+        "Cell bodies tuned to head direction",
+        ctr["Tuning", "Tuned to head direction", "events"],
+        "",
+    ),
+    (
+        "Cell bodies tuned to head direction with the lights off",
+        ctr["Tuning", "Tuned to head direction, lights off", "events"],
+        "",
+    ),
+    (
+        "Difference between left and right head turns, held-out half",
+        ctr["Turning", "Left-right difference in the held-out half", "spikes"],
+        "As a share of the mean spike rate; a first look, not on this page.",
+    ),
+    (
+        "Cell bodies that differ by the arm taken after a junction",
+        ctr["Junctions", "Differs by the arm taken, after the junction", "spikes"],
+        "",
+    ),
+    (
+        "Cell bodies that follow the direction of the nearest wall",
+        ctr["Walls", "Direction of the nearest wall", "spikes"],
+        "",
+    ),
+]
+if any(not (r["p_mouse"] < 0.05 <= r["p_cell"]) for _, r, *_ in CT_MOUSE):
+    raise SystemExit("Summary of the cell types: a per-mouse-only row has moved: revise it.")
+if any(r["nonpenk"] >= r["penk"] or max(r["p_cell"], r["p_mouse"]) < 0.05 for _, r, *_ in CT_LEAN):
+    raise SystemExit("Summary of the cell types: a lean has changed: revise it.")
+if any(min(r["p_cell"], r["p_mouse"]) < 0.05 for _, r, _ in CT_NONE):
+    raise SystemExit("Summary of the cell types: a no-difference row now differs: revise it.")
+ct_summary = (
+    '<table class="wide"><thead><tr><th style="width:34%"></th><th class="n">Penk+</th><th class="n">Penk⁻CamKII+</th>'
+    '<th class="n">p over cells</th><th class="n">p per mouse</th><th style="width:30%">Reading</th></tr></thead><tbody>'
+    + ct_head("Differs in both tests")
+    + "".join(ct_row(a, r, t, k, u) for a, r, t, k, u in CT_BOTH)
+    + ct_head("Differs per mouse only")
+    + "".join(ct_row(a, r, t, k, u) for a, r, t, k, u in CT_MOUSE)
+    + ct_head("Leans towards Penk+ cells, not established")
+    + "".join(ct_row(a, r, t, k, u) for a, r, t, k, u in CT_LEAN)
+    + ct_row(
+        "Share of the recording the mice spend still",
+        {**ct_still, "kind": "share"},
+        "The two groups of mice may differ in behaviour, which could produce the leans above.",
+    )
+    + ct_head("No difference found")
+    + "".join(ct_row(a, r, t) for a, r, t in CT_NONE)
+    + ct_head("In slices, other mice: Penk+ cells against unlabelled neighbours")
+    + f'<tr><td>Spikes at most in a one-second current step</td><td class="n">{est["rev_maxsp"]["med_w_pos"]:.0f}</td>'
+    f'<td class="n">{n1(est["rev_maxsp"]["med_w_neg"])}</td><td class="n">–</td><td class="n">–</td>'
+    f"<td>The one mouse with both types ({pt(est['rev_maxsp']['p_within'])}); needs more mice.</td></tr>"
+    + '<tr><td>Shape of the dendrites</td><td class="n">–</td><td class="n">–</td><td class="n">–</td><td class="n">–</td>'
+    f"<td>No difference found in {len(M['cells'])} reconstructed cells (smallest corrected p "
+    f"{min(r['q_all'] for r in mr + M['legacy'] if r['q_all'] is not None):.2f}).</td></tr>"
+    + "</tbody></table>"
+)
+ct_summary_text = f"""<h2 style="margin-top:26px">Penk+ against Penk⁻CamKII+: summary of differences</h2>
+<p class="cap">In the maze the two cell types were compared on {CTS["rows"]} measures from every analysis, and none differs after correction for the number of comparisons. The table gives the measures with the most support for a difference and the main measures in which none was found; all {CTS["rows"]} are in the <a href="#types">section on the cell types</a>. “Over cells”: the means over cell bodies, with mice and then cells resampled within each type. “Per mouse”: one value per mouse under one fibre type, permutation within fibre type; this is the primary test, because every cell of a mouse has the same type. The p values are not corrected. Values in per cent are shares of cell bodies that pass the test of that measure.</p>
+<div class="card w12"><div style="overflow-x:auto">{ct_summary}</div></div>"""
+
 ABSTRACT = f"""Retrosplenial cortex is thought to combine visual landmarks with self-motion signals to track heading and place, but whether its cell types contribute differently is unclear. We compared neurons that express proenkephalin (Penk+) with CamKII+ neurons that do not (Penk⁻CamKII+).
 In slices, Penk+ neurons were more excitable than unlabelled neighbours, firing up to {mx["med_pos"]:.0f} against {n1(mx["med_neg"])} spikes in one second from a lower threshold; dendritic shape did not clearly differ.
 We then used head-mounted two-photon calcium imaging to record {sum(r["n_soma"] for r in rec)} cell bodies in dorsal retrosplenial cortex of {len({r["animal"] for r in rec})} mice exploring a maze while the room lights went on and off every minute.
@@ -681,7 +815,7 @@ secs = f"""
 <h2 style="margin-top:22px">Key findings</h2>
 <p class="cap">Activity and tuning in the maze first, then the comparison of the two cell types, the behaviour of the mice, and the work in slices. Click a finding to see its charts.</p>
 <div class="card w12"><table><thead><tr><th style="width:27%">Finding</th><th>Result</th><th style="width:170px">How firm</th></tr></thead><tbody>{summ}</tbody></table></div>
-<p class="cap" style="margin-top:12px"><b>How firm:</b> “Holds” = seen in nearly every mouse. “Likely, needs more mice” = the data point that way but rest on few animals or a p value near 0.05. “No difference found” = tested, with little power to see a modest effect. “Not specific to cells” = control ROIs show most of it. Where a label says more than this, the sentence beside it gives the reason.</p></section>
+<p class="cap" style="margin-top:12px"><b>How firm:</b> “Holds” = seen in nearly every mouse. “Likely, needs more mice” = the data point that way but rest on few animals or a p value near 0.05. “No difference found” = tested, with little power to see a modest effect. “Not specific to cells” = control ROIs show most of it. Where a label says more than this, the sentence beside it gives the reason.</p>{ct_summary_text}</section>
 
 <section id="data"><h2>What the data are</h2>
 <p class="lead">The maze results were computed on 28 December 2026 from the current files (retrained DeepLabCut model, corrected processing); the tests over cells were added on 30 December from the same files. The slice results and injection sites are those of the review of 25 and 26 December.</p>

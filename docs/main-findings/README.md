@@ -50,7 +50,9 @@ fibre type; the primary test, because cell type is fixed per mouse) and over cel
 of the means, with the mice and then the cells of each cell type resampled;
 `cell_level.group_difference_test`). The page lists every comparison in its section on the cell
 types, with p values that are not corrected, and states how many remain after the
-Benjamini-Hochberg correction over all of them. A new analysis should add its main measure
+Benjamini-Hochberg correction over all of them. The first section of the page has a short
+table of the differences with the most support and of the main measures in which none was
+found; the build stops if a measure no longer belongs in the group the table puts it in. A new analysis should add its main measure
 there.
 
 Benjamini & Hochberg 1995. "Controlling the false discovery rate: a practical and powerful
