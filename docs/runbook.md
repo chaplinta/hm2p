@@ -241,6 +241,8 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/fetch_stage_outputs.py --root 
   keypoint-MoSeq fit.
 - Not fetched: pose files of earlier models, the labelled videos in `pose/`,
   `kinematics/kpms_model/results.h5`, and the rest of `dlc-retrain/`.
+- Size on 2026-12-31: 741 objects, 7.3 GB (`ca_extraction/` 2.5 GB, `calcium/`
+  2.2 GB, `sync/` 2.2 GB). The dry run takes about 40 s.
 - `--groups` and `--sessions` limit the run; `--verbose` prints one line per object.
 - `--videos` adds the cropped overhead videos of `hm2p-rawdata` to `--raw-root`
   (default `data/s3/hm2p-rawdata`; about 3 GB, with a retrieval charge).
@@ -851,9 +853,11 @@ These are the gaps found on 2026-12-31. Each needs either a decision or a commit
    instances, read the instance profile through IAM and pass the role. The profile
    used on the Mac and its permissions are not written down.
 4. **The local folders of section 4.4.** `scripts/fetch_stage_outputs.py` now makes
-   such a folder (section 4.4). Still open: the script has been tested on synthetic
-   objects only and has not been run against the bucket. The folders on the Mac of
-   the December runs were filled by hand and are not known to equal S3; in
+   such a folder (section 4.4). A dry run against the bucket on 2026-12-31 listed
+   741 objects (7.3 GB without the videos): every group for each of the 26
+   recordings, and no file other than those named in section 4.4. Still open: no
+   download has been made with it. The folders on the Mac of the December runs
+   were filled by hand and are not known to equal S3; in
    `results/rerun-2026-12-26/kinematics/` the `syllables.npz` files are of the fit
    of October, which the script reports as differing.
 5. **Helper scripts that exist only in `results/`** (not in git, one machine):
