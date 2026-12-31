@@ -157,16 +157,20 @@ def levels(rec: pd.DataFrame, pairs: pd.DataFrame, dist: pd.DataFrame) -> None:
 
 
 def matched(dim: pd.DataFrame, ev: pd.DataFrame) -> None:
-    """Measures 4 and 5 in sets of ten cell bodies, all bins."""
+    """Measures 4 and 5 in sets of cell bodies of one size, all bins."""
+    size = int(dim.set_size.iloc[0])
     for sig in SIGNALS:
         g = dim[(dim.condition == "all") & (dim.signal == sig)]
         lab = dict(group="soma", signal=sig)
         for col, name in (
-            ("pr", "participation ratio of ten cells"),
-            ("pr_null", "participation ratio of ten cells, shifted"),
+            ("pr", f"participation ratio of {size} cells"),
+            ("pr_null", f"participation ratio of {size} cells, shifted"),
             ("dims_shift", "eigenvalues above those of shifted cells"),
             ("dims_holdout", "dimensions at which the held-out prediction stops improving"),
-            ("score_1", "held-out share of variance predicted through one dimension"),
+            *[
+                (f"score_{k}", f"held-out share of variance predicted through {k} dimensions")
+                for k in range(1, 6)
+            ],
         ):
             add("dimension", name, dict(**over(g[col], g.animal), values=spread(g[col])), **lab)
         add(
@@ -185,8 +189,8 @@ def matched(dim: pd.DataFrame, ev: pd.DataFrame) -> None:
     for col, name in (
         ("events_per_min", "population events per minute"),
         ("null_per_min", "population events per minute, shifted"),
-        ("cells_in_event", "active cells of ten in a population event"),
-        ("threshold", "threshold (active cells of ten)"),
+        ("cells_in_event", f"active cells of {size} in a population event"),
+        ("threshold", f"threshold (active cells of {size})"),
     ):
         add("events", name, dict(**over(g[col], g.animal), values=spread(g[col])), group="soma")
     add(
@@ -240,8 +244,8 @@ def cell_types(
     for col, name in (
         ("median_total", "median r of a cell with the others, total"),
         ("median_residual", "median r of a cell with the others, residual"),
-        ("median_total_10", "the same in sets of ten cells, total"),
-        ("median_residual_10", "the same in sets of ten cells, residual"),
+        ("median_total_matched", "the same within sets of one size, total"),
+        ("median_residual_matched", "the same within sets of one size, residual"),
     ):
         if col not in cells:
             continue
@@ -276,7 +280,7 @@ def cell_types(
     for s in SIGNALS:
         ds = d[d.signal == s]
         per_recording += [
-            (f"participation ratio of ten cells, {s}", ds.assign(v=ds.pr)),
+            (f"participation ratio of a set, {s}", ds.assign(v=ds.pr)),
             (f"participation ratio minus shifted, {s}", ds.assign(v=ds.pr - ds.pr_null)),
             (f"eigenvalues above those of shifted cells, {s}", ds.assign(v=ds.dims_shift)),
             (f"dimensions by held-out prediction, {s}", ds.assign(v=ds.dims_holdout)),
@@ -318,7 +322,8 @@ def main() -> None:
     print(
         f"{len(n)} recordings with two or more cell bodies, {n.animal.nunique()} mice, "
         f"{int(n.pairs.sum())} pairs at least 30 px apart; "
-        f"{dim.exp_id.nunique()} recordings with a set of ten, {dim.animal.nunique()} mice"
+        f"{dim.exp_id.nunique()} recordings with a set of {int(dim.set_size.iloc[0])}, "
+        f"{dim.animal.nunique()} mice"
     )
     with pd.option_context(
         "display.width", 250, "display.max_colwidth", 70, "display.max_rows", 500

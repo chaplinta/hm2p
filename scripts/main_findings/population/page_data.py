@@ -7,8 +7,8 @@ distance and by number of active cells. Local.
 
 Contents of the file:
   n               recordings, mice, cell bodies, control ROIs and pairs in the analysis, and
-                  the same for the recordings with a set of ten cell bodies; the bin edges of
-                  distance; how many recordings have the tether periods marked
+                  the same for the recordings with a set of cell bodies of the matched size;
+                  the bin edges of distance; how many recordings have the tether periods marked
   results         every row of summary.csv: section, measure, group of ROIs, series (total or
                   residual), contrast, estimate, interval, p, the value under the null where
                   there is one, and n. The text of the section takes its numbers from here
@@ -18,9 +18,9 @@ Contents of the file:
                   pairs, the same with the cells exchanged, pairs and recordings; and the rows
                   per recording
   pairs           histograms of r over the pairs at least 30 px apart, per group and series
-  dimension       one row per recording, series and condition, sets of ten cell bodies
-  events          one row per recording and condition, sets of ten cell bodies
-  event_counts    share of bins by number of active cells of ten, observed and shifted: mean
+  dimension       one row per recording, series and condition, sets of the matched size
+  events          one row per recording and condition, sets of the matched size
+  event_counts    share of bins by number of active cells of a set, observed and shifted: mean
                   over recordings, and per recording
   cells           one row per cell body: median r with the others
 
@@ -101,7 +101,7 @@ def main() -> None:
     )
     soma = rec[(rec.group == "soma") & (rec.condition == "all") & (rec.signal == "total")]
     ctrl = rec[(rec.group == "control") & (rec.condition == "all") & (rec.signal == "total")]
-    ten = dim[(dim.condition == "all") & (dim.signal == "total")]
+    sets = dim[(dim.condition == "all") & (dim.signal == "total")]
     out = dict(
         n=dict(
             recordings=int(cells.exp_id.nunique()),
@@ -112,11 +112,12 @@ def main() -> None:
             pairs=int(soma.pairs.sum()),
             control_rois=int(ctrl.cells.sum()),
             control_pairs=int(ctrl.pairs.sum()),
-            recordings_ten=int(len(ten)),
-            mice_ten=int(ten.animal.nunique()),
-            mice_ten_penk=int(ten[ten.celltype == "penk"].animal.nunique()),
-            mice_ten_nonpenk=int(ten[ten.celltype == "nonpenk"].animal.nunique()),
-            cells_ten=int(cells.median_total_10.notna().sum()),
+            set_size=int(dim.set_size.iloc[0]),
+            recordings_sets=int(len(sets)),
+            mice_sets=int(sets.animal.nunique()),
+            mice_sets_penk=int(sets[sets.celltype == "penk"].animal.nunique()),
+            mice_sets_nonpenk=int(sets[sets.celltype == "nonpenk"].animal.nunique()),
+            cells_sets=int(cells.median_total_matched.notna().sum()),
             recordings_tether_marked=int(sum(MARKED[e] for e in soma.exp_id)),
             distance_edges_um=sorted(set(dist.um_from[~dist.under_30_px]) | {dist.um_to.max()}),
         ),
@@ -164,8 +165,8 @@ def main() -> None:
     n = out["n"]
     print(
         f"{n['cells']} cell bodies, {n['recordings']} recordings, {n['mice']} mice; {n['pairs']} "
-        f"pairs in {n['recordings_with_pairs']} recordings; sets of ten in {n['recordings_ten']} "
-        f"recordings of {n['mice_ten']} mice; {len(out['results'])} results"
+        f"pairs in {n['recordings_with_pairs']} recordings; sets of {n['set_size']} in "
+        f"{n['recordings_sets']} recordings of {n['mice_sets']} mice; {len(out['results'])} results"
     )
 
 

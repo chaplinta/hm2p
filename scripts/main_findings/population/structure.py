@@ -27,20 +27,24 @@ Measures.
         circular shifts of at least 60 s that do not keep the phase of the lights).
   3     mean correlation by distance between the centres (µm, from the pixel size in x and in
         y), with a null from exchanging the identities of the cells (``N_SHUFFLE`` times).
-  4     in ``N_SUB`` random sets of ten cell bodies (each two at least 30 pixels apart), so
-        that recordings with different numbers of cells can be compared: the participation
+  4     in up to ``N_SUB`` random sets of ``N_MATCH`` cell bodies (each two at least 30
+        pixels apart), so that recordings with different numbers of cells can be compared.
+        Nine and not ten: of the 19 recordings with ten or more cell bodies, 11 have ten that
+        are all 30 pixels apart and 17 have nine (the cell bodies lie within about 180 x 120
+        of the 224 x 160 pixels of the image, 112 x 113 µm). Per set: the participation
         ratio of the eigenvalues of the correlation matrix, the number of eigenvalues above
         those of ``K_SETS`` copies in which every cell is shifted on its own, and the number
         of shared dimensions at which the prediction of a left-out cell in left-out time
         stops improving (the four folds of the encoding model). References in
         ``population_stats.py``.
-  5     in the same sets of ten: bins in which more cells have the onset of a calcium event
+  5     in the same sets: bins in which more cells have the onset of a calcium event
         than the 99th percentile of the same shifted copies.
 Each is computed over all bins and, for the cell bodies, within the bins with the lights on,
 the lights off, the mouse still and the mouse moving, with the series ranked again and the
-shifts made within those bins. A condition needs ``MIN_BINS`` bins. Ten cells cannot all be
+shifts made within those bins. A condition needs ``MIN_BINS`` bins. Nine cells cannot all be
 60 s apart in the bins of one condition, so for 4 and 5 the smallest shift between two cells
-is a thirtieth of the number of bins, at most 60 s (column ``min_shift``).
+is the number of bins divided by three times the number of cells, at most 60 s (column
+``min_shift``); a condition in which that is under ``MIN_SHIFT_SET`` bins is left out.
 
 Relation to earlier measures. ``celltype_stats.coupling`` (celltype/basic.py) is the rank
 correlation of a cell with the mean of all other cell bodies; the median over pairs given here
@@ -56,7 +60,7 @@ Outputs in results/main-findings/population:
   distance.csv     one row per recording, group, series and bin of distance
   cells.csv        one row per cell body (``exp_id``, ``animal``, ``celltype``, ``roi``):
                    median correlation with the cell bodies at least 30 pixels away, total
-                   and residual, over all of them and (``..._10``) within the sets of ten
+                   and residual, over all of them and (``..._matched``) within the sets
   dimension.csv    one row per recording, series and condition (measure 4)
   events.csv       one row per recording and condition (measure 5)
   event-counts.csv share of bins by number of active cells, observed and shifted, all bins
@@ -116,12 +120,13 @@ from hm2p.analysis.coupling import pairwise_distances_um  # noqa: E402
 
 OUT = ROOT / "results" / "main-findings" / "population"
 MIN_PX = 30.0
-EDGES_UM = (15.0, 30.0, 45.0, 60.0, 80.0, 110.0, 250.0)
+EDGES_UM = (15.0, 30.0, 45.0, 60.0, 80.0, 160.0)  # the image is 112 x 113 µm
 MIN_SHIFT, TOL_S = 60, 5.0  # bins (about 1 s each); seconds of light phase
 K_SHIFT, N_SHUFFLE = 200, 1000
-N_MATCH, N_SUB, K_SETS = 10, 20, 200
+N_MATCH, N_SUB, K_SETS = 9, 20, 200
+MIN_SHIFT_SET = 10  # bins: smallest shift between two cells of a set
 RANKS = (1, 2, 3, 4, 5)
-MIN_BINS = 300
+MIN_BINS = 200
 SEED = 20270101
 TABLES = ("recordings", "pairs", "distance", "cells", "dimension", "events", "event-counts")
 
@@ -313,9 +318,9 @@ def matched_part(exp_id, d, b, masks, rng, out) -> None:
     per_cell = {sig: defaultdict(list) for sig in ("total", "residual")}
     for cond, m in masks.items():
         nb = int(m.sum())
-        if nb < MIN_BINS:
-            continue
         min_shift = min(MIN_SHIFT, nb // (3 * N_MATCH))
+        if nb < MIN_BINS or min_shift < MIN_SHIFT_SET:
+            continue
         ok = allowed_shifts(b["phase"][m], float(d["period_s"]), min_shift, TOL_S)
         z = series(b["y"], b["mu"], m)
         active = b["onsets"][:, m] > 0
@@ -361,7 +366,14 @@ def matched_part(exp_id, d, b, masks, rng, out) -> None:
         except ValueError as err:  # no set of shifts in the bins of this condition
             print(f"{exp_id} {cond}: {err}", flush=True)
             continue
-        key = dict(exp_id=exp_id, condition=cond, cells=rois.size, sets=len(subs), bins=nb)
+        key = dict(
+            exp_id=exp_id,
+            condition=cond,
+            cells=rois.size,
+            set_size=N_MATCH,
+            sets=len(subs),
+            bins=nb,
+        )
         for sig in ("total", "residual"):
             row = dict(**key, signal=sig, min_shift=min_shift)
             for name in ("pr", "pr_null", "eig1", "eig1_null95", "dims_shift", "dims_holdout"):
@@ -404,8 +416,8 @@ def matched_part(exp_id, d, b, masks, rng, out) -> None:
                     exp_id=exp_id,
                     roi=rois[cells],
                     sets=[len(per_cell["total"][c]) for c in cells],
-                    median_total_10=[np.mean(per_cell["total"][c]) for c in cells],
-                    median_residual_10=[np.mean(per_cell["residual"][c]) for c in cells],
+                    median_total_matched=[np.mean(per_cell["total"][c]) for c in cells],
+                    median_residual_matched=[np.mean(per_cell["residual"][c]) for c in cells],
                 )
             )
         )
