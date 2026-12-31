@@ -662,6 +662,8 @@ or under `HM2P_ROOT` if that is set.
 | `data/s3/hm2p-derivatives/movement/sub-*/ses-*/timestamps.h5` | stage 0 | `build_sync.py` |
 | `results/stage1/full-2026-12-18/sub-*/ses-*/suite2p/plane0/` | `ops.npy`, `stat.npy`, `F.npy` | `neighbours/brain_movement.py`, `turning/compute.py` with `HM2P_TURN_RESID=1`, `encoding/shared.py`, `celltype/basic.py` |
 | `results/anatomy/`, `results/patching_review/`, `~/.brainglobe/allen_mouse_25um_v1.2` | injection sites, slice recordings, atlas | `prep_static.py` |
+| `results/qc/root-2026-12-28/pose/sub-*/ses-*/*.h5`, `results/qc/root-2026-12-28/dlc-champion.json` | DeepLabCut output of the model in use (the copy made for the QC pages) and the declaration of that model | `hd_precision/compute.py` (first look, not on the page) |
+| `results/dlc-retrain-2026-12-26/lr5e-5/models/_per_bodypart_eval.json` | predicted and labelled keypoint positions on the labelled frames, written by the training run of the model in use | `hd_precision/compute.py` |
 
 `results/rerun-2026-12-26/kinematics/*/*/syllables.npz` are the syllables of the
 earlier fit; the page uses the files under `syllables/`.
