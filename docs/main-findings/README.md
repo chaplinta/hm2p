@@ -171,7 +171,11 @@ for the control regions alone.
   counted cell bodies, counted dendrites and the rejected ROIs with cell-like calcium events
   together, 18 to 155 per recording. The functions are in `decoding_stats.py` (37 unit tests on
   a simulated ring population); `decoding/decode.py 8` runs them on the 23 recordings (about
-  6 minutes) and `decoding/summarise.py` tests the results (about 30 seconds).
+  6 minutes) and `decoding/summarise.py` tests the results (about 30 seconds). It is on the
+  page since 1 January 2027, as the section "Population decoding" and one key finding marked
+  as a first look: `decoding/page_data.py` writes `data/decoding.json`, which `build.py`
+  reads. The page stops with a message if a sentence of that section no longer agrees with
+  the numbers.
   - **Decoders.** Each is fitted on training folds and applied to held-out folds (the folds of
     the encoding model). Bayesian: independent Poisson likelihoods from the tuning curve of
     each ROI (Zhang et al. 1998), 36 bins, spike rate summed over about 1 s; this is the
@@ -316,6 +320,7 @@ Medial Entorhinal Cortex." Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03
 | 2026-12-31 | properties of the cell bodies that need no behaviour (`celltype/basic.py`), peeks in the model (`encoding/peeks.py 8`), then `celltype/compare.py` and `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 8 unit tests of `celltype_stats.py`; the seven earlier rows of the calcium signal reproduced exactly from the new table; page opened in a browser, no script errors |
 | 2026-12-31 | cell types compared without fibre type and with the cell-level test checked by shuffling the cell types over mice: `celltype/compare.py` (about 75 s), `tuning/groups.py`, `robust/summarise.py` (2 min), `encoding/cells_summary.py`, `shared_summary.py`, `page_data.py`, `turning/summarise.py`, `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 6 new unit tests of `cell_level.group_shuffle_check`; the page opened in a browser, no script errors, 189 rows in the table of every comparison; no mention of a comparison within fibre type left on the page except the note that it was used before |
 | 2027-01-01 | head direction decoded from all ROIs of a recording: `decoding/decode.py 8` (about 6 min), `decoding/summarise.py` (about 30 s), run on the Mac; not on the page | branch `feat/hd-decoding` | 37 unit tests of `decoding_stats.py` on a simulated ring population; a first run of one recording; the first full run was repeated after frames in which the mouse moves and the reference of the most frequent heading were added |
+| 2027-01-01 | section on population decoding added to the page: `decoding/summarise.py`, `decoding/page_data.py`, `build.py --from-results`, run on the Mac | branch `feat/hd-decoding` | page opened in a browser: no script errors, the section, its four tables, the key finding, the entry in the contents, the methods and the limits are there; a negative zero and two wordings corrected after reading it |
 
 ## Changing the page
 
@@ -381,8 +386,8 @@ read from or written to S3. Run with `PYTHONPATH=src`, in this order:
    `encoding/shared.py 8`, `encoding/shared_summary.py`, `encoding/page_data.py`
 6. `encoding/peeks.py 8`, `celltype/basic.py`, `celltype/compare.py`, then
    `build.py --from-results`
-7. `decoding/decode.py 8`, then `decoding/summarise.py` (a first look; the page does not
-   read their results)
+7. `decoding/decode.py 8`, `decoding/summarise.py`, `decoding/page_data.py`, then
+   `build.py --from-results`
 
 The commands as they are typed, what each step reads that is easy to miss, and which results
 of an earlier run are reused are in section 7 of [the runbook](../runbook.md).

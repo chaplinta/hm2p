@@ -681,8 +681,9 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   neighbours by plain name.
 - Create `results/main-findings/` and its folders `behaviour`, `data`, `states`,
   `tuning`, `walls` and `passes` first. Most scripts do not create their output
-  folder. The scripts of `turning/`, `encoding/` and `celltype/` create theirs;
-  `celltype/compare.py` and `encoding/page_data.py` also write into `data/`.
+  folder. The scripts of `turning/`, `encoding/`, `celltype/` and `decoding/` create theirs;
+  `celltype/compare.py`, `encoding/page_data.py` and `decoding/page_data.py` also write
+  into `data/`.
 - `robust/summarise.py` reads two things that are easy to leave out (read from the
   script; both are in the order of the README since 2026-12-31):
   - `robust/raw-step.csv`, made by `robust/raw_light_step.py`;
@@ -730,7 +731,8 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
     to the script move `parts/` and the `frames-*.npz` files to the Trash first.
     `decoding/summarise.py` (about 30 seconds) reads those files and writes
     `per-session.csv`, `summary.csv`, `celltype.csv` and `timecourse.csv` beside them.
-    The page does not read any of them.
+    `decoding/page_data.py` writes `data/decoding.json` from those tables; `build.py`
+    reads it and stops without it.
   - `encoding/peeks.py 8` (about a minute and a half) reads the times of the peeks from
     `behaviour/behaviour.json` and writes `encoding/peeks-rois.csv`, which
     `celltype/compare.py` reads when it is there.
@@ -766,7 +768,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/build.py --from-
   existing page: text, style and charts change, results do not.
 - With `--from-results` the build reads every file listed in `FILES` of `build.py`
   from `results/main-findings/` and stops if one is missing; since 2026-12-31 these
-  include `data/celltype.json` and `data/encoding.json`.
+  include `data/celltype.json`, `data/encoding.json` and `data/decoding.json`.
 - The build stops (`SystemExit`) when a sentence of the page no longer agrees with
   the numbers. Change the sentence in `build.py`, not the test.
 - Nothing compares the numbers of a rebuilt page with the committed page.

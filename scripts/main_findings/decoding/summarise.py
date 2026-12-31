@@ -163,6 +163,7 @@ ml = d[d.analysis == "moving_light"].pivot_table(
     index="exp_id", columns=["trained", "tested"], values="value"
 )
 ps["m_LL"], ps["m_DD"] = ml["light", "light"], ml["dark", "dark"]
+ps["m_LD"], ps["m_DL"] = ml["light", "dark"], ml["dark", "light"]
 ps["m_cross_dark"] = ml["light", "dark"] - ml["dark", "dark"]
 ps["m_cross_light"] = ml["dark", "light"] - ml["light", "light"]
 ps["m_dark_minus_light"] = ps.m_DD - ps.m_LL
