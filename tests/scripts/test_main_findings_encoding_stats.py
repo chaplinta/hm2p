@@ -1,0 +1,169 @@
+"""Tests of scripts/main_findings/encoding_stats.py on small synthetic arrays."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+from scipy import sparse
+from sklearn.linear_model import PoissonRegressor
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "main_findings"))
+import encoding_stats as es  # noqa: E402
+
+
+def _data(seed: int = 0, n: int = 800, p: int = 5, n_roi: int = 4):
+    """Poisson counts from known weights; the last ROI has no relation to x."""
+    rng = np.random.default_rng(seed)
+    x = rng.normal(size=(n, p))
+    w = rng.normal(scale=0.5, size=(p, n_roi))
+    w[:, -1] = 0.0
+    b = np.array([-0.5, 0.2, -1.0, 0.0])[:n_roi]
+    y = rng.poisson(np.exp(b[None, :] + x @ w)).astype(float)
+    return x, y, b, w
+
+
+# ---------------------------------------------------------------- folds
+
+
+def test_block_folds_assigns_blocks_in_turn_and_leaves_gaps():
+    t = np.arange(800) / 10.0  # 80 s
+    light = (t // 10).astype(int) % 2  # cycles of 10 s
+    fold = es.block_folds(t, light, 2, 1.0)
+    # blocks of two cycles = 20 s: folds 0, 1, 0, 1
+    assert set(np.unique(fold)) == {-1, 0, 1}
+    assert fold[50] == 0 and fold[250] == 1 and fold[450] == 0 and fold[650] == 1
+    assert fold[199] == -1 and fold[200] == -1 and fold[209] == -1 and fold[189] == 0
+    assert (fold == -1).sum() == 3 * 20  # one second either side of each of three boundaries
+    for k in (0, 1):  # every fold holds both light conditions
+        assert set(light[fold == k]) == {0, 1}
+
+
+def test_block_folds_without_gap_or_boundaries():
+    t = np.arange(100) / 10.0
+    assert (es.block_folds(t, np.ones(100), 3, 2.0) == 0).all()
+    light = (t // 2).astype(int) % 2
+    fold = es.block_folds(t, light, 3, 0.0, cycles_per_block=1)
+    assert (fold >= 0).all() and fold[0] == 0 and fold[20] == 1 and fold[40] == 2 and fold[60] == 0
+
+
+# ---------------------------------------------------------------- likelihood
+
+
+def test_poisson_loglik_matches_definition_and_peaks_at_the_truth():
+    rng = np.random.default_rng(1)
+    y = rng.poisson(3.0, size=(200, 2)).astype(float)
+    eta = np.log(np.full((200, 2), 3.0))
+    want = (y * eta - 3.0).sum(axis=0)
+    np.testing.assert_allclose(es.poisson_loglik(y, eta), want)
+    assert (es.poisson_loglik(y, eta) > es.poisson_loglik(y, eta + 0.5)).all()
+    assert (es.poisson_loglik(y, eta) > es.poisson_loglik(y, eta - 0.5)).all()
+
+
+def test_poisson_loglik_is_finite_for_extreme_predictions():
+    y = np.array([[0.0], [2.0]])
+    assert np.isfinite(es.poisson_loglik(y, np.array([[1e3], [-1e3]]))).all()
+
+
+# ---------------------------------------------------------------- fit
+
+
+@pytest.mark.parametrize("alpha", [0.0, 1e-3, 0.1])
+def test_fit_matches_sklearn(alpha):
+    x, y, _, _ = _data()
+    b, w, ok = es.fit_poisson_ridge(x, y, alpha)
+    assert ok.all()
+    for j in range(y.shape[1]):
+        ref = PoissonRegressor(alpha=alpha, max_iter=2000, tol=1e-10).fit(x, y[:, j])
+        np.testing.assert_allclose(w[:, j], ref.coef_, atol=2e-4)
+        assert b[j] == pytest.approx(ref.intercept_, abs=2e-4)
+
+
+def test_fit_recovers_the_weights():
+    x, y, b_true, w_true = _data(seed=3, n=6000)
+    b, w, _ = es.fit_poisson_ridge(x, y, 1e-6)
+    np.testing.assert_allclose(w, w_true, atol=0.08)
+    np.testing.assert_allclose(b, b_true, atol=0.08)
+
+
+def test_fit_handles_fractional_activity_and_a_silent_roi():
+    x, y, _, _ = _data(seed=4)
+    y = y * 0.37  # a rate, not counts
+    y[:, 1] = 0.0
+    b, w, ok = es.fit_poisson_ridge(x, y, 1e-3)
+    assert ok.all() and np.isfinite(w).all()
+    assert not w[:, 1].any() and b[1] == pytest.approx(np.log(es.RATE_FLOOR))
+    ref = PoissonRegressor(alpha=1e-3, max_iter=2000, tol=1e-10).fit(x, y[:, 0])
+    np.testing.assert_allclose(w[:, 0], ref.coef_, atol=2e-4)
+
+
+def test_fit_on_a_sparse_matrix_matches_the_dense_fit():
+    rng = np.random.default_rng(9)
+    codes = rng.integers(0, 6, size=1500)
+    x = np.zeros((1500, 6))
+    x[np.arange(1500), codes] = 1.0  # one-hot
+    x = np.column_stack([x, rng.normal(size=1500) * (rng.random(1500) < 0.3)])
+    y = rng.poisson(np.exp(0.4 * (codes[:, None] == np.arange(3)[None, :]) - 0.5)).astype(float)
+    dense = es.fit_poisson_ridge(x, y, 1e-3)
+    sp = es.fit_poisson_ridge(sparse.csr_matrix(x), y, 1e-3)
+    assert sp[2].all()
+    np.testing.assert_allclose(sp[0], dense[0], atol=1e-8)
+    np.testing.assert_allclose(sp[1], dense[1], atol=1e-8)
+    fold = np.repeat(np.arange(3), 500)
+    a, _ = es.cv_loglik(x, y, fold, 1e-3)
+    b, _ = es.cv_loglik(sparse.csr_matrix(x), y, fold, 1e-3)
+    np.testing.assert_allclose(a, b, rtol=1e-9)
+
+
+def test_fit_from_a_start_gives_the_same_answer():
+    x, y, _, _ = _data(seed=5)
+    b, w, _ = es.fit_poisson_ridge(x, y, 1e-2)
+    b2, w2, ok = es.fit_poisson_ridge(x, y, 1e-2, start=(b + 0.3, w * 0.5))
+    assert ok.all()
+    np.testing.assert_allclose(w2, w, atol=1e-5)
+    np.testing.assert_allclose(b2, b, atol=1e-5)
+
+
+def test_fit_with_collinear_columns_is_stable():
+    x, y, _, _ = _data(seed=6)
+    x = np.column_stack([x, x[:, 0], np.ones(len(x))])  # a copy and a constant
+    b, w, ok = es.fit_poisson_ridge(x, y, 1e-3)
+    assert ok.all() and np.isfinite(b).all() and np.isfinite(w).all()
+    assert w[0, 0] == pytest.approx(w[5, 0], abs=1e-6)  # the ridge splits a copy evenly
+
+
+# ---------------------------------------------------------------- held-out comparison
+
+
+def test_cv_loglik_prefers_the_model_with_the_real_regressors():
+    x, y, _, _ = _data(seed=7, n=3000)
+    fold = np.repeat(np.arange(4), 750)
+    fold[::50] = -1  # frames in no fold
+    full, fits = es.cv_loglik(x, y, fold, 1e-3)
+    none, _ = es.cv_loglik(x[:, :0], y, fold, 1e-3)
+    gain = es.bits_per_unit(full, none, y[fold >= 0].sum(axis=0))
+    assert (gain[:3] > 0.02).all()  # ROIs driven by x
+    assert abs(gain[3]) < 0.01  # the ROI that is not
+    assert len(fits) == 4 and fits[0][1].shape == (5, 4)
+    again, _ = es.cv_loglik(x, y, fold, 1e-3, start=fits)
+    np.testing.assert_allclose(again, full, rtol=1e-6)
+
+
+def test_cv_loglik_does_not_score_the_frames_it_was_fitted_on():
+    # a regressor that is pure noise must not gain on held-out frames
+    rng = np.random.default_rng(8)
+    y = rng.poisson(1.0, size=(2000, 30)).astype(float)
+    x = rng.normal(size=(2000, 20))
+    fold = np.repeat(np.arange(4), 500)
+    full, _ = es.cv_loglik(x, y, fold, 1e-4)
+    none, _ = es.cv_loglik(x[:, :0], y, fold, 1e-4)
+    gain = es.bits_per_unit(full, none, y.sum(axis=0))
+    assert gain.mean() < 0  # over-fitting costs on held-out data
+
+
+def test_bits_per_unit():
+    got = es.bits_per_unit(np.array([2.0, 1.0, 3.0]), np.array([1.0, 1.0, 0.0]), [10, 4, 0])
+    assert got[0] == pytest.approx(1.0 / (np.log(2) * 10))
+    assert got[1] == 0.0 and np.isnan(got[2])
