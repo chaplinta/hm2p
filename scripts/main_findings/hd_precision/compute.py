@@ -34,8 +34,9 @@ Measures per recording
     direction is reported, which estimate it lies within 45 deg of, and whether it is more
     than 90 deg from its value before the episode (first second of an episode). An exchange of
     the whole head with the tail turns all four estimates and does not show here; for that,
-    ``travel_reversed``: share of frames with the head moving faster than 12 cm/s in which the
-    fused direction is more than 90 deg from the direction of head travel.
+    ``travel_opposite``: share of the frames with the body moving faster than 10 cm/s in which
+    the fused direction is more than 135 deg from the direction of travel, the check of the
+    movement QC page (``hm2p.qc.movement.axis_agreement``).
   4 Likelihood. Share of frames in which each head keypoint is below the cut-off stage 3 used
     (attribute ``confidence_threshold``), by the same bins and in the first second after each
     switch of the lights against the rest of that light period.
@@ -79,6 +80,8 @@ Output, in results/main-findings/hd_precision/
                    95 % interval and p, mice with a higher value in light and in dark
   by-bin.csv       measures 2 to 4 per recording by head direction, square, speed, state,
                    lights and time after a switch
+  after-switch.csv the first second after a switch of the lights against the rest of that
+                   light period, over recordings
   offset-map.csv   mean of hd_ears - hd_nose_head by square and head direction (20 frames or
                    more), relative to the mean of the recording
   labels.csv, labels-summary.csv   measure 5
@@ -114,6 +117,7 @@ from hm2p.pose.select import (
     resolve_champion_id,
 )
 from hm2p.pose.video_frames import source_frames
+from hm2p.qc import movement as qc
 
 ROOT = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])))
 sys.path.insert(0, str(ROOT / "scripts" / "main_findings"))
@@ -136,7 +140,6 @@ SPEED_LABELS = ("0-1.5", "1.5-5", "5-10", "10-20", ">20")
 GROSS = (45, 90, 135)
 TAU_DFF_S = 0.4  # decay of dF/F0, median of the counted cell bodies (docs/main-findings)
 SIGMA_SPIKES_S = 0.2  # CASCADE: SD of the Gaussian the ground-truth spike rate is smoothed with
-FAST_CM_S = 12.0
 CAMERA_FPS = 100  # of the videos the labelled frames are numbered in
 MAZE = build_rose_maze()
 N_SQ = len(MAZE.cell_list)
@@ -235,17 +238,15 @@ def one(exp_id: str, champion: dict) -> tuple[dict, list, list, list]:
         gross = {thr: np.abs(d0) > thr for thr in GROSS}
     neck = {e: hp.wrap_deg(est[e] - est["ears"]) for e in ("nose_neck", "head_neck")}
 
-    # ---- direction of head travel over +-0.2 s
-    kk = int(round(0.2 * fps))
-    x, y = k["x_head_mm"].astype(float), k["y_head_mm"].astype(float)
-    dx, dy = np.full(n, np.nan), np.full(n, np.nan)
-    dx[kk:-kk], dy[kk:-kk] = x[2 * kk :] - x[: -2 * kk], y[2 * kk :] - y[: -2 * kk]
+    # ---- fused direction against the direction of travel of the body, as the movement QC page
+    kk = max(1, round(qc.TRAVEL_WIN_S * fps / 2))
+    bdx, bdy = (qc._displacement(k[c].astype(float), kk) for c in ("x_body_mm", "y_body_mm"))
     with np.errstate(invalid="ignore"):
-        fast = good & reported & (np.hypot(dx, dy) / 10.0 / (2 * kk / fps) > FAST_CM_S)
-    to_travel = hp.wrap_deg(ego.hd_to_frame_heading(hd) - np.degrees(np.arctan2(dy, dx)))
-    _, travel_offset = hp.mean_vector(to_travel[fast])
-    with np.errstate(invalid="ignore"):
-        reversed_ = np.abs(hp.wrap_deg(to_travel - travel_offset)) > 90
+        fast = good & (np.hypot(bdx, bdy) / 10.0 / (2 * kk / fps) > qc.TRAVEL_MIN_CM_S)
+
+    def travel_opposite(mask):
+        res = qc.axis_agreement(hd, bdx, bdy, mask & fast)
+        return (np.nan if res["frac_opposite"] is None else res["frac_opposite"]), res["n"]
 
     # ---- turn of the head over the time course of each signal
     moving = good & np.isin(state, (1, 2))
@@ -306,7 +307,7 @@ def one(exp_id: str, champion: dict) -> tuple[dict, list, list, list]:
         "decode_floor_deg": ("moving", "deg", decode_floor),
         "mvl_factor_dff": ("moving", "factor", lag_factor(lag_dff, w_dff)),
         "mvl_factor_spikes": ("moving", "factor", lag_factor(lag_spk, w_spk)),
-        "travel_reversed": ("fast_travel", "share of frames", share(reversed_, fast)),
+        "travel_opposite": ("fast_travel", "share of frames", travel_opposite),
     }
     fast_component = {
         f"still_sd_{name}": still_sd(a)
@@ -359,8 +360,7 @@ def one(exp_id: str, champion: dict) -> tuple[dict, list, list, list]:
     s["mvl_factor_spikes_ahv"] = float(np.mean(np.exp(-0.5 * (omega * SIGMA_SPIKES_S) ** 2)))
     s["ahv_abs_median_deg_s"] = float(np.degrees(np.median(np.abs(omega))))
     s["agree_mad_deg"] = float(np.median(np.abs(d0[valid])))
-    s["travel_offset_deg"] = travel_offset
-    s["n_fast_travel"] = int(fast.sum())
+    s["n_fast_travel"] = travel_opposite(good)[1]
 
     # ---- episodes of gross disagreement and what the fused direction does in them
     flag = valid & gross[90]
@@ -417,6 +417,14 @@ def one(exp_id: str, champion: dict) -> tuple[dict, list, list, list]:
             dict(exp_id=exp_id, variable=var, bin=lab) | {c: v[i] for c, v in cols.items()}
             for i, lab in enumerate(labels)
         ]
+        if var == "heading":  # offset = sum over h of amplitude * cos(h * (heading - peak))
+            centre = np.radians(10.0 * np.arange(36) + 5.0)
+            for h in (1, 2, 4):
+                z = 2.0 * np.mean(mean * np.exp(-1j * h * centre))
+                s[f"offset_heading_h{h}_deg"] = float(abs(z))
+                s[f"offset_heading_h{h}_peak_deg"] = float(
+                    np.degrees(-np.angle(z)) / h % (360 / h)
+                )
 
     # ---- offset that repeats between odd and even light cycles (period 120 s)
     half = np.floor((t - t[0]) / 120.0).astype(int) % 2
@@ -485,6 +493,7 @@ def labels(champion: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
         )
     tab = pd.DataFrame(rows)
     out = []
+    rng = np.random.default_rng(20270101)
 
     def add(quantity, of, value, n):
         out.append(dict(quantity=quantity, of=of, value=float(value), n=int(n)))
@@ -527,7 +536,43 @@ def labels(champion: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
             add(
                 f"angular error measured, {lab}: median size (deg)", name, part.median(), part.size
             )
+        lit, where = tab.light.values[e.index], tab.exp_id.values[e.index]
+
+        def on_minus_off(lights, size=size.values):
+            return np.median(size[lights]) - np.median(size[~lights])
+
+        null = np.empty(10000)
+        for i in range(null.size):
+            shuffled = lit.copy()
+            for rec in np.unique(where):
+                shuffled[where == rec] = rng.permutation(lit[where == rec])
+            null[i] = on_minus_off(shuffled)
+        obs = on_minus_off(lit)
+        add("angular error measured, lights on minus off: median size (deg)", name, obs, e.size)
+        p = (1 + (np.abs(null) >= abs(obs) - 1e-12).sum()) / (null.size + 1)
+        add("the same: p, lights permuted within recording", name, p, e.size)
     return tab, pd.DataFrame(out)
+
+
+def paired(a, b, animals, first: str, second: str) -> dict:
+    """Mean over recordings of ``a - b``; hierarchical bootstrap over mice, then recordings."""
+    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    ok = np.isfinite(a) & np.isfinite(b)
+    a, b, animals = a[ok], b[ok], np.asarray(animals)[ok]
+    r = mean_difference_test(a, b, animals)
+    per_mouse = pd.Series(a - b).groupby(animals).mean()
+    return {
+        "n_recordings": r["n_cells"],
+        "n_mice": r["n_mice"],
+        f"{first}_median": float(np.median(a)),
+        f"{second}_median": float(np.median(b)),
+        "diff_mean": r["est"],
+        "lo": r["lo"],
+        "hi": r["hi"],
+        "p": r["p"],
+        f"mice_higher_{first}": int((per_mouse > 0).sum()),
+        f"mice_higher_{second}": int((per_mouse < 0).sum()),
+    }
 
 
 def main() -> None:
@@ -566,28 +611,34 @@ def main() -> None:
     by = pd.DataFrame(light)
     by.insert(2, "celltype", by.animal.map(celltype))
     by.to_csv(OUT / "by-light.csv", index=False)
-    tests = []
-    for (measure, st, unit), g in by.groupby(["measure", "state", "unit"], sort=False):
-        g = g.dropna(subset=["light", "dark"])
-        if g.animal.nunique() < 3:
-            continue
-        r = mean_difference_test(g.light.values, g.dark.values, g.animal.values)
-        per_mouse = (g.light - g.dark).groupby(g.animal).mean()
-        tests.append(
-            dict(
-                measure=measure, state=st, unit=unit, n_recordings=r["n_cells"], n_mice=r["n_mice"]
-            )
-            | dict(light_median=g.light.median(), dark_median=g.dark.median())
-            | dict(diff_mean=r["est"], lo=r["lo"], hi=r["hi"], p=r["p"])
-            | dict(
-                mice_higher_light=int((per_mouse > 0).sum()),
-                mice_higher_dark=int((per_mouse < 0).sum()),
-            )
-        )
-    tests = pd.DataFrame(tests)
+    tests = pd.DataFrame(
+        dict(measure=measure, state=st, unit=unit)
+        | paired(g.light, g.dark, g.animal, "light", "dark")
+        for (measure, st, unit), g in by.groupby(["measure", "state", "unit"], sort=False)
+    )
     tests.to_csv(OUT / "light-dark.csv", index=False)
-    pd.DataFrame(bins).to_csv(OUT / "by-bin.csv", index=False)
+    bins = pd.DataFrame(bins)
+    bins.to_csv(OUT / "by-bin.csv", index=False)
     pd.DataFrame(maps).to_csv(OUT / "offset-map.csv", index=False)
+    # first second after a switch of the lights against the rest of that light period
+    switch = bins[bins.variable == "after_switch"]
+    after = []
+    for col in (
+        "low_any",
+        *(f"low_{kp}" for kp in HEAD),
+        "hd_missing",
+        "gross45",
+        "offset_sd_deg",
+    ):
+        w = switch.pivot(index="exp_id", columns="bin", values=col)
+        animals = w.index.str.split("_").str[-1]
+        for to in ("dark", "light"):
+            first, rest = w[f"first_s_{to}"], w[f"rest_{to}"]
+            after.append(
+                dict(measure=col, switch_to=to) | paired(first, rest, animals, "first_s", "rest")
+            )
+    after = pd.DataFrame(after)
+    after.to_csv(OUT / "after-switch.csv", index=False)
     lab, lab_sum = labels(champion)
     lab.to_csv(OUT / "labels.csv", index=False)
     lab_sum.to_csv(OUT / "labels-summary.csv", index=False)
@@ -599,6 +650,7 @@ def main() -> None:
     )
     print("\nOver recordings\n", q.round(4).to_string())
     print("\nLights on against off\n", tests.round(4).to_string(index=False))
+    print("\nFirst second after a switch\n", after.round(4).to_string(index=False))
     print("\nHuman labels, held-out frames\n", lab_sum.round(3).to_string(index=False))
     print(f"\n{time.time() - t0:.0f} s")
 
