@@ -46,6 +46,10 @@ MODELS_PREFIX = "models/cascade"
 DONE_KEY = "calcium/_cascade_done.json"
 LOG_KEY = "calcium/_cascade.log"
 DEFAULT_MODEL = "Global_EXC_10Hz_smoothing200ms"
+# ROIs per CASCADE predict call. From 2026-09-25, when the option was added, to
+# 2026-12-31 every run used 24: this launcher passed --chunk 64, and run_cascade.py
+# did not pass the option on to the prediction.
+DEFAULT_CHUNK = 24
 GIT_REPO = "https://github.com/chaplinta/hm2p.git"
 CASCADE_REPO = "https://github.com/HelmchenLabSoftware/Cascade.git"
 STATE_FILE = Path(__file__).resolve().parent.parent / "results" / "stage4" / "instance_cascade.json"
@@ -56,7 +60,7 @@ MAX_HOURS = 3
 def build_user_data(
     model: str = DEFAULT_MODEL,
     bucket: str = DERIVATIVES_BUCKET,
-    chunk: int = 64,
+    chunk: int = DEFAULT_CHUNK,
     git_branch: str = "main",
     overwrite: bool = False,
 ) -> str:
@@ -108,7 +112,9 @@ def build_user_data(
 def _build_arg_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--model", default=DEFAULT_MODEL)
-    ap.add_argument("--chunk", type=int, default=64)
+    ap.add_argument(
+        "--chunk", type=int, default=DEFAULT_CHUNK, help="ROIs per CASCADE predict call"
+    )
     ap.add_argument("--branch", default="main")
     ap.add_argument("--overwrite", action="store_true", help="recompute existing spikes")
     ap.add_argument("--instance-type", default=INSTANCE_TYPE)
@@ -120,13 +126,20 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     return ap
 
 
+def user_data_for(args: argparse.Namespace) -> str:
+    """The start-up script for the parsed options.
+
+    ``launch`` sends this text and ``--dry-run`` prints it, so the two cannot differ.
+    """
+    return build_user_data(
+        model=args.model, chunk=args.chunk, git_branch=args.branch, overwrite=args.overwrite
+    )
+
+
 def launch(args: argparse.Namespace) -> str:  # pragma: no cover - network
     import boto3
 
     ec2 = boto3.client("ec2", region_name=REGION)
-    kwargs = dict(
-        model=args.model, chunk=args.chunk, git_branch=args.branch, overwrite=args.overwrite
-    )
     common = dict(
         ImageId=AMI_ID,
         InstanceType=args.instance_type,
@@ -144,7 +157,7 @@ def launch(args: argparse.Namespace) -> str:  # pragma: no cover - network
     )
     # credentials are never written into the user data: without the profile the call fails
     resp = ec2.run_instances(
-        UserData=build_user_data(**kwargs), IamInstanceProfile={"Name": IAM_PROFILE}, **common
+        UserData=user_data_for(args), IamInstanceProfile={"Name": IAM_PROFILE}, **common
     )
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     instance_id = resp["Instances"][0]["InstanceId"]
@@ -212,7 +225,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - network en
         terminate()
         return 0
     if args.dry_run:
-        print(build_user_data(args.model, chunk=args.chunk, git_branch=args.branch))
+        print(user_data_for(args))
         return 0
     launched_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     launch(args)

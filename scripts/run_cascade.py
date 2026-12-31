@@ -14,6 +14,7 @@ Usage:
     python scripts/run_cascade.py --session 0  # first session only
     python scripts/run_cascade.py --dry-run    # show what would be done
     python scripts/run_cascade.py --model Global_EXC_7.5Hz_smoothing200ms
+    python scripts/run_cascade.py --chunk 24   # ROIs per predict call (default 24)
 
 Reference:
     Rupprecht et al. 2021. "A database and deep learning toolbox for
@@ -164,11 +165,16 @@ def run_session(
         shutil.rmtree(session_dir, ignore_errors=True)
 
 
-def main():
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Run CASCADE spike inference")
     parser.add_argument("--session", type=int, default=None)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--all", action="store_true", help="Process all sessions")
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="no effect: all sessions are processed unless --session is given "
+        "(kept so that earlier commands still run)",
+    )
     parser.add_argument(
         "--model",
         default="Global_EXC_10Hz_smoothing200ms",
@@ -188,7 +194,7 @@ def main():
     parser.add_argument("--overwrite", action="store_true", help="recompute existing spikes")
     parser.add_argument("--chunk", type=int, default=24, help="ROIs per CASCADE predict call")
     parser.add_argument("--profile", default=None, help="AWS profile name")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.cascade_src is not None:
         sys.path.insert(0, str(args.cascade_src))
@@ -220,6 +226,7 @@ def main():
             dry_run=args.dry_run,
             model_folder=model_folder,
             overwrite=args.overwrite,
+            chunk=args.chunk,
         )
         results[ses["exp_id"]] = status
 

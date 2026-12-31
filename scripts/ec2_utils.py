@@ -334,6 +334,40 @@ def format_cost_record_shutdown(
     )
 
 
+def instance_profile_problem(name: str, iam: object | None = None) -> str | None:
+    """Why the instance profile *name* cannot be used, or None if it can.
+
+    Three cases are told apart, because each needs a different action:
+
+    - IAM answers that there is no such profile (error code ``NoSuchEntity``);
+    - IAM returns the profile and it has no role;
+    - the question could not be asked: no permission for
+      ``iam:GetInstanceProfile``, no credentials, no network. Whether the
+      profile exists is then unknown, and the text holds the error as received.
+
+    A launcher that needs the profile stops in all three cases. *iam* is an IAM
+    client; one is made if it is not given.
+    """
+    try:
+        if iam is None:
+            import boto3
+
+            iam = boto3.client("iam")
+        resp = iam.get_instance_profile(InstanceProfileName=name)
+    except Exception as exc:  # every failure stops the launch; the text says which
+        response = getattr(exc, "response", None)
+        code = response.get("Error", {}).get("Code", "") if isinstance(response, dict) else ""
+        if code == "NoSuchEntity":
+            return f"instance profile {name!r} not found"
+        return (
+            f"could not ask IAM whether instance profile {name!r} exists "
+            f"({code or type(exc).__name__}: {exc})"
+        )
+    if not resp["InstanceProfile"]["Roles"]:
+        return f"instance profile {name!r} has no role"
+    return None
+
+
 def build_creds_block(key_id: str, secret: str, region: str = "ap-southeast-2") -> str:
     """Build the AWS credentials block for user-data."""
     return f"""

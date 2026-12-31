@@ -57,7 +57,51 @@ def test_user_data_is_valid_bash(tmp_path: Path) -> None:
 
 def test_parser_defaults() -> None:
     args = lce._build_arg_parser().parse_args([])
-    assert args.model == lce.DEFAULT_MODEL and args.chunk == 64
+    assert args.model == lce.DEFAULT_MODEL and args.chunk == lce.DEFAULT_CHUNK == 24
     assert args.instance_type == lce.INSTANCE_TYPE and not args.wait
     args = lce._build_arg_parser().parse_args(["--wait", "--chunk", "16", "--overwrite"])
     assert args.wait and args.chunk == 16 and args.overwrite
+
+
+def test_default_chunk_is_that_of_the_runner() -> None:
+    import inspect
+
+    import run_cascade as rc
+
+    runner_default = inspect.signature(rc.run_session).parameters["chunk"].default
+    assert runner_default == lce.DEFAULT_CHUNK
+    assert f"--chunk {lce.DEFAULT_CHUNK}" in lce.build_user_data()
+
+
+def test_user_data_for_takes_every_option() -> None:
+    args = lce._build_arg_parser().parse_args(
+        ["--model", "M", "--chunk", "16", "--branch", "dev", "--overwrite"]
+    )
+    assert lce.user_data_for(args) == lce.build_user_data(
+        model="M", chunk=16, git_branch="dev", overwrite=True
+    )
+    plain = lce._build_arg_parser().parse_args([])
+    assert lce.user_data_for(plain) == lce.build_user_data()
+
+
+def test_dry_run_prints_the_script_a_launch_sends(monkeypatch, tmp_path, capsys) -> None:
+    import boto3
+
+    argv = ["--model", "M", "--chunk", "16", "--branch", "dev", "--overwrite"]
+    assert lce.main([*argv, "--dry-run"]) == 0
+    printed = capsys.readouterr().out
+    assert "--chunk 16 --overwrite" in printed and "--branch dev" in printed
+
+    sent: dict = {}
+
+    class _FakeEC2:
+        def run_instances(self, **kwargs):
+            sent.update(kwargs)
+            return {"Instances": [{"InstanceId": "i-test"}]}
+
+    monkeypatch.setattr(boto3, "client", lambda name, **kwargs: _FakeEC2())
+    monkeypatch.setattr(lce, "STATE_FILE", tmp_path / "stage4" / "instance_cascade.json")
+    assert lce.main(argv) == 0
+    assert printed == sent["UserData"] + "\n"
+    assert sent["IamInstanceProfile"] == {"Name": lce.IAM_PROFILE}
+    assert sent["InstanceInitiatedShutdownBehavior"] == "terminate"

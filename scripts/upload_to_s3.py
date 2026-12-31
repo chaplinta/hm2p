@@ -213,7 +213,8 @@ def upload_session(exp_id: str, profile: str, dry_run: bool) -> list[int]:
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
+    """The command-line options of the upload."""
     parser = argparse.ArgumentParser(
         description="Upload hm2p raw data to s3://hm2p-rawdata.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -226,7 +227,7 @@ def main() -> None:
     parser.add_argument(
         "--profile",
         default=DEFAULT_PROFILE,
-        help="AWS CLI profile (default: h2mp-agent).",
+        help=f"AWS CLI profile (default: {DEFAULT_PROFILE}).",
     )
     parser.add_argument(
         "--session",
@@ -239,7 +240,11 @@ def main() -> None:
         action="store_true",
         help="Skip cost estimate confirmation prompt.",
     )
-    args = parser.parse_args()
+    return parser
+
+
+def main() -> None:
+    args = build_parser().parse_args()
 
     experiments = pd.read_csv(METADATA_DIR / "experiments.csv")
     exp_ids: list[str] = experiments["exp_id"].tolist()

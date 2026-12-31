@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from botocore.exceptions import ClientError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
@@ -106,8 +107,33 @@ class TestCheckLaunch:
 
     def test_no_instance_profile(self):
         iam = MagicMock()
-        iam.get_instance_profile.side_effect = RuntimeError("missing")
-        with pytest.raises(SystemExit, match="instance profile"):
+        iam.get_instance_profile.side_effect = ClientError(
+            {"Error": {"Code": "NoSuchEntity", "Message": "cannot be found"}},
+            "GetInstanceProfile",
+        )
+        with pytest.raises(SystemExit) as stop:
+            ldf.check_launch(_args("--train-only"), _s3(False), iam)
+        assert str(stop.value).startswith(
+            f"instance profile {ldf.IAM_PROFILE!r} not found: not launching"
+        )
+
+    def test_iam_could_not_be_asked(self):
+        iam = MagicMock()
+        iam.get_instance_profile.side_effect = ClientError(
+            {"Error": {"Code": "AccessDenied", "Message": "not authorized"}},
+            "GetInstanceProfile",
+        )
+        with pytest.raises(SystemExit) as stop:
+            ldf.check_launch(_args("--train-only"), _s3(False), iam)
+        text = str(stop.value)
+        assert text.startswith("could not ask IAM whether instance profile")
+        assert "AccessDenied" in text and "not launching" in text
+        assert "not found" not in text
+
+    def test_instance_profile_without_a_role(self):
+        iam = MagicMock()
+        iam.get_instance_profile.return_value = {"InstanceProfile": {"Roles": []}}
+        with pytest.raises(SystemExit, match="has no role: not launching"):
             ldf.check_launch(_args("--train-only"), _s3(False), iam)
 
     def test_no_labels(self):

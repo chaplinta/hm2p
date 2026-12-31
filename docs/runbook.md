@@ -63,7 +63,7 @@ the Mac from local copies.
 | 2b inference | `launch_dlc_finetune_ec2.py --infer-only` | EC2 g5 | `dlc-retrain/runs/<run-id>/pose/` | 2a |
 | 2 promotion | `promote_finetuned_pose.py` | Mac | `pose/{sub}/{ses}/`, `dlc-champion.json` | 2b |
 | 3 kinematics | `launch_downstream_cpu.py --stages 3` | EC2 c5.4xlarge | `kinematics/{sub}/{ses}/kinematics.h5` | promotion, stage 0 |
-| 3b syllables | `launch_kpms_ec2.py --kappa 1e5` | EC2 c5.4xlarge | `kinematics/{sub}/{ses}/syllables.npz` | promotion |
+| 3b syllables | `launch_kpms_ec2.py` | EC2 c5.4xlarge | `kinematics/{sub}/{ses}/syllables.npz` | promotion |
 | 4 traces | `launch_stage4_fissa_ec2.py --sessions …` | EC2 c5.2xlarge | `calcium/{sub}/{ses}/ca.h5` | stages 0 and 1 |
 | 4 spikes | `launch_cascade_ec2.py` | EC2 c5.4xlarge | `spikes` added to `ca.h5` | stage 4 traces |
 | 5 sync | `launch_downstream_cpu.py --stages 5` | EC2 or local | `sync/{sub}/{ses}/sync.h5` | 3, 3b, 4 with spikes |
@@ -122,8 +122,9 @@ is under `kinematics/`.
   `--progress` and `--terminate` work only from the checkout that started the
   machine, with the same `--tag`.
 - **Exit code 0 is not success.** Stage scripts end with a summary of sessions done,
-  skipped and failed. Stages 3, 5 and 6 exit 1 only when a session ends in an error;
-  stage 0 exits 0 even then. A skipped session (missing input) counts as success, so
+  skipped and failed. Stages 0, 3, 5 and 6 exit 1 only when a session ends in an
+  error; `run_cascade.py` exits 0 even then (section 5.7). A skipped session
+  (missing input) counts as success, so
   it passes the test of `launch_downstream_cpu.py` that every session returned 0.
   Read the summary and the log of each session.
 - **`--session` does not mean the same thing everywhere.**
@@ -191,10 +192,14 @@ coverage. It has no ruff, mypy, pytest-cov, pynapple, roiextractors or torch.
 - Profile `hm2p-agent`: S3 and EC2, no IAM. `make_qc_reports.py` uses it by name
   (`HM2P_AWS_PROFILE` overrides). Stage scripts and launchers take the default
   credentials of the shell.
-- Launchers look up the instance profile `hm2p-ec2-role` through IAM before they
-  start a machine, and stop if they cannot find it. That call needs IAM read access,
-  which `hm2p-agent` is documented not to have, so launches are made from the Mac
-  with an identity that has it (section 10, point 3).
+- The launchers of stage 1, of the stage 4 traces and of DeepLabCut look up the
+  instance profile `hm2p-ec2-role` through IAM before they start a machine. They
+  stop if IAM answers that the profile does not exist ("not found"), if it has no
+  role, and if the question fails ("could not ask IAM", with the error as received).
+  That call needs IAM read access, which `hm2p-agent` is documented not to have, so
+  launches are made from the Mac with an identity that has it (section 10, point 3).
+  The launchers of CASCADE, of the syllables and of stages 3, 5 and 6 pass the
+  profile by name and do not ask IAM first.
 - EC2 machines use the instance profile `hm2p-ec2-role`, key pair `hm2p-suite2p`
   and the security group `hm2p-suite2p-sg`. They are on-demand, terminate on
   shutdown, shut down when the job ends, and have a time limit (`--max-hours` where
@@ -257,6 +262,8 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/run_stage0_daq.py
 - Reads `*-di.tdms`, the maze `*.meta.txt` and `*_XYT.ini` of each session from
   `hm2p-rawdata`; writes `movement/{sub}/{ses}/timestamps.h5`.
 - The script has no `--profile`; it uses the credentials of the shell.
+- The exit code is 1 if a session ended in an error. A session without its input
+  files on S3 is skipped and does not change the exit code.
 - No check runs in the script. The timing is checked on `qc-sync.html`.
 - Recording 20221018_10_56_17 has one imaging pulse more than TIFF frames; stages 4
   and 5 trim it.
@@ -308,8 +315,10 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/fit_roi_classifier.py
 - Rules for labels: [soma-classifier.md](soma-classifier.md) and the dated sections
   of [qc-reports.md](qc-reports.md). Corrections go into the training tables, never
   into a list of ROI numbers.
-- **Do not run `scripts/train_roi_classifier.py`.** It is the model search of June
-  2026 and writes over the model files in use.
+- **`scripts/train_roi_classifier.py` is not the way the model is fitted.** It is the
+  model search of June 2026. Two of the files it writes have the names of model
+  files in use, so it needs `--out-dir` and stops before the search if a file it
+  would write exists in that folder.
 - Putting a refitted model onto existing stage 1 outputs, without running Suite2p
   again, has no committed script (section 10, point 5).
 
@@ -414,15 +423,16 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_downstream_cpu.py --tag
 ### 5.6 Stage 3b: syllables (keypoint-MoSeq)
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_kpms_ec2.py --kappa 1e5 --dry-run
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_kpms_ec2.py --kappa 1e5
+PYTHONPATH=src results/venv-qc/bin/python scripts/launch_kpms_ec2.py --dry-run
+PYTHONPATH=src results/venv-qc/bin/python scripts/launch_kpms_ec2.py
 ```
 
 - One fit over all 26 sessions; there is no run for a single session. The machine
   builds `docker/kpms.Dockerfile` and runs `scripts/run_kpms.py` in it. The fit of
   December took about 10 h (from the times of the files; not logged).
-- **`--kappa 1e5` must be given.** The launcher's default is 1e6, which was the
-  value of the fit that failed the bout-length criteria.
+- The launcher's default `--kappa` is 1e5, the value of the stored fit. Until
+  2026-12-31 the default was 1e6, the value of the fit that failed the bout-length
+  criteria. `run_kpms.py` run by hand still defaults to 1e6.
 - The launcher passes a confidence cut-off of 0.7. `run_kpms.py` run by hand
   defaults to 0.9. The retrained network gives lower confidence values, which is
   why 0.7 is used.
@@ -477,9 +487,13 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_cascade_ec2.py
   the GCaMP8f animal 1115816. The model files are copies at
   `s3://hm2p-derivatives/models/cascade/`.
 - The Cascade source is cloned from GitHub without a pinned commit.
-- Known faults of the scripts: `run_cascade.py --chunk` is read and not used (the
-  chunk is always 24 ROIs), and `launch_cascade_ec2.py --dry-run` leaves
-  `--overwrite` out of what it prints.
+- The prediction is made in chunks of 24 ROIs (`--chunk`, in the launcher and in
+  `run_cascade.py`). From 2026-09-25, when the option was added, to 2026-12-31 every
+  run used 24: the launcher passed 64 and `run_cascade.py` did not pass the option
+  on. The option now takes effect, and the default of the launcher was set to 24.
+- Known fault: `run_cascade.py` exits 0 when a session ends in an error, so the
+  completion marker `calcium/_cascade_done.json` then says `ok`. Read the summary
+  at the end of `calcium/_cascade.log`.
 
 Other points:
 
@@ -771,7 +785,7 @@ See [testing-strategy.md](testing-strategy.md) and [contributing.md](contributin
 | `scripts/launch_dlc_ec2.py`, `launch_dlc_parallel.py`, `promote_dlc_model.py`, `scripts/RELAUNCH_DLC.md` | DeepLabCut runs of March to May 2026; they write straight into `pose/` | section 5.4 |
 | `scripts/compare_models.py`, `compute_bodypart_rmse.py` | map video frames with `i × 30 / 100`, which is wrong by several frames | scores written by the training machine |
 | `scripts/render_dlc_videos.py`, `render_exemplar_clips.py`, `render_crowd_movies.py` | made media for the removed Streamlit app | `render_tracking_qc_videos.py`; the syllable clips are made by `make_qc_reports.py` |
-| `scripts/train_roi_classifier.py`, `train_soma_classifier.py`, `metadata/roi_curation.csv` | earlier classifiers; the first writes over the model in use | `fit_roi_classifier.py` |
+| `scripts/train_roi_classifier.py`, `train_soma_classifier.py`, `metadata/roi_curation.csv` | earlier classifiers; the first is the model search of June 2026 and writes only into the folder given with `--out-dir` | `fit_roi_classifier.py` |
 | `scripts/compute_max_projections.py` | needs `data.bin`, which is not kept | nothing; no step reads its output |
 | `scripts/label_frames.py`, `select_hard_frames.py`, `restore_retrain_pngs.py` | earlier labelling scripts | [dlc-retraining.md](dlc-retraining.md) |
 

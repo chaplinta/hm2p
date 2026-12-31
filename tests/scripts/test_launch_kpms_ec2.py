@@ -13,8 +13,21 @@ import launch_kpms_ec2 as lk  # noqa: E402
 def test_default_writes_pipeline_prefix_with_skip_existing():
     ud = lk.build_user_data()
     assert "S3_PREFIX=s3://hm2p-derivatives/kinematics" in ud
-    assert "--skip-existing" in ud and "--kappa 1e+06" in ud
+    assert "--skip-existing" in ud and "--kappa 100000 " in ud
     assert "{" + "kappa" not in ud  # all placeholders filled
+
+
+def test_default_kappa_is_that_of_the_stored_fit(monkeypatch, capsys):
+    assert lk.DEFAULT_KAPPA == 1e5
+
+    def no_aws(*args, **kwargs):
+        raise AssertionError("a dry run made an AWS client")
+
+    monkeypatch.setattr(lk.boto3, "client", no_aws)
+    lk.main(["--dry-run"])
+    assert "--kappa 100000 " in capsys.readouterr().out
+    lk.main(["--dry-run", "--kappa", "1e6"])
+    assert "--kappa 1e+06 " in capsys.readouterr().out
 
 
 def test_sweep_prefix_never_touches_pipeline_outputs():

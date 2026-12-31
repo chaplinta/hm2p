@@ -10,6 +10,12 @@ the pose files of a run. The command line exists for manual
 re-declaration (e.g. to add a ``--note`` annotation or re-write the
 manifest after a metadata correction).
 
+The id contains the UTC date of the declaration (``dlc-{YYYYMMDD}-{arch}-snap{N}``),
+not the date of training. Declaring the same model again on the same UTC date gives
+the same id. On a later date it gives a new id, and every ``kinematics.h5``,
+``sync.h5`` and ``analysis.h5`` made with the earlier id then counts as out of date
+(``hm2p.pose.select.is_session_current``). Use ``--dry-run`` to see the id first.
+
 Usage
 -----
 
@@ -20,7 +26,7 @@ Manual invocation::
         --architecture HrnetW32 \\
         --snapshot 290 \\
         --training-run-id retrain-20260423T142500Z \\
-        [--note "manual re-declare; ID unchanged"] \\
+        [--note "manual re-declare"] \\
         [--dry-run]
 """
 
@@ -120,7 +126,9 @@ def declare_champion(
 
     Steps:
 
-    1. Build the new ``champion_id`` deterministically from the inputs.
+    1. Build the new ``champion_id`` from the architecture, the snapshot and
+       today's UTC date. The date is that of this call, so the same inputs give
+       another id on another day.
     2. Read the current ``dlc-champion.json`` if present and archive it to
        ``dlc-champion-history/{old_champion_id}.json``.
     3. Write the new manifest to ``dlc-champion.json``.

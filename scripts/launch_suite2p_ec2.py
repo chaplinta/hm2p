@@ -32,6 +32,7 @@ import textwrap
 from pathlib import Path
 
 import boto3
+from ec2_utils import instance_profile_problem
 
 REGION = "ap-southeast-2"
 INSTANCE_TYPE = "c5.2xlarge"  # 8 vCPU, 16 GB RAM — CPU-only, no GPU needed
@@ -72,16 +73,6 @@ def _keys(tag: str, out_prefix: str = DEFAULT_OUT_PREFIX) -> tuple[str, str, Pat
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def has_instance_profile() -> bool:
-    """Check if the hm2p EC2 instance profile exists."""
-    try:
-        iam = boto3.client("iam")
-        resp = iam.get_instance_profile(InstanceProfileName=INSTANCE_PROFILE_NAME)
-        return len(resp["InstanceProfile"]["Roles"]) > 0
-    except Exception:
-        return False
 
 
 def get_sessions() -> list[dict]:
@@ -425,11 +416,16 @@ def prefix_has_objects(s3, out_prefix: str) -> bool:
     return bool(resp.get("KeyCount", 0))
 
 
-def check_launch(out_prefix: str, profile_present: bool, prefix_in_use: bool) -> None:
-    """Stop a launch that would embed credentials or write into a used trial prefix."""
-    if not profile_present:
+def check_launch(out_prefix: str, profile_problem: str | None, prefix_in_use: bool) -> None:
+    """Stop a launch without a usable instance profile or into a used trial prefix.
+
+    *profile_problem* is the text of ``ec2_utils.instance_profile_problem`` (None if
+    the profile can be used). It says whether the profile is missing or whether IAM
+    could not be asked; the launch stops in both cases.
+    """
+    if profile_problem:
         raise SystemExit(
-            f"instance profile {INSTANCE_PROFILE_NAME!r} not found: not launching "
+            f"{profile_problem}: not launching "
             "(credentials are never written into the instance user data)"
         )
     if out_prefix != DEFAULT_OUT_PREFIX and prefix_in_use:
@@ -447,7 +443,7 @@ def launch(args):
     in_use = out_prefix != DEFAULT_OUT_PREFIX and prefix_has_objects(
         boto3.client("s3", region_name=REGION), out_prefix
     )
-    check_launch(out_prefix, has_instance_profile(), in_use)
+    check_launch(out_prefix, instance_profile_problem(INSTANCE_PROFILE_NAME), in_use)
     print(f"Using IAM instance profile: {INSTANCE_PROFILE_NAME}")
     print(f"Outputs go to s3://{DERIVATIVES_BUCKET}/{out_prefix}/")
 

@@ -45,3 +45,63 @@ def test_get_sessions_reads_registry() -> None:
     sessions = rc.get_sessions()
     assert len(sessions) >= 1
     assert sessions[0]["sub"].startswith("sub-") and sessions[0]["ses"].startswith("ses-")
+
+
+SESSIONS = [
+    {"exp_id": "20990101_10_00_00_0000001", "sub": "sub-0000001", "ses": "ses-20990101T100000"},
+    {"exp_id": "20990102_10_00_00_0000002", "sub": "sub-0000002", "ses": "ses-20990102T100000"},
+]
+
+
+def _run_main(monkeypatch, tmp_path, argv: list[str]) -> list[dict]:
+    """Run ``main`` with stand-ins for the registry, S3 and the per-session run.
+
+    Returns one dict per session that was run: its id and the keyword arguments.
+    """
+    calls: list[dict] = []
+
+    def run_session(s3, sub, ses, exp_id, model_name, work_dir, **kwargs):
+        calls.append({"exp_id": exp_id, **kwargs})
+        return "dry_run"
+
+    class _Session:
+        def __init__(self, profile_name=None) -> None:
+            self.profile_name = profile_name
+
+        def client(self, name, **kwargs):
+            return object()
+
+    monkeypatch.setattr(rc, "get_sessions", lambda: list(SESSIONS))
+    monkeypatch.setattr(rc, "run_session", run_session)
+    monkeypatch.setattr(rc.boto3, "Session", _Session)
+    monkeypatch.setattr(rc.tempfile, "mkdtemp", lambda prefix="": str(tmp_path / "work"))
+    rc.main(argv)
+    return calls
+
+
+def test_main_passes_chunk_to_every_session(monkeypatch, tmp_path) -> None:
+    calls = _run_main(monkeypatch, tmp_path, ["--dry-run", "--chunk", "7"])
+    assert [c["chunk"] for c in calls] == [7, 7]
+
+
+def test_main_default_chunk_is_that_of_run_session(monkeypatch, tmp_path) -> None:
+    import inspect
+
+    # read before run_session is replaced by the stand-in
+    default = inspect.signature(rc.run_session).parameters["chunk"].default
+    calls = _run_main(monkeypatch, tmp_path, ["--dry-run"])
+    assert [c["chunk"] for c in calls] == [24, 24] and default == 24
+
+
+def test_main_passes_the_other_options(monkeypatch, tmp_path) -> None:
+    calls = _run_main(monkeypatch, tmp_path, ["--dry-run", "--overwrite"])
+    assert all(c["overwrite"] and c["dry_run"] for c in calls)
+    assert all(c["model_folder"] == "Pretrained_models" for c in calls)
+
+
+def test_all_changes_nothing_and_session_selects_one_row(monkeypatch, tmp_path) -> None:
+    ids = [s["exp_id"] for s in SESSIONS]
+    assert [c["exp_id"] for c in _run_main(monkeypatch, tmp_path, ["--dry-run"])] == ids
+    assert [c["exp_id"] for c in _run_main(monkeypatch, tmp_path, ["--dry-run", "--all"])] == ids
+    one = _run_main(monkeypatch, tmp_path, ["--dry-run", "--session", "1"])
+    assert [c["exp_id"] for c in one] == ids[1:]
