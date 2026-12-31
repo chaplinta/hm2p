@@ -5,11 +5,25 @@ Local, read-only. Inputs: camera-rate kinematics of 2026-12-19 (route), sync.h5 
 per-cell tests of the upcoming arm in cells.csv, and per-cell mean activity in windows around
 each kind of event in cell-windows.csv (with what the movement state alone gives).
 
-Activity of a cell is its CASCADE rate divided by its own mean over the usable frames; the
-population trace is the mean over counted soma. With HM2P_SIGNAL set to another signal of
-signals.py (dff, deconv, events) that signal is used and the outputs carry its name; dF/F0, which
-has no meaningful zero, is put in units of its own standard deviation about its mean. "Predicted" is what the movement state alone
-gives: each cell's mean rate in the state of that frame (still, on the spot, travelling, unknown).
+Two tests of the past, both for counted cell bodies, for the control ROIs (roi_groups.py) and
+for behaviour (cosine and sine of head direction, head speed, turning), over all passes and
+over the passes with the lights on and off. They draw from their own random generator, so the
+other outputs do not depend on them.
+
+from-cells.csv, from-behaviour.csv: the mirror image of the upcoming-arm test. Does activity
+differ by the arm the mouse came from, given the junction and the arm it leaves by? Windows:
+before the junction (the mouse is still in different arms, so a difference is expected), at the
+junction, and 0.5 to 1.5 s, 1 to 2 s and 2 to 3 s after leaving it.
+
+stem-cells.csv, stem-behaviour.csv, stem-info.csv: one step further back. When the mouse leaves
+a corner module by its stem, it comes from the dead end on one side or the other. Each such
+pass is followed to the next junction. Activity is compared between the two dead ends in the
+stem, at the next junction, and 0.5 to 1.5 s and 1.5 to 2.5 s after leaving that junction
+straight on, with the mean of each corner (and each choice at the next junction) removed. The
+four corners are pooled in two ways: by the turn made out of the dead-end arm (left or right,
+frame of the body) and by the side of the room the dead end is on (west or east). The value is
+the difference of the mean activity between the two; p is from 1,000 shuffles of the labels
+within corners. stem-info.csv gives the number of passes and the time since the dead end.
 """
 
 from __future__ import annotations
@@ -22,11 +36,14 @@ from pathlib import Path
 
 import h5py
 import numpy as np
+import pandas as pd
 
 from hm2p.analysis.cells import counted_cells
 from hm2p.maze.route_measures import analyse_session
+from hm2p.maze.topology import build_rose_maze
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from roi_groups import read_groups  # noqa: E402
 from signals import POSITIVE, load_signals  # noqa: E402
 
 ROOT = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
@@ -59,6 +76,9 @@ CELL_WIN = {  # windows of cell-windows.csv, in seconds from the event
 }
 N_PERM = 1000
 RNG = np.random.default_rng(20261223)
+RNG_FROM = np.random.default_rng(20261231)  # for the two tests of the past
+SQUARES = build_rose_maze().cell_list  # (column, row) of each square
+BEHAVIOUR = ("cos_hd", "sin_hd", "speed", "turning")
 
 
 def nearest(ft, times):
@@ -118,6 +138,75 @@ def cell_window_rows(rel, pred, ft, times):
     return out
 
 
+def signed_test(vals, strata, sign, rng):
+    """Per row of vals: mean of the +1 events minus that of the -1 events, strata centred.
+
+    The mean of each stratum is removed first. p is two-sided, from N_PERM shuffles of the signs
+    within strata. NaN with fewer than 20 events or fewer than 6 of either sign.
+    """
+    ok = np.isfinite(vals).all(axis=0)
+    v, st, sg = vals[:, ok].copy(), strata[ok], sign[ok]
+    nan = np.full(vals.shape[0], np.nan)
+    if ok.sum() < 20 or (sg > 0).sum() < 6 or (sg < 0).sum() < 6:
+        return nan, nan, int(ok.sum())
+    groups = [np.flatnonzero(st == k) for k in np.unique(st)]
+    for m in groups:
+        v[:, m] -= v[:, m].mean(axis=1, keepdims=True)
+
+    def stat(x):
+        return v[:, x > 0].mean(axis=1) - v[:, x < 0].mean(axis=1)
+
+    obs = stat(sg)
+    ge = np.ones(v.shape[0])
+    for _ in range(N_PERM):
+        perm = sg.copy()
+        for m in groups:
+            perm[m] = sg[rng.permutation(m)]
+        ge += np.abs(stat(perm)) >= np.abs(obs)
+    return obs, ge / (N_PERM + 1), int(ok.sum())
+
+
+def stem_sequences(passes):
+    """Passes out of a corner module by its stem after a dead end, with the next junction pass.
+
+    One row per sequence dead end, corner junction, stem, next junction: the corner, the dead
+    end, the turn out of the dead-end arm (+1 left, -1 right), whether the dead end is on the
+    west (+1) or east (-1) side of its corner, and the times.
+    """
+    passes = passes.reset_index(drop=True)
+    rows = []
+    for i in range(1, len(passes)):
+        a, b = passes.iloc[i - 1], passes.iloc[i]
+        if (
+            a["role"] == "corner"
+            and a["out_is"] == "stem"
+            and a["entry"] == "bar"
+            and a["choice"] in ("left", "right")
+            and b["role"] == "side"
+            and b["arm_in"] == a["arm_out"]
+            and b["route_index"] == a["route_index"] + 2
+            and not a["filled"]
+            and not b["filled"]
+        ):
+            rows.append(
+                {
+                    "corner": int(a["junction"]),
+                    "dead_end": int(a["arm_in"]),
+                    "turn": 1 if a["choice"] == "left" else -1,
+                    "west": 1
+                    if SQUARES[int(a["arm_in"])][0] < SQUARES[int(a["junction"])][0]
+                    else -1,
+                    "t_dead": float(a["t_in"]),
+                    "t_out_corner": float(a["t_out"]),
+                    "t_in_next": float(b["t_in"]),
+                    "t_out_next": float(b["t_out"]),
+                    "next_choice": b["choice"],
+                    "light": a["light_in"],
+                }
+            )
+    return pd.DataFrame(rows)
+
+
 def strata_stat(vals, strata, labels):
     """Sum over strata of the between-group sum of squares of vals (cells, events)."""
     tot = np.zeros(vals.shape[0])
@@ -131,7 +220,7 @@ def strata_stat(vals, strata, labels):
     return tot
 
 
-def upcoming_arm_test(vals, strata, labels):
+def upcoming_arm_test(vals, strata, labels, rng=RNG):
     """Permutation p per row of vals for a difference by label within strata."""
     keep = np.zeros(len(strata), dtype=bool)
     for s in np.unique(strata):
@@ -150,7 +239,7 @@ def upcoming_arm_test(vals, strata, labels):
         perm = lab.copy()
         for s in np.unique(st):
             m = np.flatnonzero(st == s)
-            perm[m] = lab[RNG.permutation(m)]
+            perm[m] = lab[rng.permutation(m)]
         ge += strata_stat(v, st, perm) >= obs
     return ge / (N_PERM + 1), int(ok.sum())
 
@@ -163,6 +252,9 @@ sheet = sorted(
     csv.DictReader(open(f"{ROOT}/metadata/experiments.csv", newline="")), key=lambda r: r["exp_id"]
 )
 traces, cell_rows, window_rows = {}, [], []
+past = {
+    k: [] for k in ("from-cells", "from-behaviour", "stem-cells", "stem-behaviour", "stem-info")
+}
 for r in sheet:
     e = r["exp_id"]
     animal = e.split("_")[-1]
@@ -178,7 +270,19 @@ for r in sheet:
         state = f["move_state"][:]
         speed = f["speed_head_smooth_cm_s"][:].astype(float)
         hd = f["hd_deg"][:].astype(float)
-        spikes = load_signals(f, ROOT, e, cells)[SIGNAL] if cells.size else np.zeros((0, ft.size))
+        use_onsets = SIGNAL == "onsets"
+        spikes = (
+            load_signals(f, ROOT, e, cells, onsets=use_onsets)[SIGNAL]
+            if cells.size
+            else np.zeros((0, ft.size))
+        )
+        ahv = f["ahv_deg_s"][:].astype(float)
+        control = np.flatnonzero(read_groups(f) == "control")
+        control_x = (
+            load_signals(f, ROOT, e, control, onsets=use_onsets)[SIGNAL]
+            if control.size
+            else np.zeros((0, ft.size))
+        )
     rec = {
         "exp_id": e,
         "animal": animal,
@@ -335,6 +439,128 @@ for r in sheet:
                 }
             )
         rec["behaviour_p"] = {w: [float(x) for x in res[w][1]] for w in wins}
+
+    # ---- the past: activity of cell bodies and control ROIs, and behaviour, in comparable units
+    hdr = np.deg2rad(np.where(bad, np.nan, hd))
+    behav = np.stack(
+        [np.cos(hdr), np.sin(hdr), np.where(bad, np.nan, speed), np.where(bad, np.nan, ahv)]
+    )
+    control_x[:, bad] = np.nan
+    cm = np.nanmean(control_x, axis=1) if control.size else np.zeros(0)
+    if SIGNAL in POSITIVE:
+        clive = cm > 0
+        crel = control_x[clive] / cm[clive, None]
+    else:
+        csd = np.nanstd(control_x, axis=1) if control.size else np.zeros(0)
+        clive = csd > 0
+        crel = (control_x[clive] - cm[clive, None]) / csd[clive, None]
+    base = {
+        "exp_id": e,
+        "animal": animal,
+        "fibre": r["fibre"],
+        "exclude": r["exclude"],
+        "celltype": animals.get(animal),
+    }
+    sources = (
+        ("soma", rel, [int(c) for c in cells], "cells"),
+        ("control", crel, [int(c) for c in control[clive]], "cells"),
+        ("behaviour", behav, list(BEHAVIOUR), "behaviour"),
+    )
+
+    def text(v):
+        return round(float(v), 4) if np.isfinite(v) else ""
+
+    # ---- 1. the arm the mouse came from, given the junction and the arm it leaves by
+    if len(q) >= 20:
+        tin, tout = q["t_in"].to_numpy(), q["t_out"].to_numpy()
+        inside = (tin >= ft[0] + 2) & (tout <= ft[-1] - 3.5)
+        tin, tout = tin[inside], tout[inside]
+        strata = (q["junction"].to_numpy() * 100 + q["arm_out"].to_numpy()).astype(int)[inside]
+        labels = q["arm_in"].to_numpy().astype(int)[inside]
+        lit = q["light_in"].to_numpy(dtype=float)[inside]
+        conds = {"all": np.isfinite(tin), "light": lit == 1, "dark": lit == 0}
+        wins_from = {
+            "before": (tin - 1.5, tin - 0.5),
+            "inside": (tin, np.maximum(tout, tin + 0.11)),
+            "after": (tout + 0.5, tout + 1.5),
+            "one_two": (tout + 1.0, tout + 2.0),
+            "two_three": (tout + 2.0, tout + 3.0),
+        }
+        for group, x, ids, table in sources:
+            if not len(ids):
+                continue
+            res = {}
+            for w, (a, b) in wins_from.items():
+                vals = window_means(x, ft, a, b)
+                for c, m in conds.items():
+                    res[w, c] = upcoming_arm_test(vals[:, m], strata[m], labels[m], RNG_FROM)
+            for k, name in enumerate(ids):
+                past[f"from-{table}"].append(
+                    {
+                        **base,
+                        "group": group,
+                        "roi": name,
+                        **{f"p_{w}_{c}": text(v[0][k]) for (w, c), v in res.items()},
+                        **{f"n_{c}": res["after", c][1] for c in conds},
+                    }
+                )
+
+    # ---- 2. the dead end visited before leaving a corner module by its stem
+    seq = stem_sequences(s.passes)
+    if len(seq):
+        seq = seq[(seq.t_dead >= ft[0] + 2) & (seq.t_out_next <= ft[-1] - 3)]
+    if len(seq) >= 20:
+        corner = seq.corner.to_numpy()
+        choice = pd.factorize(seq.next_choice)[0]
+        straight = (seq.next_choice == "straight").to_numpy()
+        lit = seq.light.to_numpy(dtype=float)
+        conds = {"all": np.ones(len(seq), bool), "light": lit == 1, "dark": lit == 0}
+        maps = {"turn": seq.turn.to_numpy(), "room": seq.west.to_numpy()}
+        t0, t1, t2, t3 = (
+            seq[k].to_numpy() for k in ("t_dead", "t_out_corner", "t_in_next", "t_out_next")
+        )
+        everything = np.ones(len(seq), bool)
+        wins_stem = {  # window, strata, passes used
+            "stem": ((t1, np.maximum(t2, t1 + 0.11)), corner, everything),
+            "next": ((t2, np.maximum(t3, t2 + 0.11)), corner * 10 + choice, everything),
+            "after": ((t3 + 0.5, t3 + 1.5), corner, straight),
+            "later": ((t3 + 1.5, t3 + 2.5), corner, straight),
+        }
+        for w, ((a, _), _, use) in wins_stem.items():
+            past["stem-info"].append(
+                {
+                    **base,
+                    "window": w,
+                    "passes": int(use.sum()),
+                    "left": int((maps["turn"][use] > 0).sum()),
+                    "right": int((maps["turn"][use] < 0).sum()),
+                    "west": int((maps["room"][use] > 0).sum()),
+                    "east": int((maps["room"][use] < 0).sum()),
+                    "s_since_dead_end": round(float(np.median((a - t0)[use])), 2)
+                    if use.any()
+                    else "",
+                }
+            )
+        for group, x, ids, table in sources:
+            if not len(ids):
+                continue
+            res = {}
+            for w, ((a, b), st, use) in wins_stem.items():
+                vals = window_means(x, ft, a, b)
+                for c, m in conds.items():
+                    for name, sign in maps.items():
+                        mm = m & use
+                        res[w, c, name] = signed_test(vals[:, mm], st[mm], sign[mm], RNG_FROM)
+            for k, name in enumerate(ids):
+                past[f"stem-{table}"].append(
+                    {
+                        **base,
+                        "group": group,
+                        "roi": name,
+                        **{f"d_{w}_{c}_{f}": text(v[0][k]) for (w, c, f), v in res.items()},
+                        **{f"p_{w}_{c}_{f}": text(v[1][k]) for (w, c, f), v in res.items()},
+                    }
+                )
     print(
         e,
         "soma",
@@ -364,4 +590,10 @@ if window_rows:
         w = csv.DictWriter(fh, fieldnames=list(window_rows[0].keys()))
         w.writeheader()
         w.writerows(window_rows)
+for name, table in past.items():
+    if table:
+        with open(f"{OUT}/{name}{TAG}.csv", "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(table[0].keys()))
+            w.writeheader()
+            w.writerows(table)
 print("written", len(traces), "recordings,", len(cell_rows), "cells")

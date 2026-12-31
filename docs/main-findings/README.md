@@ -66,7 +66,13 @@ Code: <https://github.com/j-friedrich/OASIS>
 `robust/compute.py` and `robust/summarise.py` repeat the main measures for each signal, for
 cell bodies, dendrites and the control regions. They also repeat the tuning tests with the
 number of calcium events held fixed. `passes/compute.py`
-runs on another signal when `HM2P_SIGNAL` is set.
+runs on another signal when `HM2P_SIGNAL` is set. It also makes two tests of the past, for
+cell bodies, control regions and behaviour, with the lights on and off: whether activity
+after a junction differs by the arm the mouse came from, given the junction and the arm it
+leaves by (`passes/from-cells.csv`), and whether activity after a corner module differs by
+the dead end visited before leaving by the stem (`passes/stem-cells.csv`).
+`passes/past_summary.py` summarises both for every signal that has been run, including
+event onsets (`HM2P_SIGNAL=onsets`). These tests are not on the page.
 
 ## First looks that are not on the page
 
