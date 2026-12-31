@@ -12,7 +12,8 @@ state that last longer than a given time. Local.
                then every 0.5 s
   recordings   per recording: time constants of the behaviour and of the mean over its cells
   mice         per mouse: time constants of the mean over its cells
-  cells        per cell body: calcium events, its own fit, autocorrelation at 2 and 10 s
+  cells        per cell body: calcium events, its own fit, autocorrelation at 2 and 10 s and
+               summed over lags of 1.5 to 10 s (whole recording and each condition)
   stays        per movement state: share of the complete stays longer than each duration
 """
 
@@ -119,7 +120,22 @@ out = dict(
     mice=records(mice, list(mice.columns)),
     cells=records(
         cells,
-        ["exp_id", "roi", "animal", "celltype", "n_events", "tau_s", "r2", "r_2s", "r_10s"],
+        [
+            "exp_id",
+            "roi",
+            "animal",
+            "celltype",
+            "n_events",
+            "tau_s",
+            "r2",
+            "r_2s",
+            "r_10s",
+            "area_s",
+            "area_light_s",
+            "area_dark_s",
+            "area_still_s",
+            "area_moving_s",
+        ],
     ),
     stays=dict(
         seconds=[num(v, 1) for v in seconds],

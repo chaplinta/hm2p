@@ -23,6 +23,12 @@ cell types     Penk-negative CamKII+ minus Penk+, log of the time constant: boot
                permutation (``mouse_level.stratified_permutation``); and over the cells with
                enough events for a fit of their own (``cell_level.group_difference_test``),
                if both types have two mice with such cells
+without a fit  the autocorrelation of each cell summed over lags of 1.5 to 10 s (``area_s``
+               of cells.csv), which exists for every cell: its mean over cells; lights on
+               minus off and still minus moving, paired (``cell_level.mean_difference_test``);
+               and the cell types (``cell_level.group_difference_test`` with
+               ``group_shuffle_check``, and one value per mouse with five cells or more). It
+               follows the time constant and the share of the variance in the slow part alike
 single cells   how many have ``MIN_EVENTS_CELL`` events; rank correlation of the time constant
                of a cell between the two halves of its recording; rank correlation of its
                autocorrelation at 2 and 10 s with ``ac_2s`` and ``ac_10s`` of celltype/basic.py
@@ -46,7 +52,12 @@ from scipy.stats import spearmanr
 ROOT = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])))
 sys.path.insert(0, str(ROOT / "scripts" / "main_findings"))
 import timescales_stats as ts  # noqa: E402
-from cell_level import cell_test, group_difference_test, group_shuffle_check  # noqa: E402
+from cell_level import (  # noqa: E402
+    cell_test,
+    group_difference_test,
+    group_shuffle_check,
+    mean_difference_test,
+)
 from mouse_level import stratified_permutation  # noqa: E402
 
 F = ROOT / "results" / "main-findings"
@@ -314,6 +325,69 @@ except ValueError:
         n_mice=int(own.animal.nunique()),
         test=f"not made: fewer than two mice per cell type have a cell body with "
         f"{ts.MIN_EVENTS_CELL} events",
+    )
+
+# ---- the measure without a fit: autocorrelation summed over lags of 1.5 to 10 s, per cell
+r = cell_test(cells.area_s.to_numpy(), animals, np.mean, n_boot=N_BOOT)
+add(
+    "area_cells",
+    est=r["est"],
+    lo=r["lo"],
+    hi=r["hi"],
+    p=r["p"],
+    n_cells=r["n_cells"],
+    n_mice=r["n_mice"],
+    test="mean over cells against 0; bootstrap over mice, then cells",
+)
+for name, a, b in (
+    ("light_minus_dark", "light", "dark"),
+    ("still_minus_moving", "still", "moving"),
+):
+    va, vb = cells[f"area_{a}_s"].to_numpy(), cells[f"area_{b}_s"].to_numpy()
+    ok = np.isfinite(va) & np.isfinite(vb)
+    r = mean_difference_test(va[ok], vb[ok], animals[ok], n_boot=N_BOOT)
+    per = pd.Series(va[ok] - vb[ok]).groupby(animals[ok]).mean()
+    add(
+        f"area_{name}",
+        est=r["est"],
+        lo=r["lo"],
+        hi=r["hi"],
+        p=r["p"],
+        mean_a=float(va[ok].mean()),
+        mean_b=float(vb[ok].mean()),
+        mice_above=int((per > 0).sum()),
+        test=f"mean over cells of {a} minus {b} against 0; bootstrap over mice, then cells",
+        **counts(ok),
+    )
+for name, part in (("", cells), ("_gcamp7f", cells[cells.gcamp != GCAMP8])):
+    part = part[np.isfinite(part.area_s)]
+    c = group_difference_test(part.area_s, part.animal, part.celltype, "nonpenk", n_boot=N_BOOT)
+    k = group_shuffle_check(part.area_s, part.animal, part.celltype, "nonpenk", n_boot=1000)
+    per = part.groupby(["animal", "celltype"]).area_s.agg(["mean", "size"]).reset_index()
+    per = per[per["size"] >= 5]
+    pm = stratified_permutation(
+        per["mean"], per.celltype, np.zeros(len(per), dtype=int), "nonpenk"
+    )
+    add(
+        f"celltype_area{name}",
+        est=c["est"],
+        lo=c["lo"],
+        hi=c["hi"],
+        p=c["p"],
+        p_shuffle=k["p_shuffle"],
+        false_positive=k["false_positive"],
+        n_shuffles=k["n_shuffles"],
+        p_mouse=pm["p"],
+        delta_mouse=pm["delta"],
+        mice_per_mouse_test=pm["n"],
+        mean_nonpenk=float(part.area_s[part.celltype == "nonpenk"].mean()),
+        mean_penk=float(part.area_s[part.celltype == "penk"].mean()),
+        n_cells_nonpenk=c["n_cells"][0],
+        n_cells_penk=c["n_cells"][1],
+        n_mice_nonpenk=c["n_mice"][0],
+        n_mice_penk=c["n_mice"][1],
+        test="difference of the means over cells, Penk-negative CamKII+ minus Penk+; bootstrap "
+        "over the mice of each type, then cells; cell types shuffled over mice; per mouse",
     )
 
 # ---- single cells

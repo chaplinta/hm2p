@@ -29,6 +29,14 @@ between them.
 In 9 of the recordings the sheet has "?" for the periods in which the mouse was held by the
 tether (``bad_behav_times``); there those periods are not left out (column ``tether_marked``).
 
+A measure per cell body that needs no fit is kept beside the fits: the autocorrelation summed
+over the lags from 1.5 to 10 s (``area_s``; times the 0.1 s between lags, so in seconds), for
+the whole recording and for each condition. It is noisy for one cell but has no bias, so its
+mean over cells can be compared between conditions and between the cell types. It rises with
+the time constant and also with the share of the variance that the slow part holds (which
+grows with the rate of events), so a difference in it is not by itself a difference in time
+constant.
+
 Outputs in results/main-findings/timescales:
   cells.csv       one row per cell body: fit of its own autocorrelation, of each half of the
                   recording, its autocorrelation at 2 and 10 s, calcium events in good frames
@@ -67,6 +75,8 @@ OUT = ROOT / "results" / "main-findings" / "timescales"
 LAGS = np.round(np.arange(0.0, 60.05, 0.1), 1)  # s
 MIN_PAIRS = 200  # pairs of frames a lag needs: about 20 s of recording
 RANGES = {"": 60.0, "_20": 20.0}  # suffix of the columns: last lag of the fit (s)
+AREA = (LAGS >= ts.FIRST_LAG_S) & (LAGS <= 10.0)  # lags of the measure without a fit
+CONDITIONS = ("light", "dark", "still", "moving")
 ANIMALS = {
     r["animal_id"]: r for r in csv.DictReader(open(ROOT / "metadata" / "animals.csv", newline=""))
 }
@@ -86,6 +96,11 @@ def at_lags(r: np.ndarray, pairs: np.ndarray, fps: float) -> np.ndarray:
     for i, row in enumerate(r):
         out[i] = np.interp(LAGS, lag, row, right=np.nan)
     return out
+
+
+def area(curve: np.ndarray) -> float:
+    """Autocorrelation summed over the lags of ``AREA`` (s); NaN if a lag has no value."""
+    return float(curve[AREA].sum() * (LAGS[1] - LAGS[0]))
 
 
 def fits(curve: np.ndarray, name: str) -> dict:
@@ -147,6 +162,8 @@ def one(rec: dict) -> dict:
             tau_second_half_s=ts.fit_exponential(LAGS, second[i], ts.FIRST_LAG_S, 60.0)["tau"],
             r_2s=float(out["cells"][i][LAGS == 2.0][0]),
             r_10s=float(out["cells"][i][LAGS == 10.0][0]),
+            area_s=area(out["cells"][i]),
+            **{f"area_{c}_s": area(out[f"cells_{c}"][i]) for c in CONDITIONS},
         )
         for i, roi in enumerate(rois)
     ]
