@@ -1,5 +1,10 @@
 """Train and compare soma/dend/artefact classifiers on legacy Suite2p labels.
 
+Model search of June 2026, kept as a record. The script in use is
+``scripts/fit_roi_classifier.py``, which writes the model files in
+``sourcedata/trackers/suite2p/``. This script used to write into that folder under
+two of the same file names; it now writes to ``results/roi-classifier-search/``.
+
 Reads the dual-run legacy Suite2p data from /data/s2p/, constructs 3-way
 labels, extracts the 26-feature set, and trains two classifiers with Optuna:
 
@@ -479,7 +484,8 @@ def main() -> int:
 
     import joblib
 
-    model_dir = Path("sourcedata/trackers/suite2p")
+    # not sourcedata/trackers/suite2p: that folder holds the model files in use
+    model_dir = Path("results/roi-classifier-search")
     model_dir.mkdir(parents=True, exist_ok=True)
 
     model_path = model_dir / "roi_classifier_xgb.joblib"

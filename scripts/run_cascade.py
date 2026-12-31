@@ -168,7 +168,11 @@ def main():
     parser = argparse.ArgumentParser(description="Run CASCADE spike inference")
     parser.add_argument("--session", type=int, default=None)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--all", action="store_true", help="Process all sessions")
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="no effect: all sessions are processed unless --session is given",
+    )
     parser.add_argument(
         "--model",
         default="Global_EXC_10Hz_smoothing200ms",
@@ -220,6 +224,7 @@ def main():
             dry_run=args.dry_run,
             model_folder=model_folder,
             overwrite=args.overwrite,
+            chunk=args.chunk,
         )
         results[ses["exp_id"]] = status
 
@@ -237,6 +242,10 @@ def main():
                 print(f"  {exp_id}: {status}")
 
     shutil.rmtree(work_dir, ignore_errors=True)
+
+    # the launcher writes "failed" into its completion marker when this is not 0
+    if err > 0:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

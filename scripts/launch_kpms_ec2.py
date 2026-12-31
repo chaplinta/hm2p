@@ -37,6 +37,9 @@ DERIVATIVES_BUCKET = "hm2p-derivatives"
 INSTANCE_PROFILE_NAME = "hm2p-ec2-role"
 TAG_PROJECT = {"Key": "Project", "Value": "hm2p-kpms"}
 STATE_FILE = Path.home() / ".hm2p-kpms-ec2.json"
+# kappa of the stored fit (2026-12-27/28). The default was 1e6 until 2026-12-31; the
+# fit with 1e6 did not meet the bout-length criteria (docs/qc-reports.md).
+DEFAULT_KAPPA = 100_000
 
 
 def _state_file(tag: str) -> Path:
@@ -65,7 +68,7 @@ def get_instance_profile_arn() -> str:
 
 
 def build_user_data(
-    kappa: float = 1_000_000,
+    kappa: float = DEFAULT_KAPPA,
     num_iters: int = 200,
     ar_only_iters: int = 50,
     num_pcs: int = 10,
@@ -342,7 +345,7 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="Print user-data only")
     parser.add_argument("--status", action="store_true", help="Check instance status")
     parser.add_argument("--terminate", action="store_true", help="Terminate instance")
-    parser.add_argument("--kappa", type=float, default=1_000_000)
+    parser.add_argument("--kappa", type=float, default=DEFAULT_KAPPA)
     parser.add_argument("--num-iters", type=int, default=200)
     parser.add_argument("--ar-only-iters", type=int, default=50)
     parser.add_argument(

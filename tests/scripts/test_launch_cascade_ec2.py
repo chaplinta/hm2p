@@ -57,7 +57,7 @@ def test_user_data_is_valid_bash(tmp_path: Path) -> None:
 
 def test_parser_defaults() -> None:
     args = lce._build_arg_parser().parse_args([])
-    assert args.model == lce.DEFAULT_MODEL and args.chunk == 64
+    assert args.model == lce.DEFAULT_MODEL and args.chunk == lce.DEFAULT_CHUNK == 24
     assert args.instance_type == lce.INSTANCE_TYPE and not args.wait
     args = lce._build_arg_parser().parse_args(["--wait", "--chunk", "16", "--overwrite"])
     assert args.wait and args.chunk == 16 and args.overwrite

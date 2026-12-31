@@ -52,9 +52,9 @@ These packages are used in specific pipeline stages or analysis steps:
 
   The runner predicts in chunks of 24 ROIs; a whole session at
   once exceeds the container's 8 GB and is killed without a traceback. One
-  session (111 ROIs, 18 000 frames) takes a few minutes on 4 cores. The option
-  ``--chunk`` is read and not passed on (state of 2026-12-31), so the chunk is
-  always 24; ``--all`` has no effect either, all sessions being the default.
+  session (111 ROIs, 18 000 frames) takes a few minutes on 4 cores. ``--chunk``
+  sets the number of ROIs; until 2026-12-31 the option was ignored and every run
+  used 24. ``--all`` has no effect, all sessions being the default.
   `.venv-cascade/` in the repository was made in the devcontainer (Linux) and
   does not run on the Mac.
 

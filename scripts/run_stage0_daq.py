@@ -200,6 +200,10 @@ def main():
     # Cleanup
     shutil.rmtree(work_dir, ignore_errors=True)
 
+    # as in stages 3, 5 and 6; a skipped session does not change the exit code
+    if err > 0:
+        sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

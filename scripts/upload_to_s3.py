@@ -226,7 +226,7 @@ def main() -> None:
     parser.add_argument(
         "--profile",
         default=DEFAULT_PROFILE,
-        help="AWS CLI profile (default: h2mp-agent).",
+        help=f"AWS CLI profile (default: {DEFAULT_PROFILE}).",
     )
     parser.add_argument(
         "--session",

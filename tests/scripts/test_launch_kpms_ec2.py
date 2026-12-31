@@ -13,7 +13,7 @@ import launch_kpms_ec2 as lk  # noqa: E402
 def test_default_writes_pipeline_prefix_with_skip_existing():
     ud = lk.build_user_data()
     assert "S3_PREFIX=s3://hm2p-derivatives/kinematics" in ud
-    assert "--skip-existing" in ud and "--kappa 1e+06" in ud
+    assert "--skip-existing" in ud and "--kappa 100000 " in ud
     assert "{" + "kappa" not in ud  # all placeholders filled
 
 

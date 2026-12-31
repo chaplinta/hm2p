@@ -46,6 +46,9 @@ MODELS_PREFIX = "models/cascade"
 DONE_KEY = "calcium/_cascade_done.json"
 LOG_KEY = "calcium/_cascade.log"
 DEFAULT_MODEL = "Global_EXC_10Hz_smoothing200ms"
+# ROIs per predict call. This launcher used to pass 64, but run_cascade.py ignored the
+# option until 2026-12-31, so every stored run used 24. Kept at 24.
+DEFAULT_CHUNK = 24
 GIT_REPO = "https://github.com/chaplinta/hm2p.git"
 CASCADE_REPO = "https://github.com/HelmchenLabSoftware/Cascade.git"
 STATE_FILE = Path(__file__).resolve().parent.parent / "results" / "stage4" / "instance_cascade.json"
@@ -56,7 +59,7 @@ MAX_HOURS = 3
 def build_user_data(
     model: str = DEFAULT_MODEL,
     bucket: str = DERIVATIVES_BUCKET,
-    chunk: int = 64,
+    chunk: int = DEFAULT_CHUNK,
     git_branch: str = "main",
     overwrite: bool = False,
 ) -> str:
@@ -108,7 +111,7 @@ def build_user_data(
 def _build_arg_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--model", default=DEFAULT_MODEL)
-    ap.add_argument("--chunk", type=int, default=64)
+    ap.add_argument("--chunk", type=int, default=DEFAULT_CHUNK)
     ap.add_argument("--branch", default="main")
     ap.add_argument("--overwrite", action="store_true", help="recompute existing spikes")
     ap.add_argument("--instance-type", default=INSTANCE_TYPE)
@@ -212,7 +215,14 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - network en
         terminate()
         return 0
     if args.dry_run:
-        print(build_user_data(args.model, chunk=args.chunk, git_branch=args.branch))
+        print(
+            build_user_data(
+                args.model,
+                chunk=args.chunk,
+                git_branch=args.branch,
+                overwrite=args.overwrite,
+            )
+        )
         return 0
     launched_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     launch(args)
