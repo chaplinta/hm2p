@@ -344,6 +344,14 @@ test on one value per mouse under one fibre
 (`scripts/main_findings/mouse_level.py`). One mouse was recorded under both
 fibres; results are also given with either of its two values left out.
 
+A comparison of the two cell types over cells is available beside it
+(`cell_level.group_difference_test`, 2026-12-31): the difference of the means
+over cells, with the mice of each cell type resampled and then the cells of
+each drawn mouse. Cell type is fixed per mouse, so the spread between mice of
+one type is the yardstick for a difference between types; with four mice in
+one group the percentile interval of this bootstrap is narrower than its
+nominal level, and the test with one value per mouse stays the primary one.
+
 Saravanan et al. 2020. "Application of the hierarchical bootstrap to
 multi-level data in neuroscience." Neurons, Behavior, Data analysis, and
 Theory 3(5). PMID 33644783, PMCID PMC7906290; preprint doi:10.1101/819334.
