@@ -19,7 +19,8 @@ Analyses covered: properties of the calcium signal (from sync.h5); activity with
 light (robust/); head-direction and place tuning, with equal numbers of events, and the
 similarity of maps within and across light (tuning/, robust/); wall tuning (walls/); junction
 passes: the coming turn, the turn taken, the arm and the dead end the mouse came from
-(passes/); turn preference at dead ends and head turns (neighbours/); similarity of maze
+(passes/); turn preference at dead ends and head turns (neighbours/); what each variable adds
+to a model of the activity on held-out time (encoding/); similarity of maze
 squares of the same kind (neighbours/, per mouse); direction frames (frames/); wall maps
 relative to the head (egocentric/); tuning to turning speed (turning/); behaviour of the mice
 (behaviour/).
@@ -338,6 +339,63 @@ for s in ("spikes", "events"):
     ):
         x = eg[eg[col].notna()]
         put("Walls around the head", name, s, x.assign(value=x[col] < 0.05), "share")
+
+# ---------------------------------------------------------------- encoding model
+enc = F / "encoding" / "rolls-rois.csv"
+if enc.exists():
+    en = pd.read_csv(enc, dtype={"animal": str})
+    en = en[en.data == "real"]
+    names = (
+        ("walls", "the walls around the head"),
+        ("conj", "place by heading"),
+        ("place", "place"),
+        ("heading", "heading"),
+        ("turn", "turning speed"),
+        ("speed", "speed and movement"),
+    )
+    for s in ("spikes", "events"):
+        x = en[en.signal == s]
+
+        def flag(col, name, x=x, s=s):
+            q = x[x[col].notna()]
+            put("Encoding model", name, s, q.assign(value=q[col] < 0.05), "share")
+
+        flag("p_full", "Held-out activity is predicted by all regressors together")
+        flag("p_light", "The lights add to the prediction")
+        for v, name in names:
+            flag(f"p_{v}", f"Adds to the prediction: {name}")
+        for v, name in names:
+            flag(f"p_{v}_dark", f"Adds to the prediction with the lights off: {name}")
+        for v, name in names:
+            flag(f"p_inter_{v}", f"Curve differs between lights on and off: {name}")
+        q = x[x.ev_full_5.notna()]
+        put(
+            "Encoding model",
+            "Variance of activity over 5 s accounted for",
+            s,
+            q.assign(value=q.ev_full_5),
+        )
+
+sh = F / "encoding" / "shared-rois.csv"
+if sh.exists():
+    so = pd.read_csv(sh, dtype={"animal": str})
+    so = so[(so.data == "real") & so.gain_both.notna()]
+    for s in ("spikes", "events"):
+        x = so[so.signal == s]
+        put(
+            "Encoding model",
+            "Other cells add to the prediction from behaviour",
+            s,
+            x.assign(value=x.p_peer_unique < 0.05)[x.p_peer_unique.notna()],
+            "share",
+        )
+        q = x[x.ev_both_5.notna()]
+        put(
+            "Encoding model",
+            "Variance over 5 s accounted for by behaviour and other cells",
+            s,
+            q.assign(value=q.ev_both_5),
+        )
 
 # ---------------------------------------------------------------- squares of the same kind (per mouse)
 for s in ("spikes", "events"):

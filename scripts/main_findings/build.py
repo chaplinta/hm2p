@@ -34,13 +34,14 @@ FILES = {
     "extra": "data/extra.json",
     "robust": "data/robust.json",
     "celltype": "data/celltype.json",
+    "encoding": "data/encoding.json",
 }
 if "--from-results" in sys.argv[1:]:
     folder = ROOT / "results/main-findings"
     data = {k: json.loads((folder / n).read_text()) for k, n in FILES.items()}
 else:
     data = read_blocks(PAGE.read_text())
-B, C, I, P, M, G, L, S, W, LD, X, RB, CT = (data[k] for k in FILES)
+B, C, I, P, M, G, L, S, W, LD, X, RB, CT, EN = (data[k] for k in FILES)
 
 R = {c["key"]: {r["measure"]: r for r in c["rows"]} for c in B["across"]["comparisons"]}
 en = [e for e in B["entries"] if not e["exclude"]]
@@ -213,7 +214,7 @@ firm = {
     "maybe": ("maybe", "Likely, needs more mice"),
     "none": ("none", "No difference found"),
     "field": ("no", "Not specific to cells"),
-    "expl": ("none", "First look"),
+    "expl": ("maybe", "First look"),
     "weak": ("holds", "Holds, but weak"),
     "dark": ("holds", "Holds; change of maps not settled"),
     "mice": ("no", "Between mice, not shown for neurons"),
@@ -491,7 +492,7 @@ ct_table = html_table(
     first=3,
 )
 ct_text = f"""<h3 style="margin-top:18px">Every analysis, compared between the two cell types</h3>
-<p>The main measures of every analysis on this page and of the first looks listed in the README, {CTS["rows"]} in all, were each compared in two ways. They cover the calcium signal itself, activity with movement and light, tuning, walls, junction passes, turning, direction frames, wall maps around the head, and the behaviour of the mice. Per mouse: one value per mouse under one fibre type, tested by permutation within fibre type. This is the primary test, because every cell of a mouse has the same type. Over cells: the difference of the means over cells, with the mice and then the cells resampled within each type. With {an("nonpenk")} Penk⁻CamKII+ mice the second test is the more lenient one.</p>
+<p>The main measures of every analysis on this page and of the first looks listed in the README, {CTS["rows"]} in all, were each compared in two ways. They cover the calcium signal itself, activity with movement and light, tuning, walls, junction passes, turning, direction frames, wall maps around the head, what each variable adds to a model of the activity on held-out time, and the behaviour of the mice. Per mouse: one value per mouse under one fibre type, tested by permutation within fibre type. This is the primary test, because every cell of a mouse has the same type. Over cells: the difference of the means over cells, with the mice and then the cells resampled within each type. With {an("nonpenk")} Penk⁻CamKII+ mice the second test is the more lenient one.</p>
 <p>{CTS["mouse_below_05"]} measures differ at p &lt; 0.05 per mouse and {CTS["cell_below_05"]} over cells, where about {round(0.05 * CTS["rows"])} are expected by chance in each, and none remains after correction for the number of comparisons (smallest corrected p {n1(CTS["smallest_q_mouse"], 2)} per mouse and {n1(CTS["smallest_q_cell"], 2)} over cells). One difference is supported by both tests: Penk+ cell bodies are brighter against their surround ({n1(ct_bright["penk"], 2)} against {n1(ct_bright["nonpenk"], 2)} times), which is a property of the labelling and not of what the cells do. The larger effect of light in Penk⁻CamKII+ mice is found per mouse only; over cells it is {n1(ct_light["ratio_nonpenk"], 2)} against {n1(ct_light["ratio_penk"], 2)} times (p = {n1(ct_light["p_cell"], 2)}).</p>
 <p>Two leans are consistent across signals without being established. Place tuning is more frequent in Penk+ cell bodies in all {len(ct_place)} comparisons (calcium events: {pc(ct_place_ev["penk"])} against {pc(ct_place_ev["nonpenk"])}; with 15 events drawn from each cell: {pc(ct_place15["penk"], 1)} against {pc(ct_place15["nonpenk"], 1)}, p = {n1(ct_place15["p_cell"], 2)} over cells and {n1(ct_place15["p_mouse"], 2)} per mouse). Movement raises the spike rate more in Penk+ cell bodies ({n1(ct_move["ratio_penk"], 1)} against {n1(ct_move["ratio_nonpenk"], 1)} times, p = {n1(ct_move["p_cell"], 2)} over cells and {n1(ct_move["p_mouse"], 2)} per mouse). Head-direction tuning shows no lean. The Penk+ mice were also still for more of the recording ({pc(ct_still["penk"])} against {pc(ct_still["nonpenk"])} of the time), so these leans cannot be told apart from a difference in behaviour between the two groups of mice.</p>
 <details><summary>Table of every comparison</summary><p class="cap">Counted cell bodies. A value in per cent is the share of cell bodies that pass the test of that measure at p &lt; 0.05. For activity, the value is the difference between the two conditions as a share of the mean activity of the cell (for dF/F0, in units of its standard deviation). The difference is Penk⁻CamKII+ minus Penk+. The p values are not corrected for the number of comparisons.</p>{ct_table}</details>"""
@@ -679,6 +680,203 @@ ct_summary_text = f"""<h2 style="margin-top:26px">Penk+ against Penk⁻CamKII+: 
 <p class="cap">In the maze the two cell types were compared on {CTS["rows"]} measures from every analysis, and none differs after correction for the number of comparisons. The table gives the measures with the most support for a difference and the main measures in which none was found; all {CTS["rows"]} are in the <a href="#types">section on the cell types</a>. “Over cells”: the means over cell bodies, with mice and then cells resampled within each type. “Per mouse”: one value per mouse under one fibre type, permutation within fibre type; this is the primary test, because every cell of a mouse has the same type. The p values are not corrected. Values in per cent are shares of cell bodies that pass the test of that measure.</p>
 <div class="card w12"><div style="overflow-x:auto">{ct_summary}</div></div>"""
 
+# ---------------------------------------------------------------- the model of each cell
+EV, ES = EN["signals"]["events"], EN["signals"]["spikes"]
+EN_NAME = {
+    "full": "All of them together",
+    "beh": "Behaviour, beyond the lights",
+    "speed": "Speed and movement",
+    "walls": "Walls around the head",
+    "conj": "Place × heading",
+    "light": "Lights",
+    "turn": "Turning speed",
+    "place": "Place",
+    "heading": "Heading",
+}
+EN_TESTED = [v for v in EN["order"] if v != "light"]
+en_check = [EN["signals"][s]["check"][v]["est"] for s in ("events", "spikes") for v in EV["check"]]
+en_check_p = [
+    EN["signals"][s]["peers"]["check"][k]["est"]
+    for s in ("events", "spikes")
+    for k in ("peer_unique", "beh_unique")
+]
+en_rank = {r["k"]: r for r in EV["shapes"]["ranks"]}
+en_rank_s = {r["k"]: r for r in ES["shapes"]["ranks"]}
+bh, bp = EN["binned"]["hd"], EN["binned"]["place"]
+by_share = sorted(EN["order"], key=lambda v: -EV["passes"][v]["est"])
+if set(by_share[:2]) != {"speed", "walls"} or by_share[-1] != "heading":
+    raise SystemExit(
+        "Model: movement and walls are no longer first, or heading last: revise the text."
+    )
+if any(EV["light"][v]["dark"]["lo"] <= 0.10 for v in EN_TESTED):
+    raise SystemExit("Model: a variable no longer clearly counts in the dark: revise the text.")
+if any(
+    not (S_["light"][v]["bits"]["lo"] < 0 < S_["light"][v]["bits"]["hi"])
+    for S_ in (EV, ES)
+    for v in EN_TESTED
+):
+    raise SystemExit(
+        "Model: a variable now differs per event between light and dark: revise the text."
+    )
+if any(r["lo"] > 0 for S_ in (EV, ES) for r in S_["shapes"]["ranks"]):
+    raise SystemExit("Model: shared shapes now beat the separate models: revise the text.")
+if EV["peers"]["variance"]["5"]["peer"]["est"] >= EV["peers"]["variance"]["5"]["beh"]["est"]:
+    raise SystemExit("Model: other cells now explain as much as the behaviour: revise the text.")
+if EN["celltype"]["both"]:
+    raise SystemExit("Model: a cell-type difference passes both tests: revise the text.")
+
+
+def en_bar(v):
+    """A share as a small bar with its value."""
+    return (
+        '<div style="display:flex;align-items:center;gap:8px"><div style="flex:0 0 110px;height:9px;'
+        f'border-radius:5px;background:var(--grid)"><div style="width:{100 * max(0, min(1, v)):.0f}%;height:9px;'
+        f'border-radius:5px;background:var(--accent)"></div></div><span>{pc(v)}</span></div>'
+    )
+
+
+def en_iv(r, d=0):
+    return span(r["lo"], r["hi"], d, 100, " %")
+
+
+def en_pc(v, d=1):
+    return pc(v, d).replace("-", "−")
+
+
+en_pass_table = html_table(
+    [
+        "What is added to the model",
+        "Calcium events",
+        "Spike rate",
+        "95 % interval, events",
+        "Mice above 5 %",
+        "95 % interval, spike rate",
+    ],
+    [
+        [
+            EN_NAME[v],
+            en_bar(EV["passes"][v]["est"]),
+            en_bar(ES["passes"][v]["est"]),
+            en_iv(EV["passes"][v]),
+            f"{EV['passes'][v]['units_above']:.0f} of {EV['passes'][v]['n_units']:.0f}",
+            en_iv(ES["passes"][v]),
+        ]
+        for v in ("full", "beh", *by_share)
+    ],
+    first=3,
+)
+en_bins = {
+    "0": "Single frames (0.1 s)",
+    "1": "Averaged over 1 s",
+    "5": "Averaged over 5 s",
+    "30": "Averaged over 30 s",
+}
+en_var_table = html_table(
+    [
+        "Share of held-out activity accounted for",
+        "Behaviour",
+        "Other cells",
+        "Both",
+        "Behaviour",
+        "Other cells",
+        "Both",
+    ],
+    [
+        [name]
+        + [
+            en_pc(S_["peers"]["variance"][b][k]["est"])
+            for S_ in (EV, ES)
+            for k in ("beh", "peer", "both")
+        ]
+        for b, name in en_bins.items()
+    ]
+    + [
+        ["Deviance (single frames)"]
+        + [
+            en_pc(S_["peers"]["deviance"][k]["est"])
+            for S_ in (EV, ES)
+            for k in ("beh", "peer", "both")
+        ]
+    ],
+    first=1,
+)
+
+
+def en_light_table(S_):
+    return html_table(
+        [
+            "Variable",
+            "Counts with the lights on",
+            "Counts with the lights off",
+            "Bits per event, on minus off (95 % interval)",
+            "A separate curve for the lit frames helps",
+        ],
+        [
+            [
+                EN_NAME[v],
+                f"{pc(S_['light'][v]['lit']['est'])} ({en_iv(S_['light'][v]['lit'])})",
+                f"{pc(S_['light'][v]['dark']['est'])} ({en_iv(S_['light'][v]['dark'])})",
+                f"{n1(S_['light'][v]['bits']['est'], 3)} ({span(S_['light'][v]['bits']['lo'], S_['light'][v]['bits']['hi'], 3)})".replace(
+                    "-", "−"
+                ),
+                f"{pc(S_['light'][v]['curve']['est'])} ({en_iv(S_['light'][v]['curve'])})",
+            ]
+            for v in sorted(EN_TESTED, key=lambda v: -S_["passes"][v]["est"])
+        ],
+        first=1,
+    )
+
+
+en_shape_table = html_table(
+    [
+        "Behavioural regressors of a cell",
+        "Gain, calcium events",
+        "Difference from its own model (95 % interval)",
+        "Gain, spike rate",
+        "Difference from its own model (95 % interval)",
+    ],
+    [
+        [
+            "Its own model (224 weights)",
+            n1(EV["shapes"]["separate"], 2),
+            "",
+            n1(ES["shapes"]["separate"], 2),
+            "",
+        ]
+    ]
+    + [
+        [
+            f"{k} shared shape{'s' if k > 1 else ''}",
+            n1(en_rank[k]["median"], 2),
+            f"{n1(en_rank[k]['est'], 3)} ({span(en_rank[k]['lo'], en_rank[k]['hi'], 3)})".replace(
+                "-", "−"
+            ),
+            n1(en_rank_s[k]["median"], 2),
+            f"{n1(en_rank_s[k]['est'], 3)} ({span(en_rank_s[k]['lo'], en_rank_s[k]['hi'], 3)})".replace(
+                "-", "−"
+            ),
+        ]
+        for k in en_rank
+    ],
+    first=1,
+)
+en_first = EV["shapes"]["made_of"][0]["parts"]
+model_section = f"""<section id="model"><h2>A model of each cell: behaviour predicts nearly every cell, but only a few per cent of its activity</h2>
+<p>The tuning tests above take one variable at a time. In a maze of corridors one square wide, where the mouse is, which way it faces, what walls it sees and how it turns are tied together, so a cell tuned to one of them passes the tests for the others. Here one model per cell body predicts its activity in every frame from all of them at once: turning speed, heading, place (to a quarter of a maze square), place by heading, the distance to the walls ahead, to either side and behind, speed and movement state, and the lights. A variable is credited only with what it adds when it comes last, after all the others. The model is fitted to three quarters of a recording, in blocks of two light cycles, and tested on the remaining quarter, for each quarter in turn.</p>
+<p>Chance is set for each cell from its own activity: the activity of each held-out block is rolled against the behaviour 1,000 times. On activity that was moved against the behaviour on purpose before the fit, {pc(min(en_check))} to {pc(max(en_check))} of the cells reach p &lt; 0.05 where 5 % is expected, so the shares of cells below are to be read against about 10 %. This is a first look: {EN["n_cells"]} cell bodies of {EN["n_mice"]} mice, one model per cell, not repeated on other data.</p>
+<div class="grid"><div class="card w12"><h3>In how many cells does it improve the prediction on held-out time?</h3><p class="cap">Share of cell bodies at p &lt; 0.05 against rolls of their own activity. “All of them together” is the whole model against a slow drift alone; every other row is what that group of regressors adds when it comes last.</p><div style="overflow-x:auto">{en_pass_table}</div></div></div>
+<p>The model predicts held-out activity in {pc(EV["passes"]["full"]["est"])} of cell bodies when calcium events are counted ({en_iv(EV["passes"]["full"])}) and in {pc(ES["passes"]["full"]["est"])} for the spike rate. Movement and the distance to the walls around the head add to the prediction in the most cells, heading in the fewest. The walls still count when the model knows the place to a quarter of a square and has a term for every square and heading, so they do not stand in for position within a square or for a heading preferred in one spot. The earlier wall test on this page set cell bodies against control ROIs. In a first version of this model that did the same, with one shift of the activity per ROI, the walls passed in {pc(EN["first_version_walls"]["events_soma"])} of cell bodies and {pc(EN["first_version_walls"]["events_control"])} of control ROIs for calcium events, and in {pc(EN["first_version_walls"]["spikes_soma"])} and {pc(EN["first_version_walls"]["spikes_control"])} for the spike rate.</p>
+<p>Of the {bh["n"]} cell bodies that pass the binned head-direction test of this page, {pc(bh["tuned"]["heading"])} keep a contribution of heading in the model (against {pc(bh["rest"]["heading"])} of the others), and {pc(bh["tuned"]["conj"])} have one of place by heading. Of the {bp["n"]} that pass the binned place test, {pc(bp["tuned"]["place"])} keep a contribution of place and {pc(bp["tuned"]["conj"])} one of place by heading. The turning curve of the model points the same way as the left-against-right difference of a separate analysis of head turns in the cells that passed there.</p>
+<div class="grid"><div class="card w12"><h3>How much of a cell’s activity is accounted for?</h3><p class="cap">Median over the {EV["peers"]["n"]} cell bodies that have at least three other cell bodies 30 pixels or more away. Left three columns: calcium events; right three: spike rate. Variance: 1 = perfect prediction, 0 = no better than the mean of the cell. “Other cells” is the activity of the other cell bodies of the recording in the same frame.</p><div style="overflow-x:auto">{en_var_table}</div></div></div>
+<p>Little of it. For the median cell the behaviour accounts for {en_pc(EV["variance"]["0"]["est"])} of the variance of calcium events in single frames, {en_pc(EV["variance"]["5"]["est"])} when the activity is averaged over 5 s and {en_pc(EV["variance"]["30"]["est"])} over 30 s ({en_pc(ES["variance"]["5"]["est"])} and {en_pc(ES["variance"]["30"]["est"])} for the spike rate); in the best tenth of cells it is above {pc(EV["variance"]["30"]["top_tenth"])} over 30 s. The activity of the other cells of the recording adds {n1(100 * EV["peers"]["variance"]["5"]["gain"]["est"])} percentage points over 5 s ({span(EV["peers"]["variance"]["5"]["gain"]["lo"], EV["peers"]["variance"]["5"]["gain"]["hi"], 1, 100)}), and improves the prediction in {pc(EV["peers"]["passes"]["peer_unique"]["est"])} of cells ({pc(ES["peers"]["passes"]["peer_unique"]["est"])} for the spike rate; on activity moved on purpose {pc(min(en_check_p))} to {pc(max(en_check_p))} pass). On their own the other cells account for far less than the behaviour. Most of what a cell does is therefore neither tied to the behaviour that was measured nor shared with the cells around it. Activity shared between cells can also come from anything that changes the brightness of the whole image, so the share put down to other cells is an upper bound.</p>
+<div class="grid"><div class="card w12"><h3>Does it need the lights?</h3><p class="cap">Calcium events. The first two columns: the model fitted and tested on the frames with the lights on alone, and on those with the lights off alone; share of cell bodies in which the variable adds to the prediction. Last column: share of cell bodies in which a second curve for the lit frames improves the model of all frames. Activity with the lights on is {n1(EV["activity_light_over_dark"], 2)} times that with them off, so a test in the light has more events to work with.</p><div style="overflow-x:auto">{en_light_table(EV)}</div><details><summary>The same for the spike rate</summary>{en_light_table(ES)}</details></div></div>
+<p>No. Every variable counts within the dark frames alone, about as often as within the lit frames, and for none of them does the gain per event differ between light and dark. The shape of the curve does change with the lights in a minority of cells: a separate curve for the lit frames improves the prediction in {pc(min(EV["light"][v]["curve"]["est"] for v in EN_TESTED))} to {pc(max(EV["light"][v]["curve"]["est"] for v in EN_TESTED))} of cell bodies, most often for the walls, and for the median cell it adds nothing. This last test has no check of its own on moved activity.</p>
+<div class="grid"><div class="card w12"><h3>Do the cells share their tuning shapes?</h3><p class="cap">Held-out gain over a slow drift alone, in bits per frame inside a calcium event or per estimated spike; median over cell bodies. The shared shapes are the patterns of coefficients that the cells of all recordings have most in common, found without the block that is then predicted; each cell is fitted again with one weight per shape.</p><div style="overflow-x:auto">{en_shape_table}</div></div></div>
+<p>It takes about 8 to 12 shared shapes to predict as well as the separate model of each cell, and no number of them predicts better, so the cells gain nothing here from learning from each other. The first shape is mostly speed and movement ({pc(en_first["speed"])}) and the lights ({pc(en_first["light"])}); the next ones are walls and place by heading. The first five shapes hold {pc(EV["shapes"]["first_five"])} of the coefficients of all cells: the cells are diverse and do not fall into a few types.</p>
+<p>The two cell types were compared on {EN["celltype"]["n"]} measures of this model; none differs in both tests. The model accounts for somewhat more in Penk+ cell bodies ({en_pc(EN["celltype"]["variance_5"]["penk"])} against {en_pc(EN["celltype"]["variance_5"]["nonpenk"])} of the variance over 5 s with the other cells in the model; p = {n1(EN["celltype"]["variance_5"]["p_cell"], 2)} over cells, {n1(EN["celltype"]["variance_5"]["p_mouse"], 2)} per mouse). The measures are in the <a href="#types">table of every comparison</a>.</p></section>
+
+"""
+
 ABSTRACT = f"""Retrosplenial cortex is thought to combine visual landmarks with self-motion signals to track heading and place, but whether its cell types contribute differently is unclear. We compared neurons that express proenkephalin (Penk+) with CamKII+ neurons that do not (Penk⁻CamKII+).
 In slices, Penk+ neurons were more excitable than unlabelled neighbours, firing up to {mx["med_pos"]:.0f} against {n1(mx["med_neg"])} spikes in one second from a lower threshold; dendritic shape did not clearly differ.
 We then used head-mounted two-photon calcium imaging to record {sum(r["n_soma"] for r in rec)} cell bodies in dorsal retrosplenial cortex of {len({r["animal"] for r in rec})} mice exploring a maze while the room lights went on and off every minute.
@@ -688,6 +886,7 @@ Activity was higher during movement than at rest and higher in light than in dar
 Compared on {CTS["rows"]} measures from every analysis, the two populations did not differ after correction for the number of comparisons. Light raised activity more in Penk⁻CamKII+ mice ({times_of(ct["soma"]["nonpenk"])} against {times_of(ct["soma"]["penk"])} times, {pt(ct["soma"]["p"])}), but also in control regions and in the raw fluorescence around the cells, so this difference between the two groups of mice cannot be assigned to the neurons.
 Tuning remained in complete darkness: with equal numbers of events, {pc(ld_h["dark"])} of cell bodies were tuned to head direction with the lights off and {pc(ld_h["light"])} with them on, and {pc(ld_p["dark"])} against {pc(ld_p["light"])} to place. No single cell passed for head direction in the dark after correction for the number of cells.
 Whether the maps change with the light is not settled: a place map from the other lighting condition predicted calcium events less well ({pt(wcp["p"])}; cell bodies alone, {pt(LD["square_soma"]["wc"]["p"])}), but maps made from separate halves of the recording were about as similar across lighting conditions as within one.
+A model that predicted each cell from turning, heading, place, the walls around the head, movement and the lights at once beat chance in {pc(EV["passes"]["full"]["est"])} of cell bodies but accounted for only {en_pc(EV["variance"]["5"]["est"])} of the variance of their activity over 5 s; movement and the distance to the walls around the head contributed in the most cells, and every variable contributed in darkness as in light.
 Retrosplenial cortex thus appears to hold weak heading and place signals that do not need continuous vision, while vision raises its activity. The difference in excitability seen in slices had no clear counterpart in the maze."""
 rows = [
     (
@@ -713,6 +912,18 @@ rows = [
         f"With equal numbers of events in the two conditions (median {ld_h['events']:.0f}), {pc(ld_h['dark'])} of cell bodies are tuned to head direction with the lights off against {pc(ld_h['light'])} with them on (difference {pts(ld_h)}), and {pc(ld_p['dark'])} against {pc(ld_p['light'])} to place. Tuning therefore does not vanish without vision. Whether the maps change with the light is not settled. A place map from the other light predicts events less well by {bits(wcp)}, but not clearly with cell bodies alone ({pt(LD['square_soma']['wc']['p'])}) or for head direction ({pt(wch['p'])}), and maps from separate halves of the recording are about as similar across light conditions as within one (rank correlation lower by {n1(map_sq['est'], 3)}, {iv(map_sq['lo'], map_sq['hi'], 3)}, for place).",
         "dark",
         "tuning",
+    ),
+    (
+        "Behaviour predicts nearly every cell, but only a few per cent of its activity",
+        f"A model that predicts the activity of a cell from turning, heading, place, the walls around the head, movement and the lights at once was fitted to three quarters of each recording and tested on the rest. It beats chance in {pc(EV['passes']['full']['est'])} of cell bodies when calcium events are counted ({iv(EV['passes']['full']['lo'], EV['passes']['full']['hi'], 0, 100, ' %')}; {EV['passes']['full']['units_above']:.0f} of {EV['passes']['full']['n_units']:.0f} mice). For the median cell it accounts for {en_pc(EV['variance']['5']['est'])} of the variance of the activity averaged over 5 s and {en_pc(EV['variance']['30']['est'])} over 30 s. The activity of the other cells of the recording adds {n1(100 * EV['peers']['variance']['5']['gain']['est'])} percentage points. Chance is set by rolling each cell's activity against the behaviour; on activity moved on purpose, {pc(min(en_check))} to {pc(max(en_check))} of cells pass where 5 % is expected.",
+        "expl",
+        "model",
+    ),
+    (
+        "In that model the walls around the head and movement count most, and nothing needs the lights",
+        f"With everything else in the model, movement still improves the prediction in {pc(EV['passes']['speed']['est'])} of cell bodies, the distance to the walls around the head in {pc(EV['passes']['walls']['est'])}, place by heading in {pc(EV['passes']['conj']['est'])}, the lights in {pc(EV['passes']['light']['est'])}, turning speed in {pc(EV['passes']['turn']['est'])}, place in {pc(EV['passes']['place']['est'])} and heading in {pc(EV['passes']['heading']['est'])}. Each of them also counts within the dark frames alone, and none is weaker per event in the dark. Of the {bh['n']} cell bodies that pass the binned head-direction test, {pc(bh['tuned']['heading'])} keep a contribution of heading in the model.",
+        "expl",
+        "model",
     ),
     (
         "Activity does not give away the next turn",
@@ -782,6 +993,7 @@ nav = [
     ("activity", "Movement and light"),
     ("tuning", "Head direction and place"),
     ("walls", "Walls and junctions"),
+    ("model", "Model of each cell"),
     ("types", "Penk+ against the rest"),
     ("checks", "Checks"),
     ("ephys", "Slice recordings"),
@@ -815,7 +1027,7 @@ secs = f"""
 <h2 style="margin-top:22px">Key findings</h2>
 <p class="cap">Activity and tuning in the maze first, then the comparison of the two cell types, the behaviour of the mice, and the work in slices. Click a finding to see its charts.</p>
 <div class="card w12"><table><thead><tr><th style="width:27%">Finding</th><th>Result</th><th style="width:170px">How firm</th></tr></thead><tbody>{summ}</tbody></table></div>
-<p class="cap" style="margin-top:12px"><b>How firm:</b> “Holds” = seen in nearly every mouse. “Likely, needs more mice” = the data point that way but rest on few animals or a p value near 0.05. “No difference found” = tested, with little power to see a modest effect. “Not specific to cells” = control ROIs show most of it. Where a label says more than this, the sentence beside it gives the reason.</p>{ct_summary_text}</section>
+<p class="cap" style="margin-top:12px"><b>How firm:</b> “Holds” = seen in nearly every mouse. “Likely, needs more mice” = the data point that way but rest on few animals or a p value near 0.05. “No difference found” = tested, with little power to see a modest effect. “Not specific to cells” = control ROIs show most of it. “First look” = a new analysis that has not been repeated on other data. Where a label says more than this, the sentence beside it gives the reason.</p>{ct_summary_text}</section>
 
 <section id="data"><h2>What the data are</h2>
 <p class="lead">The maze results were computed on 28 December 2026 from the current files (retrained DeepLabCut model, corrected processing); the tests over cells were added on 30 December from the same files. The slice results and injection sites are those of the review of 25 and 26 December.</p>
@@ -865,7 +1077,7 @@ secs = f"""
 <div class="card w5"><h3>Does the cell know where the mouse will go?</h3><p class="cap">Cells whose activity differs by the arm taken, for the same junction and the same way in. {arm["approach"]["n"]} cells; each dot is a mouse, the bar all cells together.</p><div id="arm-chart"></div></div>
 <div class="card w7"><h3>Activity around moves</h3><p class="cap">Activity peaks as the head crosses into the next square. Below the chart it is compared, cell by cell, with what the movement state alone gives.</p><div class="ctl" id="pass-ctl"></div><div id="pass-chart"></div><p class="cap" id="pass-text"></p></div></div></section>
 
-<section id="types"><h2>In the maze, Penk+ and Penk⁻CamKII+ cells look alike; light has a larger effect in Penk⁻CamKII+ mice, in the cells and around them</h2>
+{model_section}<section id="types"><h2>In the maze, Penk+ and Penk⁻CamKII+ cells look alike; light has a larger effect in Penk⁻CamKII+ mice, in the cells and around them</h2>
 <p>Light raises the activity of Penk⁻CamKII+ cells more than that of Penk+ cells: {times_of(ct["soma"]["nonpenk"])} against {times_of(ct["soma"]["penk"])} times for the spike rate ({pt(ct["soma"]["p"])}; p = {n1(ct_once[0], 3)} to {n1(ct_once[1], 3)} when the mouse recorded under both fibres counts once), and likewise for dF/F0 ({pt(RC["dff"]["soma"]["p"])}) and the deconvolved signal ({pt(RC["deconv"]["soma"]["p"])}), but not clearly for calcium events ({pt(RC["events"]["soma"]["p"])}). The chart below shows the earlier form of this measure, the median over the cells of a mouse ({pt(grp["light_idx"]["p"])}).</p>
 <p>The same difference is found in the control ROIs ({times_of(ct["control"]["nonpenk"])} against {times_of(ct["control"]["penk"])} times, {pt(ct["control"]["p"])}) and, before any processing, in the raw fluorescence of the neuropil around the cell bodies while the mouse is still: {pc(npil["nonpenk"], 1)} brighter with the lights on in Penk⁻CamKII+ mice against {pc(npil["penk"], 1)} in Penk+ mice ({pt(npil["p"])}). It is therefore a difference between the two groups of mice, which also differ in the virus and in the months of recording, and it can be optical (room light reaching the detector) as well as neural. Of the other measures, none differs after correction for the number of comparisons (below).</p>
 <p>This does not show that the two groups are the same. There are {nu("penk")} against {nu("nonpenk")} data points, so only large differences would show.</p>
@@ -903,6 +1115,7 @@ secs = f"""
 <li>Unless marked “corrected”, p values are not corrected for the number of measures shown.</li>
 <li>The intervals over cells come from {len({r["animal"] for r in rec})} mice. With so few, such an interval can be somewhat narrower than 95 %, which is why the number of mice showing an effect is given with each result.</li>
 <li>Three recordings are left out ({", ".join(e["exp_id"][:4] + "-" + e["exp_id"][4:6] + "-" + e["exp_id"][6:8] for e in B["entries"] if e["exclude"])}). Repeated recordings of a mouse are averaged where mice are compared, and their cells are taken together in the results over cells; order of exposure to the maze is not used.</li>
+<li>The model of each cell is a first look. Its test passes {pc(min(en_check))} to {pc(max(en_check))} of cells on activity moved against the behaviour, where 5 % is expected, so its shares of cells are to be read against about 10 %.</li>
 <li>The imaged side of mouse 1118317 is not settled. It only appears under the injection sites.</li>
 </ul></div>
 <div class="card w6"><h3>How it was done</h3><ul style="margin:6px 0 0;padding-left:20px;max-width:88ch">
@@ -912,6 +1125,7 @@ secs = f"""
 <li><b>Signals:</b> spike rate from CASCADE; dF/F0 after the FISSA correction; calcium events; and dF/F0 deconvolved with a non-negative first-order decay model without sparsity penalty, time constant 0.4 s (Friedrich et al. 2017. “Fast online deconvolution of calcium imaging data.” PLoS Computational Biology 13(3): e1005423. doi:10.1371/journal.pcbi.1005423). Suite2p’s own deconvolution is switched off in this pipeline.</li>
 <li><b>Tuning:</b> frames with speed of 2.5 cm/s or more; 2,000 time shifts of the activity within those frames give the p value.</li>
 <li><b>Control ROIs:</b> rejected by the classifier, with at least one calcium event, and not cell-like. Cell-like = event signal-to-noise of 3 or more, decay between 0.2 and 4 s, and five or more events in the recording; rejected ROIs of that kind, and those with no event, are left out.</li>
+<li><b>Model of each cell:</b> one ridge-penalised Poisson regression per cell body, with each variable entered through overlapping bumps; four folds made of blocks of two light cycles, with five seconds dropped at each block boundary; models with and without a group of regressors are compared on the held-out fold, and the gain is tested against 1,000 rolls of the activity of that fold (Hardcastle et al. 2017. “A Multiplexed, Heterogeneous, and Adaptive Code for Navigation in Medial Entorhinal Cortex.” Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03.025).</li>
 <li><b>Walls:</b> share of the variance explained by each variable against 500 time shifts, after removing speed, turning and light.</li>
 <li><b>Frames left out:</b> times marked in the recording sheet as the mouse being caught in the fibre or cable, and frames marked as bad imaging, in every analysis of the maze recordings.</li>
 <li><b>Tests over cells:</b> each cell is divided by its own mean; the result is the mean over cells in one condition divided by the mean in the other (or a share of cells, or bits per event pooled over cells). Interval and p value: hierarchical bootstrap, 10,000 draws of mice and then of cells within each mouse; 2.5th to 97.5th percentile; p is twice the smaller share of draws on either side of no effect (Saravanan et al. 2020. “Application of the hierarchical bootstrap to multi-level data in neuroscience.” Neurons, Behavior, Data analysis, and Theory 3(5). PMID 33644783; preprint doi:10.1101/819334).</li>
