@@ -94,20 +94,23 @@ def dead_end_returns(square, t_in, t_out, start, dead_end, within_s: float) -> t
     return entries, returned
 
 
-def dead_end_directness(square, start, dead_end, dist) -> tuple[int, int, int]:
-    """Path length between successive visits to different dead ends.
+def dead_end_pairs(square, start, dead_end, dist) -> tuple[int, int, int, int]:
+    """Successive entries of dead ends: how direct the way between two, and how many repeat.
 
-    For every dead end entered after a different dead end, with no break of the route and no
-    other dead end between, the shortest path between the two (``dist``, squares) and the
-    number of moves the mouse made from leaving the first to entering the second. A dead end
-    visited twice in a row gives no pair, and the next pair starts from its last visit.
+    Every entry of a dead end is paired with the dead end entered before it, when the route has
+    no break between the two. For a pair of different dead ends the shortest path between them
+    (``dist``, squares) and the number of moves the mouse made from leaving the first to
+    entering the second are summed. A pair of entries of the same dead end is a repeat; the
+    next pair starts from the later of the two.
 
-    Returns (pairs, summed shortest path, summed moves). Directness is the second divided by
-    the third: 1 when the mouse never turned round on the way.
+    Returns (pairs of different dead ends, their summed shortest path, their summed moves,
+    repeats). Directness is the second divided by the third: 1 when the mouse never turned
+    round on the way. The share of repeats, repeats / (pairs + repeats), does not depend on
+    how fast the mouse moves.
     """
     square, start = np.asarray(square), np.asarray(start, dtype=bool)
     dead_end, dist = np.asarray(dead_end, dtype=bool), np.asarray(dist)
-    pairs = shortest = moves = 0
+    pairs = shortest = moves = repeats = 0
     last = None
     for i, s in enumerate(square):
         if start[i]:
@@ -117,8 +120,10 @@ def dead_end_directness(square, start, dead_end, dist) -> tuple[int, int, int]:
                 pairs += 1
                 shortest += int(dist[square[last], s])
                 moves += i - last
+            elif last is not None:
+                repeats += 1
             last = i
-    return pairs, shortest, moves
+    return pairs, shortest, moves, repeats
 
 
 def conditional_entropy_bits(context, outcome) -> float:

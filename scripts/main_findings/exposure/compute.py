@@ -17,6 +17,9 @@ moves_per_min          moves between squares per minute
 dead_entries_per_min   entries of a dead end per minute
 return_share           share of entries of a dead end followed by another entry of the same
                        dead end within 60 s of leaving it
+repeat_share           share of entries of a dead end that are into the dead end entered before
+                       (no other dead end between); unlike return_share it does not depend on
+                       how fast the mouse moves
 directness             shortest path between two dead ends visited one after the other divided
                        by the moves made between them, summed over the pairs
 back_share             share of junction passes that leave by the arm they came in by
@@ -33,7 +36,8 @@ hm2p.maze.route_measures).
 The same measures for the first and the last third of each recording (thirds as in
 behaviour.json; entropies at the smaller number of passes of the two thirds) give the change
 within a recording: mean over recordings of last minus first third, with mice and then
-recordings resampled (cell_level.cell_test).
+recordings resampled (cell_level.cell_test). A share of fewer than 5 entries, pairs or passes
+is not given.
 
 Reads   results/main-findings/behaviour/behaviour.json (behaviour/compute.py) and
         metadata/experiments.csv.
@@ -74,6 +78,7 @@ OUT = ROOT / "results" / "main-findings" / "exposure"
 WINDOW_S = 25 * 60.0
 RETURN_S = 60.0
 N_DRAWS = 200
+MIN_EVENTS = 5  # a share of fewer entries, pairs or passes is not given
 LEFT_OUT = ("20221117_13_20_31_1118317",)
 # recordings known to be the first time the mouse was in the maze (Tristan, 2027-01-01; the
 # sheet has the "1" of 1117217 on the recording of 1 June, its first exposure was 31 May)
@@ -96,6 +101,7 @@ LABEL = {
     "moves_per_min": "moves between squares per min",
     "dead_entries_per_min": "dead-end entries per min",
     "return_share": "dead-end entries with a return in 60 s (share)",
+    "repeat_share": "same dead end entered again (share)",
     "directness": "directness between dead ends",
     "back_share": "junction passes that go back (share)",
     "choice_entropy": "entropy of arm out | junction, arm in (bits)",
@@ -109,8 +115,9 @@ MARKER = {"empty": "o", "periods given": "s", "?": "^"}
 INK, INK2, GRID = "#191919", "#5e5e5e", "#e4e4e0"
 
 
-def share(num: float, den: float) -> float:
-    return float(num / den) if den else float("nan")
+def share(num: float, den: float, least: float = 0) -> float:
+    """``num / den``; NaN when ``den`` is zero or below ``least``."""
+    return float(num / den) if den and den >= least else float("nan")
 
 
 def measures(s: dict, a: float, b: float) -> tuple[dict, pd.DataFrame]:
@@ -124,7 +131,7 @@ def measures(s: dict, a: float, b: float) -> tuple[dict, pd.DataFrame]:
     most, most_c = es.time_to_coverage(sq, w["entry_min"], MOST, minutes)
     entered = w["entered"].to_numpy()
     n_ret, ret = es.dead_end_returns(sq, w["t_in"], w["t_out"], w["start"], DEAD, RETURN_S)
-    n_pair, short, moved = es.dead_end_directness(sq, w["start"], DEAD, MAZE.dist)
+    n_pair, short, moved, n_rep = es.dead_end_pairs(sq, w["start"], DEAD, MAZE.dist)
     p = pd.DataFrame({k: s["passes"][k] for k in ("junction", "arm_in", "arm_out", "choice", "t")})
     p = p[(p["t"] >= a) & (p["t"] < b)]
     out = {
@@ -139,11 +146,12 @@ def measures(s: dict, a: float, b: float) -> tuple[dict, pd.DataFrame]:
             int((DEAD[sq] & entered & (w["filled"] == 0)).sum()), minutes
         ),
         "return_n": n_ret,
-        "return_share": share(ret, n_ret),
+        "return_share": share(ret, n_ret, MIN_EVENTS),
+        "repeat_share": share(n_rep, n_pair + n_rep, MIN_EVENTS),
         "direct_n": n_pair,
-        "directness": share(short, moved),
+        "directness": share(short, moved) if n_pair >= MIN_EVENTS else float("nan"),
         "passes": len(p),
-        "back_share": share(int((p["choice"] == CHOICES.index("back")).sum()), len(p)),
+        "back_share": share(int((p["choice"] == CHOICES.index("back")).sum()), len(p), MIN_EVENTS),
     }
     return out, p
 
@@ -300,10 +308,10 @@ def genotypes(first: pd.DataFrame) -> pd.DataFrame:
 
 def plot(rec: pd.DataFrame, path: Path) -> None:
     """Every measure against the order of recording, one line per mouse."""
-    fig, axes = plt.subplots(2, 5, figsize=(17, 7.4), sharex=True)
+    fig, axes = plt.subplots(3, 4, figsize=(15, 10.5))
     mice = sorted(rec["animal"].unique())
     shift = dict(zip(mice, np.linspace(-0.22, 0.22, len(mice)), strict=True))
-    for ax, m in zip(axes.ravel(), MEASURES, strict=True):
+    for ax, m in zip(axes.ravel(), MEASURES, strict=False):
         if f"{m}_walk" in rec:
             ax.axhline(rec[f"{m}_walk"].mean(), color=INK2, lw=1, ls=(0, (4, 3)), zorder=1)
             ax.annotate(
@@ -348,7 +356,8 @@ def plot(rec: pd.DataFrame, path: Path) -> None:
         for side in ("top", "right", "left"):
             ax.spines[side].set_visible(False)
         ax.spines["bottom"].set_color(GRID)
-    for ax in axes[-1]:
+    axes[-1, -1].axis("off")
+    for ax in axes.ravel()[len(MEASURES) - 4 : len(MEASURES)]:
         ax.set_xlabel("order of recording of the mouse", fontsize=9, color=INK2)
     handles = [
         Line2D([], [], color=COLOUR[k], marker="o", ms=8, mec="white", lw=1.6, label=NAME[k])
@@ -393,9 +402,7 @@ def plot(rec: pd.DataFrame, path: Path) -> None:
             label="not reached in the 25 min (censored)",
         ),
     ]
-    fig.legend(
-        handles=handles, loc="lower center", ncol=4, frameon=False, fontsize=9, labelcolor=INK
-    )
+    axes[-1, -1].legend(handles=handles, loc="center", frameon=False, fontsize=9, labelcolor=INK)
     fig.suptitle(
         "Exploration of the maze in the first 25 min of each recording, by order of recording "
         f"({rec['animal'].nunique()} mice, {len(rec)} recordings; description, no test)",
@@ -404,7 +411,7 @@ def plot(rec: pd.DataFrame, path: Path) -> None:
         x=0.01,
         ha="left",
     )
-    fig.tight_layout(rect=(0, 0.09, 1, 0.96))
+    fig.tight_layout(rect=(0, 0, 1, 0.96))
     fig.savefig(path, dpi=150, facecolor="white")
     plt.close(fig)
 
@@ -492,7 +499,7 @@ def main() -> None:
         .agg(
             up=("direction", lambda d: int((d > 0).sum())),
             down=("direction", lambda d: int((d < 0).sum())),
-            open=("direction", lambda d: int((~np.isfinite(d) | (d == 0)).sum())),
+            same_or_open=("direction", lambda d: int((~np.isfinite(d) | (d == 0)).sum())),
             median_change=("change", "median"),
         )
         .reset_index()

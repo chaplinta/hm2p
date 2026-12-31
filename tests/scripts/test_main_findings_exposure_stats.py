@@ -97,20 +97,23 @@ def test_dead_end_returns_leaves_out_entries_that_could_not_be_followed():
     )
 
 
-def test_dead_end_directness_direct_and_with_a_reversal():
+def test_dead_end_pairs_direct_and_with_a_reversal():
     start = [True] + [False] * 6
-    assert es.dead_end_directness([0, 1, 2, 3, 4], start[:5], DEAD, DIST) == (1, 4, 4)
+    assert es.dead_end_pairs([0, 1, 2, 3, 4], start[:5], DEAD, DIST) == (1, 4, 4, 0)
     # turns round at square 2, goes back to 1, then on to 4: 6 moves for a path of 4
-    assert es.dead_end_directness([0, 1, 2, 1, 2, 3, 4], start, DEAD, DIST) == (1, 4, 6)
+    assert es.dead_end_pairs([0, 1, 2, 1, 2, 3, 4], start, DEAD, DIST) == (1, 4, 6, 0)
 
 
-def test_dead_end_directness_starts_from_the_last_visit_and_stops_at_a_break():
-    # 0, out and back to 0, then to 4: one pair, measured from the second visit to 0
+def test_dead_end_pairs_counts_repeats_and_stops_at_a_break():
+    # 0, out and back to 0 (a repeat), then to 4: one pair, measured from the second visit to 0
     square = [0, 1, 0, 1, 2, 3, 4]
-    assert es.dead_end_directness(square, [True] + [False] * 6, DEAD, DIST) == (1, 4, 4)
-    # a break on the way: no pair
+    assert es.dead_end_pairs(square, [True] + [False] * 6, DEAD, DIST) == (1, 4, 4, 1)
+    # a break after the repeat: no pair
     start = [True, False, False, False, True, False, False]
-    assert es.dead_end_directness(square, start, DEAD, DIST) == (0, 0, 0)
+    assert es.dead_end_pairs(square, start, DEAD, DIST) == (0, 0, 0, 1)
+    # a break before the second visit to 0: neither a repeat nor a pair from the first visit
+    start = [True, False, True, False, False, False, False]
+    assert es.dead_end_pairs(square, start, DEAD, DIST) == (1, 4, 4, 0)
 
 
 def test_conditional_entropy_agrees_with_the_package():
