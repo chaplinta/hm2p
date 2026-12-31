@@ -22,17 +22,34 @@ error instead of being dropped.
 
 ## Building
 
+The whole procedure, with the local mirror that the collection of 2026-12-28 used,
+the order of the steps and the things that go wrong, is in section 6 of
+[runbook.md](runbook.md). In short, on the Mac, from the repository root:
+
 ```bash
-python scripts/make_qc_reports.py                          # read S3, summarise, cache
-python scripts/make_qc_reports.py --reports rois --classifier-reference   # + LOSO reference
-python scripts/build_qc_reports_html.py                    # write docs/qc/*.html
+# 1. annotated tracking videos (before the tracking page is collected)
+PYTHONPATH=src results/venv-qc/bin/python scripts/render_tracking_qc_videos.py --all --skip-existing --mirror <mirror>
+# 2. read the stage outputs, summarise, cache
+PYTHONPATH=src results/venv-qc/bin/python scripts/make_qc_reports.py --refresh --local-root <mirror> --raw-root data/s3/hm2p-rawdata
+# 3. write docs/qc/*.html
+PYTHONPATH=src results/venv-qc/bin/python scripts/build_qc_reports_html.py
 ```
+
+`--reports rois --classifier-reference` adds the leave-one-session-out reference of
+the classifier to the Suite2p page. The build needs plotly.
 
 `make_qc_reports.py` only reads from S3 (profile `hm2p-agent`, override with
 `HM2P_AWS_PROFILE`). Per-session summaries are cached in
 `results/qc/cache/{report}/` (gitignored), so an interrupted run resumes;
 `--refresh` ignores the cache, `--sessions` restricts to given `exp_id`s. The
 report data go to `results/qc/data/{report}.json`.
+
+The cache is keyed by session only: after a stage has been run again, collect with
+`--refresh`. A collection with `--sessions` writes a data file that holds those
+sessions only, and the build then removes the page assets of the other sessions;
+collect once more without `--sessions` before building. The build reads
+`results/qc/data/` of the checkout it runs in, so build where the data were
+collected.
 
 `--local-root DIR` (or `HM2P_DERIVATIVES_MIRROR`) points at a local mirror of
 the derivatives bucket with the same keys; an object found there is read from
@@ -72,12 +89,14 @@ needs, whether the synchronisation is sound, whether stage 3 needs changing,
 whether stage 4 needs re-running, whether the syllable fit needs redoing),
 with the evidence on the page that it rests on. It is prose in the page
 template (`scripts/templates/qc_<page>.html`), not computed, and must be
-revised when the data change. Every page has the sign-off column, the
-"Exclude flag vs checks" column, a worst-first session order, a per-session
-box of the checks at problem and warning level, and a "Sign-off criteria"
-section. On the syllables page each acceptance criterion that is not met is a
-check at warning level, and meeting at most one of the four is a check at
-problem level (agreed 2026-12-02).
+revised when the data change. Every page has the sign-off column. Every page
+except the behaviour page also has the "Exclude flag vs checks" column, a
+worst-first session order, a per-session box of the checks at problem and
+warning level, and a "Sign-off criteria" section. The behaviour page describes
+the route through the maze: it has no check levels, lists the sessions by date
+and shows the sign-off of the movement stage. On the syllables page each
+acceptance criterion that is not met is a check at warning level, and meeting
+at most one of the four is a check at problem level (agreed 2026-12-02).
 
 ### Tracking
 
@@ -1552,8 +1571,8 @@ stages = 156 rows). The sheet was created on 2026-11-28 with every row
 | --- | --- | --- |
 | `tracking` | DLC pose file (`pose/.../*.h5`) | `docs/qc/qc-tracking.html` |
 | `suite2p` | Suite2p ROIs (`ca_extraction/.../suite2p/plane0/stat.npy` and the files beside it) | `docs/qc/qc-rois.html` |
-| `sync` | `sync/.../sync.h5` | none yet |
-| `movement` | `kinematics/.../kinematics.h5` | `docs/qc/qc-movement.html` |
+| `sync` | `sync/.../sync.h5` | `docs/qc/qc-sync.html` |
+| `movement` | `kinematics/.../kinematics.h5` | `docs/qc/qc-movement.html`, `docs/qc/qc-behaviour.html` |
 | `spikes` | `calcium/.../ca.h5` | `docs/qc/qc-spikes.html`, `docs/qc/qc-events.html` |
 | `syllables` | `kinematics/.../syllables.npz` | `docs/qc/qc-syllables.html` |
 

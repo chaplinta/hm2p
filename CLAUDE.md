@@ -1,5 +1,22 @@
 # Agent Instructions — hm2p-v2
 
+## Start Here
+
+- **How the pipeline is run:** [docs/runbook.md](docs/runbook.md). Every step from
+  the raw data to the QC pages and the main findings page: the command, where it
+  runs, the environment, what it reads and writes, the checks after it, and the
+  known traps. Read it before you run, change or describe a stage, a report or an
+  environment. Do not work out a procedure from the scripts alone: several scripts
+  in `scripts/` are earlier paths and some write over files in use (runbook,
+  section 9).
+- **Which document is current:** [docs/README.md](docs/README.md). Many files under
+  `docs/` are plans or records of earlier states. Do not follow one as an
+  instruction without checking it there.
+- **The two final products:** `docs/qc/qc-*.html`
+  ([docs/qc-reports.md](docs/qc-reports.md)) and
+  `docs/main-findings/main-findings.html`
+  ([docs/main-findings/README.md](docs/main-findings/README.md)).
+
 ## Critical Rules
 
 **NEVER run scripts, jobs, or commands without explicit user permission.** This
@@ -35,6 +52,7 @@ advertising that it's a conclusion.
 - `/data/brains-sorted/` — serial-2P brain volumes (read-only bind mount)
 - `/data/brains-reg/` — brainreg registered volumes (read-only bind mount)
 - `/data/video-meta-backup/` — video metadata backups (read-only bind mount)
+- `/data/s2p/` — legacy Suite2p outputs (read-only bind mount)
 - `/legacy/dlc-old/` — old DLC model attempt (weights, snapshots, training artefacts) — read-only reference, NOT current data (read-only bind mount)
 - `retrain_frames/` — extracted PNGs for DLC retraining (untracked but not regenerated automatically)
 - `sourcedata/trackers/dlc/*/labeled-data/**/*.png` — same PNGs inside DLC project (untracked)
@@ -62,6 +80,28 @@ All new code goes in `/Users/tristan/Neuro/hm2p-v2`, connected to `github.com/ch
 **Git workflow:** `main` is protected — never push directly. Always create a feature
 branch (`feat/`, `fix/`, `docs/`, etc.), commit there, and open a PR. See
 [docs/contributing.md](docs/contributing.md) for details.
+
+**Keep the documentation current:** A change is not finished until the documents
+describe it. Update them in the same pull request as the code:
+
+- A step, a command-line option or its default, a path, an S3 key, an environment, a
+  check, or the order of the steps changes → [docs/runbook.md](docs/runbook.md) and
+  the document of that stage (listed in [docs/README.md](docs/README.md)).
+- A script becomes the way a step is run, or stops being it → the tables in
+  sections 1 and 9 of the runbook.
+- A file format, a dataset or an attribute changes → `ARCHITECTURE.md`.
+- A document is added, renamed or goes out of date → [docs/README.md](docs/README.md).
+- A stage is run on the stored data → the date, command, commit and the checks made
+  go into the dated record in [docs/qc-reports.md](docs/qc-reports.md), and the table
+  "State of the stored data" in the runbook is updated.
+- A helper script is written during a run and a repeat of the run would need it →
+  commit it, or list it in section 10 of the runbook. Do not leave it only in
+  `results/`.
+- You find that a document and the code disagree → the code describes what happens;
+  correct the document and say so in the pull request.
+
+Write down what was done and what was found, not what was planned. State a command
+only if you read it from the script or ran it, and say which.
 
 **No synthetic data:** NEVER generate, use, or include synthetic/fake data anywhere — not in
 report pages, not in scripts, not in demos. Report pages must be built from real data
@@ -156,14 +196,14 @@ Do not pin to old versions without a documented compatibility reason.
 **Primary science goal:** Compare HD tuning, population HD decoding, and visual cue dependence between Penk+ and Penk⁻CamKII+ RSP neurons. Test whether each population anchors HD to visual vs path-integration cues.
 **Neural recording:** two-photon GCaMP calcium imaging (~9.6 Hz, single plane).
 **Behaviour:** overhead camera (~100 fps, Basler acA1300-200um), DAQ-synchronised to imaging.
-**Body parts tracked:** `nose_tip`, `left_ear`, `right_ear`, `head_midpoint`, `neck`, `mid_back`, `mouse_center`, `tail_base`. All except `head_midpoint` map to SuperAnimal TopViewMouse keypoints; `head_midpoint` is a custom keypoint trained from scratch (high-contrast 2P headstage, easy to detect). Legacy DLC output files use the old name `implant_base_rear` — `hm2p.kinematics.compute` renames it on loading.
+**Body parts tracked:** `nose_tip`, `left_ear`, `right_ear`, `head_midpoint`, `neck`, `mid_back`, `mouse_center`, `tail_base`. All eight map to SuperAnimal TopViewMouse keypoints (`head_midpoint` is its keypoint 26; table in [docs/dlc-retraining.md](docs/dlc-retraining.md)). Legacy DLC output files use the old name `implant_base_rear` — `hm2p.kinematics.compute` renames it on loading.
 **Session ID format:** `YYYYMMDD_HH_MM_SS_<animal_id>` (e.g. `20220804_13_52_02_1117646`).
 **NeuroBlueprint session name:** `ses-{YYYYMMDD}T{HHMMSS}` (e.g. `ses-20220804T135202`) — full timestamp required as multiple sessions per day exist.
 **Ground-truth registry:** `metadata/animals.csv`, `metadata/experiments.csv`.
 **Experiment types:** All sessions are q-rose maze only. Side camera (`_side_left.camera.mp4`) is never used — ignore it.
 **orientation column:** Per-session turn (degrees: 0, 90 or 180) in `experiments.csv` against the standard orientation of the maze in the image. The videos the tracker ran on already have the 90° turn applied (legacy crop), so Stage 3 does not apply it again; it applies the 180° turn, which those videos do not have. `hm2p.kinematics.maze_frame` works this out per session and also puts the maze corners and camera centre of `meta.txt` into the frame of the tracked video. Never pass the column value to `kinematics.compute.run` directly.
 **New columns needed in experiments.csv:** `extractor` (default `"suite2p"`) and `tracker` (default `"dlc"`) — to be added when setting up the project skeleton (deferred).
-**Data volume:** ~113 GB to upload to S3 (26 sessions × ~4 GB average, excl. side_left and red.tif).
+**Data volume:** 99.5 GB of session data on S3 (504 files for the 26 sessions; side-camera videos, red-channel TIFFs and undistorted videos are not uploaded). Audit of 2026-11-21: [docs/data-provenance.md](docs/data-provenance.md).
 
 ---
 
@@ -186,8 +226,9 @@ Do not pin to old versions without a documented compatibility reason.
 | DAQ parsing | **nptdms** → `timestamps.h5` (Stage 0) |
 | 2P preprocessing + extraction | Suite2p (default), CaImAn — pluggable via `extractor` field |
 | Unified extraction API | **roiextractors** — same interface regardless of extractor |
-| Neuropil subtraction | Fixed coefficient (default) or **FISSA** (spatial ICA) |
-| Spike inference | **CASCADE** — expected spikes per imaging frame from dF/F (primary); V&H threshold (fallback) |
+| Neuropil subtraction | **FISSA** (spatial ICA), used for every session (decision of 2026-12-18). The fixed-coefficient code is the earlier path |
+| Spike inference | **CASCADE** — expected spikes per imaging frame from dF/F |
+| Calcium events | `hm2p.calcium.transients` ([docs/calcium-transients.md](docs/calcium-transients.md)); the V&H and SD-threshold masks are stored too |
 | Pose estimation | DeepLabCut (default), SLEAP, LightningPose — pluggable via `tracker` field |
 | Unified kinematics | **movement** (neuroinformatics.dev) — same xarray.Dataset regardless of tracker |
 | Behavioural syllables | **VAME** (v0.7+ movement-native, zero labels) or **keypoint-MoSeq** (AR-HMM) |
@@ -196,11 +237,11 @@ Do not pin to old versions without a documented compatibility reason.
 | Population embeddings | **CEBRA** — contrastive latent spaces |
 | NWB archiving | **neuroconv** — HDF5 outputs → NWB → DANDI |
 | Data organisation standard | NeuroBlueprint (neuroblueprint.neuroinformatics.dev) |
-| Data transfer to cloud | DataShuttle (datashuttle.neuroinformatics.dev) |
-| Pipeline orchestration | Snakemake (local + AWS Batch profiles) |
+| Data transfer to cloud | `scripts/upload_to_s3.py` (DataShuttle was planned and is not used) |
+| Pipeline orchestration | One script per stage under `scripts/`, started by an EC2 launcher script or run directly ([docs/runbook.md](docs/runbook.md)). The Snakemake rules under `workflow/` are used only by the CI dry-run |
 | Cloud storage | AWS S3 |
-| GPU compute | AWS EC2 g4dn Spot (DLC training/inference only) |
-| CPU compute | AWS EC2 c5 Spot, or local machine (all other stages) |
+| GPU compute | AWS EC2 g5, on demand (DLC training/inference only) |
+| CPU compute | AWS EC2 c5, on demand, or a local machine (all other stages) |
 
 ---
 
@@ -214,9 +255,12 @@ Primary (required for all sessions):
 - **Angular head velocity (AHV)** — deg/s
 - **Movement state** — `move_state`: still / on the spot / travelling (`hm2p.kinematics.movement_states`); the binary `active` flag from frame-by-frame speed is kept for older readers
 
-Optional Stage 3b outputs (exploratory — deferred until Stages 0–5 complete):
+Stage 3b outputs:
 
-- **Behavioural syllables** — zero-label unsupervised segmentation via **keypoint-MoSeq** (gold standard for freely-moving mice) or **VAME** (v0.12+ movement native). Output: `/syllable_id (N,) int16` in kinematics.h5.
+- **Behavioural syllables** — zero-label unsupervised segmentation via **keypoint-MoSeq**, one fit over all 26 sessions (`scripts/launch_kpms_ec2.py`). Output: `syllables.npz` beside `kinematics.h5`; Stage 5 puts `syllable_id` into `sync.h5`. The stored syllables are from keypoint-MoSeq; **VAME** (v0.12+ movement native) is an alternative.
+
+Other options noted (exploratory, not part of the pipeline):
+
 - **Ethogram** — semi-supervised with **DLC2Action** (active learning; 10–100 labeled clips).
 - **Avoid:** B-SOiD (stale since 2021), MotionMapper (MATLAB, stale 2020).
 - VAME v0.12 (`pip install vame-py`) natively accepts the `movement` xarray Dataset. keypoint-MoSeq reads DLC `.h5` directly (same source files as movement).
@@ -236,23 +280,28 @@ Optional Stage 3b outputs (exploratory — deferred until Stages 0–5 complete)
 | 4 — Calcium processing | ✓ | ✓ | ✓ |
 | 5 — Sync | ✓ | ✓ | ✓ |
 
-Compute profile set in `config/compute.yaml`: `local`, `local-gpu`, or `aws-batch`.
+The table says where a stage can run. Where each stage is run today, and with which
+command, is in [docs/runbook.md](docs/runbook.md): stages 1, 2, 3b and 4 on EC2
+machines started by launcher scripts, stages 3, 5 and 6 on EC2 or locally, the reports
+on the Mac. `config/compute.yaml` and the Snakemake profiles are not read by any run.
 
 ---
 
 ## Processing Pipeline (summary)
 
 ```text
-Stage 0   Ingest + validate + DAQ parse  CPU           DataShuttle → S3; TDMS → timestamps.h5
-Stage 1   2P extraction (pluggable)      CPU           TIFF → ca_extraction/ via roiextractors; ROI classifier (XGBoost) runs at end
-Stage 2a  DLC Training                   GPU (24h max)  labeled frames → dlc_training/models/
-Stage 2b  DLC Inference (pluggable)      GPU           .mp4 → pose/ (DLC / SLEAP / LP); depends on 2a
+Stage 0   DAQ parse                      CPU           raw data on S3; TDMS → timestamps.h5
+Stage 1   2P extraction (Suite2p)        CPU           TIFF → ca_extraction/; ROI classifier (XGBoost) runs at end
+Stage 2a  DLC Training                   GPU (12h max)  labeled frames → dlc-retrain/runs/<run-id>/models/
+Stage 2b  DLC Inference                  GPU           .mp4 → dlc-retrain/runs/<run-id>/pose/; promotion copies to pose/
 Stage 3   Kinematics (movement)          CPU           pose → kinematics.h5 (HD, position, speed)
 Stage 3b  MoSeq syllables (kpms)         CPU           pose → syllables.npz (keypoint-MoSeq AR-HMM)
-Stage 4   Calcium processing             CPU           roiextractors → FISSA → CASCADE → ca.h5
-Stage 5   Sync                           CPU           kinematics + ca → sync.h5
-Stage 6   Analysis                       CPU           sync → analysis.h5 (tuning, decoding, etc.)
+Stage 4   Calcium processing             CPU           registration again → FISSA → dF/F, events → ca.h5; then CASCADE adds spikes
+Stage 5   Sync                           CPU           kinematics + syllables + ca → sync.h5
+Stage 6   Analysis                       CPU           sync → analysis.h5 (activity, HD and place tuning per ROI)
 ```
+
+Commands, inputs, outputs and checks of every stage: [docs/runbook.md](docs/runbook.md).
 
 **Dependency chain:** If Stage 2a (DLC Training) is re-run, Stage 2b and all
 downstream stages must re-run: Stage 2b → Stage 3 → Stage 3b (MoSeq) → Stage 5 → Stage 6.
@@ -274,8 +323,9 @@ tracking, movement and behaviour QC pages show the result per session. Stage 5 r
 a `kinematics.h5` of another model; nothing checks `analysis.h5` automatically.
 
 Full specification in [docs/dlc-champion-model.md](docs/dlc-champion-model.md).
-Pipeline stage dependencies in [PLAN.md](PLAN.md).
-Architecture in [ARCHITECTURE.md](ARCHITECTURE.md).
+What to run again after a change: section 5.10 of [docs/runbook.md](docs/runbook.md).
+Architecture in [ARCHITECTURE.md](ARCHITECTURE.md). [PLAN.md](PLAN.md) is the original
+design; its status section is out of date.
 
 ---
 
@@ -305,9 +355,10 @@ Unit tests are **mandatory at every opportunity** — no exceptions.
   to auto-generate adversarial inputs and find edge cases
 - Use `pandera` to validate HDF5 schemas in tests — test that outputs conform to schema
 - Framework: `pytest` + `pytest-cov`; tests live in `tests/` mirroring `src/` structure
-- CI runs tests on every push (GitHub Actions); PRs blocked if coverage drops below 90%
+- CI runs the tests on every pull request and on pushes to `main` (GitHub Actions); PRs blocked if coverage of `src/hm2p` drops below 90%
 - Coverage target: ≥ 90% — hard requirement, not a guideline
 - Prefer many small focused tests over few large integration tests
+- How to run the tests and linters on the Mac and in the devcontainer: section 8 of [docs/runbook.md](docs/runbook.md)
 
 ---
 
@@ -324,6 +375,23 @@ derivatives/pose/...                                ← tracker-native files
 derivatives/movement/...                            ← kinematics.h5
 derivatives/calcium/...                             ← ca.h5
 derivatives/sync/...                                ← sync.h5
+```
+
+That is the layout of the standard. The keys on S3 differ from it: session folders are
+`ses-{YYYYMMDD}T{HHMMSS}`, and `s3://hm2p-derivatives/` has no `derivatives/` level:
+
+```text
+s3://hm2p-rawdata/rawdata/sub-{id}/ses-{date}T{time}/{funcimg,behav}/
+s3://hm2p-rawdata/sourcedata/{metadata,calibration,zstacks,brains-sorted}/
+s3://hm2p-derivatives/movement/{sub}/{ses}/timestamps.h5
+s3://hm2p-derivatives/ca_extraction/{sub}/{ses}/suite2p/plane0/
+s3://hm2p-derivatives/pose/{sub}/{ses}/            ← pose files of the model in use
+s3://hm2p-derivatives/dlc-champion.json            ← the model in use
+s3://hm2p-derivatives/dlc-retrain/                 ← labels; runs/<run-id>/ per training run
+s3://hm2p-derivatives/kinematics/{sub}/{ses}/      ← kinematics.h5, syllables.npz
+s3://hm2p-derivatives/calcium/{sub}/{ses}/ca.h5
+s3://hm2p-derivatives/sync/{sub}/{ses}/sync.h5
+s3://hm2p-derivatives/analysis/{sub}/{ses}/analysis.h5
 ```
 
 ---

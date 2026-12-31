@@ -313,6 +313,43 @@ python scripts/promote_finetuned_pose.py --run-id 20261226-a
 A run writes to `dlc-retrain/runs/<run-id>/` only. Nothing on S3 is deleted, and the
 pose files in use change only in step 4.
 
+Every launch prints the start-up script of the machine with `--dry-run` and starts
+nothing. The machine clones the repository from GitHub at `--branch` (default `main`),
+so push the branch first and name it if the code is not on `main`. On the Mac the
+launcher and the promotion are run with
+`PYTHONPATH=src results/venv-qc/bin/python` ([runbook.md](runbook.md), section 4.2).
+The commands for step 5, and the QC videos and pages that follow, are in sections
+5.5 to 5.9 and 6 of the runbook.
+
+**The run in use.** The model `dlc-20261227-hrnetw32-snap180` is run
+`20261226-locref-lr5e-5`: 200 epochs at learning rate 5e-5 on one g5.2xlarge (96 min),
+four recordings held out (20211028_11_25_50_1115465, 20220408_15_01_57_1116663,
+20221115_13_27_42_1118213, 20221116_14_31_12_1118320), from the branch
+`feat/dlc-location-refinement`, which was merged afterwards. A second run with learning
+rate 1e-5 was trained beside it and not promoted. The network was run on the videos by
+three g5.xlarge machines, and the run was promoted on 2026-12-27. The two runs were
+compared, and the new pose files checked against the earlier ones, with scripts that
+are kept only in `results/dlc-retrain-2026-12-26/` (not in git).
+
+**The id of the model carries the date of promotion**, not of training. Declaring the
+same model again on another day gives a new id, and every file made with the earlier
+id then counts as out of date.
+
+### Notes from the plan of May 2026
+
+The three sections below were written for the first fine-tuning plan and are kept
+for the record. Since 2026-12-26 they are partly out of date:
+
+- A run writes to `dlc-retrain/runs/<run-id>/` and no longer writes over `pose/`, so
+  the archive step under "Follow-ups" is not needed before a run. Promotion replaces
+  a pose file only when the new best snapshot has the same number as the one in use;
+  earlier versions of the objects stay in the bucket.
+- The annotated videos for QC are made by `scripts/render_tracking_qc_videos.py`,
+  not `scripts/render_dlc_videos.py`.
+- Pitfalls 2, 3 and 5 concern the detector and memory replay. The training in use
+  has neither (`detector_name=None`, `memory_replay=False` in
+  `scripts/run_dlc_retrain.py`).
+
 ### Recommended manual QC step
 
 Before declaring a passed verdict final, render a labelled video for one
