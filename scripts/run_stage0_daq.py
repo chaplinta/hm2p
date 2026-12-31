@@ -8,15 +8,13 @@ Usage:
     python scripts/run_stage0_daq.py              # all sessions
     python scripts/run_stage0_daq.py --session 0   # first session only
     python scripts/run_stage0_daq.py --dry-run     # show what would be done
-
-The exit code is 1 if a session ended in an error, otherwise 0.
 """
 
 from __future__ import annotations
 
 import argparse
-import contextlib
 import csv
+import json
 import shutil
 import sys
 import tempfile
@@ -82,13 +80,13 @@ def run_session(s3, sub: str, ses: str, exp_id: str, work_dir: Path, dry_run: bo
     # Find files on S3
     files = find_tdms_files(s3, sub, ses)
     if not files["tdms"]:
-        print("  SKIP: no TDMS file found")
+        print(f"  SKIP: no TDMS file found")
         return "skip_no_tdms"
     if not files["meta"]:
-        print("  SKIP: no .meta.txt found")
+        print(f"  SKIP: no .meta.txt found")
         return "skip_no_meta"
     if not files["ini"]:
-        print("  SKIP: no .ini found")
+        print(f"  SKIP: no .ini found")
         return "skip_no_ini"
 
     print(f"  TDMS: {files['tdms'].split('/')[-1]}")
@@ -96,7 +94,7 @@ def run_session(s3, sub: str, ses: str, exp_id: str, work_dir: Path, dry_run: bo
     print(f"  INI:  {files['ini'].split('/')[-1]}")
 
     if dry_run:
-        print("  DRY RUN: would parse and upload timestamps.h5")
+        print(f"  DRY RUN: would parse and upload timestamps.h5")
         return "dry_run"
 
     # Download files
@@ -113,12 +111,14 @@ def run_session(s3, sub: str, ses: str, exp_id: str, work_dir: Path, dry_run: bo
     download_file(s3, RAWDATA_BUCKET, files["ini"], ini_local)
 
     # Also download the TDMS index if it exists
-    with contextlib.suppress(Exception):
+    try:
         s3.download_file(RAWDATA_BUCKET, files["tdms"] + "_index",
                          str(tdms_local) + "_index")
+    except Exception:
+        pass
 
     # Parse TDMS
-    print("  Parsing TDMS...")
+    print(f"  Parsing TDMS...")
     try:
         from hm2p.ingest.daq import parse_tdms, write_timestamps_h5
 
@@ -144,7 +144,7 @@ def run_session(s3, sub: str, ses: str, exp_id: str, work_dir: Path, dry_run: bo
         s3_key = f"movement/{sub}/{ses}/timestamps.h5"
         print(f"  Uploading to s3://{DERIVATIVES_BUCKET}/{s3_key}")
         s3.upload_file(str(output_path), DERIVATIVES_BUCKET, s3_key)
-        print("  DONE")
+        print(f"  DONE")
 
         return "ok"
 
@@ -159,18 +159,13 @@ def run_session(s3, sub: str, ses: str, exp_id: str, work_dir: Path, dry_run: bo
         shutil.rmtree(session_dir, ignore_errors=True)
 
 
-def main(argv: list[str] | None = None) -> None:
-    """Run the sessions and print the summary; exit code 1 if a session ended in an error.
-
-    A skipped session (an input file missing on S3) does not change the exit code,
-    as in stages 3, 5 and 6.
-    """
+def main():
     parser = argparse.ArgumentParser(description="Run Stage 0 DAQ parsing")
     parser.add_argument("--session", type=int, default=None,
                         help="Process only this session index (0-based)")
     parser.add_argument("--dry-run", action="store_true",
                         help="Show what would be done without processing")
-    args = parser.parse_args(argv)
+    args = parser.parse_args()
 
     sessions = get_sessions()
     print(f"Found {len(sessions)} sessions")
@@ -183,21 +178,21 @@ def main(argv: list[str] | None = None) -> None:
         sessions = [sessions[args.session]]
 
     results = {}
-    for ses in sessions:
+    for i, ses in enumerate(sessions):
         status = run_session(s3, ses["sub"], ses["ses"], ses["exp_id"],
                              work_dir, dry_run=args.dry_run)
         results[ses["exp_id"]] = status
 
     # Summary
     print(f"\n{'='*60}")
-    print("Stage 0 Summary:")
+    print(f"Stage 0 Summary:")
     ok = sum(1 for v in results.values() if v == "ok")
     skip = sum(1 for v in results.values() if v.startswith("skip"))
     err = sum(1 for v in results.values() if v.startswith("error"))
     print(f"  OK: {ok}, Skipped: {skip}, Errors: {err}")
 
     if err > 0:
-        print("\nFailed sessions:")
+        print(f"\nFailed sessions:")
         for exp_id, status in results.items():
             if status.startswith("error"):
                 print(f"  {exp_id}: {status}")
@@ -205,6 +200,7 @@ def main(argv: list[str] | None = None) -> None:
     # Cleanup
     shutil.rmtree(work_dir, ignore_errors=True)
 
+    # as in stages 3, 5 and 6; a skipped session does not change the exit code
     if err > 0:
         sys.exit(1)
 

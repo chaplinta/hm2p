@@ -1,21 +1,9 @@
-"""Model search of June 2026 for the ROI classifier. Not the script in use.
+"""Train and compare soma/dend/artefact classifiers on legacy Suite2p labels.
 
-``scripts/fit_roi_classifier.py`` is the script in use. It fits the classifier from
-the reviewed training tables and writes the model files in
-``sourcedata/trackers/suite2p/`` (``roi_classifier_xgb.ubj``,
-``roi_classifier_xgb.json``, ``roi_classifier_medians.npy``). This script is kept
-as the record of the search that gave the hyper-parameters in
-``hm2p.extraction.roi_classifier_fit``.
-
-Two of the three files this script writes have the names of model files in use
-(``roi_classifier_xgb.json``, ``roi_classifier_medians.npy``). The output folder
-is therefore a required option, and the script stops before the search if a file
-it would write already exists in that folder::
-
-    python scripts/train_roi_classifier.py --out-dir results/roi-classifier-search
-
-What the search does: train and compare soma/dend/artefact classifiers on legacy
-Suite2p labels.
+Model search of June 2026, kept as a record. The script in use is
+``scripts/fit_roi_classifier.py``, which writes the model files in
+``sourcedata/trackers/suite2p/``. This script used to write into that folder under
+two of the same file names; it now writes to ``results/roi-classifier-search/``.
 
 Reads the dual-run legacy Suite2p data from /data/s2p/, constructs 3-way
 labels, extracts the 26-feature set, and trains two classifiers with Optuna:
@@ -42,14 +30,13 @@ Framework." KDD 2019. doi:10.1145/3292500.3330701.
 
 from __future__ import annotations
 
-import argparse
 import logging
 import sys
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import numpy as np
+import optuna
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
@@ -64,17 +51,12 @@ from sklearn.model_selection import (
 )
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+from xgboost import XGBClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from hm2p.extraction.roi_training_data import S2P_ROOT, load_all_sessions, load_session_data
 from hm2p.extraction.soma_features import FEATURE_COLUMNS
-
-if TYPE_CHECKING:
-    # optuna and xgboost are imported where the search uses them, so that the
-    # output-folder check can be imported without them: optuna is not among the
-    # project's dependencies, and xgboost does not load on every machine.
-    import optuna
 
 log = logging.getLogger("hm2p.train_roi_classifier")
 
@@ -83,52 +65,6 @@ LABEL_NAMES = ["artefact", "soma", "dend"]
 RANDOM_STATE = 42
 N_OPTUNA_TRIALS = 50
 N_CV_FOLDS = 5
-# Files written by main(). The second and third have the names of model files in use
-# in sourcedata/trackers/suite2p/ (written there by scripts/fit_roi_classifier.py).
-OUTPUT_FILES = (
-    "roi_classifier_xgb.joblib",
-    "roi_classifier_xgb.json",
-    "roi_classifier_medians.npy",
-)
-
-
-# ---------------------------------------------------------------------------
-# Output folder
-# ---------------------------------------------------------------------------
-
-
-def output_paths(out_dir: Path) -> dict[str, Path]:
-    """Paths of the output files in *out_dir*, by file name; stops if one exists.
-
-    Nothing is written over an existing file. This keeps the model files in use
-    intact even if their folder is given as *out_dir*.
-    """
-    paths = {name: Path(out_dir) / name for name in OUTPUT_FILES}
-    existing = [str(path) for path in paths.values() if path.exists()]
-    if existing:
-        raise SystemExit(
-            "not writing over existing file(s): "
-            + ", ".join(existing)
-            + ". Give --out-dir a folder that does not hold them. The script in use for "
-            "the model files is scripts/fit_roi_classifier.py."
-        )
-    return paths
-
-
-def build_parser() -> argparse.ArgumentParser:
-    """Command-line options; the output folder has no default."""
-    parser = argparse.ArgumentParser(
-        description="Model search of June 2026 for the ROI classifier "
-        "(the script in use is scripts/fit_roi_classifier.py)."
-    )
-    parser.add_argument(
-        "--out-dir",
-        type=Path,
-        required=True,
-        help="folder for the model, the metadata and the medians; stops if one of "
-        "these files already exists there",
-    )
-    return parser
 
 
 # ---------------------------------------------------------------------------
@@ -217,8 +153,6 @@ def xgboost_objective(
     sample_weights: np.ndarray,
     cv: StratifiedKFold,
 ) -> float:
-    from xgboost import XGBClassifier
-
     params = {
         "n_estimators": trial.suggest_int("n_estimators", 50, 300),
         "max_depth": trial.suggest_int("max_depth", 3, 8),
@@ -264,15 +198,7 @@ def xgboost_objective(
 # ---------------------------------------------------------------------------
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    # Checked before the data are read: the search takes long, and a refusal at the
-    # end would lose it.
-    output_paths(args.out_dir)
-
-    import optuna
-    from xgboost import XGBClassifier
-
+def main() -> int:
     logging.basicConfig(
         level=logging.INFO,
         format="%(levelname)s %(name)s: %(message)s",
@@ -558,13 +484,13 @@ def main(argv: list[str] | None = None) -> int:
 
     import joblib
 
-    # Checked a second time: a file may have appeared during the search.
-    paths = output_paths(args.out_dir)
-    args.out_dir.mkdir(parents=True, exist_ok=True)
+    # not sourcedata/trackers/suite2p: that folder holds the model files in use
+    model_dir = Path("results/roi-classifier-search")
+    model_dir.mkdir(parents=True, exist_ok=True)
 
-    model_path = paths["roi_classifier_xgb.joblib"]
-    meta_path = paths["roi_classifier_xgb.json"]
-    medians_path = paths["roi_classifier_medians.npy"]
+    model_path = model_dir / "roi_classifier_xgb.joblib"
+    meta_path = model_dir / "roi_classifier_xgb.json"
+    medians_path = model_dir / "roi_classifier_medians.npy"
 
     # Save model
     joblib.dump(xgb_final, model_path)

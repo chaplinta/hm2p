@@ -14,9 +14,6 @@ Usage:
     python scripts/run_cascade.py --session 0  # first session only
     python scripts/run_cascade.py --dry-run    # show what would be done
     python scripts/run_cascade.py --model Global_EXC_7.5Hz_smoothing200ms
-    python scripts/run_cascade.py --chunk 24   # ROIs per predict call (default 24)
-
-The exit code is 1 if a session ended in an error, otherwise 0.
 
 Reference:
     Rupprecht et al. 2021. "A database and deep learning toolbox for
@@ -167,21 +164,14 @@ def run_session(
         shutil.rmtree(session_dir, ignore_errors=True)
 
 
-def main(argv: list[str] | None = None) -> None:
-    """Run the sessions and print the summary; exit code 1 if a session ended in an error.
-
-    A skipped session (no ``ca.h5``, or ``spikes`` already present) does not change
-    the exit code. ``scripts/launch_cascade_ec2.py`` writes ``failed`` into its
-    completion marker when the exit code is not 0.
-    """
+def main():
     parser = argparse.ArgumentParser(description="Run CASCADE spike inference")
     parser.add_argument("--session", type=int, default=None)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument(
         "--all",
         action="store_true",
-        help="no effect: all sessions are processed unless --session is given "
-        "(kept so that earlier commands still run)",
+        help="no effect: all sessions are processed unless --session is given",
     )
     parser.add_argument(
         "--model",
@@ -202,7 +192,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--overwrite", action="store_true", help="recompute existing spikes")
     parser.add_argument("--chunk", type=int, default=24, help="ROIs per CASCADE predict call")
     parser.add_argument("--profile", default=None, help="AWS profile name")
-    args = parser.parse_args(argv)
+    args = parser.parse_args()
 
     if args.cascade_src is not None:
         sys.path.insert(0, str(args.cascade_src))
@@ -253,6 +243,7 @@ def main(argv: list[str] | None = None) -> None:
 
     shutil.rmtree(work_dir, ignore_errors=True)
 
+    # the launcher writes "failed" into its completion marker when this is not 0
     if err > 0:
         sys.exit(1)
 

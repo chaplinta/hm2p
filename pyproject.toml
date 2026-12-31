@@ -193,8 +193,6 @@ ignore = [
 # one-liners) that exceed the 99-char limit; wrapping them would corrupt the
 # embedded shell script.
 "scripts/launch_*_ec2.py" = ["E501"]
-# the bash snippets those launchers put into the user data are kept in this file
-"scripts/ec2_utils.py"    = ["E501"]
 # test scripts import from scripts/ after a sys.path.insert (E402) and embed
 # verbatim long fixtures (E501).
 "tests/scripts/**"        = ["N803", "N806", "E402"]

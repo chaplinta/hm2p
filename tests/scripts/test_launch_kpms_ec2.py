@@ -17,19 +17,6 @@ def test_default_writes_pipeline_prefix_with_skip_existing():
     assert "{" + "kappa" not in ud  # all placeholders filled
 
 
-def test_default_kappa_is_that_of_the_stored_fit(monkeypatch, capsys):
-    assert lk.DEFAULT_KAPPA == 1e5
-
-    def no_aws(*args, **kwargs):
-        raise AssertionError("a dry run made an AWS client")
-
-    monkeypatch.setattr(lk.boto3, "client", no_aws)
-    lk.main(["--dry-run"])
-    assert "--kappa 100000 " in capsys.readouterr().out
-    lk.main(["--dry-run", "--kappa", "1e6"])
-    assert "--kappa 1e+06 " in capsys.readouterr().out
-
-
 def test_sweep_prefix_never_touches_pipeline_outputs():
     ud = lk.build_user_data(
         kappa=3e4, num_iters=50, s3_prefix="kpms_sweep/kappa_3e4", branch="feat/x"

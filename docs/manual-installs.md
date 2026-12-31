@@ -47,15 +47,14 @@ These packages are used in specific pipeline stages or analysis steps:
   # .cascade-src/Pretrained_models/<model_name>/ so config.yaml sits inside
   # the model folder.
   TF_USE_LEGACY_KERAS=1 PYTHONPATH=.cascade-src .venv-cascade/bin/python \
-      scripts/run_cascade.py --cascade-src .cascade-src --profile hm2p-agent
+      scripts/run_cascade.py --cascade-src .cascade-src --profile hm2p-agent --all
   ```
 
-  The runner predicts in chunks of 24 ROIs unless ``--chunk`` gives another
-  number; a whole session at once exceeds the container's 8 GB and is killed
-  without a traceback. One session (111 ROIs, 18 000 frames) takes a few minutes
-  on 4 cores. From 2026-09-25, when it was added, to 2026-12-31 ``--chunk`` was
-  read and not passed on, so every run in that time used 24. All sessions are
-  processed unless ``--session`` is given; ``--all`` is accepted and has no effect.
+  The runner predicts in chunks of 24 ROIs; a whole session at
+  once exceeds the container's 8 GB and is killed without a traceback. One
+  session (111 ROIs, 18 000 frames) takes a few minutes on 4 cores. ``--chunk``
+  sets the number of ROIs; until 2026-12-31 the option was ignored and every run
+  used 24. ``--all`` has no effect, all sessions being the default.
   `.venv-cascade/` in the repository was made in the devcontainer (Linux) and
   does not run on the Mac.
 

@@ -52,7 +52,6 @@ from ec2_utils import (
     format_gpu_guard,
     format_hard_timeout,
     format_heartbeat,
-    instance_profile_problem,
 )
 
 INSTANCE_TYPE = "g5.2xlarge"  # A10G GPU, 8 CPUs for the training images, 32 GB memory
@@ -148,12 +147,13 @@ echo "Finished: $(date -u)"
 
 def check_launch(args: argparse.Namespace, s3, iam) -> None:
     """Stop a launch that could not work or would mix with an earlier run."""
-    problem = instance_profile_problem(IAM_PROFILE, iam)
-    if problem:
-        # the text says whether the profile is missing or IAM could not be asked
+    try:
+        iam.get_instance_profile(InstanceProfileName=IAM_PROFILE)
+    except Exception as exc:
         raise SystemExit(
-            f"{problem}: not launching (credentials are never written into the user data)"
-        )
+            f"instance profile {IAM_PROFILE!r} not found: not launching (credentials are "
+            f"never written into the user data): {exc}"
+        ) from exc
     try:
         s3.head_object(Bucket=DERIVATIVES_BUCKET, Key=f"{RETRAIN_PREFIX}/config.yaml")
     except Exception as exc:

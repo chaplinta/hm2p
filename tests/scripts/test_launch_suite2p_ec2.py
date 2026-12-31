@@ -122,28 +122,13 @@ def test_prefix_has_objects_lists_one_key_under_the_prefix():
     assert ls.prefix_has_objects(FakeS3(0), "trial/x") is False
 
 
-NOT_FOUND = f"instance profile {ls.INSTANCE_PROFILE_NAME!r} not found"
-NOT_ASKED = (
-    f"could not ask IAM whether instance profile {ls.INSTANCE_PROFILE_NAME!r} exists "
-    "(AccessDenied: not authorized)"
-)
-
-
 def test_check_launch():
-    ls.check_launch("ca_extraction", profile_problem=None, prefix_in_use=True)
-    ls.check_launch("trial/x", profile_problem=None, prefix_in_use=False)
+    ls.check_launch("ca_extraction", profile_present=True, prefix_in_use=True)
+    ls.check_launch("trial/x", profile_present=True, prefix_in_use=False)
+    with pytest.raises(SystemExit, match="instance profile"):
+        ls.check_launch("ca_extraction", profile_present=False, prefix_in_use=False)
     with pytest.raises(SystemExit, match="not empty"):
-        ls.check_launch("trial/x", profile_problem=None, prefix_in_use=True)
-
-
-def test_check_launch_says_whether_the_profile_is_missing_or_iam_was_not_asked():
-    with pytest.raises(SystemExit) as stop:
-        ls.check_launch("ca_extraction", profile_problem=NOT_FOUND, prefix_in_use=False)
-    assert str(stop.value).startswith(f"{NOT_FOUND}: not launching")
-    with pytest.raises(SystemExit) as stop:
-        ls.check_launch("ca_extraction", profile_problem=NOT_ASKED, prefix_in_use=False)
-    assert str(stop.value).startswith(f"{NOT_ASKED}: not launching")
-    assert "not found" not in str(stop.value)
+        ls.check_launch("trial/x", profile_present=True, prefix_in_use=True)
 
 
 class FakeWaiter:
@@ -180,10 +165,10 @@ def _args(**over) -> argparse.Namespace:
     return argparse.Namespace(**base)
 
 
-def _patch_aws(monkeypatch, tmp_path, ec2, s3, profile_problem=None):
+def _patch_aws(monkeypatch, tmp_path, ec2, s3, profile=True):
     monkeypatch.setattr(ls, "get_sessions", lambda: SESSIONS)
     monkeypatch.setattr(ls, "STATE_DIR", tmp_path)
-    monkeypatch.setattr(ls, "instance_profile_problem", lambda name: profile_problem)
+    monkeypatch.setattr(ls, "has_instance_profile", lambda: profile)
     monkeypatch.setattr(ls, "ensure_key_pair", lambda _ec2: "key")
     monkeypatch.setattr(ls, "ensure_security_group", lambda _ec2: "sg-test")
     monkeypatch.setattr(ls.boto3, "client", lambda name, **kw: ec2 if name == "ec2" else s3)
@@ -205,22 +190,12 @@ def test_launch_terminates_on_shutdown_and_uses_the_instance_profile(monkeypatch
     assert state == {"instance_id": "i-test", "region": ls.REGION, "out_prefix": "trial/x"}
 
 
-@pytest.mark.parametrize("problem", [NOT_FOUND, NOT_ASKED])
-def test_launch_stops_without_a_usable_instance_profile(monkeypatch, tmp_path, problem):
+def test_launch_stops_without_the_instance_profile(monkeypatch, tmp_path):
     ec2 = FakeEC2()
-    _patch_aws(monkeypatch, tmp_path, ec2, FakeS3(0), profile_problem=problem)
-    with pytest.raises(SystemExit) as stop:
+    _patch_aws(monkeypatch, tmp_path, ec2, FakeS3(0), profile=False)
+    with pytest.raises(SystemExit, match="instance profile"):
         ls.launch(_args())
-    assert str(stop.value).startswith(f"{problem}: not launching")
     assert ec2.run_kwargs is None
-
-
-def test_launch_asks_for_the_profile_of_this_launcher(monkeypatch, tmp_path):
-    asked = []
-    _patch_aws(monkeypatch, tmp_path, FakeEC2(), FakeS3(0))
-    monkeypatch.setattr(ls, "instance_profile_problem", lambda name: asked.append(name))
-    ls.launch(_args())
-    assert asked == [ls.INSTANCE_PROFILE_NAME]
 
 
 def test_launch_stops_when_a_trial_prefix_is_in_use(monkeypatch, tmp_path):

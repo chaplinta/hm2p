@@ -213,8 +213,7 @@ def upload_session(exp_id: str, profile: str, dry_run: bool) -> list[int]:
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
-def build_parser() -> argparse.ArgumentParser:
-    """The command-line options of the upload."""
+def main() -> None:
     parser = argparse.ArgumentParser(
         description="Upload hm2p raw data to s3://hm2p-rawdata.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -240,11 +239,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip cost estimate confirmation prompt.",
     )
-    return parser
-
-
-def main() -> None:
-    args = build_parser().parse_args()
+    args = parser.parse_args()
 
     experiments = pd.read_csv(METADATA_DIR / "experiments.csv")
     exp_ids: list[str] = experiments["exp_id"].tolist()

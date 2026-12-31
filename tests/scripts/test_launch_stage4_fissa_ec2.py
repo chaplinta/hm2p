@@ -95,40 +95,9 @@ def test_user_data_is_valid_bash_and_python(tmp_path):
 
 
 def test_check_launch():
-    lf.check_launch("calcium", None, True)
-    lf.check_launch("calcium_trial/x", None, False)
+    lf.check_launch("calcium", True, True)
+    lf.check_launch("calcium_trial/x", True, False)
+    with pytest.raises(SystemExit, match="instance profile"):
+        lf.check_launch("calcium", False, False)
     with pytest.raises(SystemExit, match="not empty"):
-        lf.check_launch("calcium_trial/x", None, True)
-
-
-def test_check_launch_says_whether_the_profile_is_missing_or_iam_was_not_asked():
-    not_found = f"instance profile {lf.INSTANCE_PROFILE_NAME!r} not found"
-    not_asked = (
-        f"could not ask IAM whether instance profile {lf.INSTANCE_PROFILE_NAME!r} exists "
-        "(AccessDenied: not authorized)"
-    )
-    for problem in (not_found, not_asked):
-        with pytest.raises(SystemExit) as stop:
-            lf.check_launch("calcium", problem, False)
-        assert str(stop.value).startswith(f"{problem}: not launching")
-    assert "not found" not in str(stop.value)  # the last one: IAM was not asked
-
-
-def test_launch_asks_iam_and_stops_without_a_usable_profile(monkeypatch):
-    asked = []
-
-    def problem(name):
-        asked.append(name)
-        return "could not ask IAM whether instance profile 'p' exists (AccessDenied: no)"
-
-    class _EC2:
-        def run_instances(self, **kwargs):
-            pytest.fail("a machine was started")
-
-    monkeypatch.setattr(lf, "get_sessions", lambda: SESSIONS)
-    monkeypatch.setattr(lf, "instance_profile_problem", problem)
-    monkeypatch.setattr(lf.boto3, "client", lambda name, **kwargs: _EC2())
-    args = _args(sessions=[SESSIONS[0]["exp_id"]], out_prefix="calcium", validate_only=False)
-    with pytest.raises(SystemExit, match="could not ask IAM"):
-        lf.launch(args)
-    assert asked == [lf.INSTANCE_PROFILE_NAME]
+        lf.check_launch("calcium_trial/x", True, True)

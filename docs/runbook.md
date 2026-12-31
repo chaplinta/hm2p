@@ -191,14 +191,10 @@ coverage. It has no ruff, mypy, pytest-cov, pynapple, roiextractors or torch.
 - Profile `hm2p-agent`: S3 and EC2, no IAM. `make_qc_reports.py` uses it by name
   (`HM2P_AWS_PROFILE` overrides). Stage scripts and launchers take the default
   credentials of the shell.
-- The launchers of stage 1, of the stage 4 traces and of DeepLabCut look up the
-  instance profile `hm2p-ec2-role` through IAM before they start a machine. They
-  stop if IAM answers that the profile does not exist ("not found"), if it has no
-  role, and if the question fails ("could not ask IAM", with the error as received).
-  That call needs IAM read access, which `hm2p-agent` is documented not to have, so
-  launches are made from the Mac with an identity that has it (section 10, point 3).
-  The launchers of CASCADE, of the syllables and of stages 3, 5 and 6 pass the
-  profile by name and do not ask IAM first.
+- Launchers look up the instance profile `hm2p-ec2-role` through IAM before they
+  start a machine, and stop if they cannot find it. That call needs IAM read access,
+  which `hm2p-agent` is documented not to have, so launches are made from the Mac
+  with an identity that has it (section 10, point 3).
 - EC2 machines use the instance profile `hm2p-ec2-role`, key pair `hm2p-suite2p`
   and the security group `hm2p-suite2p-sg`. They are on-demand, terminate on
   shutdown, shut down when the job ends, and have a time limit (`--max-hours` where
@@ -261,8 +257,6 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/run_stage0_daq.py
 - Reads `*-di.tdms`, the maze `*.meta.txt` and `*_XYT.ini` of each session from
   `hm2p-rawdata`; writes `movement/{sub}/{ses}/timestamps.h5`.
 - The script has no `--profile`; it uses the credentials of the shell.
-- The exit code is 1 if a session ended in an error. A session without its input
-  files on S3 is skipped and does not change the exit code.
 - No check runs in the script. The timing is checked on `qc-sync.html`.
 - Recording 20221018_10_56_17 has one imaging pulse more than TIFF frames; stages 4
   and 5 trim it.
@@ -314,10 +308,9 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/fit_roi_classifier.py
 - Rules for labels: [soma-classifier.md](soma-classifier.md) and the dated sections
   of [qc-reports.md](qc-reports.md). Corrections go into the training tables, never
   into a list of ROI numbers.
-- **`scripts/train_roi_classifier.py` is not the way the model is fitted.** It is the
-  model search of June 2026. Two of the files it writes have the names of model
-  files in use, so it needs `--out-dir` and stops before the search if a file it
-  would write exists in that folder.
+- `scripts/train_roi_classifier.py` is the model search of June 2026 and is not how
+  the model is fitted. It writes to `results/roi-classifier-search/`; until
+  2026-12-31 it wrote into the folder of the model files in use.
 - Putting a refitted model onto existing stage 1 outputs, without running Suite2p
   again, has no committed script (section 10, point 5).
 
@@ -486,16 +479,13 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_cascade_ec2.py
   the GCaMP8f animal 1115816. The model files are copies at
   `s3://hm2p-derivatives/models/cascade/`.
 - The Cascade source is cloned from GitHub without a pinned commit.
-- The prediction is made in chunks of 24 ROIs (`--chunk`, in the launcher and in
-  `run_cascade.py`). From 2026-09-25, when the option was added, to 2026-12-31 every
-  run used 24: the launcher passed 64 and `run_cascade.py` did not pass the option
-  on. The option now takes effect, and the default of the launcher was set to 24.
-- `run_cascade.py` exits 1 when a session ends in an error. The completion marker
-  `calcium/_cascade_done.json` then says `failed`, and `launch_cascade_ec2.py --wait`
-  returns 1. Until 2026-12-31 the script exited 0 in that case, so a marker written
-  before then says `ok` whether or not a session failed; the summary at the end of
-  `calcium/_cascade.log` has the counts. A session that is skipped (no `ca.h5`, or
-  `spikes` already there) does not change the exit code.
+- The prediction is made in chunks of 24 ROIs (`--chunk`). Until 2026-12-31
+  `run_cascade.py` ignored the option, so every stored run used 24 although the
+  launcher passed 64; the option now takes effect and the launcher's default is 24.
+- `run_cascade.py` exits 1 when a session ends in an error, and the completion
+  marker `calcium/_cascade_done.json` then says `failed`. A marker written before
+  2026-12-31 says `ok` whether or not a session failed; the counts are in the
+  summary at the end of `calcium/_cascade.log`.
 
 Other points:
 
@@ -787,7 +777,7 @@ See [testing-strategy.md](testing-strategy.md) and [contributing.md](contributin
 | `scripts/launch_dlc_ec2.py`, `launch_dlc_parallel.py`, `promote_dlc_model.py`, `scripts/RELAUNCH_DLC.md` | DeepLabCut runs of March to May 2026; they write straight into `pose/` | section 5.4 |
 | `scripts/compare_models.py`, `compute_bodypart_rmse.py` | map video frames with `i × 30 / 100`, which is wrong by several frames | scores written by the training machine |
 | `scripts/render_dlc_videos.py`, `render_exemplar_clips.py`, `render_crowd_movies.py` | made media for the removed Streamlit app | `render_tracking_qc_videos.py`; the syllable clips are made by `make_qc_reports.py` |
-| `scripts/train_roi_classifier.py`, `train_soma_classifier.py`, `metadata/roi_curation.csv` | earlier classifiers; the first is the model search of June 2026 and writes only into the folder given with `--out-dir` | `fit_roi_classifier.py` |
+| `scripts/train_roi_classifier.py`, `train_soma_classifier.py`, `metadata/roi_curation.csv` | earlier classifiers; the first is the model search of June 2026 | `fit_roi_classifier.py` |
 | `scripts/compute_max_projections.py` | needs `data.bin`, which is not kept | nothing; no step reads its output |
 | `scripts/label_frames.py`, `select_hard_frames.py`, `restore_retrain_pngs.py` | earlier labelling scripts | [dlc-retraining.md](dlc-retraining.md) |
 

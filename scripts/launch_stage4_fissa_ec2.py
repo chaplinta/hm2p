@@ -55,10 +55,10 @@ import boto3
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ec2_utils import instance_profile_problem  # noqa: E402
 from launch_suite2p_ec2 import (  # noqa: E402
     SUITE2P_VERSION,
     check_out_prefix,
+    has_instance_profile,
     prefix_has_objects,
 )
 
@@ -350,16 +350,11 @@ def resolve_sessions(args) -> list[dict]:
     raise SystemExit("Provide --session SUB SES, --sessions EXP_ID ... or --all-fixed")
 
 
-def check_launch(out_prefix: str, profile_problem: str | None, prefix_in_use: bool) -> None:
-    """Stop a launch without a usable instance profile or into a used trial prefix.
-
-    *profile_problem* is the text of ``ec2_utils.instance_profile_problem`` (None if
-    the profile can be used). It says whether the profile is missing or whether IAM
-    could not be asked; the launch stops in both cases.
-    """
-    if profile_problem:
+def check_launch(out_prefix: str, profile_present: bool, prefix_in_use: bool) -> None:
+    """Stop a launch without the instance profile or into a used trial prefix."""
+    if not profile_present:
         raise SystemExit(
-            f"{profile_problem}: not launching "
+            f"instance profile {INSTANCE_PROFILE_NAME!r} not found: not launching "
             "(credentials are never written into the instance user data)"
         )
     if out_prefix != DEFAULT_OUT_PREFIX and prefix_in_use:
@@ -377,7 +372,7 @@ def launch(args):
     in_use = out_prefix != DEFAULT_OUT_PREFIX and prefix_has_objects(
         boto3.client("s3", region_name=REGION), out_prefix
     )
-    check_launch(out_prefix, instance_profile_problem(INSTANCE_PROFILE_NAME), in_use)
+    check_launch(out_prefix, has_instance_profile(), in_use)
     print(f"Outputs go to s3://{DERIVATIVES_BUCKET}/{out_prefix}/")
 
     key_name = ensure_key_pair(ec2)
