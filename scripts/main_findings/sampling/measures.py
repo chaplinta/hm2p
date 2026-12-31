@@ -38,13 +38,28 @@ Measures, per recording and condition
      heading quadrant, counted by the mean heading of the pass and by the quadrants in which
      the pass has a frame; per recording the squares in which at least three quadrants have
      five or more passes. For reference the same with seconds: three quadrants with 5 s or
-     more each, which can be a single pass.
+     more each, which can be a single pass. ``quadrants1_<type>`` and ``quadrants2_<type>``:
+     the share of the time in the dead ends, corridor squares and T-junctions that falls in
+     the one or two most occupied heading quadrants of each square (0.25 and 0.5 for a heading
+     that does not depend on the square).
 
 Shifts: 500 circular shifts of at least 60 s among the frames of the condition joined end to
 end, without those that pair frames a multiple of 120 s apart (``sampling_stats.shift_offsets``).
 
 Light against dark: mean over recordings of the difference, with the interval and p value of
 a bootstrap over mice and then recordings (``cell_level.mean_difference_test``).
+
+Statement per recording (``statement``): can tuning to heading independent of place be
+estimated? Criterion, fixed on 2027-01-01 before the measures were computed. Among the moving
+frames both must hold:
+  a  in at least 4 maze squares three or more heading quadrants have five or more passes
+     each, a pass counted in the quadrant of its mean heading (``squares_passes``);
+  b  a quarter of a maze square leaves at least half of the entropy of heading
+     (1 - ``share_quarter``).
+Both are necessary conditions on the behaviour, and the thresholds 4 and one half are
+conventions. They do not show that an analysis of the activity recovers tuning to heading and
+not tuning to place: that takes activity with known tuning passed through the analysis, which
+has not been done here.
 
 In 9 of the 23 recordings the periods in which the mouse was held by the tether are not marked
 (``bad_behav_times`` is "?" in the sheet; ``tether_marked`` is False). Frames of such periods
@@ -57,6 +72,7 @@ Outputs in results/main-findings/sampling:
   mice.csv                  mean over the recordings of each mouse, with its cell type
   overall.csv               median and range over recordings of each measure
   light-dark.csv            light against dark
+  statement.csv             one row per recording: the two conditions and whether both hold
   edges.json                bin edges, open sides of the squares, settings
 
 Usage: PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/sampling/measures.py
@@ -85,6 +101,7 @@ N_SQ = len(MAZE.cell_list)
 N_HEAD, N_SPEED, N_AHV = 36, 5, 7
 N_SHIFT, MIN_SHIFT_S, PERIOD_S, GUARD_S = 500, 60.0, 120.0, 10.0
 MIN_PASSES, MIN_SECONDS, MIN_QUADRANTS = 5, 5.0, 3
+MIN_SQUARES, MIN_LEFT = 4, 0.5  # the criterion of the statement per recording
 SEED = 20270101
 QUAD = ("xpos", "ypos", "xneg", "yneg")  # heading within 45 deg of +x, +y, -x, -y
 SIDES = (("+x", (1, 0)), ("-x", (-1, 0)), ("+y", (0, 1)), ("-y", (0, -1)))
@@ -93,6 +110,7 @@ OPEN = [
     for c, r in MAZE.cell_list
 ]
 WALLS = np.unique(OPEN, return_inverse=True)[1]  # kind of wall layout of every square
+TYPE = np.array([MAZE.node_types[c] for c in MAZE.cell_list])  # dead_end, corridor, t_junction
 SIZE = {
     "heading": N_HEAD,
     "square": N_SQ,
@@ -257,6 +275,12 @@ def one(row: dict, b: dict, edges: dict) -> tuple[pd.DataFrame, list, list]:
         ):
             res[name] = int(((table >= least).sum(axis=1) >= MIN_QUADRANTS).sum())
         res["passes"] = int(by_mean.sum())
+        # share of the time in the one or two most occupied heading quadrants of each square
+        top = np.sort(seconds, axis=1)[:, ::-1].cumsum(axis=1)
+        for kind in ("dead_end", "corridor", "t_junction"):
+            of_kind = np.isin(TYPE, kind)
+            for k in (1, 2):
+                res[f"quadrants{k}_{kind}"] = top[of_kind, k - 1].sum() / seconds[of_kind].sum()
         summary.append(res)
         t = pd.DataFrame(
             dict(
@@ -265,7 +289,7 @@ def one(row: dict, b: dict, edges: dict) -> tuple[pd.DataFrame, list, list]:
                 square=np.arange(N_SQ),
                 col=CELLS[:, 0],
                 row=CELLS[:, 1],
-                type=[MAZE.node_types[c] for c in MAZE.cell_list],
+                type=TYPE,
                 open_sides=OPEN,
                 frames=occ.sum(axis=1).astype(int),
                 seconds=occ.sum(axis=1) / fps,
@@ -305,6 +329,25 @@ def light_dark(summary: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows).rename(columns={"n_cells": "n_recordings"})
 
 
+def statement(summary: pd.DataFrame) -> pd.DataFrame:
+    """Per recording, among the moving frames: the two conditions of the criterion.
+
+    ``estimable_passes_frames`` is the same criterion with a pass counted in every quadrant
+    in which it has a frame, for comparison.
+    """
+    s = summary[summary.condition == "moving"]
+    t = s[["exp_id", "animal", "celltype", "tether_marked", "minutes"]].copy()
+    for c in ("squares_passes", "squares_passes_frames", "squares_seconds"):
+        t[c] = s[c]
+    t["entropy_left_square"] = 1 - s.share_square
+    t["entropy_left_quarter"] = 1 - s.share_quarter
+    t["meets_a"] = t.squares_passes >= MIN_SQUARES
+    t["meets_b"] = t.entropy_left_quarter >= MIN_LEFT
+    t["estimable"] = t.meets_a & t.meets_b
+    t["estimable_passes_frames"] = (t.squares_passes_frames >= MIN_SQUARES) & t.meets_b
+    return t
+
+
 def main() -> None:
     (OUT / "recordings").mkdir(parents=True, exist_ok=True)
     recs = {r["exp_id"]: load_behaviour(r["exp_id"]) for r in SHEET}
@@ -316,11 +359,13 @@ def main() -> None:
         squares.to_csv(OUT / "recordings" / f"{r['exp_id']}.csv", index=False)
         summary += s
         pairs += p
-        print(r["exp_id"], {k: round(s[1][k], 3) for k in ("share_square", "share_quarter")})
+        shares = {k: round(s[1][k], 3) for k in ("share_square", "share_quarter")}
+        print(r["exp_id"], shares, flush=True)
     summary = pd.DataFrame(summary)
     summary.to_csv(OUT / "summary.csv", index=False)
     pd.DataFrame(pairs).to_csv(OUT / "mi.csv", index=False)
     kinds = ("frames", "minutes", "heading", "ratio", "share", "walls", "squares", "passes")
+    kinds += ("quadrants1", "quadrants2")
     measures = [c for c in summary.columns if c.split("_")[0] in kinds]
     mice = summary.groupby(["animal", "celltype", "condition"], sort=False)
     mice[measures].mean().assign(recordings=mice.size()).reset_index().to_csv(
@@ -333,6 +378,7 @@ def main() -> None:
         mice=summary.groupby("condition", sort=False).animal.nunique(),
     ).reset_index().to_csv(OUT / "overall.csv", index=False)
     light_dark(summary).to_csv(OUT / "light-dark.csv", index=False)
+    statement(summary).to_csv(OUT / "statement.csv", index=False)
     settings = dict(
         edges=edges,
         open_sides=dict(zip(map(str, MAZE.cell_list), OPEN, strict=True)),
