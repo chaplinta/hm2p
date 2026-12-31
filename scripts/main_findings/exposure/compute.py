@@ -30,8 +30,10 @@ junction_entropy       entropy of the arm out given the junction (the transition
 The two entropies are computed in the same number of passes for every recording, drawn without
 replacement, because the estimate falls with the number of passes. Each has beside it the value
 of a random walk on the maze graph at the same passes (exposure_stats.equalised_entropy). The
-conditional entropy of turning decisions follows Rosenberg et al. 2021 (reference in
-hm2p.maze.route_measures).
+description of a session as a sequence of maze nodes, and the entropy of the turning decision
+at a junction, follow Rosenberg et al. 2021. "Mice in a labyrinth show rapid learning, sudden
+insight, and efficient exploration." eLife 10:e66175. doi:10.7554/eLife.66175 (PMID 34196271).
+Code: https://github.com/markusmeister/Rosenberg-2021-Repository
 
 The same measures for the first and the last third of each recording (thirds as in
 behaviour.json; entropies at the smaller number of passes of the two thirds) give the change
@@ -462,7 +464,8 @@ def main() -> None:
         }
         rows.append(row)
         junctions += [
-            {"exp_id": x, "animal": e["animal"], **j} for j in junction_rows(in_window[x])
+            {"exp_id": x, "animal": e["animal"], "bad_times": row["bad_times"], **j}
+            for j in junction_rows(in_window[x])
         ]
         # the thirds against the values of behaviour.json, which were computed at camera rate
         for block, mine in (("third1", t1), ("third3", t3)):
