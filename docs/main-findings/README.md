@@ -125,14 +125,17 @@ for the control regions alone.
   the tuned ROIs are spread evenly or drawn to the two axes of the maze, against what the
   sampling of head direction alone produces (activity shifted in time).
 
-- `encoding/` (31 December 2026, pilot on four recordings): one Poisson model per ROI predicts
+- `encoding/` (31 December 2026; a pilot on four recordings, then all 23): one Poisson model per ROI predicts
   its activity in every frame from turning speed, heading, place, the distance to the walls
   around the head, speed and movement state, and the lights, all at once. Models with and
   without one group of regressors are compared by their log-likelihood on blocks of time left
   out of the fit, after Hardcastle et al. 2017, so that a variable is credited only with what
   the others cannot explain. A second, stricter design gives the model a quarter of a maze
   square as place and a term for every square and heading quadrant. `pilot_summary.py` sets
-  each value against control ROIs and against activity shifted in time. Helpers in
+  each value against control ROIs and against activity shifted in time, and compares the two
+  cell types on each group of regressors. `pilot.py 7 all` runs every recording (about half an
+  hour; each job is saved under `encoding/parts/`), and `pilot_summary.py all` writes
+  `encoding/all-per-roi.csv`, which `celltype/compare.py` reads. Helpers in
   `encoding_stats.py`, with unit tests; the basis functions are those of
   `hm2p.analysis.encoding`.
 
@@ -169,7 +172,8 @@ read from or written to S3. Run with `PYTHONPATH=src`, in this order:
 4. `extra.py`
 5. the first looks whose per-cell tables the cell-type comparison reads: `neighbours/compute.py`,
    `neighbours/summarise.py`, `neighbours/brain_movement.py`, `frames/compute.py`,
-   `frames/cross_half.py`, `egocentric/compute.py`, `turning/compute.py`, `turning/summarise.py`
+   `frames/cross_half.py`, `egocentric/compute.py`, `turning/compute.py`, `turning/summarise.py`,
+   `encoding/pilot.py 7 all`, `encoding/pilot_summary.py all`
 6. `celltype/compare.py`, then `build.py --from-results`
 
 `states/light_switch.py` also writes one row per region to `states/light-move-cells.csv`, and

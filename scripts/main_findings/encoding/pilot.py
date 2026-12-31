@@ -46,10 +46,14 @@ with the movement state as a regressor. Pilot on four recordings, one per fibre 
 type. Local, read-only.
 
 Outputs in results/main-findings/encoding: ``pilot-rois.csv`` (one row per ROI, signal, design
-and data), ``pilot-recordings.csv``, and ``coef-{exp_id}-{signal}-{design}.npz`` (the full model
+and data), ``pilot-recordings.csv`` (``all-...`` for the run on every recording), and ``coef-{exp_id}-{signal}-{design}.npz`` (the full model
 fitted to all folds, with the columns of each group).
 
-Usage: PYTHONPATH=src python scripts/main_findings/encoding/pilot.py [workers] [exp_id ...]
+Usage: PYTHONPATH=src python scripts/main_findings/encoding/pilot.py [workers] [exp_id ... | all]
+
+Without recordings the four of the pilot are run and the tables are named ``pilot-...``; with
+``all``, every recording of the analysis, named ``all-...``. Each job (recording, signal, design)
+is saved under ``parts/`` when it finishes and is read from there by a later run.
 """
 
 from __future__ import annotations
@@ -117,7 +121,9 @@ FIBRE = {
 }
 
 
-def design(exp_id: str, variant: str) -> tuple[sparse.csr_matrix, dict, np.ndarray, np.ndarray]:
+def design(
+    exp_id: str, variant: str
+) -> tuple[sparse.csr_matrix | np.ndarray, dict, np.ndarray, np.ndarray]:
     """Regressors of a recording: matrix (frames used, columns), columns per group, frames, fold."""
     b = load_behaviour(exp_id)
     with h5py.File(sync_path(exp_id)) as h:
@@ -171,7 +177,9 @@ def design(exp_id: str, variant: str) -> tuple[sparse.csr_matrix, dict, np.ndarr
         cols[name] = np.arange(start, start + m.shape[1])
         start += m.shape[1]
         kept.append(m)
-    return sparse.csr_matrix(np.column_stack(kept)), cols, idx, fold[idx]
+    x = np.column_stack(kept)
+    # with a few hundred mostly empty columns the sparse fit is the faster one
+    return (sparse.csr_matrix(x) if x.shape[1] > 120 else x), cols, idx, fold[idx]
 
 
 def columns(cols: dict, names) -> np.ndarray:
@@ -267,22 +275,52 @@ def one(job: tuple[str, str, str]) -> tuple[pd.DataFrame, dict]:
         **{f"mean_bits_alpha_{a}": tried[a][2] for a in ALPHAS},
         **{f"fold_{k}": int((fold == k).sum()) for k in range(N_FOLDS)},
     )
+    table = pd.concat(out, ignore_index=True)
+    (OUT / "parts").mkdir(parents=True, exist_ok=True)
+    table.to_csv(part_path(job, "csv"), index=False)
+    pd.DataFrame([info]).to_csv(part_path(job, "info.csv"), index=False)
     print(info, flush=True)
-    return pd.concat(out, ignore_index=True), info
+    return table, info
+
+
+def part_path(job: tuple[str, str, str], ext: str) -> Path:
+    """Where the result of one job is kept, so that a long run can be taken up again."""
+    return OUT / "parts" / f"{job[0]}-{job[1]}-{job[2]}.{ext}"
+
+
+def run(job: tuple[str, str, str]) -> tuple[pd.DataFrame, dict] | None:
+    """One job, read from its saved result if there is one; None if it fails."""
+    if part_path(job, "csv").exists() and part_path(job, "info.csv").exists():
+        info = pd.read_csv(part_path(job, "info.csv")).iloc[0].to_dict()
+        return pd.read_csv(part_path(job, "csv"), dtype={"animal": str}), info
+    try:
+        return one(job)
+    except Exception as err:  # one recording must not stop the others
+        print(f"FAILED {job}: {type(err).__name__}: {err}", flush=True)
+        return None
 
 
 def main() -> None:
     workers = int(sys.argv[1]) if len(sys.argv) > 1 else 4
-    exps = tuple(sys.argv[2:]) or RECORDINGS
+    exps, name = tuple(sys.argv[2:]) or RECORDINGS, "pilot"
+    if exps == ("all",):
+        name = "all"
+        exps = tuple(
+            r["exp_id"]
+            for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+            if r["exclude"] != "1"
+        )
     jobs = [(e, s, v) for v in VARIABLES for e in exps for s in USED]
+    OUT.mkdir(parents=True, exist_ok=True)
     if workers > 1:
         with ProcessPoolExecutor(workers) as pool:
-            res = list(pool.map(one, jobs))
+            res = list(pool.map(run, jobs))
     else:
-        res = [one(j) for j in jobs]
-    OUT.mkdir(parents=True, exist_ok=True)
-    pd.concat([r[0] for r in res], ignore_index=True).to_csv(OUT / "pilot-rois.csv", index=False)
-    pd.DataFrame([r[1] for r in res]).to_csv(OUT / "pilot-recordings.csv", index=False)
+        res = [run(j) for j in jobs]
+    res = [r for r in res if r is not None]
+    pd.concat([r[0] for r in res], ignore_index=True).to_csv(OUT / f"{name}-rois.csv", index=False)
+    pd.DataFrame([r[1] for r in res]).to_csv(OUT / f"{name}-recordings.csv", index=False)
+    print(f"{len(res)} of {len(jobs)} jobs", flush=True)
 
 
 if __name__ == "__main__":

@@ -19,7 +19,8 @@ Analyses covered: properties of the calcium signal (from sync.h5); activity with
 light (robust/); head-direction and place tuning, with equal numbers of events, and the
 similarity of maps within and across light (tuning/, robust/); wall tuning (walls/); junction
 passes: the coming turn, the turn taken, the arm and the dead end the mouse came from
-(passes/); turn preference at dead ends and head turns (neighbours/); similarity of maze
+(passes/); turn preference at dead ends and head turns (neighbours/); what each variable adds
+to a model of the activity on held-out time (encoding/); similarity of maze
 squares of the same kind (neighbours/, per mouse); direction frames (frames/); wall maps
 relative to the head (egocentric/); tuning to turning speed (turning/); behaviour of the mice
 (behaviour/).
@@ -338,6 +339,26 @@ for s in ("spikes", "events"):
     ):
         x = eg[eg[col].notna()]
         put("Walls around the head", name, s, x.assign(value=x[col] < 0.05), "share")
+
+# ---------------------------------------------------------------- encoding model
+enc = F / "encoding" / "all-per-roi.csv"
+if enc.exists():
+    en = pd.read_csv(enc, dtype={"animal": str})
+    en = en[(en.group == "soma") & (en.design == "strict")]
+    for s in ("spikes", "events"):
+        x = en[en.signal == s]
+        for v, name in (
+            ("full", "Held-out activity is predicted by all regressors together"),
+            ("walls", "Walls around the head add to the prediction"),
+            ("conj", "Place by heading adds to the prediction"),
+            ("place", "Place adds to the prediction"),
+            ("heading", "Heading adds to the prediction"),
+            ("turn", "Turning speed adds to the prediction"),
+            ("speed", "Speed and movement add to the prediction"),
+            ("light", "The lights add to the prediction"),
+        ):
+            q = x[x[f"pass_{v}"].notna()]
+            put("Encoding model", name, s, q.assign(value=q[f"pass_{v}"]), "share")
 
 # ---------------------------------------------------------------- squares of the same kind (per mouse)
 for s in ("spikes", "events"):
