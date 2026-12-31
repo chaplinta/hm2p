@@ -314,3 +314,172 @@ def test_choose_alpha_returns_one_of_the_candidates():
     assert best in alphas and best != 1e3  # a very strong penalty removes the signal
     train = fold != 0
     assert d.choose_alpha(x, hd, fold, alphas, train=train) in alphas
+
+
+# ---------------------------------------------------------------- ridge with a chosen penalty
+def test_nested_linear_decode():
+    x, hd, _ = _population(15, n_frames=4000, n_rois=20)
+    fold = _folds(4000)
+    r = d.nested_linear_decode(x, hd, fold, [1e-3, 1e-1, 1e3])
+    assert (
+        r["alpha"].shape == (4,) and set(r["alpha"]) <= {1e-3, 1e-1, 1e3} and 1e3 not in r["alpha"]
+    )
+    assert np.isfinite(r["decoded"]).all() and d.median_error(r["decoded"], hd) < 30.0
+    light = (np.arange(4000) // 150) % 2 == 0
+    part = d.nested_linear_decode(x, hd, fold, [1e-3, 1e-1], train=light, test=~light)
+    assert np.isnan(part["decoded"][light]).all() and np.isfinite(part["decoded"][~light]).all()
+
+
+# ---------------------------------------------------------------- which ROIs carry the decoding
+def test_roi_contribution_is_zero_for_a_flat_curve_and_positive_for_a_tuned_roi():
+    rng = np.random.default_rng(16)
+    hd = _walk(rng, 8000)
+    x = np.column_stack(
+        [_ring(rng, hd, np.array([90.0]), kappa=3.0, peak=3.0)[:, 0], rng.poisson(1.0, 8000)]
+    )
+    b = d.bin_hd(hd, 36)
+    curves = d.tuning_curves(x, b, 36)
+    c = d.roi_contribution(x, b, curves)
+    assert c[0] > 0.2 and abs(c[1]) < 0.02
+    flat = np.vstack([curves[0], np.full(36, 1.0)])
+    assert d.roi_contribution(x, b, flat)[1] == pytest.approx(0.0, abs=1e-12)
+    np.testing.assert_array_equal(d.roi_contribution(x, np.full(8000, -1), curves), [0.0, 0.0])
+
+
+def test_top_share():
+    assert d.top_share(np.ones(20), 0.1) == pytest.approx(0.1)
+    assert d.top_share([10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -5.0], 0.1) == pytest.approx(
+        1.0
+    )
+    assert np.isnan(d.top_share([-1.0, 0.0])) and np.isnan(d.top_share([]))
+
+
+def test_dropping_the_few_tuned_rois_removes_the_decoding():
+    rng = np.random.default_rng(17)
+    hd = _walk(rng, 6000)
+    tuned = _ring(rng, hd, np.array([0.0, 72.0, 144.0, 216.0, 288.0]), kappa=2.0, peak=4.0)
+    x = np.column_stack([tuned, rng.poisson(1.0, (6000, 35)).astype(float)])
+    r = d.cv_decode_dropping(x, hd, _folds(6000), [0.125, 0.5], repeats=10)
+    assert r["error_all"] < 20.0
+    assert r["error_top"][0.125] > 60.0  # the five tuned ROIs are the first to go
+    assert r["error_random"][0.125] < 35.0  # five ROIs at random leave most of them in
+    assert set(np.argsort(-r["contribution"])[:5]) == {0, 1, 2, 3, 4}
+    assert d.top_share(r["contribution"], 0.125) > 0.9
+
+
+def test_dropping_changes_little_when_all_rois_are_alike():
+    x, hd, _ = _population(18, n_rois=60)
+    r = d.cv_decode_dropping(x, hd, _folds(hd.size), [0.1], repeats=10)
+    assert r["error_top"][0.1] < 1.5 * r["error_all"] + 2.0
+    assert d.top_share(r["contribution"], 0.1) < 0.3
+
+
+# ---------------------------------------------------------------- light cycles
+def test_matched_n_train():
+    fold = np.array([0, 0, 0, 1, 1, 1, 2, 2, 2, -1])
+    light = np.array([1, 1, 0, 1, 0, 0, 1, 1, 0, 1], dtype=bool)
+    # light frames outside fold 0: 3, fold 1: 4, fold 2: 3; dark: 3, 2, 3
+    assert d.matched_n_train(fold, [light, ~light]) == 2
+    assert d.matched_n_train(np.full(4, -1), [np.ones(4, dtype=bool)]) == 0
+
+
+def test_since_switch():
+    t = np.arange(8) * 0.5
+    light = np.array([1, 1, 1, 0, 0, 1, 1, 1], dtype=bool)
+    since, cycle = d.since_switch(t, light)
+    np.testing.assert_array_equal(cycle, [0, 0, 0, 1, 1, 2, 2, 2])
+    np.testing.assert_allclose(since, [0, 0.5, 1.0, 0, 0.5, 0, 0.5, 1.0])
+
+
+def test_binned_median():
+    out = d.binned_median(
+        [1.0, 3.0, np.nan, 10.0, 20.0], [0.1, 0.2, 0.3, 1.5, 9.0], [0.0, 1.0, 2.0, 3.0]
+    )
+    assert out[0] == 2.0 and out[1] == 10.0 and np.isnan(out[2])
+
+
+def _cycles(rng, n_cycles: int, offset_sd: float, noise_sd: float):
+    """Signed errors of ``n_cycles`` cycles of 60 s at 10 Hz with one offset per cycle."""
+    cycle = np.repeat(np.arange(n_cycles), 600)
+    tc = np.tile(np.arange(600) / 10.0, n_cycles)
+    e = np.repeat(rng.normal(0, offset_sd, n_cycles), 600) + rng.normal(0, noise_sd, cycle.size)
+    return d.circ_diff(e, 0.0), cycle, tc
+
+
+def test_drift_coherence_finds_an_offset_per_cycle():
+    rng = np.random.default_rng(19)
+    e, cycle, tc = _cycles(rng, 15, offset_sd=40.0, noise_sd=60.0)
+    r = d.drift_coherence(e, cycle, tc)
+    assert r["n_cycles"] == 15 and r["delta"] > 0.15 and r["abs_offset"] > 10.0
+    e0, cycle, tc = _cycles(rng, 15, offset_sd=0.0, noise_sd=60.0)
+    r0 = d.drift_coherence(e0, cycle, tc)
+    assert abs(r0["delta"]) < 0.05 and r0["same"] > 0.9  # no offset: all cycles agree alike
+    same_everywhere = d.drift_coherence(d.circ_diff(e0 + 50.0, 0.0), cycle, tc)
+    assert abs(same_everywhere["delta"]) < 0.05  # one offset common to all cycles is not drift
+
+
+def test_drift_coherence_with_too_few_cycles_or_frames():
+    rng = np.random.default_rng(20)
+    e, cycle, tc = _cycles(rng, 2, 30.0, 30.0)
+    assert np.isnan(d.drift_coherence(e, cycle, tc)["delta"])
+    e, cycle, tc = _cycles(rng, 6, 30.0, 30.0)
+    e[cycle == 0] = np.nan  # a cycle without decoded frames is left out
+    assert d.drift_coherence(e, cycle, tc)["n_cycles"] == 5
+
+
+# ---------------------------------------------------------------- activity added to a prior
+def _labelled(seed: int, n: int = 6000):
+    rng = np.random.default_rng(seed)
+    label = (np.arange(n) // 50) % 4
+    hd = (
+        label * 90.0 + 45.0 + rng.normal(0, 25, n)
+    ) % 360.0  # the label fixes it to about 25 degrees
+    return rng, label, hd
+
+
+def test_gain_weights_the_likelihood_against_the_prior():
+    rng, label, hd = _labelled(21)
+    fold = _folds(hd.size)
+    x = _ring(rng, hd, rng.uniform(0, 360, 30), kappa=3.0, peak=3.0)
+    prior = d.cv_decode(x, hd, fold, method="prior", label=label)["decoded"]
+    np.testing.assert_array_equal(
+        d.cv_decode(x, hd, fold, label=label, gain=0.0)["decoded"], prior
+    )
+    flat = d.cv_decode(x, hd, fold)["decoded"]
+    np.testing.assert_array_equal(
+        d.cv_decode(x, hd, fold, gain=0.2)["decoded"], flat
+    )  # flat prior
+
+
+def test_nested_gain_adds_informative_activity_to_the_prior():
+    rng, label, hd = _labelled(22)
+    fold = _folds(hd.size)
+    x = _ring(rng, hd, rng.uniform(0, 360, 30), kappa=3.0, peak=3.0)
+    prior = d.median_error(d.cv_decode(x, hd, fold, method="prior", label=label)["decoded"], hd)
+    r = d.nested_gain_decode(x, hd, fold, label, [0.0, 0.1, 1.0])
+    assert r["gain"].shape == (4,) and (r["gain"] > 0).all()
+    assert d.median_error(r["decoded"], hd) < 0.7 * prior
+
+
+def test_nested_gain_falls_back_on_the_prior_when_the_activity_misleads():
+    rng, label, hd = _labelled(23)
+    fold = _folds(hd.size)
+    # 30 copies of each of two weakly tuned ROIs: the likelihood counts the same evidence 30 times
+    weak = _ring(rng, hd, np.array([10.0, 200.0]), kappa=0.3, peak=2.0)
+    x = np.repeat(weak, 30, axis=1)
+    prior = d.median_error(d.cv_decode(x, hd, fold, method="prior", label=label)["decoded"], hd)
+    full = d.median_error(d.cv_decode(x, hd, fold, label=label)["decoded"], hd)
+    r = d.nested_gain_decode(x, hd, fold, label, [0.0, 0.01, 0.1, 1.0])
+    assert full > 1.2 * prior  # at full weight the activity makes the decoding worse
+    assert (r["gain"] < 1.0).all() and d.median_error(r["decoded"], hd) < 1.1 * prior
+
+
+def test_choices_without_any_decodable_training_frame_take_the_first_candidate():
+    assert d._first_smallest([np.nan, np.nan]) == 0
+    assert d._first_smallest([3.0, 1.0, 1.0000000001, np.nan]) == 1
+    rng, label, hd = _labelled(24, n=1200)
+    x = _ring(rng, hd, rng.uniform(0, 360, 5))
+    fold = np.where(np.arange(1200) < 600, 0, -1)  # one fold only: nothing to choose from
+    r = d.nested_gain_decode(x, hd, fold, label, [0.0, 1.0])
+    assert r["gain"].tolist() == [0.0] and np.isnan(r["decoded"]).all()
+    assert d.choose_alpha(x, hd, fold, [0.5, 2.0]) == 0.5

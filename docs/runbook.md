@@ -723,6 +723,14 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   - `cells.py` and `shared.py` also fit each recording to the cell bodies of another
     mouse (the next recording in `experiments.csv` of a different animal) as a check
     of the test; those rows have `data` = `other`.
+  - `decoding/decode.py 8` (about 6 minutes) decodes head direction from all ROIs of each
+    recording and writes `decoding/sessions.csv`, `decoding/info.csv` and one
+    `decoding/frames-{exp_id}.npz` per recording. It keeps the table of each recording
+    under `decoding/parts/` and reads it from there in a later run, so after a change
+    to the script move `parts/` and the `frames-*.npz` files to the Trash first.
+    `decoding/summarise.py` (about 30 seconds) reads those files and writes
+    `per-session.csv`, `summary.csv`, `celltype.csv` and `timecourse.csv` beside them.
+    The page does not read any of them.
   - `encoding/peeks.py 8` (about a minute and a half) reads the times of the peeks from
     `behaviour/behaviour.json` and writes `encoding/peeks-rois.csv`, which
     `celltype/compare.py` reads when it is there.

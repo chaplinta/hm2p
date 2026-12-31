@@ -249,6 +249,7 @@ def cv_decode(
     n_train: int | None = None,
     seed: int = 0,
     keep_posterior: bool = False,
+    gain: float = 1.0,
 ) -> dict:
     """Head direction of every held-out frame, decoded by a decoder fitted on the other folds.
 
@@ -263,7 +264,11 @@ def cv_decode(
     alone, without activity). ``label`` is an integer per frame, below 0 where unknown; its
     prior is counted on the training frames of each fold. ``n_train`` draws that many training
     frames at random in each fold when there are more, to equate the amount of training data
-    between conditions.
+    between conditions. ``gain`` multiplies the log likelihood of the Bayesian decoder before
+    it meets the prior: the likelihood takes the ROIs as independent and their activity as
+    Poisson counts, which overstates how much the activity says, so that against a prior it
+    has to be weighted down (``nested_gain_decode`` chooses by how much). With a flat prior the
+    gain changes the width of the posterior and not its peak.
 
     Returns ``decoded`` (degrees, NaN where a frame was not decoded) and ``confidence`` (the
     concentration of the posterior, or the length of the predicted pair for "linear"); with
@@ -309,7 +314,7 @@ def cv_decode(
             post = posterior(np.zeros((te.size, n_bins)), log_prior)
         else:
             curves = tuning_curves(x[tr], hd_bin[tr], n_bins, smooth_bins)
-            post = posterior(log_likelihood(x[te], curves), log_prior)
+            post = posterior(gain * log_likelihood(x[te], curves), log_prior)
         r = read_posterior(post)
         decoded[te], confidence[te] = r["peak"], r["concentration"]
         if post_all is not None:
@@ -348,6 +353,17 @@ def shift_errors(x, hd_deg, fold, shifts, **kwargs) -> np.ndarray:
     return out
 
 
+def _first_smallest(errors) -> int:
+    """Index of the smallest error, the first among equals; 0 when none is finite.
+
+    None is finite when the training folds hold no frame that can be decoded, as can happen
+    with head direction shifted in time in a recording with many frames left out; the first
+    candidate is then taken.
+    """
+    e = np.round(np.asarray(errors, dtype=float), 6)
+    return int(np.nanargmin(e)) if np.isfinite(e).any() else 0
+
+
 def choose_alpha(x, hd_deg, fold, alphas, train=None) -> float:
     """The ridge penalty of ``alphas`` with the smallest median error over the folds given.
 
@@ -364,4 +380,266 @@ def choose_alpha(x, hd_deg, fold, alphas, train=None) -> float:
         )
         for a in alphas
     ]
-    return float(np.asarray(alphas, dtype=float)[int(np.nanargmin(errors))])
+    return float(np.asarray(alphas, dtype=float)[_first_smallest(errors)])
+
+
+def nested_linear_decode(
+    x, hd_deg, fold, alphas, train=None, test=None, n_train=None, seed=0
+) -> dict:
+    """``cv_decode`` with the linear decoder, the ridge penalty chosen inside the training folds.
+
+    For each held-out fold the penalty is chosen by ``choose_alpha`` over the other folds, from
+    training frames only, and the decoder with that penalty is applied to the held-out fold.
+    Returns ``decoded``, ``confidence`` and ``alpha`` (the penalty of each fold, in the order
+    of the fold numbers).
+    """
+    hd = np.asarray(hd_deg, dtype=float)
+    fold = np.asarray(fold)
+    tr_all = np.ones(hd.size, dtype=bool) if train is None else np.asarray(train, dtype=bool)
+    te_all = np.ones(hd.size, dtype=bool) if test is None else np.asarray(test, dtype=bool)
+    decoded, confidence, chosen = np.full(hd.size, np.nan), np.full(hd.size, np.nan), []
+    for k in np.unique(fold[fold >= 0]):
+        alpha = choose_alpha(x, hd, fold, alphas, train=tr_all & (fold != k))
+        r = cv_decode(
+            x,
+            hd,
+            fold,
+            method="linear",
+            alpha=alpha,
+            train=tr_all,
+            test=te_all & (fold == k),
+            n_train=n_train,
+            seed=seed,
+        )
+        done = np.isfinite(r["decoded"])
+        decoded[done], confidence[done] = r["decoded"][done], r["confidence"][done]
+        chosen.append(alpha)
+    return {"decoded": decoded, "confidence": confidence, "alpha": np.array(chosen)}
+
+
+def roi_contribution(x, hd_bin, curves) -> np.ndarray:
+    """What each ROI adds to the log posterior of the actual head direction, per frame.
+
+    For ROI i with tuning curve f and activity x in a frame with head direction in bin b, the
+    Poisson log likelihood is ``x log f(b) - f(b)``. The contribution is its value at the
+    actual bin minus its mean over all bins, averaged over the frames: positive when the ROI
+    favours the actual direction, zero for a flat tuning curve. In nats per frame. Frames
+    with ``hd_bin`` below 0 are left out.
+    """
+    x, curves = np.asarray(x, dtype=float), np.asarray(curves, dtype=float)
+    b = np.asarray(hd_bin)
+    ok = b >= 0
+    logf = np.log(curves)
+    at = logf[:, b[ok]].T  # (frames, rois)
+    f_at = curves[:, b[ok]].T
+    gain = x[ok] * (at - logf.mean(axis=1)[None, :]) - (f_at - curves.mean(axis=1)[None, :])
+    return gain.mean(axis=0) if ok.any() else np.zeros(curves.shape[0])
+
+
+def top_share(values, share: float = 0.1) -> float:
+    """Share of the summed positive values that the largest ``share`` of the values hold."""
+    v = np.sort(np.maximum(np.asarray(values, dtype=float), 0.0))[::-1]
+    total = v.sum()
+    if v.size == 0 or total <= 0:
+        return float("nan")
+    return float(v[: max(1, int(round(share * v.size)))].sum() / total)
+
+
+def cv_decode_dropping(
+    x,
+    hd_deg,
+    fold,
+    fractions,
+    n_bins: int = 36,
+    smooth_bins: float = 1.0,
+    repeats: int = 20,
+    seed: int = 0,
+) -> dict:
+    """Bayesian decoding with the ROIs that contribute most taken out.
+
+    In each fold the tuning curves and the contribution of every ROI (``roi_contribution``)
+    are taken from the training frames. For each fraction the ROIs with the largest
+    contributions are removed, that fraction of all ROIs, and the held-out frames are decoded
+    from the rest; for comparison the same number of ROIs chosen at random is removed,
+    ``repeats`` times. Because the ranking uses training frames only, the held-out error is
+    not biased by it.
+
+    Returns ``error_top`` and ``error_random`` (median absolute error for each fraction; the
+    second is the mean over the repeats), ``error_all`` (no ROI removed) and ``contribution``
+    (rois, mean over the folds).
+    """
+    x = np.asarray(x, dtype=float)
+    hd = np.asarray(hd_deg, dtype=float)
+    fold = np.asarray(fold)
+    usable = np.isfinite(hd) & np.isfinite(x).all(axis=1) & (fold >= 0)
+    hd_bin = bin_hd(hd, n_bins)
+    n_rois = x.shape[1]
+    rng = np.random.default_rng(seed)
+    fractions = [float(f) for f in fractions]
+    top = {f: np.full(hd.size, np.nan) for f in fractions}
+    rand = {f: np.full((repeats, hd.size), np.nan) for f in fractions}
+    full = np.full(hd.size, np.nan)
+    contributions = []
+    centres = bin_centres(n_bins)
+    for k in np.unique(fold[fold >= 0]):
+        tr, te = np.flatnonzero(usable & (fold != k)), np.flatnonzero(usable & (fold == k))
+        if tr.size == 0 or te.size == 0:
+            continue
+        curves = tuning_curves(x[tr], hd_bin[tr], n_bins, smooth_bins)
+        contribution = roi_contribution(x[tr], hd_bin[tr], curves)
+        contributions.append(contribution)
+        order = np.argsort(-contribution)
+        logf, total = np.log(curves), curves
+
+        def decode(keep, te=te, logf=logf, total=total):
+            ll = x[te][:, keep] @ logf[keep] - total[keep].sum(axis=0)[None, :]
+            return centres[ll.argmax(axis=1)]
+
+        full[te] = decode(np.arange(n_rois))
+        for f in fractions:
+            m = min(n_rois - 1, int(round(f * n_rois)))
+            top[f][te] = decode(np.sort(order[m:]))
+            for r in range(repeats):
+                rand[f][r, te] = decode(np.sort(rng.permutation(n_rois)[m:]))
+    return {
+        "error_all": median_error(full, hd),
+        "error_top": {f: median_error(top[f], hd) for f in fractions},
+        "error_random": {
+            f: float(np.mean([median_error(rand[f][r], hd) for r in range(repeats)]))
+            if repeats
+            else float("nan")
+            for f in fractions
+        },
+        "contribution": np.mean(contributions, axis=0)
+        if contributions
+        else np.full(n_rois, np.nan),
+    }
+
+
+def matched_n_train(fold, masks) -> int:
+    """The largest number of training frames that every mask has in every fold.
+
+    For each fold the training frames of a mask are its frames in the other folds; the result
+    is the smallest such count over the folds and the masks, to be passed as ``n_train`` so
+    that decoders fitted on different sets of frames have the same amount of training data.
+    """
+    fold = np.asarray(fold)
+    counts = [
+        int((np.asarray(m, dtype=bool) & (fold >= 0) & (fold != k)).sum())
+        for k in np.unique(fold[fold >= 0])
+        for m in masks
+    ]
+    return min(counts) if counts else 0
+
+
+def since_switch(t, light) -> tuple[np.ndarray, np.ndarray]:
+    """Time since the last switch of the lights, and the number of the light cycle, per frame.
+
+    A light cycle is one stretch of lights on or off. In the first cycle the time is counted
+    from the first frame, which is not a switch; its cycle number is 0.
+    """
+    t = np.asarray(t, dtype=float)
+    cycle = np.cumsum(np.r_[0, np.abs(np.diff(np.asarray(light).astype(np.int8)))]).astype(
+        np.int64
+    )
+    start = np.r_[0, np.flatnonzero(np.diff(cycle) != 0) + 1]
+    return t - t[start][cycle], cycle
+
+
+def binned_median(values, x, edges) -> np.ndarray:
+    """Median of the finite ``values`` whose ``x`` falls in each bin of ``edges``; NaN if none."""
+    values, x = np.asarray(values, dtype=float), np.asarray(x, dtype=float)
+    out = np.full(len(edges) - 1, np.nan)
+    which = np.digitize(x, edges) - 1
+    for i in range(len(edges) - 1):
+        v = values[(which == i) & np.isfinite(values)]
+        if v.size:
+            out[i] = np.median(v)
+    return out
+
+
+def drift_coherence(
+    signed_error,
+    cycle,
+    time_in_cycle,
+    window=(20.0, 60.0),
+    chunk_s: float = 2.0,
+    min_frames: int = 10,
+) -> dict:
+    """Whether the decoding error has an offset that is specific to a light cycle.
+
+    Within ``window`` (seconds since the switch) the frames of every cycle are split into
+    alternating chunks of ``chunk_s``; the circular mean of the signed error is taken over the
+    even chunks (A) and over the odd chunks (B). If the represented direction has rotated as a
+    whole during a cycle, A and B of that cycle agree with each other more than A of one cycle
+    agrees with B of another: ``delta`` is the mean of cos(A - B) within cycles minus that
+    between different cycles. It is near zero when the error has no offset or the same offset
+    in every cycle. Also returns ``same``, ``other``, ``n_cycles`` and ``abs_offset`` (median
+    over cycles of the absolute circular mean of the error in the window, in degrees).
+    Cycles with fewer than ``min_frames`` finite frames in either half are left out.
+    """
+    e = np.asarray(signed_error, dtype=float)
+    cycle, tc = np.asarray(cycle), np.asarray(time_in_cycle, dtype=float)
+    ok = np.isfinite(e) & (tc >= window[0]) & (tc < window[1])
+    half = np.floor((tc - window[0]) / chunk_s).astype(np.int64) % 2
+    a, b, whole = [], [], []
+    for c in np.unique(cycle[ok]):
+        m = ok & (cycle == c)
+        if (m & (half == 0)).sum() < min_frames or (m & (half == 1)).sum() < min_frames:
+            continue
+        a.append(circ_mean_deg(e[m & (half == 0)]))
+        b.append(circ_mean_deg(e[m & (half == 1)]))
+        whole.append(circ_mean_deg(e[m]))
+    a, b = np.deg2rad(np.array(a)), np.deg2rad(np.array(b))
+    n = a.size
+    if n < 3:
+        return {
+            "delta": float("nan"),
+            "same": float("nan"),
+            "other": float("nan"),
+            "n_cycles": int(n),
+            "abs_offset": float("nan"),
+        }
+    agree = np.cos(a[:, None] - b[None, :])
+    same = float(np.trace(agree) / n)
+    other = float((agree.sum() - np.trace(agree)) / (n * (n - 1)))
+    return {
+        "delta": same - other,
+        "same": same,
+        "other": other,
+        "n_cycles": int(n),
+        "abs_offset": float(np.median(np.abs(whole))),
+    }
+
+
+def nested_gain_decode(
+    x, hd_deg, fold, label, gains, n_bins: int = 36, smooth_bins: float = 1.0
+) -> dict:
+    """Bayesian decoding with a prior from ``label``, the weight of the likelihood chosen in training.
+
+    For each held-out fold the gain of the log likelihood is chosen from ``gains`` by the
+    median error over the other folds (the smallest gain among equals), and the decoder with
+    that gain is applied to the held-out fold. A gain of 0 is the prior alone, so the result
+    cannot be worse than the prior alone except by what the choice costs on held-out data;
+    how far it is better says what the activity adds to the label.
+
+    Returns ``decoded``, ``confidence`` and ``gain`` (the gain of each fold).
+    """
+    hd = np.asarray(hd_deg, dtype=float)
+    fold = np.asarray(fold)
+    decoded, confidence, chosen = np.full(hd.size, np.nan), np.full(hd.size, np.nan), []
+    kw = dict(label=label, n_bins=n_bins, smooth_bins=smooth_bins)
+    for k in np.unique(fold[fold >= 0]):
+        inner = fold != k
+        errors = [
+            median_error(
+                cv_decode(x, hd, fold, train=inner, test=inner, gain=float(g), **kw)["decoded"], hd
+            )
+            for g in gains
+        ]
+        best = float(np.asarray(gains, dtype=float)[_first_smallest(errors)])
+        r = cv_decode(x, hd, fold, test=fold == k, gain=best, **kw)
+        done = np.isfinite(r["decoded"])
+        decoded[done], confidence[done] = r["decoded"][done], r["confidence"][done]
+        chosen.append(best)
+    return {"decoded": decoded, "confidence": confidence, "gain": np.array(chosen)}
