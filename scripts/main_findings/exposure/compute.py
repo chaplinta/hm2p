@@ -520,7 +520,10 @@ def main() -> None:
     summary = {
         "window_min": WINDOW_S / 60.0,
         "return_s": RETURN_S,
+        "n_squares": N_SQ,
         "squares_for_half_and_90": [HALF, MOST],
+        "min_events": MIN_EVENTS,
+        "entropy_draws": N_DRAWS,
         "passes_per_entropy": n_passes,
         "n_recordings": len(rec),
         "n_mice": {k: int(v) for k, v in first["celltype"].value_counts().items()},
