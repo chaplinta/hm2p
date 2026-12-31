@@ -710,6 +710,8 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/encoding/page_data.py
   ```
 
+  - Time on the Mac on 2026-12-31, read from the seconds each job reports: `pilot.py 7 all`
+    about 26 min, `cells.py 8` about 6 min, `shared.py 8` about 3 min.
   - `pilot.py` without `all` runs four recordings and names its tables `pilot-…`;
     the page needs the tables named `all-…`.
   - `cells.py` and `shared.py` take the ridge strength of each recording and signal
@@ -718,6 +720,9 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
     and print no warning.
   - `shared.py` reads `stat.npy` and `F.npy` of the Suite2p run (table above) and
     stops for a recording whose `F.npy` is not the `F_raw` of its `sync.h5`.
+  - `cells.py` and `shared.py` also fit each recording to the cell bodies of another
+    mouse (the next recording in `experiments.csv` of a different animal) as a check
+    of the test; those rows have `data` = `other`.
   - `page_data.py` writes `data/encoding.json`; it needs `all-summary.csv`,
     `cells-summary.csv`, `shared-summary.csv` and the per-cell tables beside them.
 - **The comparison of the cell types** (`celltype/compare.py`) reads the per-cell
