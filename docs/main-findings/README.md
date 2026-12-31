@@ -43,6 +43,20 @@ number of mice that show an effect is given beside each result.
 Comparisons between Penk+ and Penk⁻CamKII+ neurons, between cell bodies and control regions,
 and of behaviour compare mice, with one value per mouse.
 
+`celltype/compare.py` compares the two cell types on the main measures of every analysis, those
+on the page and the first looks below, from the per-cell tables the other scripts have written.
+Each measure is tested per mouse (one value per mouse under one fibre type, permutation within
+fibre type; the primary test, because cell type is fixed per mouse) and over cells (difference
+of the means, with the mice and then the cells of each cell type resampled;
+`cell_level.group_difference_test`). The page lists every comparison in its section on the cell
+types, with p values that are not corrected, and states how many remain after the
+Benjamini-Hochberg correction over all of them. A new analysis should add its main measure
+there.
+
+Benjamini & Hochberg 1995. "Controlling the false discovery rate: a practical and powerful
+approach to multiple testing." J R Stat Soc B 57(1):289-300.
+doi:10.1111/j.2517-6161.1995.tb02031.x
+
 Saravanan et al. 2020. "Application of the hierarchical bootstrap to multi-level data in
 neuroscience." Neurons, Behavior, Data analysis, and Theory 3(5). PMID 33644783, PMCID
 PMC7906290; preprint doi:10.1101/819334.
@@ -105,6 +119,10 @@ for the control regions alone.
   `summarise.py` also compares the two cell types, per mouse and over cells
   (`cell_level.group_difference_test`).
 
+- `tuning/preferred_direction.py` (31 December 2026): whether the preferred head directions of
+  the tuned ROIs are spread evenly or drawn to the two axes of the maze, against what the
+  sampling of head direction alone produces (activity shifted in time).
+
 Keshavarzi et al. 2022. "Multisensory coding of angular head velocity in the retrosplenial
 cortex." Neuron 110(3):532-543.e9. doi:10.1016/j.neuron.2021.10.031
 
@@ -132,7 +150,11 @@ read from or written to S3. Run with `PYTHONPATH=src`, in this order:
    `passes/compute.py`, `robust/compute.py`
 3. `states/summarise.py`, `tuning/groups.py`, `tuning/ld_summary.py`, `walls/summarise.py`,
    `passes/summary.py`, `robust/summarise.py`
-4. `extra.py`, then `build.py --from-results`
+4. `extra.py`
+5. the first looks whose per-cell tables the cell-type comparison reads: `neighbours/compute.py`,
+   `neighbours/summarise.py`, `neighbours/brain_movement.py`, `frames/compute.py`,
+   `frames/cross_half.py`, `egocentric/compute.py`, `turning/compute.py`, `turning/summarise.py`
+6. `celltype/compare.py`, then `build.py --from-results`
 
 `states/light_switch.py` also writes one row per region to `states/light-move-cells.csv`, and
 `passes/compute.py` one row per cell, event and time window to `passes/cell-windows.csv`. The
