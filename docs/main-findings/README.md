@@ -355,6 +355,169 @@ for the control regions alone.
   0.2 s smoothing), not measured per cell, and the error of CASCADE in the timing of
   spikes comes on top.
 
+  **Where the docstring of stage 3 and the code disagree.** The module docstring of
+  `src/hm2p/kinematics/compute.py` describes the fused direction as the likelihood-weighted
+  circular mean of the four estimates. `run()` as it ran (all 25 files carry the attribute
+  `plausibility` = `on` with the default limits) does the following, which the docstring
+  does not say. The docstring was not changed on this branch.
+
+  1. Fusion. `compute_hd_multi` replaces the weighted mean by
+     `plausibility.robust_circular_fusion`: the estimate furthest from the weighted mean is
+     dropped while it is more than 30° from it, down to two estimates; a direction is
+     reported when at least two estimates lie within 30° of the mean of those kept, or when
+     the frame has only one estimate.
+  2. Removal. A jump of more than 100° within 3 frames that returns to within 60° of the
+     earlier value inside 3 s is removed (`excursion_mask`), and so are frames with an
+     angular head velocity above 1,500°/s, with 2 frames either side (`gate_until_clear`).
+     The direction is NaN there and `hd_reason` gives the rule.
+  3. Smoothing. The fused direction is unwrapped, passed through a 3-frame median and then
+     a Savitzky–Golay filter of 5 frames, order 2. The module docstring does not mention
+     it; the docstring and the default of `_unwrap_and_smooth` give a 5-frame median, but
+     `compute_hd_multi` calls it with 3.
+  4. Angular head velocity. The docstring says gradient of the "median-filtered fused HD";
+     `compute_ahv` applies the 3-frame median and the Savitzky–Golay filter once more
+     before the gradient.
+  5. Perspective. The keypoints are projected to the floor from an assumed height of each
+     body part (`correct_dataset_perspective`) after filtering and before the four
+     estimates are taken. The docstring does not mention it.
+  6. Loading. The docstring names `movement.io.load_dataset()`; the code calls the loader
+     of the tracker's format in `movement.io.load_poses`.
+
+  **For the page.** `hd_precision/page_data.py` gathers the tables into
+  `results/main-findings/data/hd_precision.json` (it computes nothing new; its docstring
+  lists the content). The section is not built on this branch: `build.py`, `page/` and
+  the page are unchanged. What follows is the text of the section, the charts and tables,
+  and where each number is in the file.
+
+  *Heading.* Head direction is measured to within a few degrees, equally well with the
+  lights on and off; the time course of the calcium signal costs more tuning than the
+  tracking error
+
+  *Text.*
+
+  > Head direction on this page is the direction stage 3 stores: the mean of up to four
+  > estimates from the keypoints of the head and neck that agree with each other to within
+  > 30°, smoothed over 5 video frames (0.17 s). On 157 labelled frames of 4 recordings that
+  > the network was not trained on, the ear vector lies 4.3° from the one the labeller
+  > marked (median size of the error; circular SD 8.1°) and the line from the head midpoint
+  > to the nose 5.4° (circular SD 16.0°).
+  >
+  > In all 25 recordings (15 mice) the two estimates that are fixed to the head, ears and
+  > nose line, can be compared in every frame. They differ by 7.5° (median size; circular
+  > SD 12.5°, 8.0 to 20.0° over recordings), about what two independent errors of the size
+  > found against the labels give. They differ by more than 90° in 0.03 % of frames, in
+  > episodes of about two frames, and in 71 % of those frames stage 3 reports no direction.
+  > While the mouse is still the stored direction scatters by 0.9° from frame to frame.
+  >
+  > The difference between the two estimates depends on where the head points in the maze:
+  > its first harmonic over head direction has an amplitude of 4.8° and its second of 3.2°,
+  > the second with the same phase in every recording; the fourth, which could draw
+  > preferred directions to the axes of the maze, has 1.2°. At least one of the two
+  > estimates is therefore off by a few degrees in a way that depends on head direction.
+  > How much of this is in the stored direction is not known.
+  >
+  > None of this differs between lights on and off (mean difference light minus dark over
+  > 25 recordings, hierarchical bootstrap over mice and then recordings): scatter while
+  > still −0.04° (95 % interval −0.23 to 0.10), SD of the difference between the two
+  > estimates −0.11° (−0.52 to 0.34), share of frames with a head keypoint below the
+  > likelihood cut-off −0.6 percentage points (−2.3 to 0.4). Against the labels the error
+  > is not larger in darkness (ear vector 5.3° with the lights on, 4.0° off). The first
+  > second after a switch of the lights has no more keypoints below the cut-off than the
+  > rest of the period. Of 75 comparisons of light and dark one has p < 0.05, which is no
+  > more than chance gives: with the body moving faster than 10 cm/s the stored direction
+  > is opposite to the direction of travel in 0.39 % of frames with the lights on and
+  > 0.90 % in darkness (p = 0.043; higher in darkness in 9 mice, with the lights on in 2).
+  > That is either the network exchanging head and tail or the mouse moving backwards.
+  >
+  > An error of head direction that is independent of the activity multiplies the mean
+  > vector length of every tuning curve by the mean vector length of the error. For the
+  > tracking error this factor is 0.977 to 0.990, a loss of 1 to 2 %. More is lost to the
+  > activity signal. A calcium signal reports firing late and spread out in time, and in
+  > that time the head turns: by 5.3° (median; 90th percentile 26°) over the 0.2 s
+  > smoothing of the CASCADE spike rate and by 9.4° (48°) over a 0.4 s decay of dF/F0.
+  > The factors are 0.962 and 0.893. In all 15 mice this is more than the tracking error
+  > costs.
+  >
+  > For the results on this page. Tracking error and the lag of the signal lower the tuning
+  > of a cell and cannot produce it: the time-shifted activity that sets chance is measured
+  > against the same directions. The shares of cells tuned to head direction are therefore
+  > not raised by the tracking, and the strength of tuning, as mean vector length, is
+  > underestimated by a few per cent for the spike rate and by about a tenth for dF/F0. The
+  > time course of calcium events, which the main tests use, was not modelled. The comparison of tuning with the lights on
+  > and off is not affected, because both factors are the same in the two conditions
+  > (tracking 0.0004, −0.0012 to 0.0018; dF/F0 −0.003, −0.007 to 0.0003). A decoder scored
+  > against the stored direction cannot reach a median error below about 4 to 7° because of
+  > the tracking, and about 5° (spike rate) to 9° (dF/F0) while the mouse moves, unless it
+  > allows for the lag.
+
+  *Where the numbers are in `hd_precision.json`.* `measures.<name>` has `median`, `min`
+  and `max` over recordings; `light_dark` is a list with one entry per `measure` and
+  `state`. Shares of frames are fractions in the file and per cent in the text.
+
+  | In the text | In the file |
+  | --- | --- |
+  | 25 recordings, 15 mice; 157 frames, 4 recordings | `n.recordings`, `n.mice`; `labels.n_frames`, `labels.n_recordings` |
+  | ear vector 4.3°, SD 8.1°; nose line 5.4°, SD 16.0° | `labels.ears.median_deg`, `.circ_sd_deg`; `labels.nose_head.median_deg`, `.circ_sd_deg` |
+  | differ by 7.5°; SD 12.5°, 8.0 to 20.0° | `measures.agree_mad_deg.median`; `measures.agree_sd` |
+  | more than 90° in 0.03 %; 71 % not reported | `measures.gross90.median`; `derived.gross90_fused_not_reported` |
+  | episodes of two frames | `measures.episode_median_s.median` (0.067 s at 30 Hz) |
+  | scatter 0.9° | `measures.still_sd_fused.median` |
+  | harmonics 4.8°, 3.2°, 1.2° | `measures.offset_heading_h1_deg`, `_h2_deg`, `_h4_deg` (`median`); phase of the second: `measures.offset_heading_h2_peak_deg` (`min`, `max`) |
+  | light minus dark: −0.04°, −0.11°, −0.6 points, with intervals | `light_dark` entries `still_sd_fused`/`still`, `agree_sd`/`all`, `low_any`/`all`: `diff_mean`, `lo`, `hi` |
+  | labels 5.3° and 4.0° | `labels.ears.light_median_deg`, `.dark_median_deg` |
+  | first second after a switch | `after_switch` entries with `measure` = `low_any` |
+  | 75 comparisons, one below 0.05 | `derived.n_light_dark_tests`, `derived.n_light_dark_below_005` |
+  | opposite to travel 0.39 % and 0.90 %, p = 0.043, 9 and 2 mice | `light_dark` entry `travel_opposite`/`fast_travel`: `light_median`, `dark_median`, `p`, `mice_higher_dark`, `mice_higher_light` |
+  | tracking factor 0.977 to 0.990; loss 1 to 2 % | `measures.mvl_factor_tracking.median`, `labels.ears.mvl_factor`; `derived.loss_tracking` |
+  | turn 5.3° (26°) and 9.4° (48°) | `measures.turn_spikes_median_deg`, `turn_spikes_p90_deg`, `turn_dff_median_deg`, `turn_dff_p90_deg` (`median`) |
+  | factors 0.962 and 0.893; all 15 mice | `measures.mvl_factor_spikes.median`, `measures.mvl_factor_dff.median`; `derived.mice_time_costs_more` |
+  | factors in light and dark: 0.0004 and −0.003 with intervals | `light_dark` entries `mvl_factor_tracking`/`moving`, `mvl_factor_dff`/`moving` |
+  | decoding 4 to 7°; 5° and 9° | `labels.ears.median_deg`, `measures.decode_floor_deg.median`; `measures.turn_spikes_median_deg.median`, `measures.turn_dff_median_deg.median` |
+
+  *Charts and tables.*
+
+  1. Error against the human labels. Histogram; x: error of the direction in degrees (−60
+     to 60, bins of 5°), y: number of labelled frames; one outline for the ear vector and
+     one for the nose line (`labels.frames`).
+  2. The two head-fixed estimates per recording. Dots; x: recording in order of date,
+     grouped by mouse, y: degrees; two series: circular SD of the difference between the
+     estimates, and scatter of the stored direction while still (`recordings`: `agree_sd`,
+     `still_sd_fused`).
+  3. Difference between the estimates by head direction. Lines; x: head direction in the
+     maze frame (0 to 360°, 36 bins), y: ears minus nose line, relative to the mean of the
+     recording, in degrees; one thin line per recording and the median as a thick line
+     (`by_heading`).
+  4. The same difference in the maze. The 23 squares of the maze drawn in place; colour:
+     median over recordings of the difference in degrees (`by_square`, `cell` gives the
+     column and row of a square). `offset_map` has it by square and head direction for a
+     version with one panel per quadrant of head direction.
+  5. Lights on against off. Four panels, one dot per recording; x: value in darkness, y:
+     value with the lights on, with the line of equality. Panels: scatter while still
+     (degrees); SD of the difference between the estimates (degrees); frames with a head
+     keypoint below the cut-off (%); frames opposite to the direction of travel (%)
+     (`light_dark`: `light`, `dark`, in the order of `recordings`).
+  6. Factor on mean vector length. Dots, one per recording; x: three terms (tracking,
+     turn of the head over the spike rate, turn of the head over dF/F0), y: factor from 0.8
+     to 1 (`recordings`: `mvl_factor_tracking`, `mvl_factor_spikes`, `mvl_factor_dff`).
+  7. Table of the error terms. Rows: error against the labels (ear vector, nose line);
+     scatter while still; difference between the two estimates (median size, SD); its part
+     that depends on head direction, on the square, and on both; difference above 45°, 90°
+     and 135°; opposite to the direction of travel; each head keypoint below the cut-off;
+     no direction. Columns: median, range over recordings, number of recordings and mice
+     (`measures`, `labels`, `n`).
+  8. Table of lights on against off. Rows: the measures of chart 5 and the three factors;
+     columns: median with the lights on and off, mean difference with 95 % interval, p,
+     mice higher in light and in darkness. All 75 comparisons in a table that opens on
+     request (`light_dark`).
+
+  *Opening summary.* None of these measures is a finding about the cells, and the two cell
+  types were not compared, so nothing belongs in the table of their differences or among
+  the key findings. Two sentences would support findings that are there: with "Tuning
+  remains in complete darkness", that head direction is tracked equally well with the
+  lights on and off; and in the limits and methods at the end, that the error of the
+  stored direction has a median size of about 4 to 7° and that the time course of the
+  signal lowers mean vector length by about 4 % (spike rate) to 11 % (dF/F0).
+
 Keshavarzi et al. 2022. "Multisensory coding of angular head velocity in the retrosplenial
 cortex." Neuron 110(3):532-543.e9. doi:10.1016/j.neuron.2021.10.031
 
