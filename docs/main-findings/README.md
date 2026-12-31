@@ -107,6 +107,35 @@ python scripts/main_findings/build.py
 
 Numbers in the text, the abstract included, are computed from the data.
 
+## What the scripts need
+
+Section 7 of [runbook.md](../runbook.md) lists every input folder and how the stage
+outputs get there. In short:
+
+- **Interpreter.** On the Mac, from the repository root, each script as a file:
+  `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script>.py`.
+  The scripts import their neighbours by plain name, so they are not run with `-m`.
+- **Inputs besides `results/rerun-2026-12-26/`.** `build_sync.py` reads
+  `data/s3/hm2p-derivatives/movement/` (`timestamps.h5`);
+  `neighbours/brain_movement.py` reads the Suite2p files in
+  `results/stage1/full-2026-12-18/`; `prep_static.py` reads `results/anatomy/`,
+  `results/patching_review/` and the atlas in `~/.brainglobe`. The scripts that read
+  the behaviour take it from `results/rerun-2026-12-26/kin-flat/<exp_id>.kinematics.h5`,
+  which are links to the files under `kinematics/`.
+- **Output folders.** Most scripts do not create their output folder. Create
+  `results/main-findings/` with `behaviour`, `data`, `states`, `tuning`, `walls` and
+  `passes` before the first run.
+- **Two steps the order below leaves out.** `robust/raw_light_step.py` has to run
+  before `robust/summarise.py`. `passes/compute.py` has to run four times before
+  `robust/summarise.py`: once as it is, and with `HM2P_SIGNAL=dff`,
+  `HM2P_SIGNAL=deconv` and `HM2P_SIGNAL=events`.
+- **Results of an earlier run are reused.** `build_sync.py` skips a recording whose
+  `sync.h5` exists, and `egocentric/compute.py` skips finished parts. After a stage
+  has been run again, remove `results/main-findings/sync/` and the `parts/` folders
+  before computing.
+- **Recordings.** `exclude == 1` in `metadata/experiments.csv` leaves a recording out
+  (3 of 26). `primary_exp` is not used.
+
 ## Computing the results again
 
 The scripts in `scripts/main_findings/` read local copies of the stage outputs from
@@ -127,4 +156,5 @@ read from or written to S3. Run with `PYTHONPATH=src`, in this order:
 tests over cells read these two tables and the per-cell tables of the other scripts.
 
 These are analysis scripts around functions of `hm2p`, which have their own tests. Of the
-scripts themselves only the helpers in `page_io.py` and `cell_level.py` have unit tests.
+scripts themselves only the helper modules have unit tests (`tests/scripts/test_main_findings_*.py`).
+Nothing compares the numbers of a rebuilt page with the page in git.

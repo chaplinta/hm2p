@@ -212,11 +212,15 @@ outside a limit is rejected and the reason is in the log.
 python scripts/launch_stage4_fissa_ec2.py --sessions <exp_id> --validate-only
 # trial beside the real outputs (stops if the prefix is in use)
 python scripts/launch_stage4_fissa_ec2.py --sessions <exp_id> <exp_id> --out-prefix calcium_trial/<name> --tag trial
-# every session without a FISSA ca.h5
+# every session without a FISSA ca.h5 (sessions that have one are skipped)
 python scripts/launch_stage4_fissa_ec2.py --all-fixed
+# every session again, whatever is stored: name all 26
+python scripts/launch_stage4_fissa_ec2.py --sessions <exp_id> <exp_id> ...
 # spikes, after the traces
 python scripts/launch_cascade_ec2.py
 ```
+
+The order of all stages and what follows stage 4 are in [runbook.md](runbook.md).
 
 Both instances terminate on shutdown, when done and after a time limit. The
 local state files are in `results/stage4/` (gitignored).
@@ -224,6 +228,11 @@ local state files are in `results/stage4/` (gitignored).
 ---
 
 ## 7. AWS Batch Setup (for Snakemake cloud jobs)
+
+**Not set up and not used.** No stage is run through AWS Batch, Snakemake or the
+images of section 7.5; each stage is started by its launcher script on a single EC2
+machine ([runbook.md](runbook.md)). Sections 7 and 7.5 are kept as the plan they
+were.
 
 AWS Batch is the recommended executor for the Snakemake `aws-batch` profile.
 
@@ -314,6 +323,12 @@ uv sync --extra dev
 
 From then on, `uv run` on Mac uses `~/.venv-hm2p` and never touches `.venv/` in
 the project. The devcontainer ignores this env var (it's not set there).
+
+State of December 2026: the launchers, the report builds and the unit tests on the
+Mac are run with the environment `results/venv-qc/` by its full path
+(`PYTHONPATH=src results/venv-qc/bin/python scripts/<script>.py`), and the labelling
+scripts with `uv run --script`. Neither uses `~/.venv-hm2p`. See section 4 of
+[runbook.md](runbook.md).
 
 ---
 

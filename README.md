@@ -7,7 +7,7 @@ Cloud-based analysis pipeline for freely-moving mouse experiments combining
 
 ## What This Is
 
-Mice explore a q-rose maze (or open field / linear track) while we record:
+Mice explore a q-rose maze while we record:
 
 - **2P calcium imaging** (~9.6 Hz, GCaMP) of **retrosplenial cortex (RSP)** and nearby cortex — a region with prominent head-direction cells
 - **Overhead video** (~100 fps) of the mouse, synchronised to imaging via DAQ
@@ -52,20 +52,27 @@ backends for both calcium extraction and pose tracking.
 ```text
 hm2p-v2/
 ├── README.md          ← you are here
-├── PLAN.md            ← full pipeline design (Stages 0–5)
-├── ARCHITECTURE.md    ← code layout, HDF5 schemas, interface contracts
-├── CLAUDE.md          ← coding standards, tool versions, rules for AI agents (auto-loaded by Claude Code)
-├── old-pipeline/      ← legacy pipeline code (read-only reference — never modify)
+├── CLAUDE.md          ← rules for AI agents and for the code (auto-loaded by Claude Code)
+├── ARCHITECTURE.md    ← stages, source layout, HDF5 files, S3 layout
+├── PLAN.md            ← original design of the pipeline (its status section is out of date)
 ├── docs/
-│   ├── data-guide.md  ← raw data formats, file structures, legacy processing
-│   ├── aws-setup.md   ← AWS account, IAM, S3 bucket setup
-│   ├── analysis-plan.md
-│   └── research-landscape.md
-├── src/hm2p/          ← pipeline source code (incl. patching/ for patch-clamp analysis)
-├── tests/             ← unit tests (≥ 90% coverage required)
-├── workflow/          ← Snakemake DAG + compute profiles
-├── config/            ← pipeline parameters
-└── docker/            ← reproducible compute environments
+│   ├── runbook.md     ← how every step is run, from raw data to the reports — start here
+│   ├── README.md      ← index of the documents: which are current, which are history
+│   ├── qc-reports.md  ← the QC pages: building them, what they check, record of the runs
+│   ├── qc/            ← the eight QC pages (HTML)
+│   ├── main-findings/ ← the main findings page (HTML) and its README
+│   └── …              ← methods, reference, plans, reviews (see docs/README.md)
+├── src/hm2p/          ← library code of every stage, the QC measures, anatomy, patching
+├── scripts/           ← one script per stage, EC2 launchers, report builders, analyses
+│   └── main_findings/ ← analysis scripts and build of the main findings page
+├── tests/             ← unit tests (≥ 90% coverage of src/hm2p required)
+├── metadata/          ← animals.csv, experiments.csv, sign-off sheet, injection sites
+├── sourcedata/        ← Suite2p settings and ROI classifier, DeepLabCut labels, lens calibration
+├── config/            ← pipeline parameters (pipeline.yaml)
+├── workflow/          ← Snakemake rules; used only by the CI dry-run
+├── docker/            ← kpms.Dockerfile is used; the others are not
+├── old-pipeline/      ← legacy pipeline code (read-only reference — never modify)
+├── results/, data/    ← local working folders and copies of S3 data (not in git)
 ```
 
 ---
@@ -102,13 +109,22 @@ Stage 1 — 2P Extraction          Stage 2a — DLC Training (GPU, 24h max)
               → derivatives/sync/sync.h5
                  │
                  ▼
-            Analysis (done — 17 modules)
-              pynapple · NEMOS · CEBRA†
-              † CEBRA requires separate env
+            Stage 6 — Analysis
+              Activity and tuning per ROI, with significance tests
+              → derivatives/analysis/analysis.h5
+                 │
+                 ▼
+            Reports
+              QC pages (docs/qc/) · main findings page (docs/main-findings/)
 ```
 
-All stages are **pluggable**: swap the calcium extractor or pose tracker by
-changing one field in `experiments.csv` — downstream code is unchanged.
+Stage 3b (keypoint-MoSeq syllables) runs beside Stage 3 and feeds Stage 5. The
+commands, the machines and the checks of every step are in
+[docs/runbook.md](docs/runbook.md).
+
+Suite2p and DeepLabCut are the extractor and the tracker in use. Each stage reads
+the files of the one before it, so another tool could replace one of them, but none
+is set up: `experiments.csv` has no `extractor` or `tracker` column.
 
 ---
 
@@ -116,15 +132,19 @@ changing one field in `experiments.csv` — downstream code is unchanged.
 
 | Decision | Choice | Why |
 | --- | --- | --- |
-| Calcium extraction API | **roiextractors** | Unified interface for Suite2p, CaImAn, etc. |
-| Spike inference | **CASCADE** (Rupprecht et al. 2021) | Calibrated spikes/s; pre-trained GCaMP models |
-| Neuropil subtraction | Fixed 0.7×Fneu (default) or **FISSA** | FISSA more accurate in dense tissue ([manual install](docs/manual-installs.md)) |
+| Calcium extraction | **Suite2p** 1.1 with the settings of the legacy pipeline | Comparable with the legacy ROIs ([ARCHITECTURE.md](ARCHITECTURE.md)) |
+| Spike inference | **CASCADE** (Rupprecht et al. 2021) | Expected spikes per frame; pre-trained GCaMP models |
+| Neuropil subtraction | **FISSA** for every session | Decision of 2026-12-18 ([docs/qc-reports.md](docs/qc-reports.md)); needs an environment of its own |
+| Pose tracking | **DeepLabCut** 3, fine-tuned from SuperAnimal TopViewMouse | [docs/dlc-retraining.md](docs/dlc-retraining.md) |
 | Kinematics API | **movement** (SWC/UCL) | Unified xarray output; all trackers supported |
-| Behavioural syllables | **keypoint-MoSeq** / **VAME** | Zero-label; separate envs required ([manual install](docs/manual-installs.md)) |
-| Data standard | **NeuroBlueprint** | BIDS-inspired; DataShuttle support |
-| Intermediate format | **HDF5** | Fast random access; pynapple-native |
-| Analysis interface | **pynapple** | Timestamp-aware slicing across neural + behav |
-| Pipeline orchestration | **Snakemake** | Local + AWS Batch with same DAG |
+| Behavioural syllables | **keypoint-MoSeq** | Zero-label; runs in a Docker image of its own |
+| Data standard | **NeuroBlueprint** folder names | BIDS-inspired |
+| Intermediate format | **HDF5** | Fast random access; laid out so that pynapple can load it |
+| Running the stages | one script per stage, on short-lived EC2 machines or locally | [docs/runbook.md](docs/runbook.md) |
+
+The pipeline code does not import roiextractors, pynapple or Snakemake for its runs:
+the first two were design choices for a common reading layer and for analysis by a
+user, and the Snakemake rules under `workflow/` are used only by a CI dry-run.
 
 ---
 
@@ -153,30 +173,37 @@ hm2p/
     └── sync/                             ← sync.h5 (neural + behav aligned)
 ```
 
-Data lives on **AWS S3** (`s3://hm2p-rawdata/`, `s3://hm2p-derivatives/`).
-Transfer and validation is handled by **DataShuttle**.
+Data lives on **AWS S3** (`s3://hm2p-rawdata/`, `s3://hm2p-derivatives/`). The raw
+data were uploaded with `scripts/upload_to_s3.py` and checked against the source
+([docs/data-provenance.md](docs/data-provenance.md)).
+
+The keys in the derivatives bucket are not exactly those above: there is no
+`derivatives/` level, `timestamps.h5` is under `movement/`, `kinematics.h5` and the
+syllables are under `kinematics/`, and `analysis/` holds the Stage 6 files. The table
+in section 1 of [docs/runbook.md](docs/runbook.md) gives the key of every output.
 
 ---
 
 ## Compute Requirements
 
-| Stage | CPU-only laptop | Local GPU machine | AWS (recommended) |
-| --- | --- | --- | --- |
-| 0 — Ingest | ✓ | ✓ | ✓ |
-| 1 — 2P extraction | slow | ✓ | ✓ (g4dn Spot ~$0.16/hr) |
-| 2 — Pose estimation | ✗ | ✓ | ✓ (g4dn Spot) |
-| 3 — Kinematics | ✓ | ✓ | ✓ (c5 Spot ~$0.27/hr) |
-| 4 — Calcium processing | ✓ | ✓ | ✓ |
-| 5 — Sync | ✓ | ✓ | ✓ |
+Where each stage is run today:
 
-Switch between local and cloud by changing one line in `config/compute.yaml`:
+| Stage | Machine | Time for 26 sessions (run of December 2026) |
+| --- | --- | --- |
+| 0 — DAQ parse | Mac or devcontainer | not recorded |
+| 1 — Suite2p | one EC2 c5.2xlarge (no GPU) | 1 h 36 min |
+| 2a — DLC training | one EC2 g5.2xlarge | 96 min |
+| 2b — DLC inference | three EC2 g5.xlarge | at most 6 h each |
+| 3 — Kinematics | one EC2 c5.4xlarge, or locally | not recorded |
+| 3b — Syllables | one EC2 c5.4xlarge | about 10 h |
+| 4 — FISSA traces, then CASCADE | EC2 c5.2xlarge, then c5.4xlarge | 6 h, then 27 min |
+| 5, 6 — Sync, analysis | one EC2 c5.4xlarge, or locally | about 1 min per session for Stage 6 |
+| Reports | Mac | about 2.5 h for the annotated tracking videos |
 
-```yaml
-profile: local        # or local-gpu, aws-batch
-```
-
-One-time processing cost for all 26 sessions: ~$180–380 (AWS Spot).
-Ongoing storage: ~$10/month (600 GB on S3 Infrequent Access).
+The machines are started by launcher scripts, run on demand and terminate
+themselves. `config/compute.yaml` and the Snakemake profiles are not read by any run.
+The times of Stage 3b and of the videos come from the times of the output files, not
+from a log.
 
 ---
 
@@ -191,9 +218,9 @@ Ongoing storage: ~$10/month (600 GB on S3 Infrequent Access).
    - `*.mp4` (overhead behavioural video)
    - `meta/meta.txt` (video crop/scale/ROI)
 
-2. Session registered in `metadata/experiments.csv` with:
-   - `exp_id` (e.g. `20220804_13_52_02_1117646`)
-   - `animal_id`, `extractor` (`suite2p`), `tracker` (`dlc`)
+2. Session registered in `metadata/experiments.csv`: `exp_id` (e.g.
+   `20220804_13_52_02_1117646`, which ends in the animal id), `lens`, `orientation`,
+   `bad_2p_frames`, `bad_behav_times`, `primary_exp`, `exclude`.
 
 3. Animal registered in `metadata/animals.csv`
 
@@ -202,14 +229,18 @@ raw file formats, field meanings, and the mapping to NeuroBlueprint paths.
 
 ### Outputs you get per session
 
-After running all 5 stages you have:
+After running all stages you have:
 
 | File | Contents |
 | --- | --- |
 | `timestamps.h5` | Precise camera + imaging frame times from DAQ |
 | `kinematics.h5` | HD, position (mm), speed (cm/s), AHV (deg/s), movement state |
-| `ca.h5` | dF/F0, CASCADE spike rates (spikes/s), SNR per ROI |
+| `syllables.npz` | Movement syllable of every video frame (keypoint-MoSeq) |
+| `ca.h5` | dF/F0, calcium events, CASCADE expected spikes per frame, ROI labels |
 | `sync.h5` | All of the above aligned to imaging frames — the analysis-ready file |
+| `analysis.h5` | Tuning and significance tests per ROI |
+
+The datasets of each file are listed in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 The `sync.h5` file loads directly into **pynapple** for analysis:
 
@@ -227,21 +258,25 @@ active_ep     = nap.IntervalSet(...)
 spikes_active = spikes.restrict(active_ep)
 ```
 
-### Running on AWS
+### Running the pipeline
 
-See [docs/aws-setup.md](docs/aws-setup.md) for account creation, IAM roles,
-S3 bucket setup, and how to launch EC2 Spot instances for each stage.
+[docs/runbook.md](docs/runbook.md) gives every step with its command, from the raw
+data to the QC pages and the main findings page. [docs/aws-setup.md](docs/aws-setup.md)
+covers the one-time AWS setup (account, IAM role, buckets).
 
 ---
 
 ## For Developers / AI Agents
 
+- See [docs/runbook.md](docs/runbook.md) for how every step is run, checked and
+  rebuilt, and [docs/README.md](docs/README.md) for which document is current.
 - See [CLAUDE.md](CLAUDE.md) for coding standards, version pins, unit testing
-  requirements (≥ 90% coverage), and rules for reading/writing data.
+  requirements (≥ 90% coverage), rules for reading/writing data, and the rule that
+  documents are updated with the code.
 - See [ARCHITECTURE.md](ARCHITECTURE.md) for source layout, HDF5 schemas, and
   interface contracts between modules.
-- See [PLAN.md](PLAN.md) for the full pipeline design including detailed stage
-  descriptions, pluggable backend design, and technology stack.
+- [PLAN.md](PLAN.md) is the original design of the pipeline. Its status section is
+  out of date.
 
 ### Quick rules
 
@@ -250,6 +285,7 @@ S3 bucket setup, and how to launch EC2 Spot instances for each stage.
 - Tests use **synthetic data only** — never read real data files in tests
 - Use `hypothesis` for numerical functions, `pandera` for schema validation
 - CI runs ruff, mypy, bandit, vulture, a secret scan and the tests on every pull request (see `docs/contributing.md`)
+- A change to how a step is run or checked is written into `docs/runbook.md` in the same pull request
 
 ### Claude Code scientific skills
 
@@ -264,32 +300,28 @@ instructions (local macOS and devcontainer).
 
 ## Status
 
-**Implementation phase** — core pipeline and analysis code complete. 1500+ tests passing, 91%+ coverage.
+State on 2026-12-31. All 26 sessions have been through every stage; the table says
+which run made the files that are stored now. The dated record of each run is in
+[docs/qc-reports.md](docs/qc-reports.md), and section 2 of
+[docs/runbook.md](docs/runbook.md) is kept current.
 
-| Component | Status |
+| Component | State |
 | --- | --- |
-| Project skeleton (pyproject.toml, pre-commit, CI) | Done |
-| HDF5 schema validation | Done |
-| Stage 0 — TDMS ingest (`ingest/daq.py`) | Done — 26/26 |
-| Stage 1 — Suite2p cloud run | Done — 26/26 |
-| Stage 2 — DLC pose estimation | Re-running — `max_individuals=1` + `video_adapt=True` |
-| Stage 3 — Kinematics (`kinematics/compute.py`) | Done — awaiting DLC re-run for refresh |
-| Stage 3b — MoSeq syllables | Code ready — awaiting DLC re-run |
-| Stage 4 — Calcium processing (`calcium/`) | Done — 26/26 (CASCADE deferred) |
-| Stage 5 — Sync (`sync/align.py`) | Done — awaiting DLC re-run for refresh |
-| Stage 6 — Analysis (`analysis/`, 17 modules) | Done — awaiting DLC re-run for refresh |
-| Perspective correction (`kinematics/perspective.py`) | Done — integrated into Stage 3 |
-| CaImAn extractor (`extraction/caiman.py`) | Done |
-| S3 data upload (26 sessions) | Done |
-| EC2 cloud run infrastructure | Done |
-| Snakemake DAG | Pending — rules defined, shell commands needed |
-| Docker images for cloud | Done (gpu, cpu, kpms Dockerfiles) |
-| QC report pages (`docs/qc/`, 8 static HTML pages) | Done |
-| Main findings report ([docs/main-findings/](docs/main-findings/README.md), one static HTML page) | Done — results of 2026-12-28 |
-| Analysis framework (17 modules) | Done |
-| Patching pipeline (10 modules, 227 tests) | Done |
-| keypoint-MoSeq Docker integration | Done |
-| NWB export (neuroconv) | Pending — stub only |
+| Raw data on S3 | 504 files, 99.5 GB; audit of 2026-11-21 |
+| Stage 0 — DAQ times | 26/26, March 2026 |
+| Stage 1 — Suite2p and ROI labels | 26/26, run of 2026-12-18 with the scan-line correction; classifier refitted the same day |
+| Stage 2 — DeepLabCut | model `dlc-20261227-hrnetw32-snap180`, promoted 2026-12-27 |
+| Stage 3 — Kinematics | 26/26, 2026-12-27 |
+| Stage 3b — Syllables | one fit over 26 sessions, 2026-12-27/28 |
+| Stage 4 — FISSA traces and CASCADE spikes | 26/26, 2026-12-26/27 |
+| Stage 5 — Sync | 26/26, 2026-12-28 (25 `OK`, one `OK_WITH_WARNINGS`) |
+| Stage 6 — Analysis | 26/26, 2026-12-27 |
+| QC pages (`docs/qc/`, eight HTML pages) | collected and built 2026-12-28 |
+| Main findings page ([docs/main-findings/](docs/main-findings/README.md)) | results of 2026-12-28, tests over cells added 2026-12-30 |
+| Sign-off sheet (`metadata/qc_signoff.csv`) | every row `not_checked` |
+| Slice recordings and cell shape (`docs/patching-review/`) | reviews of 2026-12-25 and 26 |
+| Unit tests | about 5,250 test functions; CI requires 90 % coverage of `src/hm2p` |
+| Not done | NWB export; AWS Batch and the Snakemake workflow as a way to run the stages |
 
 ---
 

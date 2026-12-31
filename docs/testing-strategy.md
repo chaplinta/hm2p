@@ -32,7 +32,10 @@ Practical guide to how tests are written, run, and enforced in hm2p.
 - **Target: 90%+** (hard requirement, enforced in CI via `--cov-fail-under=90`)
 - Branch coverage enabled (`[tool.coverage.run] branch = true`)
 - Excluded from coverage: `pragma: no cover`, `if TYPE_CHECKING:`, ellipsis stubs
-- Count on 2026-11-28: 5,048 test functions in 211 files
+- Count on 2026-11-28: 5,048 test functions in 211 files; on 2026-12-31 about 5,250
+  in 230 files
+- The threshold applies to `src/hm2p`. Code under `scripts/` is not counted, linted
+  or type-checked by CI; its functions are tested in `tests/scripts/`
 - No tests that only check that a file exists, a module imports or source
   compiles, and no tests for modules that nothing imports (see
   "Modules without tests" below)
@@ -160,6 +163,14 @@ select = ["E", "W", "F", "I", "B", "UP", "N", "ANN", "SIM"]
 ---
 
 ## Running Tests Locally
+
+The commands in use on 2026-12-31 are in section 8 of [runbook.md](runbook.md): in
+the devcontainer `uv run pytest`, `uv run ruff check src/ tests/`,
+`uv run ruff format --check src/ tests/` and `uv run mypy src/`; on the Mac
+`PYTHONPATH=src results/venv-qc/bin/python -m pytest tests/<path> -p no:cacheprovider`
+(that environment has no pytest-cov, and `hm2p` is not installed in it). The `make`
+targets below call `python` and `pip` of whatever environment is active and are kept
+from the first setup.
 
 ### Quick test run
 

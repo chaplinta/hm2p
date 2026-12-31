@@ -1,5 +1,17 @@
 # hm2p Cloud Pipeline — Project Plan
 
+> **This is the original design of the pipeline, kept as a record.** It was not
+> checked against the code after the runs of December 2026, and parts of it describe
+> what was planned and not what was built or is used: CaImAn, SLEAP and
+> LightningPose backends, roiextractors as a reading layer, the fixed neuropil
+> coefficient as default, Snakemake and AWS Batch as the way to run stages, GPU and
+> Spot machines for Suite2p, pre-commit hooks, open-field and linear-track sessions.
+> Section 9 ("Implementation Status") is out of date.
+>
+> For how each stage is run today, see [docs/runbook.md](docs/runbook.md). For the
+> stages, files and settings as built, see [ARCHITECTURE.md](ARCHITECTURE.md). For
+> which document is current, see [docs/README.md](docs/README.md).
+
 ## Overview
 
 Ground-up rewrite of the hm2p neuroscience analysis pipeline. All data lives in the cloud,
@@ -705,6 +717,13 @@ Notebooks
 ---
 
 ## 9. Implementation Status
+
+> Out of date. The state of each stage and of the stored data is in section 2 of
+> [docs/runbook.md](docs/runbook.md) and in the "Status" table of
+> [README.md](README.md). The list below is the state of spring 2026 with later
+> additions, and several entries no longer hold (for example the counts of ROIs,
+> sessions and tests, the fixed-coefficient neuropil subtraction, the EC2 machine
+> types, and the pre-commit hooks).
 
 ### Completed
 

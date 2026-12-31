@@ -7,6 +7,13 @@ processes them independently through pluggable extractor/tracker backends, then 
 into a synchronised per-session dataset. All data lives in AWS S3; compute runs on AWS EC2
 or locally.
 
+This document describes what the pipeline is made of: stages, settings, code layout,
+files. How each stage is run, with commands and checks, is in
+[docs/runbook.md](docs/runbook.md). The first diagram below is the design: Suite2p and
+DeepLabCut are the tools in use, Stage 1 runs on a CPU machine, and the CaImAn, SLEAP
+and LightningPose branches, roiextractors, pynapple, CEBRA and NEMOS are not part of
+the runs.
+
 ```mermaid
 flowchart TB
     subgraph RAW["RAW DATA  (S3 / local)"]
@@ -129,23 +136,28 @@ flowchart LR
 
 | Stage | Name | Compute | Output | Notes |
 | --- | --- | --- | --- | --- |
-| 0 | Ingest & DAQ | CPU | `timestamps.h5` | TDMS → frame times, light pulses; raw file validation |
-| 1 | 2P Extraction | GPU | `ca_extraction/` | Suite2p (default) or CaImAn via roiextractors |
-| 2a | DLC Training | GPU (24h max) | `dlc_training/models/` | Fine-tune SuperAnimal on manually labelled frames; GPU required |
-| 2b | DLC Inference | GPU | `pose/` | DLC (default), SLEAP, or LightningPose via movement; depends on 2a |
-| 3 | Kinematics | CPU | `kinematics.h5` | HD, position, speed, AHV, light_on, bad_behav |
-| 3b | Syllables (optional) | CPU | `syllables.npz` | keypoint-MoSeq (AR-HMM) or VAME — zero-label segmentation |
-| 4 | Calcium Processing | CPU | `ca.h5` | Neuropil subtraction → dF/F → CASCADE spike inference |
-| 4b | CASCADE | CPU | `ca.h5` (spikes) | Expected spikes per imaging frame via cascade2p; can be re-run independently of neuropil/dF/F steps |
-| 5 | Synchronisation | CPU | `sync.h5` | Resample behaviour to imaging frame times |
-| 6 | Analysis | CPU | `analysis.h5` | HD tuning, significance, decoding, stability, gain |
+| 0 | Ingest & DAQ | CPU | `movement/…/timestamps.h5` | TDMS → frame times, light pulses |
+| 1 | 2P Extraction | CPU | `ca_extraction/…/suite2p/plane0/` | Suite2p 1.1 with the legacy settings, then the ROI classifier and ROI flags |
+| 2a | DLC Training | GPU (12 h limit by default) | `dlc-retrain/runs/<run-id>/models/` | Fine-tune SuperAnimal TopViewMouse on manually labelled frames |
+| 2b | DLC Inference | GPU | `dlc-retrain/runs/<run-id>/pose/`, copied to `pose/` on promotion | On a 30 fps copy of the cropped overhead video; depends on 2a |
+| 3 | Kinematics | CPU | `kinematics/…/kinematics.h5` | HD, position, speed, AHV, movement state, light_on, bad_behav |
+| 3b | Syllables | CPU | `kinematics/…/syllables.npz` | keypoint-MoSeq (AR-HMM), one fit over all sessions |
+| 4 | Calcium Processing | CPU | `calcium/…/ca.h5` | Registration again → FISSA → dark level → dF/F → events and transients |
+| 4b | CASCADE | CPU | `ca.h5` (spikes) | Expected spikes per imaging frame; a separate job after Stage 4 |
+| 5 | Synchronisation | CPU | `sync/…/sync.h5` | Resample behaviour and syllables to imaging frame times |
+| 6 | Analysis | CPU | `analysis/…/analysis.h5` | HD and place tuning, significance by time shifts, for dF/F, events and spikes |
 
-Stage 4b is separated from Stage 4 in the runner because CASCADE can be re-run independently
+The output column gives the key in `s3://hm2p-derivatives/` (`…` is `{sub}/{ses}`).
+
+Stage 4b is separated from Stage 4 because CASCADE can be re-run independently
 (e.g. with a different model) without repeating neuropil subtraction or dF/F computation.
-The `scripts/run_cascade.py` runner targets Stage 4b alone.
+The traces job writes a `ca.h5` without `spikes`; `scripts/launch_cascade_ec2.py`
+(which runs `scripts/run_cascade.py`) adds them.
 
-**Dependency chain:** Stage 2a (DLC Training) → Stage 2b (DLC Inference) → Stage 3 → Stage 3b → Stage 5 → Stage 6. Stage 4 / 4b
-are independent of pose data and do not need re-running when pose is updated.
+**Dependency chain:** Stage 2a (DLC Training) → Stage 2b (DLC Inference) → promotion → Stage 3 and Stage 3b → Stage 5 → Stage 6. Stage 4 / 4b
+are independent of pose data and do not need re-running when pose is updated. Stage 5
+needs Stage 3, Stage 3b and Stage 4b. The table of what to run again after a change is
+in section 5.10 of [docs/runbook.md](docs/runbook.md).
 
 ---
 
@@ -205,8 +217,10 @@ written by hand and described as matching the legacy ones: decay time 1.5 s
 neuropil pixels, no bad-frame list, Suite2p's builtin classifier. They are
 kept as the profile `"2026-10"`, so that those runs can be repeated; outputs
 without `hm2p_stage1.json` were made with it. This was found on 2026-12-06 and
-the default changed on 2026-12-12. The outputs on S3 are still those of
-October 2026 until Stage 1 is run again.
+the default changed on 2026-12-12. Stage 1 was run again with the legacy settings
+on 2026-12-13, and on 2026-12-18 with the scan-line step as well; the outputs on S3
+are those of 2026-12-18 (`docs/qc-reports.md`). A later Stage 1 run has to pass
+`--align-scan-lines` to be comparable with them.
 
 **No Cellpose prior.** Earlier versions of this document described a Cellpose
 anatomical prior for ROI detection (`anatomical_only = 2`). Suite2p 1.1 has no
@@ -224,188 +238,106 @@ https://github.com/MouseLand/suite2p
 
 ### Source Layout
 
+Listing of 2026-12-31. The analysis, maze, QC, anatomy and patching packages are
+summarised; their modules say what they do in the first line of their docstring.
+
 ```text
 hm2p-v2/
-├── src/
-│   └── hm2p/
-│       ├── __init__.py
-│       ├── cli.py                 # Command-line interface entry points
-│       ├── config.py              # Pydantic settings: paths, compute profile, versions
-│       ├── constants.py           # Shared constants (bin counts, thresholds, etc.)
-│       ├── session.py             # Session dataclass, registry loading from experiments.csv
-│       ├── ingest/
-│       │   ├── __init__.py
-│       │   ├── validate.py        # Check raw file completeness per session
-│       │   └── daq.py             # TDMS → timestamps.h5 (nptdms; Stage 0)
-│       ├── extraction/
-│       │   ├── __init__.py
-│       │   ├── base.py            # Abstract extractor interface (wraps roiextractors)
-│       │   ├── soma_features.py   # Per-ROI feature extraction (shape + activity)
-│       │   ├── soma_classifier.py # Soma/dend/artefact classifier framework
-│       │   ├── run_suite2p.py     # Suite2p batch runner: wraps suite2p.run_s2p()
-│       │   ├── zdrift.py          # Z-drift estimation from serial2p z-stacks
-│       │   ├── curation.py        # ROI curation utilities (accept/reject, merge)
-│       │   └── caiman.py          # CaimanExtractor
-│       ├── pose/
-│       │   ├── __init__.py
-│       │   ├── preprocess.py      # load_meta + undistort/crop utils (videos are pre-processed)
-│       │   ├── quality.py         # Pose quality metrics: PCK, likelihood, jitter
-│       │   ├── retrain.py         # Helpers for DLC active-learning retraining
-│       │   ├── select.py          # DLC h5 selection, champion manifest, provenance resolution
-│       │   ├── finetune.py        # SuperAnimal fine-tuning helpers (dataset creation, config)
-│       │   ├── dedup.py           # Frame deduplication for DLC labeled data
-│       │   └── run.py             # Dispatch to DLC / SLEAP / LP based on session.tracker
-│       ├── kinematics/
-│       │   ├── __init__.py
-│       │   ├── compute.py         # Load via movement, compute HD/position/speed/AHV
-│       │   ├── perspective.py     # Parallax correction for overhead camera bodypart height
-│       │   └── syllables.py       # OPTIONAL Stage 3b: VAME / keypoint-MoSeq syllable discovery
-│       ├── calcium/
-│       │   ├── __init__.py
-│       │   ├── neuropil.py          # Neuropil subtraction (fixed coeff + FISSA)
-│       │   ├── dff.py               # dF/F0 computation
-│       │   ├── spikes.py            # CASCADE calibrated spike inference
-│       │   ├── events.py            # Voigts & Harnett fallback event detection
-│       │   ├── qc.py                # Calcium signal quality control metrics
-│       │   └── run.py               # Stage 4 runner: neuropil → dF/F → CASCADE → ca.h5
-│       ├── analysis/
-│       │   ├── __init__.py
-│       │   ├── cache.py              # Analysis result caching utilities
-│       │   ├── activity.py           # Active-cell detection and firing rate stats
-│       │   ├── tuning.py             # HD tuning curves, PD, MVL, Rayleigh
-│       │   ├── significance.py       # Circular shuffle tests for HD significance
-│       │   ├── comparison.py         # Tuning curve correlation, PD shift, split-half
-│       │   ├── decoder.py            # Bayesian population HD decoder
-│       │   ├── population.py         # Population-level summary statistics
-│       │   ├── ahv.py                # Angular head velocity tuning
-│       │   ├── information.py        # Spatial / directional information (Skaggs)
-│       │   ├── gain.py               # Light/dark gain modulation index
-│       │   ├── anchoring.py          # Visual vs idiothetic HD anchoring
-│       │   ├── speed.py              # Speed modulation analysis
-│       │   ├── mixed_stats.py        # Cross-module statistical comparisons (Penk+ vs CamKII+)
-│       │   ├── celltype_dynamics.py  # Time-resolved population dynamics by cell type
-│       │   ├── matched_tuning.py     # Occupancy/kinematics-matched tuning statistics
-│       │   ├── map_engagement.py     # Per-visit population-vector map consistency
-│       │   ├── cell_features.py      # Per-cell feature table (kinetics, trace shape, tuning)
-│       │   ├── heterogeneity.py      # Dispersion, energy distance, LOAO classifier (Penk+ vs CamKII+)
-│       │   ├── state_dynamics.py     # Movement-onset transients, immobility decay, syllables
-│       │   ├── transitions.py        # Light/dark transition-aligned responses and recovery
-│       │   ├── coupling.py           # Population coupling, noise correlations, lag asymmetry
-│       │   ├── topology.py           # HD ring topology (PCA ring score, persistent homology)
-│       │   ├── encoding.py           # Poisson GLM encoding profiles (sklearn / NEMOS backends)
-│       │   ├── run.py                # Stage 6 runner: full analysis pipeline
-│       │   └── save.py               # Write analysis.h5 outputs
-│       ├── maze/
-│       │   ├── __init__.py
-│       │   ├── topology.py        # q-rose maze graph: 7×5 grid, adjacency, dead ends
-│       │   ├── discretize.py      # Continuous x/y → maze cell assignment
-│       │   ├── analysis.py        # Occupancy, exploration, turn bias, sequences
-│       │   ├── route.py           # Head route through the squares (doorway margin, peeks)
-│       │   ├── junctions.py       # Junction passes: arm in, arm out, turn, pause
-│       │   ├── route_measures.py  # Measures of a route per part of the recording
-│       │   └── neural.py          # NaviGraph maze-neural analyses: node activity maps,
-│       │                          #   light/dark contrast, junction vs corridor MVL,
-│       │                          #   corridor traversal familiarity effects
-│       ├── anatomy/
-│       │   ├── __init__.py
-│       │   ├── register.py        # brainreg: serial2p → Allen CCFv3 registration
-│       │   ├── injection.py       # Painted injection sites from brainglobe-segmentation CSVs
-│       │   ├── site_qc.py         # Registration checks, expression outline, imaging field margin
-│       │   ├── surfaces.py        # brainrender views of the sites as surfaces
-│       │   └── location.py        # Injection location and volume per animal or experiment
-│       ├── sync/
-│       │   ├── __init__.py
-│       │   ├── align.py           # Resample behaviour to imaging timestamps
-│       │   ├── validate.py        # Post-sync validation: shape, NaN, temporal monotonicity
-│       │   ├── diagnostics.py     # Sync diagnostic metrics (frame count mismatches, etc.)
-│       │   └── report.py          # Sync summary report generation
-│       ├── patching/
-│       │   ├── __init__.py
-│       │   ├── config.py                    # Patching pipeline configuration
-│       │   ├── io.py                        # WaveSurfer H5 + SWC file I/O
-│       │   ├── ephys.py                     # Electrophysiology signal processing
-│       │   ├── protocols.py                 # Stimulus protocol parsing & response extraction
-│       │   ├── spike_features.py            # AP waveform feature extraction
-│       │   ├── morphology.py                # SWC morphology loading & analysis
-│       │   ├── metrics.py                   # Intrinsic excitability & passive properties
-│       │   ├── statistics.py                # Statistical comparisons (Penk vs non-Penk)
-│       │   ├── pca.py                       # PCA on electrophysiological features
-│       │   └── run.py                       # Batch runner for patching analysis
-│       └── io/
-│           ├── __init__.py
-│           ├── hdf5.py            # Read/write all .h5 files; pandera schema validation
-│           ├── nwb.py             # neuroconv wrapper: HDF5 → NWB export
-│           ├── s3.py              # S3 path resolution (cloud vs local)
-│           └── aws_cost.py        # AWS cost estimation and billing queries
-├── tests/                         # Tests live in tests/ mirroring src/hm2p/ structure.
-│   │                              # 131 test files as of May 2026.
-│   │                              # See tests/ directory for details.
-│   └── ...
-├── workflow/
-│   ├── Snakefile                  # Main DAG
-│   ├── rules/
-│   │   ├── ingest.smk
-│   │   ├── extraction.smk
-│   │   ├── pose.smk
-│   │   ├── kinematics.smk
-│   │   ├── calcium.smk
-│   │   └── sync.smk
-│   └── profiles/
-│       ├── local/config.yaml      # Local CPU execution
-│       ├── local-gpu/config.yaml  # Local GPU execution
-│       └── aws-batch/config.yaml  # AWS Batch execution
+├── src/hm2p/                      # library code, with unit tests under tests/
+│   ├── session.py                 # Session dataclass, registry loading from the metadata sheets
+│   ├── config.py                  # Pydantic settings loaded from config/pipeline.yaml
+│   ├── constants.py               # colour constants for plots
+│   ├── cli.py                     # `hm2p` command; not used by any run (docs/runbook.md, section 9)
+│   ├── ingest/                    # Stage 0
+│   │   ├── daq.py                 #   TDMS → timestamps.h5
+│   │   └── validate.py            #   raw file completeness per session
+│   ├── extraction/                # Stage 1
+│   │   ├── run_suite2p.py         #   Suite2p run with the legacy settings; calls the two below
+│   │   ├── scan_lines.py          #   alternate scan lines brought into line (optional step)
+│   │   ├── roi_classify.py        #   soma / dendrite / artefact labels from the stored model
+│   │   ├── roi_flags.py           #   ROI flags and frame mask
+│   │   ├── roi_classifier_fit.py  #   fit of the classifier from its training tables
+│   │   ├── roi_training_data.py   #   training table from the legacy Suite2p folders
+│   │   ├── soma_features.py       #   per-ROI features (shape and activity)
+│   │   ├── soma_classifier.py, curation.py   # earlier classifier and curation sheet; not in use
+│   │   ├── zdrift.py              #   z-drift from the z-stacks (12 sessions; no page reads it)
+│   │   └── denoise_trial.py       #   denoiser trial on one session; not a stage
+│   ├── pose/                      # Stage 2
+│   │   ├── dlc_finetune.py        #   settings and hooks of the DeepLabCut fine-tuning in use
+│   │   ├── select.py              #   model in use (dlc-champion.json), pose file selection, is_session_current
+│   │   ├── video_frames.py        #   which camera frame each frame of the 30 fps video shows
+│   │   ├── label_checks.py        #   checks on the training labels
+│   │   ├── quality.py             #   tracking diagnostics (jumps, ear swaps, posture)
+│   │   ├── retrain.py, dedup.py   #   frame extraction and duplicate detection for labelling
+│   │   ├── finetune.py            #   comparison helpers of the first fine-tuning plan
+│   │   └── preprocess.py, run.py  #   meta.txt reader; dispatch for the Snakemake rule (not the path used)
+│   ├── kinematics/                # Stages 3 and 3b
+│   │   ├── compute.py             #   pose → HD, position, speed, AHV, light, bad_behav → kinematics.h5
+│   │   ├── maze_frame.py          #   maze outline, orientation and camera centre in the video frame
+│   │   ├── perspective.py         #   perspective correction by keypoint height
+│   │   ├── plausibility.py        #   rules under which HD or position is not reported
+│   │   ├── movement_states.py     #   still / on the spot / travelling
+│   │   └── syllables.py           #   keypoint-MoSeq helpers; syllable_id into an HDF5 file
+│   ├── calcium/                   # Stage 4
+│   │   ├── run.py                 #   whole stage: neuropil → dark level → dF/F → events → ca.h5
+│   │   ├── neuropil.py, fissa_masks.py   # FISSA (in use) and fixed coefficient (earlier)
+│   │   ├── dark_level.py          #   detector offset from the recording itself
+│   │   ├── dff.py                 #   baselines and dF/F0
+│   │   ├── transients.py          #   calcium transients used by the analysis
+│   │   ├── events.py              #   Voigts & Harnett and SD-threshold event masks
+│   │   ├── spikes.py              #   CASCADE wrapper
+│   │   ├── deconv.py              #   first-order deconvolution (main findings scripts)
+│   │   └── qc.py                  #   per-ROI quality measures
+│   ├── sync/                      # Stage 5
+│   │   ├── align.py               #   behaviour resampled to imaging frames → sync.h5
+│   │   ├── diagnostics.py         #   sync status and diagnostics
+│   │   └── report.py, validate.py #   aggregator and shim used by the Snakemake rules only
+│   ├── analysis/                  # Stage 6 and the functions behind the analysis scripts
+│   │   ├── run.py, save.py        #   Stage 6: analysis of one cell for every signal → analysis.h5
+│   │   ├── cells.py               #   which ROIs count as cells (counted_cells)
+│   │   ├── tuning.py, significance.py, information.py, comparison.py   # HD and place tuning, shift tests
+│   │   ├── mixed_stats.py         #   tests that respect the nesting in mice; hierarchical bootstrap
+│   │   ├── egocentric.py, encoding.py, maze_geometry.py, …   # further analyses; see module docstrings
+│   │   └── cache.py               #   DuckDB cache; no importer and no tests
+│   ├── maze/                      # maze graph, discretisation, route, junctions, route measures
+│   ├── qc/                        # per-session summaries behind each QC page (one module per page)
+│   ├── anatomy/                   # injection sites in the atlas, registration checks, 3D figures
+│   ├── patching/                  # slice recordings and morphology
+│   └── io/
+│       ├── hdf5.py                #   HDF5 read/write and pandera schemas of every stage file
+│       ├── s3.py                  #   S3 helpers
+│       └── aws_cost.py            #   cost estimate and confirmation prompt
+├── scripts/                       # entry points; the ones in use are listed in docs/runbook.md
+│   ├── run_stage0_daq.py, run_stage3_kinematics.py, run_stage5_sync.py, run_stage6_analysis.py
+│   ├── run_stage4_fissa.py, fissa_bridge.py, run_cascade.py, rerun_stage4_precomputed.py
+│   ├── run_dlc_retrain.py, run_kpms.py                     # run on the EC2 machine
+│   ├── launch_suite2p_ec2.py, launch_dlc_finetune_ec2.py, launch_stage4_fissa_ec2.py,
+│   │   launch_cascade_ec2.py, launch_kpms_ec2.py, launch_downstream_cpu.py   # EC2 launchers
+│   ├── promote_finetuned_pose.py, declare_dlc_champion.py  # make a DeepLabCut run the one in use
+│   ├── fit_roi_classifier.py                               # ROI classifier
+│   ├── interactive_label.py, select_*.py, check_training_labels.py, upload_dlc_labels.py, …   # labelling (Mac)
+│   ├── make_qc_reports.py, render_tracking_qc_videos.py, build_qc_reports_html.py   # QC pages
+│   ├── templates/                 # HTML, CSS and JavaScript of the QC pages
+│   ├── main_findings/             # analysis scripts and build of the main findings page
+│   ├── make_injection_report.py, render_injection_sites.py, patching_review_*.py   # static inputs of that page
+│   ├── upload_to_s3.py, verify_s3_upload.sh                # raw data upload and check
+│   ├── setup_*.py, ec2_utils.py, ec2_constants.py          # AWS one-time setup and shared launcher parts
+│   └── …                          # earlier runners and the analysis scripts of autumn 2026 (runbook, section 9)
+├── tests/                         # mirrors src/hm2p/; tests/scripts/ for functions of the scripts
+├── metadata/                      # animals.csv, experiments.csv, qc_signoff.csv, injection tables
+├── sourcedata/
+│   ├── trackers/suite2p/          # ops_default.npy, classifiers, ROI classifier model and training tables
+│   ├── trackers/dlc/              # DeepLabCut project: config and label files (images not in git)
+│   └── calibration/               # lens calibration files
 ├── config/
-│   ├── pipeline.yaml              # Session-level parameters (alpha, thresholds, etc.)
-│   ├── compute.yaml               # Active compute profile
-│   └── patching.yaml              # Patching pipeline parameters (protocols, thresholds)
-├── docker/
-│   ├── gpu.Dockerfile             # Suite2p + DLC + CUDA
-│   ├── cpu.Dockerfile             # movement + calcium + sync
-│   └── kpms.Dockerfile            # keypoint-MoSeq isolated env
-├── scripts/
-│   │                              # Pipeline stage runners (invoke a single stage across sessions):
-│   ├── run_stage0_daq.py          # Stage 0: TDMS → timestamps.h5
-│   ├── run_stage3_kinematics.py   # Stage 3: pose → kinematics.h5
-│   ├── run_stage4_calcium.py      # Stage 4: neuropil → dF/F → ca.h5
-│   ├── run_stage5_sync.py         # Stage 5: kinematics + ca → sync.h5
-│   ├── run_stage6_analysis.py     # Stage 6: sync → analysis.h5
-│   ├── run_downstream_pipeline.py # Runs Stages 3 → 3b → 5 → 6 in sequence (after pose update)
-│   ├── run_cascade.py             # Stage 4b: re-run CASCADE spike inference only
-│   ├── run_zdrift.py              # Z-drift estimation from serial2p z-stacks
-│   ├── run_kpms.py                # Stage 3b: keypoint-MoSeq syllable discovery
-│   │                              # DLC retraining workflow (see DLC Retraining Pipeline section):
-│   ├── prepare_retrain_frames.py  # Extract frames + create DLC project for labeling
-│   ├── upload_dlc_labels.py       # Upload labeled data + config to S3
-│   ├── launch_dlc_finetune_ec2.py  # Launch a GPU machine: DLC training or inference
-│   ├── run_dlc_retrain.py         # Training + re-inference script (runs on EC2)
-│   ├── promote_finetuned_pose.py  # Copy the pose files of a run → pose/, declare the model
-│   ├── declare_dlc_champion.py    # Declare new project-wide DLC champion model
-│   ├── promote_dlc_model.py      # Write per-session promoted.json after QC
-│   ├── render_dlc_videos.py      # Render DLC-overlaid videos + .provenance.json sidecars
-│   ├── render_exemplar_clips.py  # Render short exemplar video clips for QC pages
-│   ├── compare_models.py         # Compare DLC model performance across sessions
-│   ├── compute_bodypart_rmse.py  # Per-bodypart RMSE/PCK metrics for DLC evaluation
-│   ├── launch_downstream_cpu.py  # Run stages 3, 5, 6 on one EC2 CPU machine
-│   ├── launch_kpms_ec2.py        # Launch EC2 for keypoint-MoSeq syllable extraction
-│   ├── poll_pipeline_health.py   # Monitor EC2 pipeline run health via S3 progress files
-│   ├── train_soma_classifier.py  # Train logistic regression soma/dend classifier
-│   ├── upload_runs_to_wandb.py   # Upload DLC training runs to W&B for tracking
-│   │                              # Infrastructure scripts (AWS setup — run once):
-│   ├── setup_ec2_iam.py           # IAM roles + instance profiles for EC2
-│   ├── setup_s3_logging.py        # Enable S3 access logging
-│   ├── setup_sg_lockdown.py       # Restrict EC2 security group to known IPs
-│   ├── setup_ssm.py               # SSM Session Manager setup for keyless SSH
-│   ├── setup_auto_shutdown.py     # Auto-shutdown idle EC2 instances
-│   ├── ec2_utils.py               # EC2 helper utilities (shared by launch scripts)
-│   │                              # Data transfer and utility scripts:
-│   ├── upload_to_s3.py            # Bulk upload rawdata to S3
-│   ├── download_from_s3.py        # Download derivatives from S3 for local analysis
-│   ├── upload_patching_s3.py      # Upload patching data to S3
-│   └── verify_s3_upload.sh        # Verify S3 upload checksums
-├── PLAN.md
-├── ARCHITECTURE.md
-├── CLAUDE.md
-└── pyproject.toml
+│   ├── pipeline.yaml              # stage 3 settings are read from here; other keys are not read by the runs
+│   ├── sync.yaml                  # read by the Snakemake rule only; the same values are code defaults
+│   ├── patching.yaml              # scripts/run_patching.py
+│   └── compute.yaml               # not read by any code
+├── workflow/                      # Snakemake rules for stages 0 to 5; used by the CI dry-run only
+├── docker/                        # kpms.Dockerfile is built by launch_kpms_ec2.py; the others are not used
+├── docs/                          # docs/README.md is the index
+└── results/, data/                # local working folders and copies of S3 data; not in git
 ```
 
 ---
@@ -640,10 +572,10 @@ Key paths:
 | --- | --- |
 | `s3://hm2p-derivatives/dlc-champion.json` | Single source of truth — current champion |
 | `s3://hm2p-derivatives/dlc-champion-history/` | Audit trail of superseded champions |
-| `pose/{sub}/{ses}/promoted.json` | Per-session: which h5 file was selected + champion_id |
-| `pose/{sub}/{ses}/*.provenance.json` | Per-video sidecar with champion_id |
-| `scripts/declare_dlc_champion.py` | Promotes a new champion; called automatically by `run_dlc_retrain.py` on success |
-| `scripts/promote_dlc_model.py` | Writes per-session promoted.json (run before declaring) |
+| `results/qc/videos/tracking-<exp_id>.provenance.json` (local) | Model id beside each annotated tracking video |
+| `scripts/promote_finetuned_pose.py` | Copies the pose files of a run to `pose/` and declares its model (calls `declare_dlc_champion.declare_champion`) |
+| `scripts/declare_dlc_champion.py` | Writes the manifest and archives the previous one. The id contains the date of the declaration |
+| `hm2p.pose.select.select_champion_h5()` | Pose file of the model in use, chosen by the snapshot number in its name; no fallback |
 | `hm2p.pose.select.get_champion_manifest()` | Loads the manifest |
 | `hm2p.pose.select.is_session_current()` | Whether a file was made with the current model |
 
@@ -698,6 +630,11 @@ Downstream functions receive `ds` and are unaware of which tracker produced it.
 
 ## Compute Profiles
 
+**Not used by the runs.** Each stage is started by a launcher script on one EC2
+machine, or run directly ([docs/runbook.md](docs/runbook.md)). The Snakemake rules are
+exercised only by the CI dry-run, and no code reads `config/compute.yaml`. The design
+was:
+
 Snakemake uses profiles to select executor and resources:
 
 | Profile | Executor | GPU | Use case |
@@ -716,23 +653,36 @@ profile: local   # or local-gpu, aws-batch
 
 ## Storage Layout (S3)
 
+`{sub}` is `sub-{animal_id}`, `{ses}` is `ses-{YYYYMMDD}T{HHMMSS}`. Both buckets keep
+earlier versions of an object.
+
 ```text
 s3://hm2p-rawdata/
-  rawdata/sub-{id}/ses-{date}/funcimg/
-  rawdata/sub-{id}/ses-{date}/behav/
-  sourcedata/
+  rawdata/{sub}/{ses}/funcimg/        TIFF, TDMS, meta, ini
+  rawdata/{sub}/{ses}/behav/          cropped overhead video, meta.txt
+  sourcedata/metadata/                copies of animals.csv and experiments.csv
+  sourcedata/calibration/             lens calibration files
+  sourcedata/zstacks/, sourcedata/brains-sorted/
 
-s3://hm2p-derivatives/
-  derivatives/ca_extraction/sub-{id}/ses-{date}/
-  derivatives/pose/sub-{id}/ses-{date}/
-  derivatives/movement/sub-{id}/ses-{date}/
-  derivatives/calcium/sub-{id}/ses-{date}/
-  derivatives/sync/sub-{id}/ses-{date}/
-  derivatives/analysis/sub-{id}/ses-{date}/
+s3://hm2p-derivatives/                (no derivatives/ level)
+  movement/{sub}/{ses}/timestamps.h5                  Stage 0
+  ca_extraction/{sub}/{ses}/suite2p/plane0/           Stage 1
+  dlc-retrain/                                        labels; runs/<run-id>/{models,pose,logs}
+  pose/{sub}/{ses}/                                   pose files of the model in use (and earlier ones)
+  dlc-champion.json, dlc-champion-history/            the model in use and its predecessors
+  kinematics/{sub}/{ses}/kinematics.h5                Stage 3
+  kinematics/{sub}/{ses}/syllables.npz                Stage 3b (with syllables.provenance.json)
+  kinematics/kpms_model/, kinematics/kpms_summary.json
+  calcium/{sub}/{ses}/ca.h5                           Stage 4 (spikes added by CASCADE)
+  sync/{sub}/{ses}/sync.h5                            Stage 5
+  analysis/{sub}/{ses}/analysis.h5                    Stage 6 (and illumination.h5)
+  models/cascade/                                     copies of the CASCADE models
+  _downstream_logs/<tag>/                             logs of launch_downstream_cpu.py
 ```
 
-When running locally, the same relative paths are used under a local root directory
-configured in `config/pipeline.yaml`. The `io/s3.py` module resolves paths transparently.
+The stage scripts read and write these keys directly. The local folders that mirror
+them for the reports are described in section 4.4 of
+[docs/runbook.md](docs/runbook.md).
 
 ---
 
@@ -742,16 +692,21 @@ configured in `config/pipeline.yaml`. The `io/s3.py` module resolves paths trans
 flowchart LR
     PR["git push / PR"] --> CI & LINT
 
-    subgraph CI["ci.yml  (pytest)"]
-        PY311["Python 3.11"] & PY312["Python 3.12"] --> TEST["pytest\n≥90% coverage"]
-        TEST --> COV["codecov\nreport"]
+    subgraph CI["ci.yml"]
+        PY312["Python 3.12\nall extras from uv.lock"] --> TEST["pytest"]
+        TEST --> COV["coverage of src/hm2p\n≥ 90 %"]
+        DRY["Snakemake dry-run\non a mock session"]
     end
 
-    subgraph LINT["lint.yml  (ruff + mypy + security)"]
-        RUF["ruff check\n+ ruff format"] --> MYP["mypy\nstrict"]
-        MYP --> SEC["bandit · checkov\ndetect-secrets\npip-audit · vulture"]
+    subgraph LINT["lint.yml"]
+        RUF["ruff check\n+ ruff format\n(src/, tests/)"] --> MYP["mypy\n(src/)"]
+        MYP --> SEC["bandit · vulture\ndetect-secrets on changed files"]
     end
 ```
+
+Both workflows run on pull requests and on pushes to `main`. `scripts/` is not
+linted, type-checked or counted in the coverage. There are no local git hooks.
+Details: [docs/testing-strategy.md](docs/testing-strategy.md).
 
 No CD (deployment) planned — pipeline is run on-demand per session batch.
 
@@ -761,13 +716,13 @@ No CD (deployment) planned — pipeline is run on-demand per session batch.
 
 | Decision | Choice | Reason |
 | --- | --- | --- |
-| Extraction abstraction | roiextractors | Only mature unified API across Suite2p + CaImAn |
+| Extraction | Suite2p 1.1; its files are read directly | roiextractors was the planned reading layer; the code does not import it |
 | Kinematic abstraction | movement | Official SWC tool; supports all major trackers |
 | Behavioural syllables | keypoint-MoSeq (primary), VAME v0.12+ (alt) | Both zero-label; [manual install](docs/manual-installs.md) — incompatible numpy pins |
 | Intermediate format | HDF5 | Fast random access, self-describing, well-supported in Python |
-| Pipeline orchestration | Snakemake | Supports local + AWS Batch without code changes |
+| Running the stages | One script per stage, started by an EC2 launcher or run directly | Snakemake with AWS Batch was the plan; its rules are kept and used only by the CI dry-run |
 | Data standard | NeuroBlueprint | Designed for systems neuroscience; tooling support |
-| Package manager | uv | Faster than pip/conda for pure-Python envs; conda for GPU envs |
+| Package manager | uv | Also on the EC2 machines; no conda environment is used |
 
 ---
 
@@ -776,15 +731,15 @@ No CD (deployment) planned — pipeline is run on-demand per session batch.
 | Tool | Purpose |
 | --- | --- |
 | ruff | Linting + formatting (replaces black + flake8 + isort) |
-| mypy | Static type checking (strict mode) |
+| mypy | Static type checking of `src/` (default checks, not strict) |
 | pytest + pytest-cov | Unit testing + coverage (≥ 90% hard requirement) |
 | hypothesis | Property-based testing for numerical functions |
 | pandera | Runtime DataFrame / xarray / HDF5 schema validation |
-| pre-commit | Auto-runs ruff, mypy, nbstripout before every commit |
 | bandit | Security linter — flags dangerous code patterns |
-| checkov | Infrastructure-as-code scanner (Dockerfiles, CI YAMLs) |
-| detect-secrets | Pre-commit hook to prevent secrets from entering git |
-| pip-audit | Dependency vulnerability scanner (OSV database) |
+| detect-secrets | Secret scan of the files a pull request changes (CI) |
+
+The pre-commit hooks, checkov, pip-audit and the Codecov upload were removed on
+2026-11-28 (`docs/testing-strategy.md`).
 
 ---
 
@@ -819,15 +774,17 @@ s3://hm2p-derivatives/
 ### Workflow
 
 ```text
-1. Tracking QC page → select bad frames → "Export for Labeling"
+1. Tracking QC page (docs/qc/qc-tracking.html) → note the recordings and frames
+   with poor tracking
                                            ↓
-2. Mac: uv run python scripts/prepare_retrain_frames.py sub/ses 606 2093 ...
-        → downloads video, extracts frames, creates DLC project
+2. Mac: uv run --script scripts/select_labelling_frames.py --extra 10
+   or   uv run --script scripts/prepare_retrain_frames.py sub/ses 606 2093 ...
+        → extracts frames into retrain_frames/ and the DLC project
                                            ↓
-3. Mac: uv run python -c "import deeplabcut; deeplabcut.label_frames('...')"
-        → manually label frames in napari GUI
+3. Mac: uv run --script scripts/interactive_label.py
+        → label frames in the napari window; the label files are committed
                                            ↓
-4. Mac: uv run python scripts/upload_dlc_labels.py
+4. Mac: uv run --script scripts/upload_dlc_labels.py
         → uploads labeled-data + config.yaml to S3
                                            ↓
 5. Mac: python scripts/launch_dlc_finetune_ec2.py --train-only --run-id <run-id>
@@ -839,10 +796,20 @@ s3://hm2p-derivatives/
    Mac: python scripts/promote_finetuned_pose.py --run-id <run-id>
         → copies them to pose/ and writes dlc-champion.json
                                            ↓
-7. Mac: uv run python scripts/run_downstream_pipeline.py
-        → re-runs Stages 3 → 3b → 5 → 6 for all 26 sessions
+7. Mac: python scripts/launch_downstream_cpu.py --tag <tag> --stages 3
+        python scripts/launch_kpms_ec2.py --kappa 1e5
+        python scripts/launch_downstream_cpu.py --tag <tag2> --stages 5 6
+        → Stages 3, 3b, then 5 and 6 for all 26 sessions (5 only after 3b has finished)
         → each HDF5 now carries dlc_champion_id attribute
 ```
+
+The procedure with its checks is in [docs/dlc-retraining.md](docs/dlc-retraining.md)
+and in sections 5.4 to 5.9 of [docs/runbook.md](docs/runbook.md).
+
+Other tools:
+
+| Tool | Purpose |
+| --- | --- |
 | vulture | Dead code detection — finds unused functions and variables |
 | structlog | Structured JSON logging throughout pipeline stages |
-| W&B (wandb) | DLC training run tracking — loss curves, per-bodypart RMSE/PCK metrics |
+| W&B (wandb) | DLC training run tracking; switched off in the launcher in use (`WANDB_MODE=disabled`) |

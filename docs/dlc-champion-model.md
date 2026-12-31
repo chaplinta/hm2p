@@ -1,6 +1,29 @@
 # DLC Champion Model — Design Specification
 
-_Last updated: 2026-04-23 (decisions locked: Q1 auto-promotion, Q2 machine identity fields, Q3 single-PR migration, Q4 no retroactive champion)_
+_Design of 2026-04-23 (decisions locked: Q1 auto-promotion, Q2 machine identity fields, Q3 single-PR migration, Q4 no retroactive champion). Status note added 2026-12-31._
+
+**What holds today and what does not** (checked against the code on 2026-12-31):
+
+- In force: the manifest `dlc-champion.json` and its history folder (section 1), the
+  id format (1.3), the `dlc_champion_id` attribute of `kinematics.h5`, `sync.h5` and
+  `analysis.h5` (2.1), `hm2p.pose.select.is_session_current()` (section 3), and the
+  upgrade steps 1 and 2 (4.1).
+- The model is declared by `scripts/promote_finetuned_pose.py` when a run is
+  promoted. The training script does not declare it; section 4.5 still says it does.
+- The date in the id is the date of promotion. Declaring the same model again on
+  another day gives a new id.
+- `promoted.json` (2.3, section 8) is not written by the promotion in use; only the
+  earlier `scripts/promote_dlc_model.py` writes it.
+- Stages 3 and 3b take the pose file whose name holds the snapshot number of the id
+  and stop if there is none. Stage 5 refuses a `kinematics.h5` of another model.
+  Stage 6 and the main findings scripts do not check.
+- The annotated videos and their `.provenance.json` are made by
+  `scripts/render_tracking_qc_videos.py` into `results/qc/videos/`, not by
+  `scripts/render_dlc_videos.py` into `pose/`.
+- Sections 5, 6 and 9, and every mention of the frontend, describe the Streamlit app
+  that was removed on 2026-12-25. The QC pages show the comparison instead
+  ([qc-reports.md](qc-reports.md)).
+- The commands in use are in [runbook.md](runbook.md), sections 5.4 to 5.10.
 
 ---
 
@@ -219,22 +242,20 @@ removed on that date. Mentions of a frontend in the sections below refer to it.
    previous model stay beside the new ones; readers pick the file of the declared
    model by the snapshot number in its name.
 
-3. **Rebuild downstream derivatives.** Run:
-   ```bash
-   uv run python scripts/run_downstream_pipeline.py
-   ```
-   This re-runs Stages 3 → 3b → 5 → 6 for all 26 sessions. Each output file
-   now carries `dlc_champion_id` in its HDF5 root attrs.
+3. **Rebuild downstream derivatives.** Run stage 3, stage 3b, then stages 5 and 6
+   for all 26 sessions with `scripts/launch_downstream_cpu.py` and
+   `scripts/launch_kpms_ec2.py` (commands in [runbook.md](runbook.md), sections 5.5
+   to 5.9). Each output file then carries `dlc_champion_id` in its HDF5 root attrs.
+   `scripts/run_downstream_pipeline.py`, which this step used to name, runs stages
+   3, 5 and 6 without the syllable step and is no longer called by any launcher.
 
-4. **Re-render videos.** Run:
-   ```bash
-   uv run python scripts/render_dlc_videos.py --all
-   ```
-   The script writes `.provenance.json` sidecars alongside each video.
+4. **Re-render videos.** `scripts/render_tracking_qc_videos.py --all` writes the
+   annotated videos and a `.provenance.json` beside each
+   ([runbook.md](runbook.md), section 6).
 
-5. **Verify.** The pipeline page and all analysis pages now show the new champion.
-   Sessions processed before step 3 completes will show the staleness warning
-   until their derivatives are rebuilt.
+5. **Verify.** Collect and build the QC pages. The tracking, movement, behaviour and
+   syllables pages show for each session whether its files were made with the model
+   in use.
 
 ### 4.2 New Script: `scripts/declare_dlc_champion.py`
 

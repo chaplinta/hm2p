@@ -2,14 +2,15 @@
 
 ## Workflow
 
-Feature branches are used for organizing work, but the typical workflow is to
-**merge locally to main and push** — not via pull requests:
+`main` is protected: changes reach it through a pull request, never by a direct
+push. (Earlier versions of this file described merging to `main` locally; that is no
+longer done.)
 
-1. **Create a feature branch** from `main`:
+1. **Create a branch** from the current `main`:
 
    ```bash
-   git checkout main && git pull
-   git checkout -b feat/short-description
+   git fetch origin
+   git switch -c feat/short-description origin/main
    ```
 
 2. **Make changes, commit:**
@@ -19,15 +20,27 @@ Feature branches are used for organizing work, but the typical workflow is to
    git commit -m "description of change"
    ```
 
-3. **Merge to main and push:**
+3. **Push the branch and open a pull request:**
 
    ```bash
-   git checkout main
-   git merge feat/short-description
-   git push
+   git push -u origin feat/short-description
+   gh pr create
    ```
 
-Always commit and push after completing features/fixes — don't let changes accumulate.
+4. **Merge the pull request** when the two workflows below pass. Pull requests in
+   this repository are merged with a merge commit.
+
+An EC2 machine started by a launcher script runs the code on GitHub at `--branch`
+(default `main`), so a stage change has to be pushed before it can be run there
+([runbook.md](runbook.md), section 3).
+
+## Documentation
+
+A change to how something is run, read, written or checked is described in the same
+pull request: [runbook.md](runbook.md) for steps, commands, paths, environments and
+checks; the document of the stage for methods; [README.md](README.md) in this folder
+when a document is added, renamed or goes out of date. The full rule is in
+`CLAUDE.md`, "Keep the documentation current".
 
 ## Branch Naming
 
@@ -50,7 +63,7 @@ There are no local git hooks (the pre-commit configuration was removed on
 - **CI** (`.github/workflows/ci.yml`): the test suite with a 90% coverage
   threshold, and a Snakemake dry-run.
 
-To run the same checks before pushing:
+To run the same checks before pushing, in the devcontainer:
 
 ```bash
 uv run ruff check src/ tests/
@@ -59,19 +72,26 @@ uv run mypy src/
 uv run pytest
 ```
 
+On the Mac, plain `uv run <command>` and `uv sync` in the repository rebuild
+`.venv/`, which belongs to the devcontainer ([aws-setup.md](aws-setup.md), section 8);
+`uv run --script` does not touch it. The commands for the Mac are in section 8 of
+[runbook.md](runbook.md).
+
 Notebook outputs are not stripped automatically. Clear the outputs of a
 notebook before committing it.
 
 ## Test Coverage
 
-All PRs must maintain **90%+ test coverage** (hard requirement). CI runs `pytest --cov`
-on every push; PRs are blocked if coverage drops below the threshold.
+All PRs must maintain **90%+ test coverage** of `src/hm2p` (hard requirement). CI runs
+`pytest --cov` on every pull request and on pushes to `main`; PRs are blocked if
+coverage drops below the threshold. Code under `scripts/` is not counted, linted or
+type-checked by CI; its functions are tested in `tests/scripts/`.
 
 - Every function (public and private) needs at least one unit test
 - Tests use small synthetic arrays only -- never real data files
 - Use `hypothesis` for numerical functions to auto-generate adversarial inputs
 - Use `pandera` to validate HDF5 schemas in tests
-- Current status: **1500+ tests, 91%+ coverage**
+- Size on 2026-12-31: about 5,250 test functions in 230 files
 
 ## Citation Policy
 
