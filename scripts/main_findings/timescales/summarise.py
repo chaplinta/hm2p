@@ -1,0 +1,359 @@
+"""Time constants of the cell bodies and of the behaviour, with their tests (timescales).
+
+Reads the tables and curves of timescales/autocorrelation.py. One cell body has too few
+calcium events for a time constant of its own (timescales_stats.py), so every time constant
+of the cells is that of the autocorrelation averaged over cells, each cell with the same
+weight, fitted from 1.5 s. Its interval and p value come from the bootstrap over mice and
+then cells (``cell_level.cell_test``), with the fit repeated on every resample.
+
+cell bodies    all mice; without the mouse with GCaMP8f (1115816) and that mouse alone; fitted
+               from 1.0, 2.0 and 3.0 s as a check that the first lag is beyond the smoothing
+               of CASCADE (the time constant should not depend on it); per mouse
+behaviour      median over recordings of the time constant of speed, angular head velocity
+               and heading, and of the median stay in each movement state
+cells against behaviour   per recording with ``MIN_EVENTS_POOLED`` events or more: log of the
+               time constant of the mean over its cells over that of the behaviour; median
+               over recordings, bootstrap over mice and then recordings
+conditions     lights on against off (lags to 20 s and to 45 s) and still against moving
+               (lags to 10 s), from stretches of equal lengths: log ratio of the two time
+               constants, bootstrap over mice and then cells
+cell types     Penk-negative CamKII+ minus Penk+, log of the time constant: bootstrap over the
+               mice of each type and then cells, and every way of giving the cell types to the
+               mice (``timescales_stats.group_curve_test``); one value per mouse, exact
+               permutation (``mouse_level.stratified_permutation``); and over the cells with
+               enough events for a fit of their own (``cell_level.group_difference_test``),
+               if both types have two mice with such cells
+single cells   how many have ``MIN_EVENTS_CELL`` events; rank correlation of the time constant
+               of a cell between the two halves of its recording; rank correlation of its
+               autocorrelation at 2 and 10 s with ``ac_2s`` and ``ac_10s`` of celltype/basic.py
+
+Outputs in results/main-findings/timescales: ``summary.csv`` (one row per result) and
+``mice.csv`` (one row per mouse). Local.
+
+Usage: PYTHONPATH=src python scripts/main_findings/timescales/summarise.py
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy.stats import spearmanr
+
+ROOT = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])))
+sys.path.insert(0, str(ROOT / "scripts" / "main_findings"))
+import timescales_stats as ts  # noqa: E402
+from cell_level import cell_test, group_difference_test, group_shuffle_check  # noqa: E402
+from mouse_level import stratified_permutation  # noqa: E402
+
+F = ROOT / "results" / "main-findings"
+OUT = F / "timescales"
+N_BOOT = 2000
+FIRST = ts.FIRST_LAG_S
+GCAMP8 = "8f"
+
+cells = pd.read_csv(OUT / "cells.csv", dtype={"animal": str})
+recs = pd.read_csv(OUT / "recordings.csv", dtype={"animal": str})
+z = np.load(OUT / "curves.npz")
+lags = z["lags"].astype(float)
+animals = cells.animal.to_numpy()
+rows: list[dict] = []
+
+
+def add(measure: str, **values) -> dict:
+    rows.append(dict(measure=measure, **values))
+    return rows[-1]
+
+
+def tau(curve, last: float, first: float = FIRST) -> float:
+    return ts.fit_exponential(lags, curve, first, last)["tau"]
+
+
+def window(last: float, first: float = FIRST) -> np.ndarray:
+    return (lags >= first) & (lags <= last)
+
+
+def tau_of_rows(last: float):
+    """Statistic for the bootstrap: time constant of the mean of the resampled rows."""
+    lag = lags[window(last)]
+    return lambda v: ts.fit_exponential(lag, v.mean(axis=0), FIRST, last)["tau"]
+
+
+def log_ratio_of_rows(last: float):
+    """Statistic for two conditions side by side in the columns: log of tau(a) / tau(b)."""
+    lag = lags[window(last)]
+    n = lag.size
+
+    def stat(v: np.ndarray) -> float:
+        m = v.mean(axis=0)
+        a = ts.fit_exponential(lag, m[:n], FIRST, last)["tau"]
+        b = ts.fit_exponential(lag, m[n:], FIRST, last)["tau"]
+        return float(np.log(a / b))
+
+    return stat
+
+
+def counts(mask: np.ndarray) -> dict:
+    return dict(
+        n_cells=int(mask.sum()),
+        n_mice=int(cells.animal[mask].nunique()),
+        n_recordings=int(cells.exp_id[mask].nunique()),
+    )
+
+
+# ---- cell bodies: time constant of the mean autocorrelation
+all_cells = z["cells"].astype(float)
+has = np.isfinite(all_cells[:, window(60.0)]).all(axis=1)
+seven = (cells.gcamp != GCAMP8).to_numpy()
+for suffix, last in (("", 60.0), ("_20", 20.0)):
+    w = window(last)
+    for name, mask in (("", has), ("_gcamp7f", has & seven)):
+        r = cell_test(all_cells[mask][:, w], animals[mask], tau_of_rows(last), n_boot=N_BOOT)
+        f = ts.fit_exponential(lags, ts.mean_curve(all_cells[mask]), FIRST, last)
+        add(
+            f"tau_cells{suffix}{name}",
+            est=r["est"],
+            lo=r["lo"],
+            hi=r["hi"],
+            amp=f["amp"],
+            offset=f["offset"],
+            r2=f["r2"],
+            test="bootstrap over mice, then cells",
+            **counts(mask),
+        )
+    eight = has & ~seven
+    add(
+        f"tau_cells{suffix}_gcamp8f",
+        est=tau(ts.mean_curve(all_cells[eight]), last),
+        **counts(eight),
+    )
+    for first in (1.0, 2.0, 3.0):
+        add(
+            f"tau_cells{suffix}_from_{first:g}s",
+            est=tau(ts.mean_curve(all_cells[has]), last, first),
+            **counts(has),
+        )
+
+# ---- per mouse
+mice = []
+for a, g in cells.groupby("animal"):
+    i = g.index.to_numpy()
+    row = dict(
+        animal=a,
+        celltype=g.celltype.iloc[0],
+        gcamp=g.gcamp.iloc[0],
+        n_cells=len(g),
+        n_events=int(g.n_events.sum()),
+        enough_events=bool(g.n_events.sum() >= ts.MIN_EVENTS_POOLED),
+        tau_s=tau(ts.mean_curve(all_cells[i]), 60.0),
+        tau_20_s=tau(ts.mean_curve(all_cells[i]), 20.0),
+    )
+    for key, last in (("light", 20.0), ("dark", 20.0), ("still", 10.0), ("moving", 10.0)):
+        row[f"tau_{key}_s"] = tau(ts.mean_curve(z[f"cells_{key}"][i].astype(float)), last)
+    mice.append(row)
+mice = pd.DataFrame(mice)
+mice.to_csv(OUT / "mice.csv", index=False)
+
+# ---- behaviour, per recording
+rec_animals = recs.animal.to_numpy()
+for name in ("speed", "ahv", "abs_ahv", "heading"):
+    for suffix in ("", "_20"):
+        v = recs[f"tau_{name}{suffix}_s"].to_numpy()
+        r = cell_test(v, rec_animals, np.median, n_boot=N_BOOT)
+        add(
+            f"tau_{name}{suffix}",
+            est=r["est"],
+            lo=r["lo"],
+            hi=r["hi"],
+            min=float(np.nanmin(v)),
+            max=float(np.nanmax(v)),
+            r2=float(np.nanmedian(recs[f"r2_{name}{suffix}"])),
+            n_recordings=int(np.isfinite(v).sum()),
+            n_mice=r["n_mice"],
+            test="median over recordings; bootstrap over mice, then recordings",
+        )
+for label in ("still", "on_the_spot", "travelling"):
+    v = recs[f"stay_median_{label}_s"].to_numpy()
+    r = cell_test(v, rec_animals, np.median, n_boot=N_BOOT)
+    add(
+        f"stay_median_{label}",
+        est=r["est"],
+        lo=r["lo"],
+        hi=r["hi"],
+        min=float(np.nanmin(v)),
+        max=float(np.nanmax(v)),
+        mean=float(np.nanmedian(recs[f"stay_mean_{label}_s"])),
+        n_recordings=int(np.isfinite(v).sum()),
+        n_mice=r["n_mice"],
+        test="median over recordings; bootstrap over mice, then recordings",
+    )
+
+# ---- cell bodies against behaviour, per recording with enough events
+enough = recs[recs.enough_events]
+for name in ("speed", "abs_ahv", "heading"):
+    d = np.log(enough.tau_cells_s / enough[f"tau_{name}_s"]).to_numpy()
+    ok = np.isfinite(d)
+    r = cell_test(d[ok], enough.animal.to_numpy()[ok], np.median, n_boot=N_BOOT)
+    per = pd.Series(d[ok]).groupby(enough.animal.to_numpy()[ok]).median()
+    add(
+        f"tau_cells_over_{name}",
+        est=float(np.exp(r["est"])),
+        lo=float(np.exp(r["lo"])),
+        hi=float(np.exp(r["hi"])),
+        p=r["p"],
+        n_recordings=int(ok.sum()),
+        n_mice=r["n_mice"],
+        mice_above=int((per > 0).sum()),
+        test="median log ratio over recordings against 0; bootstrap over mice, then recordings",
+    )
+
+
+# ---- conditions, from stretches of equal lengths
+def condition(name: str, a: str, b: str, last: float) -> None:
+    w = window(last)
+    va, vb = z[f"cells_{a}"].astype(float)[:, w], z[f"cells_{b}"].astype(float)[:, w]
+    ok = np.isfinite(va).all(axis=1) & np.isfinite(vb).all(axis=1)
+    r = cell_test(np.hstack([va[ok], vb[ok]]), animals[ok], log_ratio_of_rows(last), n_boot=N_BOOT)
+    lag = lags[w]
+    per = [
+        (
+            ts.fit_exponential(lag, va[ok & (animals == m)].mean(axis=0), FIRST, last)["tau"],
+            ts.fit_exponential(lag, vb[ok & (animals == m)].mean(axis=0), FIRST, last)["tau"],
+        )
+        for m in sorted(set(animals[ok].tolist()))
+    ]
+    per = np.array([p for p in per if np.isfinite(p).all()])
+    add(
+        name,
+        est=float(np.exp(r["est"])),
+        lo=float(np.exp(r["lo"])),
+        hi=float(np.exp(r["hi"])),
+        p=r["p"],
+        tau_a=ts.fit_exponential(lag, va[ok].mean(axis=0), FIRST, last)["tau"],
+        tau_b=ts.fit_exponential(lag, vb[ok].mean(axis=0), FIRST, last)["tau"],
+        mice_above=int((per[:, 0] > per[:, 1]).sum()) if per.size else 0,
+        mice_with_both=int(len(per)),
+        test=f"log ratio of the time constants ({a} over {b}) against 0, lags to {last:g} s; "
+        "bootstrap over mice, then cells",
+        **counts(ok),
+    )
+
+
+condition("tau_light_over_dark_20", "light", "dark", 20.0)
+condition("tau_light_over_dark_45", "light", "dark", 45.0)
+condition("tau_still_over_moving_10", "still", "moving", 10.0)
+
+# ---- cell types: Penk-negative CamKII+ minus Penk+
+for suffix, last in (("", 60.0), ("_20", 20.0)):
+    w = window(last)
+    lag = lags[w]
+
+    def log_tau(curve, lag=lag, last=last) -> float:
+        return float(np.log(ts.fit_exponential(lag, curve, FIRST, last)["tau"]))
+
+    for name, mask in (("", has), ("_gcamp7f", has & seven)):
+        g = ts.group_curve_test(
+            all_cells[mask][:, w],
+            animals[mask],
+            cells.celltype.to_numpy()[mask],
+            "nonpenk",
+            log_tau,
+            n_boot=N_BOOT,
+        )
+        m = mice[mice.enough_events & (mice.gcamp != GCAMP8 if name else True)]
+        m = m[np.isfinite(m[f"tau{suffix}_s"])]
+        pm = stratified_permutation(
+            np.log(m[f"tau{suffix}_s"]), m.celltype, np.zeros(len(m), dtype=int), "nonpenk"
+        )
+        add(
+            f"celltype_tau{suffix}{name}",
+            est=float(np.exp(g["est"])),
+            lo=float(np.exp(g["lo"])),
+            hi=float(np.exp(g["hi"])),
+            p=g["p"],
+            p_shuffle=g["p_shuffle"],
+            n_shuffles=g["n_shuffles"],
+            p_mouse=pm["p"],
+            delta_mouse=pm["delta"],
+            mice_per_mouse_test=pm["n"],
+            tau_nonpenk=float(np.exp(g["value"][0])),
+            tau_penk=float(np.exp(g["value"][1])),
+            n_cells_nonpenk=g["n_cells"][0],
+            n_cells_penk=g["n_cells"][1],
+            n_mice_nonpenk=g["n_mice"][0],
+            n_mice_penk=g["n_mice"][1],
+            test="ratio of the time constants, Penk-negative CamKII+ over Penk+; bootstrap over "
+            "the mice of each type, then cells; cell types shuffled over mice; per mouse",
+        )
+own = cells[cells.enough_events & np.isfinite(cells.tau_s)]
+try:
+    c = group_difference_test(
+        np.log(own.tau_s), own.animal, own.celltype, "nonpenk", n_boot=N_BOOT
+    )
+    k = group_shuffle_check(np.log(own.tau_s), own.animal, own.celltype, "nonpenk", n_boot=1000)
+    add(
+        "celltype_tau_single_cells",
+        est=float(np.exp(c["est"])),
+        lo=float(np.exp(c["lo"])),
+        hi=float(np.exp(c["hi"])),
+        p=c["p"],
+        p_shuffle=k["p_shuffle"],
+        n_cells_nonpenk=c["n_cells"][0],
+        n_cells_penk=c["n_cells"][1],
+        n_mice_nonpenk=c["n_mice"][0],
+        n_mice_penk=c["n_mice"][1],
+        test="ratio of the geometric means of the time constants of single cells",
+    )
+except ValueError:
+    add(
+        "celltype_tau_single_cells",
+        n_cells=len(own),
+        n_mice=int(own.animal.nunique()),
+        test=f"not made: fewer than two mice per cell type have a cell body with "
+        f"{ts.MIN_EVENTS_CELL} events",
+    )
+
+# ---- single cells
+add(
+    "single_cells_enough_events",
+    est=float(cells.enough_events.mean()),
+    n_cells=len(cells),
+    n_with=int(cells.enough_events.sum()),
+    median_events=float(cells.n_events.median()),
+    max_events=int(cells.n_events.max()),
+    fitted=int(np.isfinite(cells.tau_s).sum()),
+)
+for name, part in (("all", cells), ("100_events", cells[cells.n_events >= 100])):
+    both = part[np.isfinite(part.tau_first_half_s) & np.isfinite(part.tau_second_half_s)]
+    if len(both) >= 5:
+        s = spearmanr(both.tau_first_half_s, both.tau_second_half_s)
+        add(
+            f"single_cells_halves_{name}",
+            est=float(s.statistic),
+            p=float(s.pvalue),
+            n_cells=len(both),
+            of_cells=len(part),
+            test="Spearman rank correlation of the time constant of a cell between the two "
+            "halves of its recording",
+        )
+basic = F / "celltype" / "basic-cells.csv"
+if basic.exists():
+    x = cells.merge(pd.read_csv(basic)[["exp_id", "roi", "ac_2s", "ac_10s"]], on=["exp_id", "roi"])
+    for mine, theirs in (("r_2s", "ac_2s"), ("r_10s", "ac_10s")):
+        v = x[np.isfinite(x[mine]) & np.isfinite(x[theirs])]
+        s = spearmanr(v[mine], v[theirs])
+        add(
+            f"agreement_{theirs}",
+            est=float(s.statistic),
+            n_cells=len(v),
+            test=f"Spearman rank correlation of the autocorrelation at that lag with {theirs} of "
+            "celltype/basic.py",
+        )
+
+summary = pd.DataFrame(rows)
+summary.to_csv(OUT / "summary.csv", index=False)
+with pd.option_context("display.width", 200, "display.max_columns", 12, "display.max_rows", 200):
+    print(summary[["measure", "est", "lo", "hi", "p", "n_cells", "n_mice", "n_recordings"]])
