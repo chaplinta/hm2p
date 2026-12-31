@@ -16,6 +16,8 @@ Usage:
     python scripts/run_cascade.py --model Global_EXC_7.5Hz_smoothing200ms
     python scripts/run_cascade.py --chunk 24   # ROIs per predict call (default 24)
 
+The exit code is 1 if a session ended in an error, otherwise 0.
+
 Reference:
     Rupprecht et al. 2021. "A database and deep learning toolbox for
     noise-optimized, generalized spike inference from calcium imaging."
@@ -166,6 +168,12 @@ def run_session(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Run the sessions and print the summary; exit code 1 if a session ended in an error.
+
+    A skipped session (no ``ca.h5``, or ``spikes`` already present) does not change
+    the exit code. ``scripts/launch_cascade_ec2.py`` writes ``failed`` into its
+    completion marker when the exit code is not 0.
+    """
     parser = argparse.ArgumentParser(description="Run CASCADE spike inference")
     parser.add_argument("--session", type=int, default=None)
     parser.add_argument("--dry-run", action="store_true")
@@ -244,6 +252,9 @@ def main(argv: list[str] | None = None) -> None:
                 print(f"  {exp_id}: {status}")
 
     shutil.rmtree(work_dir, ignore_errors=True)
+
+    if err > 0:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

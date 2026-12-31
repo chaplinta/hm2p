@@ -122,9 +122,8 @@ is under `kinematics/`.
   `--progress` and `--terminate` work only from the checkout that started the
   machine, with the same `--tag`.
 - **Exit code 0 is not success.** Stage scripts end with a summary of sessions done,
-  skipped and failed. Stages 0, 3, 5 and 6 exit 1 only when a session ends in an
-  error; `run_cascade.py` exits 0 even then (section 5.7). A skipped session
-  (missing input) counts as success, so
+  skipped and failed. Stages 0, 3, 5 and 6 and `run_cascade.py` exit 1 only when a
+  session ends in an error. A skipped session (missing input) counts as success, so
   it passes the test of `launch_downstream_cpu.py` that every session returned 0.
   Read the summary and the log of each session.
 - **`--session` does not mean the same thing everywhere.**
@@ -491,9 +490,12 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_cascade_ec2.py
   `run_cascade.py`). From 2026-09-25, when the option was added, to 2026-12-31 every
   run used 24: the launcher passed 64 and `run_cascade.py` did not pass the option
   on. The option now takes effect, and the default of the launcher was set to 24.
-- Known fault: `run_cascade.py` exits 0 when a session ends in an error, so the
-  completion marker `calcium/_cascade_done.json` then says `ok`. Read the summary
-  at the end of `calcium/_cascade.log`.
+- `run_cascade.py` exits 1 when a session ends in an error. The completion marker
+  `calcium/_cascade_done.json` then says `failed`, and `launch_cascade_ec2.py --wait`
+  returns 1. Until 2026-12-31 the script exited 0 in that case, so a marker written
+  before then says `ok` whether or not a session failed; the summary at the end of
+  `calcium/_cascade.log` has the counts. A session that is skipped (no `ca.h5`, or
+  `spikes` already there) does not change the exit code.
 
 Other points:
 

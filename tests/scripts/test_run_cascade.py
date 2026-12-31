@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
 
@@ -53,16 +54,21 @@ SESSIONS = [
 ]
 
 
-def _run_main(monkeypatch, tmp_path, argv: list[str]) -> list[dict]:
+def _run_main(
+    monkeypatch, tmp_path, argv: list[str], statuses: list[str] | None = None
+) -> list[dict]:
     """Run ``main`` with stand-ins for the registry, S3 and the per-session run.
 
-    Returns one dict per session that was run: its id and the keyword arguments.
+    *statuses* are the results the sessions return, in order ("dry_run" if not
+    given). Returns one dict per session that was run: its id and the keyword
+    arguments.
     """
     calls: list[dict] = []
+    answers = iter(statuses or [])
 
     def run_session(s3, sub, ses, exp_id, model_name, work_dir, **kwargs):
         calls.append({"exp_id": exp_id, **kwargs})
-        return "dry_run"
+        return next(answers, "dry_run")
 
     class _Session:
         def __init__(self, profile_name=None) -> None:
@@ -105,3 +111,24 @@ def test_all_changes_nothing_and_session_selects_one_row(monkeypatch, tmp_path) 
     assert [c["exp_id"] for c in _run_main(monkeypatch, tmp_path, ["--dry-run", "--all"])] == ids
     one = _run_main(monkeypatch, tmp_path, ["--dry-run", "--session", "1"])
     assert [c["exp_id"] for c in one] == ids[1:]
+
+
+def test_exit_code_is_1_when_a_session_ends_in_an_error(monkeypatch, tmp_path, capsys) -> None:
+    with pytest.raises(SystemExit) as stop:
+        # --dry-run only keeps main() from looking for the model folder; the stand-in
+        # for run_session returns the statuses whatever the options are
+        _run_main(monkeypatch, tmp_path, ["--dry-run"], statuses=["error: no pulses", "ok"])
+    assert stop.value.code == 1
+    out = capsys.readouterr().out
+    assert "OK: 1, Skipped: 0, Errors: 1" in out  # the error does not stop the other session
+    assert "20990101_10_00_00_0000001: error: no pulses" in out
+
+
+@pytest.mark.parametrize(
+    "statuses",
+    [["ok", "ok"], ["ok", "skip_no_ca"], ["skip_has_spikes", "skip_has_spikes"], None],
+)
+def test_exit_code_is_0_without_an_error(monkeypatch, tmp_path, capsys, statuses) -> None:
+    calls = _run_main(monkeypatch, tmp_path, ["--dry-run"], statuses=statuses)
+    assert len(calls) == 2
+    assert "Errors: 0" in capsys.readouterr().out

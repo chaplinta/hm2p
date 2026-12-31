@@ -105,3 +105,11 @@ def test_dry_run_prints_the_script_a_launch_sends(monkeypatch, tmp_path, capsys)
     assert printed == sent["UserData"] + "\n"
     assert sent["IamInstanceProfile"] == {"Name": lce.IAM_PROFILE}
     assert sent["InstanceInitiatedShutdownBehavior"] == "terminate"
+
+
+def test_marker_says_failed_when_the_runner_exits_with_an_error() -> None:
+    ud = lce.build_user_data()
+    assert 'STATUS="ok"' in ud
+    # run_cascade.py exits 1 when a session ended in an error
+    assert '|| STATUS="failed"' in ud.split("scripts/run_cascade.py", 1)[1]
+    assert '\\"status\\": \\"$STATUS\\"' in ud
