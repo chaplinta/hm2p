@@ -346,6 +346,22 @@ for the control regions alone.
     "?" in all four. 1117646 was also recorded with another fibre type from its second
     recording on. `recordings.csv` has the columns `bad_times`, `bad_min` and `tether_note`,
     the other two tables `bad_times`, and the figure marks all three.
+  - **Choices made in the analysis**, none of them decided by Tristan; each can be changed in
+    `exposure/compute.py`.
+    - The thirds are those of the whole recording, as on the page (about 10 min each, 20.5 min
+      in the recording of double length), not thirds of the first 25 min. This lets the script
+      check its values against the block measures of `behaviour.json`.
+    - A return to a dead end within 60 s counts whatever the mouse visits between, the other
+      dead end of the same corner included. Because that share falls when the mouse moves more
+      slowly, the share of entries into the dead end entered before was added after the first
+      run; it does not depend on speed.
+    - Moves between squares per minute was added to the measures of the brief, because the
+      measures per minute scale with locomotion.
+    - A share of fewer than five entries, pairs or passes is not given. This was added after
+      the first run, in which the last third of `20211028_10_22_38_1114356` had one junction
+      pass and a share of going back of 1. It changes no value of the first 25 min.
+    - The change within a recording is the mean over recordings; with the median the interval
+      of squares visited is not usable, because many recordings have a change of exactly zero.
   - **What the number of mice does not allow.** Any statement about a change with exposure:
     five mice, of which two start at a known first exposure, one at its third session and two
     at an unknown one, with intervals of hours to weeks. A Spearman correlation over three
