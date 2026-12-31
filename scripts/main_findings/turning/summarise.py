@@ -21,7 +21,8 @@ celltype   held-out difference of cell bodies, Penk-negative CamKII+ against Pen
            and then cells resampled within each cell type (cell_level.group_difference_test)
 
 Over ROIs, intervals and p values come from the bootstrap of cell_level.py (mice, then ROIs
-within each mouse). Writes results/main-findings/turning/summary.csv and prints tables. Local.
+within each mouse). Writes results/main-findings/turning/summary.csv, per-roi.csv (the held-out
+difference and the p value of each ROI, for celltype/compare.py) and prints tables. Local.
 """
 
 from __future__ import annotations
@@ -119,6 +120,7 @@ def mean_test(values, animals, n_boot=N_FAST) -> dict:
 
 
 meta = pd.read_csv(OUT / "rois.csv", dtype={"animal": str})
+per_roi: list[pd.DataFrame] = []
 with np.errstate(invalid="ignore"), warnings.catch_warnings():
     warnings.simplefilter("ignore", RuntimeWarning)  # means over halves that are all NaN
     for signal in SIGNALS:
@@ -134,6 +136,17 @@ with np.errstate(invalid="ignore"), warnings.catch_warnings():
         b_cond = {c: held_out(by_held[:, i], pref) for i, c in enumerate(CONDS)}
         cur = {c: aligned_curve(curve[:, i], pref) for i, c in enumerate(CONDS)}
         cross_ld = cross_validated(stat[:, 1, 0, 1], stat[:, 2, 0, 1])
+        if signal in BASE:
+            per_roi.append(
+                meta[["exp_id", "animal", "roi", "group"]].assign(
+                    signal=signal,
+                    lr_held=stat[:, 0, 0, 1],
+                    p_lr_held=p[:, 0, 1],
+                    held_out_all=m_cond["all"],
+                    held_out_light=m_cond["light"],
+                    held_out_dark=m_cond["dark"],
+                )
+            )
         for group in GROUPS if signal in BASE else DETAIL[:2]:
             g = (meta.group == group).to_numpy()
             if g.sum() < 20:
@@ -270,6 +283,7 @@ with np.errstate(invalid="ignore"), warnings.catch_warnings():
             )
 out = pd.DataFrame(rows)
 out.to_csv(OUT / "summary.csv", index=False)
+pd.concat(per_roi, ignore_index=True).to_csv(OUT / "per-roi.csv", index=False)
 
 
 def cell(x) -> str:
