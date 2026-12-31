@@ -95,8 +95,10 @@ event onsets (`HM2P_SIGNAL=onsets`). These tests are not on the page.
 Three exploratory analyses of 30 December 2026 have their scripts under
 `scripts/main_findings/` and write to `results/main-findings/` (not in git). Each is run for
 the four signals and for cell bodies, dendrites and rejected regions, and reads only the
-local files. They are first looks: none has been repeated on independent data, and none is
-shown on the page. The summaries of `neighbours/`, `frames/` and `egocentric/` still compare
+local files. They are first looks: none has been repeated on independent data. Of the
+analyses listed here only the model of each cell (`encoding/`) is shown on the page, in its
+own section and marked as a first look; `encoding/page_data.py` gathers its numbers into
+`data/encoding.json`, and the build stops if they no longer support the text of the section. The summaries of `neighbours/`, `frames/` and `egocentric/` still compare
 cells with all rejected regions; `robust/first_looks_by_group.py` gives their main measures
 for the control regions alone.
 
@@ -206,7 +208,7 @@ read from or written to S3. Run with `PYTHONPATH=src`, in this order:
    `neighbours/summarise.py`, `neighbours/brain_movement.py`, `frames/compute.py`,
    `frames/cross_half.py`, `egocentric/compute.py`, `turning/compute.py`, `turning/summarise.py`,
    `encoding/pilot.py 7 all`, `encoding/rolls.py 8`, `encoding/rolls_summary.py`,
-   `encoding/shared.py 8`, `encoding/shared_summary.py`
+   `encoding/shared.py 8`, `encoding/shared_summary.py`, `encoding/page_data.py`
 6. `celltype/compare.py`, then `build.py --from-results`
 
 `states/light_switch.py` also writes one row per region to `states/light-move-cells.csv`, and
