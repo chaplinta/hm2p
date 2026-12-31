@@ -206,3 +206,59 @@ def test_bits_statistics_work_with_the_bootstrap() -> None:
     assert own["est"] == pytest.approx(0.4, abs=0.05)
     assert own["p"] < 0.05
     assert light["p"] > 0.05
+
+
+# ---------------------------------------------------------------- two groups of mice
+
+
+def _two_groups(rng, n_mice: int, n_cells: int, shift: float, mouse_sd: float):
+    """Cells of two groups of ``n_mice`` mice; the second group is higher by ``shift``."""
+    animals = np.r_[_mice(n_mice, n_cells), np.char.add("b", _mice(n_mice, n_cells))]
+    group = np.repeat(["a", "b"], n_mice * n_cells)
+    offset = np.repeat(rng.normal(0, mouse_sd, 2 * n_mice), n_cells)
+    values = rng.normal(0, 1, animals.size) + offset + np.where(group == "b", shift, 0.0)
+    return values, animals, group
+
+
+def test_group_difference_estimate_and_counts() -> None:
+    values = np.array([1.0, 2.0, 3.0, 4.0, 10.0, 11.0, 12.0, np.nan])
+    animals = np.array(["m1", "m1", "m2", "m2", "m3", "m3", "m4", "m4"])
+    group = np.array(["a", "a", "a", "a", "b", "b", "b", "b"])
+    r = c.group_difference_test(values, animals, group, "b", n_boot=N_BOOT)
+    assert r["est"] == pytest.approx(11.0 - 2.5)
+    assert r["n_cells"] == [3, 4] and r["n_mice"] == [2, 2]
+    assert r["lo"] <= r["est"] <= r["hi"]
+    json.dumps(r, allow_nan=False)
+
+
+def test_group_difference_finds_a_clear_difference() -> None:
+    values, animals, group = _two_groups(np.random.default_rng(0), 6, 20, 2.0, 0.2)
+    r = c.group_difference_test(values, animals, group, "b", n_boot=N_BOOT)
+    assert r["est"] == pytest.approx(2.0, abs=0.4)
+    assert r["lo"] > 0 and r["p"] < 0.02
+
+
+def test_group_difference_sign_follows_the_positive_group() -> None:
+    values, animals, group = _two_groups(np.random.default_rng(1), 5, 10, 1.5, 0.1)
+    up = c.group_difference_test(values, animals, group, "b", n_boot=N_BOOT)
+    down = c.group_difference_test(values, animals, group, "a", n_boot=N_BOOT)
+    assert up["est"] == pytest.approx(-down["est"])
+    assert up["n_cells"] == down["n_cells"][::-1]
+
+
+def test_group_difference_differences_between_mice_widen_the_interval() -> None:
+    rng = np.random.default_rng(2)
+    alike, animals, group = _two_groups(rng, 5, 40, 0.0, 0.0)
+    spread, _, _ = _two_groups(rng, 5, 40, 0.0, 2.0)
+    a = c.group_difference_test(alike, animals, group, "b", n_boot=N_BOOT)
+    b = c.group_difference_test(spread, animals, group, "b", n_boot=N_BOOT)
+    assert (b["hi"] - b["lo"]) > 3 * (a["hi"] - a["lo"])
+    assert a["lo"] < 0 < a["hi"]
+
+
+def test_group_difference_needs_two_mice_per_group() -> None:
+    values = np.arange(6.0)
+    animals = np.array(["m1", "m1", "m2", "m2", "m3", "m3"])
+    group = np.array(["a", "a", "a", "a", "b", "b"])
+    with pytest.raises(ValueError, match="two mice"):
+        c.group_difference_test(values, animals, group, "b", n_boot=N_BOOT)

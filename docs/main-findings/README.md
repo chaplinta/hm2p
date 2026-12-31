@@ -95,6 +95,18 @@ for the control regions alone.
   one half of the maze holds in the other half, with cells selected in independent frames.
 - `egocentric/`: egocentric boundary maps (`hm2p.analysis.egocentric`), their repeatability
   between halves of the recording, and what remains after maze square and head direction.
+- `turning/` (31 December 2026): tuning to the signed turning speed of the head, as described
+  for angular head velocity in mouse retrosplenial cortex by Keshavarzi et al. 2022. Per ROI:
+  activity in left turns minus right turns with maze square, heading quadrant and movement
+  state held; the same by band of turning speed; a time-shift test; the difference of one
+  half of the recording signed by the preference of the other half; lights on against off;
+  and the time course around the turn. `HM2P_TURN_RESID=1` repeats it after movement of the
+  image is regressed out of the traces. Helpers in `turning_stats.py`, with unit tests.
+  `summarise.py` also compares the two cell types, per mouse and over cells
+  (`cell_level.group_difference_test`).
+
+Keshavarzi et al. 2022. "Multisensory coding of angular head velocity in the retrosplenial
+cortex." Neuron 110(3):532-543.e9. doi:10.1016/j.neuron.2021.10.031
 
 ## Changing the page
 

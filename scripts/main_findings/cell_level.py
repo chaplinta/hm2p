@@ -105,6 +105,59 @@ def mean_difference_test(a, b, animals, n_boot: int = N_BOOT, seed: int = 42) ->
     return cell_test(d, animals, statistic=np.mean, n_boot=n_boot, seed=seed)
 
 
+def group_difference_test(
+    values, animals, group, positive, n_boot: int = N_BOOT, seed: int = 42
+) -> dict:
+    """Mean over the cells of the ``positive`` group minus that of the other group.
+
+    For a comparison between two groups of mice at cell level, for example the two cell types,
+    each of which is fixed per mouse. The interval and p value come from a bootstrap that
+    resamples the mice of each group and then the cells of each drawn mouse, so that the cells
+    of a mouse are not treated as independent and the mice of a group stand for its population.
+    The p value is two-sided: twice the smaller share of resampled differences at or below and
+    at or above zero, with one added to numerator and denominator, capped at 1.
+
+    With few mice in a group the percentile interval is narrower than its nominal level, so the
+    result is more favourable to a difference than a test with one value per mouse.
+
+    Returns ``est``, ``lo``, ``hi``, ``p``, and ``n_cells`` and ``n_mice`` as [positive, other].
+    Values that are not finite are left out. Raises ValueError when a group has fewer than two
+    mice.
+    """
+    values = np.asarray(values, dtype=float)
+    animals, group = np.asarray(animals).astype(str), np.asarray(group)
+    ok = np.isfinite(values)
+    values, animals, group = values[ok], animals[ok], group[ok]
+    sides = []
+    for is_positive in (True, False):
+        m = (group == positive) == is_positive
+        sides.append([values[m & (animals == a)] for a in sorted(set(animals[m].tolist()))])
+    if min(len(cells) for cells in sides) < 2:
+        raise ValueError("each group needs at least two mice")
+    rng = np.random.default_rng(seed)
+    boot = np.empty(n_boot)
+    for i in range(n_boot):
+        means = []
+        for cells in sides:
+            total, count = 0.0, 0
+            for j in rng.integers(0, len(cells), len(cells)):
+                c = cells[j]
+                total += c[rng.integers(0, c.size, c.size)].sum()
+                count += c.size
+            means.append(total / count)
+        boot[i] = means[0] - means[1]
+    lo, hi = np.percentile(boot, [2.5, 97.5])
+    tail = min(int((boot <= 0).sum()), int((boot >= 0).sum()))
+    return {
+        "est": float(np.concatenate(sides[0]).mean() - np.concatenate(sides[1]).mean()),
+        "lo": float(lo),
+        "hi": float(hi),
+        "p": float(min(1.0, 2 * (1 + tail) / (n_boot + 1))),
+        "n_cells": [int(sum(c.size for c in cells)) for cells in sides],
+        "n_mice": [len(cells) for cells in sides],
+    }
+
+
 def pooled_bits(v: np.ndarray) -> np.ndarray:
     """Bits per held-out event, pooled over the rows of ``v``, above the time-shift null.
 
