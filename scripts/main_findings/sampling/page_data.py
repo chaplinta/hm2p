@@ -8,6 +8,7 @@ the file comes from simulated activity (``simulation.done`` is false). Local.
 
 Layout of the file
   n_recordings, n_mice, n_mice_by_celltype, n_tether_unmarked, settings, criterion, simulation
+  layout                  heading bins, squares, quarters, wall configurations, squares per kind
   conditions[condition]   median, min, max and n over recordings of every measure; ``place``
                           has the plug-in value, the value of the time shifts and their
                           difference as shares of the entropy of heading (1 - ratio)
@@ -29,7 +30,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from measures import MIN_LEFT, MIN_SQUARES  # the criterion, as measures.py applied it
+from measures import MIN_LEFT, MIN_SQUARES, N_HEAD  # settings, as measures.py applied them
 
 ROOT = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])))
 F = ROOT / "results" / "main-findings"
@@ -171,6 +172,16 @@ moving = s[s.condition == "moving"]
 by_mouse = mice[mice.condition == "moving"]
 shown = ["share_square", "share_quarter", "walls_of_square", *COUNTS[:3]]
 order = st.sort_values(["squares_passes", "exp_id"]).exp_id.tolist()
+maze = pd.read_csv(S / "recordings" / f"{order[0]}.csv").query("condition == 'moving'")
+layout = dict(
+    heading_bins=N_HEAD,
+    heading_bin_deg=num(360 / N_HEAD),
+    heading_entropy_max=num(np.log2(N_HEAD)),
+    squares=int(len(maze)),
+    quarters=int(4 * len(maze)),
+    wall_configurations=int(maze.open_sides.nunique()),
+    **{k: int((maze.type == k).sum()) for k in KINDS},
+)
 out = dict(
     date="2027-01-01",
     n_recordings=int(s.exp_id.nunique()),
@@ -178,6 +189,7 @@ out = dict(
     n_mice_by_celltype={k: int(v) for k, v in by_mouse.celltype.value_counts().items()},
     n_tether_unmarked=int((~moving.tether_marked).sum()),
     settings=settings,
+    layout=layout,
     criterion=dict(
         frames="moving",
         a="at least min_squares squares in which min_quadrants or more heading quadrants have "
