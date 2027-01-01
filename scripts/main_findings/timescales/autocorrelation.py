@@ -120,6 +120,18 @@ def fits(curve: np.ndarray, name: str) -> dict:
     return out
 
 
+def centred(spikes, bad, t, light) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Good frames, phase of the light cycle, and the rate minus its mean over the cycle.
+
+    Frames without an estimate (the ends of the recording) are not good. A cell body with no
+    estimate at all is set to zero, which gives it no autocorrelation, and holds no frame back.
+    """
+    estimated = np.isfinite(spikes).any(axis=1)
+    good = ~bad & np.isfinite(spikes[estimated]).all(axis=0)
+    phase = ts.cycle_phase(t, light)
+    return good, phase, ts.subtract_cycle_mean(np.nan_to_num(spikes), phase, good)
+
+
 def one(rec: dict) -> dict:
     exp_id = rec["exp_id"]
     animal = exp_id.split("_")[-1]
@@ -128,14 +140,8 @@ def one(rec: dict) -> dict:
     with h5py.File(sync_path(exp_id)) as h:
         rois = np.flatnonzero(read_groups(h) == "soma")
         sig = load_signals(h, ROOT, exp_id, rois, onsets=True)
-    spikes, onsets = sig["spikes"], sig["onsets"]
-    # frames without an estimate (the ends of the recording) are not good; a cell body with no
-    # estimate at all is set to zero, which gives it no autocorrelation, and holds no frame back
-    estimated = np.isfinite(spikes).any(axis=1)
-    good = ~b["bad"] & np.isfinite(spikes[estimated]).all(axis=0)
-    spikes = np.nan_to_num(spikes)
-    phase = ts.cycle_phase(t, light)
-    x = ts.subtract_cycle_mean(spikes, phase, good)
+    onsets = sig["onsets"]
+    good, phase, x = centred(sig["spikes"], b["bad"], t, light)
     half = np.arange(t.size) < t.size // 2
     moving = np.isin(state, (1, 2))
     light_runs = ts.match_runs(ts.runs_of(good & light), ts.runs_of(good & ~light))

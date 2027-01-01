@@ -18,9 +18,18 @@ subtracted; lags common to all recordings):
               activity that the model does not explain, not an intrinsic timescale of the
               cell: whatever the model lacks stays in it.
   ..._share   the autocovariance of the prediction and of the residual divided by the variance
-              of the observed rate, so that the three curves are on one scale. Observed =
-              predicted + residual + twice the covariance between the two at that lag; the
-              last term is what is left.
+              of the observed rate, so that the three curves are on one scale
+  shared_share  the covariance between the observed rate and the prediction one lag apart
+              (mean of the two orders), on the same scale: (observed + predicted - residual)
+              / 2, which follows from residual = observed - predicted. This is the part of
+              the autocovariance of the rate that it shares with what the behaviour predicts.
+              It is the measure to read. The residual alone overstates what is left and the
+              prediction alone overstates what is explained, because the error of the fitted
+              model is in both: a held-out prediction that varies more than the data support
+              adds its own slow autocovariance to the residual.
+
+The prediction is that of the full model, which has a term for slow drift over the recording
+beside the behaviour and the lights; at lags of tens of seconds what is shared includes it.
 
 The residual is a difference of rates, and its autocovariance a mean of products: a frame
 without activity, where the residual is minus the prediction, enters with that value, and a
@@ -83,6 +92,9 @@ def one(exp_id: str, rois: np.ndarray) -> tuple[pd.DataFrame, dict]:
         curves[k] = at_lags(cov[k] / own, pairs, fps)
         if k != "observed":
             curves[f"{k}_share"] = at_lags(cov[k] / var, pairs, fps)
+    curves["shared_share"] = (
+        curves["observed"] + curves["predicted_share"] - curves["residual_share"]
+    ) / 2
     rows = pd.DataFrame(
         dict(
             exp_id=exp_id,
