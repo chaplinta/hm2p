@@ -510,7 +510,7 @@ def ct_num(r, key):
     if v is None:
         return "–"
     if r["kind"] == "share":
-        return pc(v, 1)
+        return pc(v, 1).replace("-", "−")
     return n1(v, 3 if abs(v) < 1 else 2).replace("-", "−")
 
 

@@ -791,10 +791,12 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   - `population/residuals.py` fits the model of each cell again to keep its held-out
     prediction, with the ridge strength from `encoding/all-recordings.csv`
     (`encoding/pilot.py 7 all`), and writes one `population/residuals-{exp_id}.npz` per
-    recording. `population/structure.py` reads those files and the Suite2p `stat.npy`
-    (table above), and writes one `population/components-{exp_id}.npz` per recording
-    with three or more cell bodies. The first argument of both is the number of worker
-    processes.
+    recording. It also reads the positions of the ROIs from the Suite2p `stat.npy` (table
+    above; it stops if the stored run is not that of `sync.h5`) and the size of a pixel of
+    each recording from `population/pixel-size.csv` beside the script.
+    `population/structure.py` reads the `residuals-{exp_id}.npz` files and writes one
+    `population/components-{exp_id}.npz` per recording with three or more cell bodies.
+    The first argument of both is the number of worker processes.
   - `timescales/residual.py` reads `population/residuals-{exp_id}.npz`, so it runs after
     `population/residuals.py`. `timescales/population.py` (the population components) is
     written; it had not been run when the page was built on 2027-01-01.
