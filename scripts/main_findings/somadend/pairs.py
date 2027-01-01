@@ -15,8 +15,8 @@ whose onset is on a frame that is not marked bad. Per pair (``somadend_stats.coi
   lag_median_s, lag_iqr_s  dendrite onset minus soma onset over the paired transients
   amp_rho              rank correlation of the sizes of the paired transients (10 or more)
   dist_px, gap_px      distance between the ROI centres, and the smallest distance between a
-                       pixel of one and a pixel of the other, in pixels of the image (the
-                       pixel size is not recorded)
+                       pixel of one and a pixel of the other, in pixels of the image (size in
+                       ``population/pixel-size.csv``)
   same_unit            the two share a unit of the stage 1 flags (correlation of their traces
                        in 1 s bins of 0.7 or more, ``hm2p.extraction.roi_flags``)
   hd_p_soma, hd_p_dend p of head-direction tuning of each ROI in stage 6 (calcium events)
