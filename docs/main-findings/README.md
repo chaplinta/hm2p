@@ -228,11 +228,288 @@ for the control regions alone.
   `encoding_stats.py`, with unit tests; the basis functions are those of
   `hm2p.analysis.encoding`.
 
+- `population/` (1 January 2027): how activity is shared between the simultaneously imaged cell
+  bodies, in total and beyond what the model of each cell explains. Not on the page yet; the
+  part "For the page" at the end of this entry is what its section should say.
+
+  **What was run.** The counted cell bodies of the 23 recordings (393), and the control ROIs
+  (1,167) in the same way as the reference. Dendrites are left out: a dendrite and the cell body
+  of one neuron are correlated at any distance. Signal: the spike rate estimated by CASCADE in
+  bins of ten frames (1.02 to 1.04 s) with at least half their frames used by the model. The
+  size of the signal is not comparable between cells, so every measure is taken on ranks.
+  Helpers in `population_stats.py`, with unit tests. All four scripts read local files only.
+
+  - `population/residuals.py 8` (about a minute on the Mac) fits the full strict model of
+    `encoding/cells.py` again, with the same design, folds and ridge strength, and saves per
+    recording the rate and its held-out prediction for every cell body and control ROI:
+    `population/residuals-<exp_id>.npz` (format in the docstring of the script). A recording
+    whose file exists is not computed again; remove the files (to the Trash) after a change to
+    the model.
+  - `population/structure.py 8` (a few minutes) computes the measures below and writes
+    `recordings.csv`, `pairs.csv`, `distance.csv`, `cells.csv`, `dimension.csv`, `events.csv`,
+    `event-counts.csv` and `components-<exp_id>.npz`.
+  - `population/summary.py` (a few minutes) tests them over recordings, conditions and cell
+    types and writes `summary.csv`; its printed table was kept as `summary.log`.
+  - `population/page_data.py` gathers the tables into `data/population.json` for the page.
+
+  **Measures.**
+
+  - *Total correlation* of a pair: the Spearman correlation of the two rates over the bins.
+  - *Residual correlation after the model*: for each cell the ranks of the held-out prediction
+    are regressed out of the ranks of the rate, and the two residual series are correlated (a
+    partial rank correlation). It is not a noise correlation: whatever the model lacks
+    (movement of the image in depth, behaviour that is not in the model) stays in it. The
+    Spearman correlation of rate minus prediction is not used. The rate of a cell body is
+    exactly zero in a quarter of the bins (9 to 49 % by recording); in those bins the
+    difference is minus the prediction, so its ranks are those of the prediction, and two
+    cells whose predictions follow the lights together are correlated through the model
+    alone. It was computed for the record (`r_plain` in `pairs.csv`): its median over pairs is
+    0.10 (0.07 to 0.13), twice the total correlation.
+  - *Pairs*: cell bodies whose centres are at least 30 pixels apart, as in
+    `encoding/shared.py`. A pixel is 0.5 µm in x and 0.707 µm in y (`x.pixel.sz` and
+    `y.pixel.sz` of the SciScan settings file of each recording, copied to
+    `population/pixel-size.csv`), so 30 pixels are 15 to 21 µm, and the image of 224 x 160
+    pixels is 112 x 113 µm. The two recordings of 1114356 made at twice the zoom have one and
+    two cell bodies. Centres are those of the Suite2p run whose traces are in `sync.h5`
+    (`encoding/shared.py::centres`, which stops if it is another run).
+  - *Shift null*: one series of each pair is shifted circularly in time, 200 shifts of at least
+    60 s. A shift that keeps the phase of the lights (median distance in light phase under 5 s)
+    is left out, because it keeps what the cells share through the light cycle.
+  - *Distance*: mean correlation in bins of the distance between the centres (µm), against the
+    same after the identities of the cells are exchanged (1,000 times).
+  - *Sets of nine cell bodies*, each two at least 30 pixels apart, up to 20 random sets per
+    recording, so that recordings with different numbers of cells can be compared. Nine and
+    not ten: of the 19 recordings with ten or more cell bodies, 11 have ten that are all 30
+    pixels apart and 17 have nine. In each set:
+    - the participation ratio of the eigenvalues of the correlation matrix, (sum of
+      eigenvalues)² / sum of squared eigenvalues (the dimensionality d of Mazzucato et al.
+      2016): nine for independent cells, one when all follow one course;
+    - the number of leading eigenvalues above the 95th percentile of the eigenvalues of the
+      same order in 200 copies in which every cell is shifted on its own (the comparison with
+      data without correlations of Horn 1965, with the shifted recording as those data);
+    - the share of the variance of a cell, in time left out of the fit, that the other eight
+      cells predict through a factor model with k factors (the leave-neuron-out prediction of
+      Yu et al. 2009, with the four folds of the model of each cell as the held-out time), for
+      k from 1 to 5, and the k at which it stops improving; the same for one shifted copy of
+      each set. Holding out cells and time together is, in general form, the
+      bi-cross-validation of Owen & Perry 2009;
+    - population events: bins in which more of the nine cells have the onset of a calcium
+      event than the 99th percentile of the shifted copies (after the high-activity frames of
+      Miller et al. 2014). The threshold is two, so an event is three or more cells.
+  - *Conditions*: every measure again within the bins with the lights on, with the lights off,
+    with the mouse still (movement state 0) and moving (1 or 2), by the majority of the frames
+    of a bin. The series are ranked again and the shifts are made within those bins, because a
+    correlation depends on the rates and the mice are more active with the lights on. A
+    condition needs 200 bins. Nine cells cannot all be 60 s apart within one condition, so for
+    the sets the smallest shift between two cells is the number of bins divided by 27, at
+    most 60 s (33 to 60 s over all bins, 10 to 54 s within a condition).
+  - *Values per recording* come from the 19 recordings with ten or more pairs (384 cell bodies,
+    3,584 pairs, 13 mice: 9 Penk+ and 4 Penk⁻CamKII+); the other three recordings with pairs
+    have one, one and six. Sets of nine exist in 17 recordings of 12 mice (8 and 4). Intervals
+    are 95 %, from the bootstrap over mice and then recordings (`cell_level.cell_test`).
+
+  **What was found.**
+
+  - *Total correlation.* The median over the pairs of a recording is 0.052 (0.039 to 0.065),
+    against -0.001 for shifted series; it is above the shifted value in each of the 19
+    recordings (p ≤ 0.015 from 200 shifts) and in 13 of 13 mice. Over all 3,592 pairs the
+    median is 0.047 (quartiles -0.008 and 0.107).
+  - *Residual correlation.* 0.035 (0.024 to 0.054), above the shifted value in 13 of 13 mice.
+    The model, which contains the lights and a slow drift, removes a third of the total
+    (0.017, 0.007 to 0.026, p = 0.0004).
+  - *Control ROIs are at least as correlated as cell bodies.* Total 0.071 (0.053 to 0.091),
+    residual 0.048 (0.038 to 0.059); 23 recordings, 15 mice, 28,957 pairs. At the same
+    distances cell bodies are 0.015 below the control ROIs in total (-0.034 to 0.001, p = 0.061)
+    and 0.012 below after the model (-0.024 to -0.003, p = 0.007), and above them in 2 of 13
+    mice. The correlation between cell bodies can therefore not be told apart from signal
+    shared across the field of view: neuropil, out-of-focus fluorescence and movement of the
+    image.
+  - *No dependence on distance.* Mean total correlation of cell bodies at 15 to 30, 30 to 45,
+    45 to 60, 60 to 80 and 80 to 160 µm: 0.061, 0.057, 0.054, 0.050 and 0.052, against 0.054 to
+    0.056 with the cells exchanged. The rank correlation of the correlation with distance is
+    -0.012 per recording (-0.046 to 0.027, p = 0.59), after the model -0.016 (-0.047 to 0.017,
+    p = 0.37). Control ROIs: 0.098, 0.086, 0.077, 0.078 and 0.084; -0.013 (-0.043 to 0.012).
+    Pairs closer than 30 pixels, left out elsewhere: median 0.091 under 15 pixels (72 pairs)
+    and 0.037 from 15 to 30 pixels (314 pairs), so overlap of the ROIs shows only under 15
+    pixels.
+  - *Nine cell bodies are close to independent.* Participation ratio 7.99 of 9 (7.25 to 8.46)
+    against 8.88 for shifted cells, lower in 12 of 12 mice (difference -0.90, -1.63 to -0.43);
+    after the model 8.18 against 8.91 (-0.73, -1.50 to -0.28). On average 2.3 eigenvalues
+    are above those of shifted cells, before the model (2.0 to 2.6) and after it (1.9 to 2.6). The other eight
+    cells predict 5.3 % of the held-out variance of a cell through one shared dimension (2.1
+    to 10.2 %; median over recordings 3.0 %), 6.9 % through two, 7.2 % through three and 7.3 %
+    through four or five; shifted cells -0.2 %. After the model: 4.2 % (1.3 to 9.3 %; median
+    1.4 %), 5.1 % and 5.3 %. The prediction stops improving at 3.1 dimensions (2.7 to 3.5), at
+    2.4 after the model, and at 0.3 and 0.2 for shifted cells. One recording differs from the
+    rest (`20220531_11_06_13_1117217`: median correlation 0.14, participation ratio 4.6, one
+    dimension predicts 28 %); it was not examined further.
+  - *Population events are small.* Three or more of nine cell bodies have the onset of a
+    calcium event in the same bin 0.41 times per minute (0.32 to 0.49), against 0.19 (0.15 to
+    0.23) for shifted cells: 0.69 % of the bins against 0.32 %, more than shifted in 12 of 12
+    mice (difference 0.37 points, 0.22 to 0.51). An event has 3.1 active cells on average;
+    four cells are active in 0.06 % of the bins and never more than six.
+  - *Lights on against off.* The residual correlation above its shifted value is 0.045 with
+    the lights off and 0.030 with them on: lower in the light by 0.016 (0.009 to 0.022,
+    p = 0.0002), in 11 of 13 mice. For the total correlation 0.058 and 0.048 (difference
+    -0.010, -0.020 to 0.000, p = 0.061). The participation ratio after the model is
+    correspondingly closer to that of shifted cells in the light (by 0.18, 0.06 to 0.36; 11 of
+    12 mice). Population events are more frequent in the light (0.49 against 0.34 per minute),
+    as they are for shifted cells: beyond the shifted rate there is no difference (0.08
+    points, -0.09 to 0.26, p = 0.35).
+  - *Still against moving.* No difference. 16 recordings of 10 mice have 200 still bins; in
+    them the residual correlation above shifted is 0.003 lower when moving (-0.020 to 0.012,
+    p = 0.71; level when still 0.038) and the total 0.007 lower (-0.024 to 0.008, p = 0.37). Sets of nine have enough still bins in
+    10 recordings of 7 mice, with no difference in participation ratio or population events.
+  - *Tether.* The periods in which the mouse was held by the tether are not marked in 6 of the
+    19 recordings. In the 13 in which they are, the result for the lights is the same
+    (residual -0.017, -0.024 to -0.010; total -0.015, -0.025 to -0.003, p = 0.016) and still
+    against moving stays without support (residual -0.010, -0.026 to 0.005; total -0.013,
+    -0.030 to 0.005).
+  - *Penk+ against Penk⁻CamKII+.* No difference in any measure. Median correlation of a cell
+    with the other cell bodies of its recording, Penk+ minus Penk⁻CamKII+ over cells (271 and
+    121 cells of 11 and 4 mice): total 0.007 (-0.026 to 0.032, p = 0.58; against the cell
+    types shuffled over mice p = 0.66), residual -0.005 (-0.032 to 0.016, p = 0.90; 0.70);
+    within the sets of nine 0.009 and -0.003. One value per mouse, 8 against 4 mice, exact
+    permutation: participation ratio 0.44 higher in Penk+ (p = 0.37), eigenvalues above
+    shifted cells after the model 0.93 more (p = 0.073), population events 0.05 per minute
+    more (p = 0.68).
+
+  **What the data do not allow.**
+
+  - The dimensionality of the population. Nine cells bound the participation ratio at nine
+    and the number of factors that can be tried at five; a participation ratio of 8 says that
+    nine cell bodies are close to independent, not how many dimensions the activity of the
+    area has. Two criteria give two to three shared dimensions, but the second and third add
+    1.6 and 0.3 points of held-out variance, and the rule "stops improving" gives 0.2 to 0.3
+    even for shifted cells.
+  - The origin of what is shared, since the control ROIs share as much.
+  - Distance beyond one field of view: 112 x 113 µm in one plane, 246 pairs beyond 80 µm.
+  - A difference between the cell types smaller than about 0.03, on a level of 0.05, with four
+    Penk⁻CamKII+ mice.
+
+  **Relation to the earlier measures.** `celltype_stats.coupling` (`celltype/basic.py`) is the
+  rank correlation of a cell with the mean of all other cell bodies of its recording; the
+  median over pairs per cell in `population/cells.csv` is its pairwise counterpart, restricted
+  to cells 30 pixels away. `peer_unique` of `encoding/shared.py` is what all other cells
+  together add to the prediction of a cell beyond the behaviour; the residual correlation is
+  that shared activity pair by pair, which gives its dependence on distance and its number
+  of dimensions.
+
+  **Files for the analysis of timescales** (branch `feat/timescales`), final as of this entry:
+  `population/residuals-<exp_id>.npz` (23 recordings) and `population/components-<exp_id>.npz`
+  (20 recordings with three or more cell bodies: the first three eigenvectors of the
+  correlation matrix of all cell bodies, total and residual, with their courses in the bins).
+  The bins are not contiguous in time. Formats in the docstrings of `residuals.py` and
+  `structure.py`.
+
+  **For the page.** Every number below is in `data/population.json` (`results`, one entry per
+  row of `summary.csv`; `n` for the counts).
+
+  *Text of the section* ("Activity shared between cell bodies"):
+
+  > In each recording the spike rate of every counted cell body (CASCADE, bins of about 1 s)
+  > was correlated with that of every other cell body whose centre is at least 30 pixels (15
+  > to 21 µm) away, as a Spearman correlation. Nineteen recordings of 13 mice have ten or more
+  > such pairs (384 cell bodies, 3,584 pairs). ROIs that are not cells (the control ROIs,
+  > 1,167) were analysed in the same way.
+  >
+  > The median correlation over the pairs of a recording is 0.052 (95 % interval 0.039 to
+  > 0.065), against -0.001 when one cell of each pair is shifted in time, and is above the
+  > shifted value in all 13 mice. With the held-out prediction of the model of each cell
+  > taken out (on ranks) it is 0.035 (0.024 to 0.054): the model, which contains the lights
+  > and a slow drift, removes a third (0.017, 0.007 to 0.026). This residual correlation is
+  > not a noise correlation; what the model lacks stays in it.
+  >
+  > Control ROIs are at least as correlated: 0.071 (0.053 to 0.091) in total and 0.048 (0.038
+  > to 0.059) after the model. At the same distances cell bodies are 0.015 below them in total
+  > (-0.034 to 0.001, p = 0.061) and 0.012 below after the model (-0.024 to -0.003, p = 0.007),
+  > and above them in 2 of 13 mice. The correlation between cell bodies can therefore not be
+  > told apart from signal shared across the field of view (neuropil, out-of-focus
+  > fluorescence, movement of the image).
+  >
+  > The correlation does not depend on the distance between the cell bodies over the 15 to
+  > 110 µm of one field of view: rank correlation with distance -0.012 per recording (-0.046
+  > to 0.027, p = 0.59), after the model -0.016 (-0.047 to 0.017, p = 0.37).
+  >
+  > Sets of nine cell bodies, all at least 30 pixels apart, exist in 17 recordings of 12 mice.
+  > Their participation ratio is 7.99 of 9 (7.25 to 8.46) against 8.88 when every cell is
+  > shifted on its own (difference -0.90, -1.63 to -0.43; lower in 12 of 12 mice). About two
+  > eigenvalues (2.3, 2.0 to 2.6) exceed those of shifted cells. In time left out of the fit,
+  > the other eight cells predict 5.3 % of the variance of a cell through one shared dimension
+  > (2.1 to 10.2 %; median 3.0 %), 6.9 % through two and 7.3 % through five; after the model
+  > 4.2 % (1.3 to 9.3 %; median 1.4 %) and 5.1 %. Three or more of the nine cells have the
+  > onset of a calcium event in the same second 0.41 times per minute (0.32 to 0.49), against
+  > 0.19 (0.15 to 0.23) for shifted cells, and hardly ever more than four.
+  >
+  > After the model, cell bodies are less correlated with the lights on than off: 0.030
+  > against 0.045 above the shifted value, a difference of 0.016 (0.009 to 0.022, p = 0.0002)
+  > seen in 11 of 13 mice; for the total correlation the difference is 0.010 (-0.000 to 0.020,
+  > p = 0.061). Still against moving shows no difference (residual -0.003, -0.020 to 0.012,
+  > p = 0.71; 16 recordings of 10 mice). Population events are more frequent in the light
+  > only as far as the rates are higher: beyond the shifted rate the difference is 0.08
+  > points of the bins (-0.09 to 0.26).
+  >
+  > Penk+ and Penk⁻CamKII+ cell bodies do not differ: median correlation of a cell with the
+  > others 0.007 higher in Penk+ (-0.026 to 0.032, p = 0.58; 271 and 121 cells of 11 and 4
+  > mice), after the model -0.005 (-0.032 to 0.016, p = 0.90); participation ratio of nine
+  > cells 0.44 higher in Penk+ mice (8 against 4 mice, p = 0.37).
+  >
+  > Nine cells do not give the dimensionality of the population: they bound the participation
+  > ratio at nine and the factors that can be tried at five. What the cell bodies share is
+  > small and cannot be attributed to the neurons themselves, because the control ROIs share
+  > as much.
+
+  *Charts and tables.*
+
+  1. Correlation of the pairs: share of pairs (y) by Spearman r in steps of 0.02 (x, -0.2 to
+     0.6), cell bodies and control ROIs, total and residual (`pairs`).
+  2. Per recording: median r over pairs (y) for total and residual, with the median of the
+     shifted series, recordings ordered by mouse and marked by cell type (x) (`recordings`,
+     group `soma`, condition `all`).
+  3. Correlation against distance: mean r (y) by distance between centres in µm (x, the five
+     bins), cell bodies and control ROIs, each with the value after the cells are exchanged;
+     one panel total, one residual (`distance.mean`).
+  4. Participation ratio of nine cell bodies per recording (y), observed and shifted joined by
+     a line, total and residual (x) (`dimension`, condition `all`).
+  5. Held-out prediction: share of the variance of a cell predicted by the other eight (y)
+     against the number of shared dimensions, 0 to 5 (x), one line per recording and the mean,
+     total and residual (`dimension`, `score_1` to `score_5`).
+  6. Number of active cells of nine in a bin (x, 0 to 6) against the share of bins (y,
+     logarithmic), observed and shifted (`event_counts.mean`).
+  7. Lights: residual correlation above shifted with the lights off (x) against on (y), one
+     point per recording, with the diagonal (`recordings`, conditions `dark` and `light`).
+  8. Table of the comparison of the cell types: every row of `results` whose section starts
+     with "cell types".
+
+  *Opening summary and table of the cell types.* One line for the key findings: cell bodies
+  imaged together share little activity (median rank correlation 0.05, no higher than between
+  control ROIs at the same distance), and less with the lights on once the model is taken
+  out. For the table of differences between the two cell types: the median correlation of a
+  cell with the other cell bodies belongs among the main measures in which no difference was
+  found. `celltype/compare.py` can read `population/cells.csv` (`exp_id`, `animal`,
+  `celltype`, `roi`, `median_total`, `median_residual`, and the same within the sets of nine
+  as `median_total_matched`, `median_residual_matched`).
+
 Keshavarzi et al. 2022. "Multisensory coding of angular head velocity in the retrosplenial
 cortex." Neuron 110(3):532-543.e9. doi:10.1016/j.neuron.2021.10.031
 
 Hardcastle et al. 2017. "A Multiplexed, Heterogeneous, and Adaptive Code for Navigation in
 Medial Entorhinal Cortex." Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03.025
+
+Mazzucato, Fontanini & La Camera 2016. "Stimuli Reduce the Dimensionality of Cortical Activity."
+Front Syst Neurosci 10:11. doi:10.3389/fnsys.2016.00011
+
+Horn 1965. "A rationale and test for the number of factors in factor analysis." Psychometrika
+30:179-185. doi:10.1007/BF02289447
+
+Yu et al. 2009. "Gaussian-process factor analysis for low-dimensional single-trial analysis of
+neural population activity." J Neurophysiol 102(1):614-635. doi:10.1152/jn.90941.2008
+
+Owen & Perry 2009. "Bi-cross-validation of the SVD and the nonnegative matrix factorization."
+Ann Appl Stat 3(2):564-594. doi:10.1214/08-AOAS227
+
+Miller et al. 2014. "Visual stimuli recruit intrinsically generated cortical ensembles." Proc
+Natl Acad Sci USA 111(38):E4053-E4061. doi:10.1073/pnas.1406077111
 
 ## Record of the results
 
@@ -244,6 +521,7 @@ Medial Entorhinal Cortex." Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03
 | 2026-12-31 | model of each cell again with the test over blocks of held-out time: `encoding/cells.py 8` (about 6 min), `cells_summary.py`, `shared.py 8` (about 3 min), `shared_summary.py`, `page_data.py`, `celltype/compare.py`, `build.py --from-results`, all run on the Mac | branch `fix/model-chance-test` | 0.5 to 5.8 % of the cells of another mouse pass; 26 unit tests of `encoding_stats.py`; page opened in a browser, no script errors |
 | 2026-12-31 | properties of the cell bodies that need no behaviour (`celltype/basic.py`), peeks in the model (`encoding/peeks.py 8`), then `celltype/compare.py` and `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 8 unit tests of `celltype_stats.py`; the seven earlier rows of the calcium signal reproduced exactly from the new table; page opened in a browser, no script errors |
 | 2026-12-31 | cell types compared without fibre type and with the cell-level test checked by shuffling the cell types over mice: `celltype/compare.py` (about 75 s), `tuning/groups.py`, `robust/summarise.py` (2 min), `encoding/cells_summary.py`, `shared_summary.py`, `page_data.py`, `turning/summarise.py`, `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 6 new unit tests of `cell_level.group_shuffle_check`; the page opened in a browser, no script errors, 189 rows in the table of every comparison; no mention of a comparison within fibre type left on the page except the note that it was used before |
+| 2027-01-01 | population structure of the cell bodies: `population/residuals.py 8` (at `e191508`), then `population/structure.py 8` (at `87d17e9`) and `population/summary.py` (at `b57e6e6`), all run on the Mac; `population/page_data.py` written | branch `feat/population-structure` | 12 unit tests of `population_stats.py`; the held-out share of variance per cell agrees with `encoding/cells-rois.csv` to 8e-14 for all 393 cell bodies; 1,167 control ROIs as in `roi_groups.py`; median correlation of shifted series -0.001; held-out prediction for shifted cells -0.2 %; loadings of the 20 component files orthonormal, eigenvalues sum to the number of cells |
 
 ## Changing the page
 
