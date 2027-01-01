@@ -3,13 +3,17 @@
 [main-findings.html](main-findings.html) is an interactive page on the main findings of the
 project as of 28 December 2026, with the tests over cells added on 30 December and the
 comparison of the cell types on every analysis and the model of each cell added on
-31 December ("Record of the results" below). It is one self-contained file: open it in a
-browser.
+31 December, and the decoding of head direction and six analyses of the behaviour, the
+tracking and the population added on 1 January 2027 ("Record of the results" below). It is
+one self-contained file: open it in a browser.
 
 It starts with an executive summary (title, abstract, key findings with how firm each one is,
 and a summary table of the differences between the two cell types) and has sections on the
-injection sites, behaviour in the maze, movement syllables, activity with movement and light,
-tuning to head direction and place, walls and junctions, a model of each cell, Penk+ against
+injection sites, behaviour in the maze, movement syllables, exploration over the recordings of
+a mouse, behaviour with the lights on and off, the sampling of heading and place, the
+measurement error of head direction, activity with movement and light, tuning to head
+direction and place, walls and junctions, a model of each cell, the decoding of head direction
+from the population, the activity shared between cell bodies, its timescales, Penk+ against
 Penk⁻CamKII+ neurons, slice recordings and cell shape. The last section lists limits and
 methods. The abstract is a summary of this page, not of a paper.
 
@@ -136,9 +140,14 @@ Three exploratory analyses of 30 December 2026 have their scripts under
 `scripts/main_findings/` and write to `results/main-findings/` (not in git). Each is run for
 the four signals and for cell bodies, dendrites and rejected regions, and reads only the
 local files. They are first looks: none has been repeated on independent data. Of the
-analyses listed here only the model of each cell (`encoding/`) is shown on the page, in its
-own section and marked as a first look; `encoding/page_data.py` gathers its numbers into
-`data/encoding.json`, and the build stops if they no longer support the text of the section. The summaries of `neighbours/`, `frames/` and `egocentric/` still compare
+analyses listed here, the model of each cell (`encoding/`), the decoding of head direction
+(`decoding/`) and, since 1 January 2027, the six analyses from `exposure/` to `population/`
+are shown on the page, each in its own section and marked as a first look; the others are not.
+For each, a `page_data.py` gathers its numbers into a file under `data/`, and the build stops
+if they no longer support the text of the section. The entries of the six analyses were
+written on their own branches before the page was assembled: where one says that its section
+is not on the page yet, that describes its branch at the time, and "Changing the page" below
+says how the sections are built. The summaries of `neighbours/`, `frames/` and `egocentric/` still compare
 cells with all rejected regions; `robust/first_looks_by_group.py` gives their main measures
 for the control regions alone.
 
@@ -1842,6 +1851,26 @@ python scripts/main_findings/build.py
 
 Numbers in the text, the abstract included, are computed from the data.
 
+The sections of the six analyses of 1 January 2027 (`exposure/`, `darkness/`, `sampling/`,
+`hd_precision/`, `population/`, `timescales/`) are not written in `build.py`. Each is a
+function, `section(J)` in `scripts/main_findings/<folder>/page_section.py`, which takes the
+content of `results/main-findings/data/<folder>.json` and returns the section (text and
+tables), its rows for the key findings and for the summary of the cell types, its entries for
+the limits, and the sentences meant for sections that were on the page before. It stops the
+build when one of its sentences no longer agrees with the numbers. `build.py` calls the six
+(`CHAR_KEYS`), places what they return, and sets their cards to the full width. To change the
+text of one of these sections, edit its `page_section.py`; a number that is not in its data
+file is added in its `page_data.py`, which then has to be run again before a build with
+`--from-results`. These sections have tables only: the charts that each entry above lists for
+its section are not on the page.
+
+The key finding "In the dark, mice peek less into side arms but keep moving" was taken out
+on 1 January 2027 (decision of that day). `darkness/` found the difference in peeks confined
+to about 20 s after the lights come on, and the comparison the finding rested on counts the
+first, dark minute of each recording, in which the mouse is rarely still. The finding of
+`darkness/` stands in its place, and the abstract and the heading of the behaviour section
+were reworded to agree; `build.py` stops if that finding changes.
+
 ## What the scripts need
 
 Section 7 of [runbook.md](../runbook.md) lists every input folder and how the stage
@@ -1897,6 +1926,22 @@ read from or written to S3. Run with `PYTHONPATH=src`, in this order:
    `build.py --from-results`
 7. `decoding/decode.py 8`, `decoding/summarise.py`, `decoding/page_data.py`, then
    `build.py --from-results`
+8. the six analyses of 1 January 2027, each ending in its page data (`build.py
+   --from-results` stops without the six files):
+   - `exposure/compute.py`, `exposure/page_data.py` (after `behaviour/compute.py`)
+   - `hd_precision/compute.py`, `hd_precision/page_data.py`
+   - `darkness/measures.py`, `darkness/page_data.py` (after `behaviour/compute.py` and
+     `hd_precision/compute.py`, whose tables `by-light.csv` and `after-switch.csv` it reads)
+   - `sampling/measures.py`, `sampling/page_data.py`
+   - `population/residuals.py 8`, `population/structure.py 8`, `population/summary.py`,
+     `population/page_data.py` (after `encoding/pilot.py 7 all`, for the ridge strength of
+     each recording)
+   - `timescales/autocorrelation.py`, `timescales/residual.py` (after
+     `population/residuals.py`, whose files it reads), `timescales/summarise.py`,
+     `timescales/page_data.py`
+
+   then `build.py --from-results`. `timescales/population.py` (the population components) is
+   written and had not been run when the page was built; the section says so.
 
 The commands as they are typed, what each step reads that is easy to miss, and which results
 of an earlier run are reused are in section 7 of [the runbook](../runbook.md).
