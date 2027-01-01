@@ -662,6 +662,8 @@ or under `HM2P_ROOT` if that is set.
 | `data/s3/hm2p-derivatives/movement/sub-*/ses-*/timestamps.h5` | stage 0 | `build_sync.py` |
 | `results/stage1/full-2026-12-18/sub-*/ses-*/suite2p/plane0/` | `ops.npy`, `stat.npy`, `F.npy` | `neighbours/brain_movement.py`, `turning/compute.py` with `HM2P_TURN_RESID=1`, `encoding/shared.py`, `celltype/basic.py` |
 | `results/anatomy/`, `results/patching_review/`, `~/.brainglobe/allen_mouse_25um_v1.2` | injection sites, slice recordings, atlas | `prep_static.py` |
+| `results/qc/root-2026-12-28/pose/sub-*/ses-*/*.h5`, `results/qc/root-2026-12-28/dlc-champion.json` | DeepLabCut output of the model in use (the copy made for the QC pages) and the declaration of that model | `hd_precision/compute.py` |
+| `results/dlc-retrain-2026-12-26/lr5e-5/models/_per_bodypart_eval.json` | predicted and labelled keypoint positions on the labelled frames, written by the training run of the model in use | `hd_precision/compute.py` |
 
 `results/rerun-2026-12-26/kinematics/*/*/syllables.npz` are the syllables of the
 earlier fit; the page uses the files under `syllables/`.
@@ -681,9 +683,9 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   neighbours by plain name.
 - Create `results/main-findings/` and its folders `behaviour`, `data`, `states`,
   `tuning`, `walls` and `passes` first. Most scripts do not create their output
-  folder. The scripts of `turning/`, `encoding/`, `celltype/` and `decoding/` create theirs;
-  `celltype/compare.py`, `encoding/page_data.py` and `decoding/page_data.py` also write
-  into `data/`.
+  folder. The scripts of `turning/`, `encoding/`, `celltype/` and `decoding/` create theirs,
+  and so does the first script of each of the six analyses of 2027-01-01 (below; read from
+  the scripts); `celltype/compare.py` and every `page_data.py` also write into `data/`.
 - `robust/summarise.py` reads two things that are easy to leave out (read from the
   script; both are in the order of the README since 2026-12-31):
   - `robust/raw-step.csv`, made by `robust/raw_light_step.py`;
@@ -752,6 +754,58 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   script whose table it reads, the model included. It leaves out the rows of the
   model without a message when `encoding/cells-rois.csv` or
   `encoding/shared-rois.csv` is missing; the page then lists fewer comparisons.
+- **The six analyses of 2027-01-01** (`exposure/`, `hd_precision/`, `darkness/`,
+  `sampling/`, `population/`, `timescales/`). Each was written and run on its own branch
+  on the Mac on that day and is described in its entry of the README; the order below is
+  the one its scripts need, read from the scripts and from the rows their sessions wrote
+  in the record of the README. Only `build.py` was run on the branch that put them on the
+  page.
+
+  ```bash
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/exposure/compute.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/exposure/page_data.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/hd_precision/compute.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/hd_precision/page_data.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/darkness/measures.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/darkness/page_data.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/sampling/measures.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/sampling/page_data.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/population/residuals.py 8
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/population/structure.py 8
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/population/summary.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/population/page_data.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/timescales/autocorrelation.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/timescales/residual.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/timescales/population.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/timescales/summarise.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/timescales/page_data.py
+  ```
+
+  - `exposure/compute.py` reads `behaviour/behaviour.json`, so `behaviour/compute.py`
+    has to have run.
+  - `darkness/measures.py` reads `behaviour/behaviour.json` and the tables
+    `hd_precision/by-light.csv` and `hd_precision/after-switch.csv`, so it runs after
+    `hd_precision/compute.py`.
+  - `hd_precision/compute.py` reads the pose files and the evaluation of the model in the
+    table of inputs above, and stops if a kinematics or pose file is of another model
+    than `dlc-champion.json` names.
+  - `population/residuals.py` fits the model of each cell again to keep its held-out
+    prediction, with the ridge strength from `encoding/all-recordings.csv`
+    (`encoding/pilot.py 7 all`), and writes one `population/residuals-{exp_id}.npz` per
+    recording. It also reads the positions of the ROIs from the Suite2p `stat.npy` (table
+    above; it stops if the stored run is not that of `sync.h5`) and the size of a pixel of
+    each recording from `population/pixel-size.csv` beside the script.
+    `population/structure.py` reads the `residuals-{exp_id}.npz` files and writes one
+    `population/components-{exp_id}.npz` per recording with three or more cell bodies.
+    The first argument of both is the number of worker processes.
+  - `timescales/residual.py` reads `population/residuals-{exp_id}.npz` and
+    `timescales/population.py` reads `population/components-{exp_id}.npz` as well, so
+    both run after `population/residuals.py` and `population/structure.py`.
+  - The exposure, head-direction and darkness analyses use 25 recordings: the 23 of the
+    page and the two left out for imaging quality alone. The others use the 23.
+  - Every `page_data.py` reads only the tables of its own folder and writes
+    `data/<folder>.json`. Run it again after any change to the tables or to the numbers
+    its section needs.
 - Sessions: `exclude == 1` in `metadata/experiments.csv` removes 3 of the 26
   recordings from the results. `primary_exp` does not filter anything.
 - ROIs: cell bodies and dendrites are the ROIs with `roi_keep`
@@ -768,7 +822,15 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/build.py --from-
   existing page: text, style and charts change, results do not.
 - With `--from-results` the build reads every file listed in `FILES` of `build.py`
   from `results/main-findings/` and stops if one is missing; since 2026-12-31 these
-  include `data/celltype.json`, `data/encoding.json` and `data/decoding.json`.
+  include `data/celltype.json`, `data/encoding.json` and `data/decoding.json`, and since
+  2027-01-01 the data files of the six analyses above (`data/exposure.json`,
+  `darkness.json`, `sampling.json`, `hd_precision.json`, `population.json`,
+  `timescales.json`).
+- The sections of those six analyses are not written in `build.py`: it imports
+  `section(J)` from `<folder>/page_section.py` of each and places what it returns
+  (`CHAR_KEYS` in `build.py`; [main-findings/README.md](main-findings/README.md),
+  "Changing the page"). Such a function also stops the build when one of its sentences no
+  longer agrees with its data file; change the sentence in that `page_section.py`.
 - The build stops (`SystemExit`) when a sentence of the page no longer agrees with
   the numbers. Change the sentence in `build.py`, not the test.
 - Nothing compares the numbers of a rebuilt page with the committed page.

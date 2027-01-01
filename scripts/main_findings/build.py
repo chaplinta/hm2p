@@ -7,6 +7,7 @@ JSON files that the other scripts of this folder write to results/main-findings.
 Usage: python scripts/main_findings/build.py [--from-results]
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -37,12 +38,48 @@ FILES = {
     "encoding": "data/encoding.json",
     "decoding": "data/decoding.json",
 }
+# The six analyses of 1 January 2027 (behaviour, tracking, population, timescales). Each has its
+# data file and supplies its section as a function in its own file, <folder>/page_section.py.
+CHAR_KEYS = ("exposure", "darkness", "sampling", "hd_precision", "population", "timescales")
+NEURAL = ("population", "timescales")  # placed after the decoding; the others after the syllables
+FILES.update({k: f"data/{k}.json" for k in CHAR_KEYS})
 if "--from-results" in sys.argv[1:]:
     folder = ROOT / "results/main-findings"
     data = {k: json.loads((folder / n).read_text()) for k, n in FILES.items()}
 else:
     data = read_blocks(PAGE.read_text())
-B, C, I, P, M, G, L, S, W, LD, X, RB, CT, EN, DC = (data[k] for k in FILES)
+B, C, I, P, M, G, L, S, W, LD, X, RB, CT, EN, DC = (data[k] for k in FILES if k not in CHAR_KEYS)
+
+
+def page_section(key):
+    """The section of one of the six analyses: ``section(J)`` of its ``page_section.py``.
+
+    Returns its dict: id, nav, html, findings, support, limits, celltype. The function stops
+    the build when a sentence of its text no longer agrees with the numbers in ``J``.
+    """
+    spec = importlib.util.spec_from_file_location(
+        f"page_section_{key}", HERE / key / "page_section.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.section(data[key])
+
+
+CHAR = {k: page_section(k) for k in CHAR_KEYS}
+for _s in CHAR.values():  # a line break after the heading, so the opening text is set in two
+    _s["html"] = re.sub(r"</h2>\s*<p>", "</h2>\n<p>", _s["html"], count=1)  # columns like the rest
+    # These sections hold tables only, several of them wide: every card takes the full width,
+    # so that no column is cut off (and a width the style does not define cannot occur).
+    _s["html"] = re.sub(r'class="card w\d+"', 'class="card w12"', _s["html"])
+# The abstract and the heading of the behaviour section state the key finding of the darkness
+# section in their own words; its own checks stop the build when the numbers no longer carry it.
+if [f[0] for f in CHAR["darkness"]["findings"]] != [
+    "Behaviour differs between light and darkness only for about 20 s after the lights come on"
+]:
+    raise SystemExit(
+        "Behaviour: the key finding of the darkness section has changed; the abstract and the "
+        "heading of the behaviour section repeat it: revise them."
+    )
 
 R = {c["key"]: {r["measure"]: r for r in c["rows"]} for c in B["across"]["comparisons"]}
 en = [e for e in B["entries"] if not e["exclude"]]
@@ -473,7 +510,7 @@ def ct_num(r, key):
     if v is None:
         return "–"
     if r["kind"] == "share":
-        return pc(v, 1)
+        return pc(v, 1).replace("-", "−")
     return n1(v, 3 if abs(v) < 1 else 2).replace("-", "−")
 
 
@@ -714,6 +751,7 @@ CT_NONE = [
 if any(r["p_cell"] < 0.05 for _, r, _ in CT_NONE):
     raise SystemExit("Summary of the cell types: a no-difference row now differs: revise it.")
 CT_DASH = '<td class="n">–</td>'
+CHAR_CT = [row for k in CHAR_KEYS for row in CHAR[k]["celltype"]]
 ct_summary = (
     '<table class="wide"><thead><tr><th style="width:30%"></th><th class="n">Penk+</th><th class="n">Penk⁻CamKII+</th>'
     '<th class="n">p over cells</th><th class="n">p, cell types shuffled over mice</th><th class="n">p per mouse</th>'
@@ -737,6 +775,12 @@ ct_summary = (
     )
     + ct_head("No difference found")
     + "".join(ct_row(a, r, t) for a, r, t in CT_NONE)
+    + (
+        ct_head("Behaviour, population structure and timescales: first looks of 1 January 2027")
+        + "".join(ct_row(a, r, t) for a, r, t in CHAR_CT)
+        if CHAR_CT
+        else ""
+    )
     + ct_head("In slices, other mice: Penk+ cells against unlabelled neighbours")
     + f'<tr><td>Spikes at most in a one-second current step</td><td class="n">{est["rev_maxsp"]["med_w_pos"]:.0f}</td>'
     f'<td class="n">{n1(est["rev_maxsp"]["med_w_neg"])}</td>{CT_DASH * 3}'
@@ -1142,7 +1186,7 @@ model_section = f"""<section id="model"><h2>A model of each cell: behaviour pred
 ABSTRACT = f"""Retrosplenial cortex is thought to combine visual landmarks with self-motion signals to track heading and place, but whether its cell types contribute differently is unclear. We compared neurons that express proenkephalin (Penk+) with CamKII+ neurons that do not (Penk⁻CamKII+).
 In slices, Penk+ neurons were more excitable than unlabelled neighbours, firing up to {mx["med_pos"]:.0f} against {n1(mx["med_neg"])} spikes in one second from a lower threshold; dendritic shape did not clearly differ.
 We then used head-mounted two-photon calcium imaging to record {sum(r["n_soma"] for r in rec)} cell bodies in dorsal retrosplenial cortex of {len({r["animal"] for r in rec})} mice exploring a maze while the room lights went on and off every minute.
-In darkness, mice moved through the maze at a similar rate but looked into side arms about half as often.
+Behaviour differed between light and darkness for about 20 s after the lights came on, when the mice were still less and looked into side arms more often; in steady light and in darkness it was alike.
 Activity was higher during movement than at rest and higher in light than in darkness in each of four measures of activity (estimated spike rate {n1(cms["est"])} and {n1(cls["est"])} times, calcium events {n1(RA["move"]["events"]["soma"]["est"])} and {n1(RA["light"]["events"]["soma"]["est"])} times). Control regions, which the classifier rejected and whose calcium events are not like those of cells, changed less in {count_of(ahead(RA, "move"))} (spike rate {n1(cmc["est"], 2)} and {n1(clc["est"], 2)} times) and as much when calcium events were counted.
 {pc(eh["soma"])} of cell bodies were tuned to head direction and {pc(ep["soma"])} to place, against {pc(eh["control"])} and {pc(ep["control"])} of control regions; 5 % is expected by chance. Control regions have far fewer calcium events, and with the number of events made equal a difference could not be shown ({pc(thin_h["soma"]["est"])} against {pc(thin_h["control"]["est"])} for head direction, with only {thin_h["control"]["n_cells"]} control regions left). Apparent tuning to walls was also found in control regions, less often, and activity before a junction did not reveal the coming turn.
 Compared on {CTS["rows"]} measures from every analysis, the two populations did not differ after correction for the number of comparisons. The rise in activity with light did not differ between the two populations over cells (p = {n1(ct_light["p_cell"], 2)}). With one value per mouse it tended to be larger in Penk⁻CamKII+ mice ({times_of(ct["soma"]["nonpenk"])} against {times_of(ct["soma"]["penk"])} times, {pt(ct["soma"]["p"])}), as it did in control regions and in the raw fluorescence around the cells, so this difference between the two groups of mice cannot be assigned to the neurons.
@@ -1217,12 +1261,11 @@ rows = [
         "field",
         "walls",
     ),
-    (
-        "In the dark, mice peek less into side arms but keep moving",
-        f"Peeks fall from {n1(D['peeks_per_min']['median_first'])} to {n1(D['peeks_per_min']['median_second'])} per minute ({dirn(D['peeks_per_min'])} mice). The number of moves does not change ({pt(D['moves_per_min']['p'])}).",
-        "holds",
-        "behaviour",
-    ),
+    # The finding "In the dark, mice peek less into side arms but keep moving" stood here until
+    # 1 January 2027. The analysis of behaviour with the lights on and off (darkness/) found the
+    # difference in peeks confined to about 20 s after the lights come on, and that the comparison
+    # it rested on counts the first, dark minute of each recording. Its own finding takes the
+    # place of this one; it is put in below with the findings of the six analyses.
     (
         "Mice slow down as a recording goes on",
         f"Moves between squares fall from {n1(T['moves_per_min']['median_first'])} to {n1(T['moves_per_min']['median_second'])} per minute between the first and last third, and more junction passes include a pause ({pc(T['pass_paused_share']['median_first'])} to {pc(T['pass_paused_share']['median_second'])}).",
@@ -1248,6 +1291,14 @@ rows = [
         "morphology",
     ),
 ]
+# Findings of the six analyses: population and timescales after the decoding, the others after
+# the behaviour, each behind the findings of its group that are already there.
+for _k in CHAR_KEYS:
+    _group = {"decoding", *(CHAR[k]["id"] for k in NEURAL)}
+    if _k not in NEURAL:
+        _group = {"behaviour", *(CHAR[k]["id"] for k in CHAR_KEYS if k not in NEURAL)}
+    _at = max(i for i, r in enumerate(rows) if r[3] in _group) + 1
+    rows[_at:_at] = [tuple(f) for f in CHAR[_k]["findings"]]
 summ = "".join(
     f'<tr><td><a href="#{s}"><b>{t}</b></a></td><td>{x}</td><td>{tag(k)}</td></tr>'
     for t, x, k, s in rows
@@ -1258,11 +1309,13 @@ nav = [
     ("injections", "Injection sites"),
     ("behaviour", "Behaviour"),
     ("syllables", "Syllables"),
+    *((CHAR[k]["id"], CHAR[k]["nav"]) for k in CHAR_KEYS if k not in NEURAL),
     ("activity", "Movement and light"),
     ("tuning", "Head direction and place"),
     ("walls", "Walls and junctions"),
     ("model", "Model of each cell"),
     ("decoding", "Population decoding"),
+    *((CHAR[k]["id"], CHAR[k]["nav"]) for k in NEURAL),
     ("types", "Penk+ against the rest"),
     ("checks", "Checks"),
     ("ephys", "Slice recordings"),
@@ -1290,6 +1343,9 @@ minutes = sum(r["minutes"] for r in rec)
 syd = float(np.median([s["median_s"] for s in S["sessions"]]))
 syq = min(s["q"] for s in S["syll"])
 top18 = [s for s in S["syll"] if s["use"] > 1]
+char_behaviour = "".join(CHAR[k]["html"] + "\n" for k in CHAR_KEYS if k not in NEURAL)
+char_neural = "".join(CHAR[k]["html"] + "\n" for k in NEURAL)
+char_limits = "".join(li + "\n" for k in CHAR_KEYS for li in CHAR[k]["limits"])
 secs = f"""
 <section id="summary"><p class="eyebrow">Executive summary</p><h1>{TITLE}</h1>
 <div class="card abstract"><h2>Abstract</h2><p>{ABSTRACT}</p></div>
@@ -1313,7 +1369,7 @@ secs = f"""
 <div class="grid" id="inj-dots" data-ap="{pt(ig["expr_center_ap_mm"]["p_mannwhitney"])}" data-ml="{pt(ig["expr_ml_from_midline_mm"]["p_mannwhitney"])}" data-diam="{pt(ig["expr_equiv_diameter_um"]["p_mannwhitney"])}"></div>
 <div class="grid">{card(12, "In three dimensions", "All sites of a group together. In these pictures Penk⁻CamKII+ is drawn in red.", '<div class="imgs" id="inj-3d"></div>')}</div></section>
 
-<section id="behaviour"><h2>Mice cover the whole maze, slow down with time and peek less in the dark</h2>
+<section id="behaviour"><h2>Mice cover the whole maze and slow down with time; light and dark differ only just after the lights come on</h2>
 <p>A mouse makes about {bm("moves_per_min"):.0f} moves between squares per minute ({lo:.0f} to {hi:.0f}) and had entered all nine dead ends in {len(dead)} of {len(en)} recordings, after a median of {np.median(dead):.1f} minutes. At junctions it rarely turns back ({pc(bm("back_share"))}), goes left about as often as right from the stem ({pc(bm("left_share_from_stem"))} left), and does not favour the arm it visited longer ago ({pc(bm("least_recent_share"))}). Its choices are more regular than a random walk ({bm("choice_entropy_bits"):.2f} against 1.58 bits).</p>
 <p>From lights on to lights off, the time in the right third of the maze rises from {pc(D["time_right"]["median_first"])} to {pc(D["time_right"]["median_second"])} ({dirn(D["time_right"])} mice, {pt(D["time_right"]["p"])}) and going straight on along the bar from {pc(D["straight_share_from_bar"]["median_first"])} to {pc(D["straight_share_from_bar"]["median_second"])} ({pt(D["straight_share_from_bar"]["p"])}). The first of these is not explained.</p>
 <div class="grid"><div class="card w6"><h3>One recording</h3><p class="cap"><span style="white-space:nowrap">Time in each square: little <i id="beh-scale" style="display:inline-block;width:90px;height:9px;border-radius:2px;border:1px solid var(--line)"></i> much.</span> The orange line is the last 14 moves of the head.</p><div class="ctl" id="beh-ctl"></div><div id="beh-maze"></div><div class="ctl" id="beh-play" style="margin-top:8px"></div><p class="cap" id="beh-now"></p><div class="tiles" id="beh-info"></div></div>
@@ -1326,7 +1382,7 @@ secs = f"""
 <p>The fit is not final: a syllable lasts a median of {syd:.2f} s, longer than the 0.3 to 0.5 s aimed for, so quick actions are probably merged. The syllables have not been checked against video.</p>
 <div class="grid"><div class="card w7"><h3>How much each syllable is used</h3><p class="cap">Coloured by what the mouse mostly does during it. Syllables below 1 % are in the table.</p><span data-leg="sp"></span><div id="syl-use"></div></div><div class="card w5"><h3>Lights on against lights off</h3><p class="cap">One dot per syllable, median over {S["n_units"]} mice. On the dashed line: used equally.</p><div id="syl-ld"></div></div></div>{tbl("syl-table")}</section>
 
-<section id="activity"><h2>Activity rises with movement and with light in every signal; control ROIs rise less in three of four</h2>
+{char_behaviour}<section id="activity"><h2>Activity rises with movement and with light in every signal; control ROIs rise less in three of four</h2>
 <p>{pc(st["up05"])} of cell bodies are more active when travelling than when still, and {pc(st["down05"])} are less active. When the lights go off, activity falls within a few seconds and stays low until they come back.</p>
 <p>Control ROIs follow both, less strongly. Movement: {times(cms)} in cell bodies against {times(cmc, 1, False)} in control ROIs for the spike rate; per mouse, cell bodies are higher in {pm[0]} of {pm[1]} ({pt(pm[2])}). Light: {times(cls, 2)} against {times(clc, 2, False)}; higher in {pl[0]} of {pl[1]} ({pt(pl[2])}). The deconvolved signal and dF/F0 give the same order. Counted as time in calcium events there is no difference, for movement ({times(RA["move"]["events"]["soma"], 2)} against {times(RA["move"]["events"]["control"], 2, False)}) or for light ({times(clse, 2)} against {times(clce, 2, False)}; higher in {ple[0]} of {ple[1]}, {pt(ple[2])}). Two things limit this comparison. Control ROIs have few events, so their event ratios are uncertain. And where the signal is small, part of an estimated rate is noise that follows neither movement nor light, which pulls a ratio towards 1. So the changes are clearest in cell bodies, and how much smaller they are in control ROIs depends on the measure. Room light reaching the detector was checked on 20 December and explains about 5 % of the effect; it has not been measured separately for the two groups of mice.</p>
 <div class="grid"><div class="card w4"><h3>By what the mouse is doing</h3><p class="cap">Each line is one mouse (median of its cells); black: median of the mice. 1 = the cell’s average over the recording.</p><div class="ctl" id="act-ctl"></div><span data-leg="types"></span><div id="act-state"></div><p class="cap" id="act-text"></p></div>
@@ -1346,7 +1402,7 @@ secs = f"""
 <div class="card w5"><h3>Does the cell know where the mouse will go?</h3><p class="cap">Cells whose activity differs by the arm taken, for the same junction and the same way in. {arm["approach"]["n"]} cells; each dot is a mouse, the bar all cells together.</p><div id="arm-chart"></div></div>
 <div class="card w7"><h3>Activity around moves</h3><p class="cap">Activity peaks as the head crosses into the next square. Below the chart it is compared, cell by cell, with what the movement state alone gives.</p><div class="ctl" id="pass-ctl"></div><div id="pass-chart"></div><p class="cap" id="pass-text"></p></div></div></section>
 
-{model_section}{decoding_section}<section id="types"><h2>In the maze, Penk+ and Penk⁻CamKII+ cells look alike; per mouse the rise in activity with light tends to be larger in Penk⁻CamKII+ mice, in the cells and around them</h2>
+{model_section}{decoding_section}{char_neural}<section id="types"><h2>In the maze, Penk+ and Penk⁻CamKII+ cells look alike; per mouse the rise in activity with light tends to be larger in Penk⁻CamKII+ mice, in the cells and around them</h2>
 <p>Light raises the activity of both cell types. Over cells the rise does not differ: {n1(ct_light["ratio_nonpenk"], 2)} times in Penk⁻CamKII+ and {n1(ct_light["ratio_penk"], 2)} times in Penk+ cell bodies for the spike rate (p = {n1(ct_light["p_cell"], 2)}). With one value per mouse it tends to be larger in Penk⁻CamKII+ mice: {times_of(ct["soma"]["nonpenk"])} against {times_of(ct["soma"]["penk"])} times for the spike rate ({pt(ct["soma"]["p"])}), and likewise for dF/F0 ({pt(RC["dff"]["soma"]["p"])}) and the deconvolved signal ({pt(RC["deconv"]["soma"]["p"])}), but not for calcium events ({pt(RC["events"]["soma"]["p"])}). The chart below shows the earlier form of this measure, the median over the cells of a mouse ({pt(grp["light_idx"]["p"])}).</p>
 <p>The same tendency is found in the control ROIs ({times_of(ct["control"]["nonpenk"])} against {times_of(ct["control"]["penk"])} times, {pt(ct["control"]["p"])}) and, before any processing, in the raw fluorescence of the neuropil around the cell bodies while the mouse is still: {pc(npil["nonpenk"], 1)} brighter with the lights on in Penk⁻CamKII+ mice against {pc(npil["penk"], 1)} in Penk+ mice ({pt(npil["p"])}). Where the two groups differ it is therefore a difference between the groups of mice, which also differ in the virus and in the months of recording, and it can be optical (room light reaching the detector) as well as neural. Until 31 December 2026 this page compared the mice within fibre type, which gave p = 0.007 for the spike rate; the fibre type of a recording is no longer used when the cell types are compared. Of the other measures, none differs after correction for the number of comparisons (below).</p>
 <p>This does not show that the two groups are the same. There are {an("penk")} Penk+ and {an("nonpenk")} Penk⁻CamKII+ mice ({nu("penk")} and {nu("nonpenk")} with five or more cell bodies), so only large differences would show.</p>
@@ -1387,7 +1443,7 @@ secs = f"""
 <li>The decoding of head direction from the population is a first look on one data set. With errors near 80° it cannot show a drift of the represented direction of less than a few tens of degrees, so the absence of drift in darkness is weak evidence. Control ROIs decode as well as the ROIs used, so the signal is not shown to be specific to cells.</li>
 <li>The model of each cell is a first look: one model per cell, on one data set. Its test errs towards not passing ({pc(min(en_check), 1)} to {pc(max(en_check), 1)} of cells pass when the activity of another mouse is used), so its shares of cells are lower bounds.</li>
 <li>The imaged side of mouse 1118317 is not settled. It only appears under the injection sites.</li>
-</ul></div>
+{char_limits}</ul></div>
 <div class="card w6"><h3>How it was done</h3><ul style="margin:6px 0 0;padding-left:20px;max-width:88ch">
 <li><b>Tracking:</b> DeepLabCut, eight points on the mouse. Position in the maze is that of the head for routes and walls, and of the body for place maps.</li>
 <li><b>Movement:</b> still = smoothed head speed below 1.5 cm/s; travelling = the body moves 1.5 cm or more within two seconds; the rest is on the spot.</li>
@@ -1402,6 +1458,22 @@ secs = f"""
 <li><b>Tests over cells:</b> each cell is divided by its own mean; the result is the mean over cells in one condition divided by the mean in the other (or a share of cells, or bits per event pooled over cells). Interval and p value: hierarchical bootstrap, 10,000 draws of mice and then of cells within each mouse; 2.5th to 97.5th percentile; p is twice the smaller share of draws on either side of no effect (Saravanan et al. 2020. “Application of the hierarchical bootstrap to multi-level data in neuroscience.” Neurons, Behavior, Data analysis, and Theory 3(5). PMID 33644783; preprint doi:10.1101/819334).</li>
 <li><b>Tests over mice:</b> Wilcoxon signed-rank within mice (cell bodies against control ROIs, behaviour), Mann-Whitney between mice, and exact permutation of the cell type over mice for the two cell types in the maze. Corrected = Benjamini-Hochberg.</li></ul></div></div></section>
 """
+# Sentences of the six analyses that belong with a section already on the page go to its end,
+# with a link to the section they come from.
+for _k in CHAR_KEYS:
+    for _sid, _sentence in CHAR[_k]["support"]:
+        _link = f'<a href="#{CHAR[_k]["id"]}">'
+        _more = "" if _link in _sentence else f" ({_link}{CHAR[_k]['nav']}</a>)"
+        _add = f'<p class="cap">{_sentence}{_more}</p>'
+        secs, _n = re.subn(
+            rf'(<section id="{re.escape(_sid)}">.*?)(</section>)',
+            lambda m, add=_add: m[1] + add + m[2],
+            secs,
+            count=1,
+            flags=re.S,
+        )
+        if not _n:
+            raise SystemExit(f"{_k}: a sentence is meant for section '{_sid}', which is not there.")
 js = embed(data)
 css, lib, sec = ((HERE / "page" / n).read_text() for n in ("style.css", "lib.js", "sections.js"))
 secs = re.sub(
