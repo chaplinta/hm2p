@@ -14,6 +14,7 @@ pages link to each other and must stay in the same folder (`docs/qc/`).
 | `qc-rois.html` | 1 Suite2p run and ROI classification | `ca_extraction/{sub}/{ses}/suite2p/plane0/*.npy`, `calcium/{sub}/{ses}/ca.h5` |
 | `qc-spikes.html` | 4 calcium processing | `calcium/{sub}/{ses}/ca.h5` |
 | `qc-events.html` | 4 calcium event detection | `calcium/{sub}/{ses}/ca.h5` |
+| `qc-somadend.html` | none: dendrite ROIs given to a soma ROI from the timing of their calcium transients (stages 1 and 4) | local tables of `scripts/main_findings/somadend/`, `sync.h5`, `ca_extraction/{sub}/{ses}/suite2p/plane0/{ops,stat}.npy` |
 | `qc-sync.html` | 0 and 5 synchronisation | `movement/{sub}/{ses}/timestamps.h5`, `kinematics/{sub}/{ses}/kinematics.h5`, `sync/{sub}/{ses}/sync.h5`, `metadata/experiments.csv` |
 
 All 26 sessions are included regardless of `exclude` / `primary_exp`; those
@@ -1550,6 +1551,59 @@ Points that came up while the pages were read:
   looked at (eight in each of the ten sessions at warning level) the keypoints
   are on the right body parts.
 
+## Soma and dendrite ROIs of one neuron (2027-01-01)
+
+`docs/qc/qc-somadend.html` is a page of another kind than the eight above: it does
+not check a stage, it shows the result of an analysis so that it can be judged by
+eye. The analysis gives a dendrite ROI to a soma ROI of the same recording when at
+least half of the dendrite's calcium transients start within 0.3 s of one of the
+soma, more often than in any of 1,000 surrogates with the dendrite onsets redrawn
+inside windows of 5 s (interval jitter, Amarasingham et al. 2012). Methods, limits
+and results are in [main-findings/README.md](main-findings/README.md), entry
+`somadend/`; the classes of transients follow Francioni et al. 2019 and
+Beaulieu-Laroche et al. 2019.
+
+What the page shows:
+
+- **Overview.** Dendrite ROIs by the largest share of their transients paired with
+  one soma; the classes of transients of the pairs with intervals; the comparison of
+  the tuning of transients seen in one ROI alone with that of the joint ones.
+- **Contact sheet.** One card per soma with a dendrite (68): the same part of the
+  Suite2p enhanced mean image and of the maximum projection, 12 pixels around the
+  ROIs and at least 64 pixels wide, each scaled between its 1st and 99.8th percentile,
+  with the outlines of the soma and of its dendrites (`hm2p.qc.somadend`). The cards
+  can be ordered and limited to one recording.
+- **One soma.** The two images larger, the table of its pairs, and the dF/F traces
+  of the soma and its dendrites over the whole recording in units of their noise SD,
+  with every transient marked by class. The traces are loaded when a soma is opened
+  (`docs/qc/assets/somadend/<exp_id>_s<soma>.js`).
+- **All pairs** (132), sortable, with the checks at warning or problem level, and
+  the recordings with their counts.
+
+Warning levels (set by the author of the analysis on 2027-01-01, not agreed; they say
+where to look): fewer than 70 % of the dendrite's transients paired; fewer than 15
+paired transients; a second soma with 30 % (warning) or 50 % (problem) of the
+dendrite's transients; criteria not met in each half of the recording alone; rank
+correlation of the sizes of the paired transients zero or negative; median onset lag
+above 100 ms; outlines 2 pixels or less apart.
+
+Built on 2027-01-01 (branch `feat/soma-dendrite-pairs`, on commit `ede29c2`), run on
+the Mac from a worktree with `HM2P_ROOT` set to the checkout that holds the data:
+
+```bash
+PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/somadend/pairs.py 6
+PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/somadend/events.py 6
+PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/somadend/qc_page.py
+PYTHONPATH=src results/venv-qc/bin/python scripts/build_qc_reports_html.py --reports somadend --data-dir <HM2P_ROOT>/results/qc/data
+```
+
+Checks made: 5 unit tests of `hm2p.qc.somadend` and one of the page in
+`tests/scripts/test_build_qc_reports_html.py`; the page opened in a browser, no
+script errors; the image crops compared with the frame size, the valid region and
+the ROI pixels of six somata. Only this page was built, so the other eight pages do
+not yet link to it. The "Summary and assessment" was written from a reading of about
+60 of the 68 cards and of three somata in the viewer.
+
 ## Sign-off sheet
 
 `metadata/qc_signoff.csv` records the outcome of the manual check of each
@@ -1573,7 +1627,7 @@ stages = 156 rows). The sheet was created on 2026-11-28 with every row
 | `suite2p` | Suite2p ROIs (`ca_extraction/.../suite2p/plane0/stat.npy` and the files beside it) | `docs/qc/qc-rois.html` |
 | `sync` | `sync/.../sync.h5` | `docs/qc/qc-sync.html` |
 | `movement` | `kinematics/.../kinematics.h5` | `docs/qc/qc-movement.html`, `docs/qc/qc-behaviour.html` |
-| `spikes` | `calcium/.../ca.h5` | `docs/qc/qc-spikes.html`, `docs/qc/qc-events.html` |
+| `spikes` | `calcium/.../ca.h5` | `docs/qc/qc-spikes.html`, `docs/qc/qc-events.html`; `docs/qc/qc-somadend.html` reads the rows of this stage but shows no sign-off |
 | `syllables` | `kinematics/.../syllables.npz` | `docs/qc/qc-syllables.html` |
 
 Status values:
@@ -1694,6 +1748,9 @@ pose file:
 - Weinreb C, Pearl JE, Lin S, et al. 2024. "Keypoint-MoSeq: parsing behavior by linking point tracking to pose dynamics." Nature Methods 21:1329–1339. doi:10.1038/s41592-024-02318-2. https://github.com/dattalab/keypoint-moseq
 - Chen T, Guestrin C. 2016. "XGBoost: a scalable tree boosting system." Proceedings of KDD 2016, 785–794. doi:10.1145/2939672.2939785. https://github.com/dmlc/xgboost
 - Voigts J, Harnett MT. 2020. "Somatic and dendritic encoding of spatial variables in retrosplenial cortex differs during 2D navigation." Neuron 105:237–245. doi:10.1016/j.neuron.2019.10.016.
+- Amarasingham A, Harrison MT, Hatsopoulos NG, Geman S. 2012. "Conditional modeling and the jitter method of spike resampling." Journal of Neurophysiology 107(2):517–531. doi:10.1152/jn.00633.2011.
+- Francioni V, Padamsey Z, Rochefort NL. 2019. "High and asymmetric somato-dendritic coupling of V1 layer 5 neurons independent of visual stimulation and locomotion." eLife 8:e49145. doi:10.7554/eLife.49145.
+- Beaulieu-Laroche L, Toloza EHS, Brown NJ, Harnett MT. 2019. "Widespread and Highly Correlated Somato-dendritic Activity in Cortical Layer 5 Neurons." Neuron 103(2):235–241.e4. doi:10.1016/j.neuron.2019.05.014.
 - Zong W, Obenhaus HA, Skytøen ER, et al. 2022. "Large-scale two-photon calcium imaging in freely moving mice." Cell 185:1240–1256. doi:10.1016/j.cell.2022.02.017.
 - Rupprecht P, Carta S, Hoffmann A, et al. 2021. "A database and deep learning toolbox for noise-optimized, generalized spike inference from calcium imaging." Nature Neuroscience 24:1324–1337. doi:10.1038/s41593-021-00895-5. https://github.com/HelmchenLabSoftware/Cascade
 - Savitzky A, Golay MJE. 1964. "Smoothing and differentiation of data by simplified least squares procedures." Analytical Chemistry 36:1627–1639. doi:10.1021/ac60214a047. Implementation: `scipy.signal.savgol_filter`.

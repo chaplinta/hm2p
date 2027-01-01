@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soma and dendrite ROIs of one neuron</title>
+<meta name="description" content="Dendrite ROIs given to a soma ROI of the same image from the timing of their calcium transients: contact sheets of the Suite2p images with the ROI outlines, traces with every transient classed, and the checks on each pair.">
+<!--__CSS__-->
+<!--__QCCSS__-->
+<style>
+.sheet { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.unit { border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); padding: 8px; cursor: pointer; text-align: left; font: inherit; color: inherit; display: grid; gap: 6px; align-content: start; }
+.unit:hover { border-color: var(--ink); }
+.unit[aria-selected="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.unit .cap { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.unit .cap b { color: var(--ink); font-weight: 600; }
+.imgs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-items: start; }
+/* the image is dark in both themes, so the outline colours are the steps for a dark surface */
+.roi-img { position: relative; background: #000; --soma-o: #3987e5; --dend-o: #e76624; line-height: 0; }
+.roi-img canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.roi-img svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.roi-img polygon { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.roi-img polygon.soma { stroke: var(--soma-o); }
+.roi-img polygon.dend { stroke: var(--dend-o); }
+.roi-img .lab { position: absolute; font: 600 11px/1 var(--sans); color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; transform: translate(2px, -50%); pointer-events: none; }
+.roi-img .tag { position: absolute; left: 4px; bottom: 4px; font: 11px/1 var(--sans); color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.view { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1200px) { .view { grid-template-columns: minmax(360px, 34%) minmax(0, 1fr); } }
+.view .imgs { gap: 10px; }
+.step button, .bar button { font: 600 14px var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.step button:hover, .bar button:hover { border-color: var(--ink); }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; font-size: 14px; color: var(--muted); margin-bottom: 10px; }
+.bar label { display: inline-flex; gap: 6px; align-items: center; }
+.mk { display: inline-block; width: 11px; height: 11px; box-sizing: border-box; }
+.mk.tick { width: 2px; background: var(--muted); }
+.mk.open { border: 2px solid; border-radius: 50%; }
+.mk.full { transform: rotate(45deg) scale(.8); }
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.tile { border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); padding: 12px 14px; }
+.tile b { display: block; font-size: 24px; font-weight: 600; }
+.tile span { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <nav class="toc" aria-label="Contents">
+    <div class="toc-label">Contents</div>
+    <ol>
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#overview">Overview</a></li>
+      <li><a href="#sheet">Contact sheet</a></li>
+      <li><a href="#unit">One soma</a></li>
+      <li><a href="#pairs">All pairs</a></li>
+      <li><a href="#sessions">Recordings</a></li>
+      <li><a href="#reading">How to read this</a></li>
+      <li><a href="#levels">Warning levels</a></li>
+      <li><a href="#methods">Methods</a></li>
+    </ol>
+  </nav>
+  <main>
+    <header class="top">
+      <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
+      <div class="eyebrow">hm2p · data quality · soma and dendrite ROIs of one neuron</div>
+      <h1>Soma and dendrite ROIs of one neuron</h1>
+      <p class="meta">Dendrite ROIs given to a soma ROI of the same image because their calcium transients start together (<span class="path">scripts/main_findings/somadend/</span>), on the ROIs of stage 1 and the transients of stage 4 in <span class="path">sync.h5</span>. Recordings in the analysis: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built __BUILD__.</p>
+    </header>
+
+    <section id="summary">
+      <h2>Summary and assessment</h2>
+      <p class="caption">Written 2027-01-01 from this page, after the first run of the analysis on the 23 recordings. It is an assessment of whether the pairs can be taken as one neuron, not a sign-off; no pair has been checked against anatomy.</p>
+      <div class="prose" id="summary-text">
+        <p><strong>Question: can a dendrite ROI whose transients start with those of a soma be taken as a dendrite of that neuron, and does anything need doing?</strong></p>
+        <p><strong>Assessment: the timing singles out 132 dendrite ROIs clearly, and the images make about a third of them plausible as processes of their soma; the rest rest on timing alone. Treat all of them as putative until one of the two anatomical checks below is made.</strong></p>
+        <ul class="plain">
+          <li><strong>What the timing shows.</strong> Dendrite ROIs fall into two groups: 347 of 547 have less than 30 % of their transients paired with those of any soma, and 72 have 80 % or more, with few in between. 132 are given to a soma (68 somata, 21 recordings, 13 of 15 mice). For 129 no second soma reaches half, 106 meet the criteria in each half of the recording alone, and the sizes of the paired transients are rank-correlated in 118 of 129 (median ρ 0.45).</li>
+          <li><strong>What the images show.</strong> I read about 60 of the 68 cards at the size of the contact sheet and three somata in the viewer; this is not a score per pair. In 45 pairs the outlines touch (gap of 2 pixels or less). Most of those are elongated ROIs that start at the edge of the soma, and in some a process continuous with the soma is seen in the mean image (20211203_15_10_27 soma 3; 20211102_15_11_34 soma 0). In the 58 pairs more than 10 pixels apart I saw no process joining the two in the plane in most cards (for example 20210823_16_59_50 soma 2; the dendrites at 86 and 101 pixels in 20210920_11_09_37 soma 6 and 20210924_16_09_21 soma 2).</li>
+          <li><strong>Somata with many dendrites.</strong> Eight somata have four to seven dendrites; five of them are in the three recordings of mouse 1115465, where the dendrite ROIs lie all over the field. In 20211029_13_50_08 soma 4 the seven dendrites follow only the largest transients of the soma, and one of them also has half of its transients paired with a second soma. This can be one large arbor, or processes of several neurons that are active together; the page cannot tell.</li>
+          <li><strong>Touching pairs.</strong> A dendrite ROI at the edge of a soma can carry fluorescence of the soma itself. Of the 709 soma and dendrite ROIs of all recordings that touch, 602 share fewer than a fifth of the dendrite's transients, so touching alone does not produce a pair, but for the 45 that do pass it is not excluded.</li>
+          <li><strong>What the traces show.</strong> The transients of a soma that are missing in its dendrite are its small ones (median 9 noise SDs, against 25 for those that are paired). A dendrite follows the large somatic transients. Transients in the dendrite alone are rare (4 % of all transients of the pairs) and smaller than its paired ones.</li>
+          <li><strong>To do.</strong> (1) For the recordings with pairs, register the movie again and map the correlation of every pixel with the trace of the soma: a dendrite of the soma shows as a continuous process. (2) Follow the process in the z-stack of the mouse. (3) Record the pixel size, so that distances can be given in micrometres. (4) Decide whether the pairs of repeated recordings of one mouse are the same neurons.</li>
+        </ul>
+        <p><strong>Not covered.</strong> Dendrites of somata outside the image plane, which is most dendrite ROIs. Whether a transient seen in the dendrite alone is a dendritic event, a transient of another process inside the ROI, or a false detection (the detector's rate of those is about 2 % in dendrites).</p>
+      </div>
+    </section>
+
+    <section id="overview">
+      <h2>Overview</h2>
+      <div class="tiles" id="tiles"></div>
+      <div class="two" style="margin-top:18px">
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title" id="hist-title">Dendrites by the largest share of their transients that start with those of one soma</span></div>
+          <div id="plot-hist" class="plot" role="img" aria-labelledby="hist-title"></div>
+          <p class="caption">Every dendrite ROI with <span class="c-min"></span> transients or more, against the soma of its recording with which most of its transients are paired. Dashed line: the share a pair needs. Dendrites to the right of it are given to that soma if the coincidence also exceeds every jittered surrogate.</p>
+        </div>
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title" id="cls-title">Transients of the pairs by class</span></div>
+          <div id="plot-cls" class="plot" role="img" aria-labelledby="cls-title"></div>
+          <p class="caption">Share of all transients of the pairs, a joint transient counted once. Lines: 95 % interval from a bootstrap over mice and then pairs. "Below threshold": the other ROI rises by <span class="c-sd"></span> noise SDs or more at the transient without a detected transient of its own. Open bars: pairs chosen in alternate light cycles and counted in the other cycles.</p>
+        </div>
+      </div>
+      <h3>Do transients seen in one ROI alone have the tuning of the joint ones?</h3>
+      <div class="table-wrap"><table class="compact" id="tune-table"></table></div>
+      <p class="caption">Distance: total variation distance between the histograms of the two classes of transients (12 sectors of head direction; squares of the maze), averaged over ROIs with the number of transients of the class named first as weight; 0 = spread alike. Shuffled: the same with the class labels permuted within each ROI and state of the lights (mean ± SD over 2,000 shuffles); p: two-sided. "Detected at random times": in how many of 20 repeats the test gives p &lt; 0.05 when those transients are moved to random times of the same recording, which is what the test can detect at most. "Size held": labels permuted within thirds of transient size, because soma-only transients are the small ones. Transients that start while the mouse moves.</p>
+    </section>
+
+    <section id="sheet">
+      <h2>Contact sheet</h2>
+      <div class="bar">
+        <label>Order <select id="sheet-order"><option value="rec">by recording</option><option value="n">most dendrites first</option><option value="share">weakest pair first</option><option value="gap">largest gap first</option></select></label>
+        <label>Recording <select id="sheet-rec"></select></label>
+        <label><input type="checkbox" id="out-mean" checked> outlines on the mean image</label>
+        <label><input type="checkbox" id="out-max"> outlines on the maximum projection</label>
+        <span class="key"><span><i class="sw" style="background:#3987e5"></i>soma</span><span><i class="sw" style="background:#e76624"></i>dendrite, numbered as in the tables</span></span>
+        <span id="sheet-n"></span>
+      </div>
+      <div class="sheet" id="sheet-grid"></div>
+      <p class="caption">One card per soma with all dendrite ROIs given to it. Left: enhanced mean image of Suite2p. Right: maximum projection. Both show the same part of the frame, 12 pixels around the ROIs and at least 64 pixels wide, each scaled between its 1st and 99.8th percentile. Click a card to open the soma below.</p>
+    </section>
+
+    <section id="unit">
+      <div class="picker"><label>Soma <select id="sel-unit"></select></label><span class="step"><button type="button" id="prev">◀ previous</button> <button type="button" id="next">next ▶</button></span><span class="stat" id="unit-stat"></span></div>
+      <h2>One soma</h2>
+      <div class="view">
+        <div>
+          <div class="imgs" id="unit-imgs"></div>
+          <p class="caption" id="unit-img-cap"></p>
+        </div>
+        <div>
+          <div class="table-wrap" id="unit-table"></div>
+          <p class="caption">The pairs of this soma; columns as under "All pairs". Shaded cells pass a warning (▲) or problem (●) level.</p>
+        </div>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="tr-title">dF/F of the soma and its dendrites, with every transient</span>
+          <span class="key">
+            <span><i class="mk tick"></i>transient in both</span>
+            <span><i class="mk open" style="color:var(--dend)"></i>dendrite, soma rises below threshold</span>
+            <span><i class="mk full" style="background:var(--dend)"></i>dendrite only</span>
+            <span><i class="mk open" style="color:var(--soma)"></i>soma, dendrite rises below threshold</span>
+            <span><i class="mk full" style="background:var(--soma)"></i>soma only</span>
+          </span></div>
+        <div id="plot-tr" class="plot" role="img" aria-labelledby="tr-title"></div>
+        <p class="caption">Each trace is in units of its own noise SD and drawn to the height of its largest value; the height is given beside the name. Markers under a dendrite: upper row, the transients of that dendrite; lower row, the transients of the soma that have no partner in that dendrite. Shaded: room lights off. The view opens on the three minutes with most soma-only and dendrite-only transients; drag to zoom, double-click for the whole recording.</p>
+      </div>
+    </section>
+
+    <section id="pairs">
+      <h2>All pairs</h2>
+      <p class="caption">Click a column to sort and a row to open its soma. "Checks": number of columns at warning or problem level; the levels are listed below.</p>
+      <div class="table-wrap scroll" id="pair-table"></div>
+      <p class="caption">"Dendrite's transients paired": share of the transients of the dendrite whose onset is within <span class="c-win"></span> s of one of the soma (the criterion). "Soma's transients paired": the same share of the soma's transients. "Second soma": the largest share with any other soma of the recording. "Both halves": the pair meets the criteria in the odd and in the even light cycles separately. "Size ρ": rank correlation of the sizes of the paired transients. "Lag": median onset in the dendrite minus in the soma. "Gap": smallest distance between a pixel of the soma and one of the dendrite, in pixels of the image (the pixel size is not recorded). "Same unit": stage 1 put the two in one unit from the correlation of their traces. Classes: transients in both / in the soma with a rise below threshold in the dendrite / in the dendrite with a rise below threshold in the soma / soma only / dendrite only. "Tuned": head-direction tuning of the ROI in stage 6 (p &lt; 0.05, calcium events).</p>
+    </section>
+
+    <section id="sessions">
+      <h2>Recordings</h2>
+      <div class="table-wrap scroll" id="tbl"></div>
+      <p class="caption">Somata and dendrites: ROIs counted as cells that have <span class="c-min"></span> transients or more. Pairs tested: each of those somata against each of those dendrites.</p>
+    </section>
+
+    <section id="reading">
+      <h2>How to read this</h2>
+      <ul class="plain">
+        <li><strong>What a pair is.</strong> A dendrite ROI is given to the soma of its recording with whose transients most of its own start together, if that is at least <span class="c-frac"></span> of them, both ROIs have <span class="c-min"></span> transients or more, and the number of coincidences is larger than in each of <span class="c-surr"></span> surrogates in which every dendrite onset is redrawn inside its own window of <span class="c-jit"></span> s. The surrogates keep the course of the event rate over seconds, so two ROIs that are merely active in the same bouts of movement do not pass.</li>
+        <li><strong>What it does not show.</strong> Coincident transients are what one neuron produces, but two neurons that fire together would look the same. Whether a process joins the two ROIs can only be seen in the images, and where it leaves the image plane not at all. The contact sheet is for that judgement.</li>
+        <li><strong>What to look for in the images.</strong> A dendrite ROI that lies on a process running to the soma, or whose long axis points at it. Round spots are dendrites cut across by the image plane; one of those can belong to a soma in the plane only if a branch of that soma turns out of the plane there.</li>
+        <li><strong>Touching outlines.</strong> Where the dendrite ROI touches the soma ROI (gap of 2 pixels or less) it may be the proximal dendrite of that soma, or it may carry fluorescence of the soma itself. The timing cannot tell these apart.</li>
+        <li><strong>Only the dendrite's side is a criterion.</strong> The share of the soma's transients that are found in the dendrite is free; it is what is to be measured. The share of dendrite-only transients, in contrast, is that of dendrites chosen for having few.</li>
+        <li><strong>Sizes.</strong> dF/F after the FISSA correction is not comparable between ROIs, so every trace is shown and measured in units of its own noise.</li>
+      </ul>
+    </section>
+
+    <section id="levels">
+      <h2>Warning levels</h2>
+      <p>Set on 2027-01-01 by the author of the analysis and not agreed. They say where to look and are not a verdict on a pair.</p>
+      <div class="table-wrap"><table class="compact"><thead><tr><th>Check</th><th>Warning</th><th>Problem</th></tr></thead><tbody>
+        <tr><td>Dendrite's transients paired</td><td>below 70 % (between the two modes of the distribution)</td><td></td></tr>
+        <tr><td>Paired transients</td><td>fewer than 15</td><td></td></tr>
+        <tr><td>Second soma</td><td>30 % or more</td><td>50 % or more: two somata meet the share</td></tr>
+        <tr><td>Both halves</td><td>the criteria are not met in each half of the recording alone</td><td></td></tr>
+        <tr><td>Size ρ</td><td>zero or negative</td><td></td></tr>
+        <tr><td>Lag</td><td>more than 100 ms either way (one frame)</td><td></td></tr>
+        <tr><td>Gap</td><td>2 pixels or less: the outlines touch</td><td></td></tr>
+      </tbody></table></div>
+    </section>
+
+    <section id="methods">
+      <h2>Methods &amp; References</h2>
+      <details open>
+        <summary>Methods</summary>
+        <div class="prose">
+          <p><strong>Transients.</strong> Onset times of <span class="path">hm2p.calcium.transients</span> (peaks at least 5 noise SDs above the resting level), with onsets on frames marked bad left out. They are not corrected for where in the frame an ROI is scanned (up to one frame period, 0.1 s).</p>
+          <p><strong>Pairing.</strong> Onsets of two ROIs are paired one to one when each is the other's nearest and they are no more than <span class="c-win"></span> s apart. The number of soma transients with a dendrite transient within that window is compared with the same count after interval jitter of the dendrite onsets (Amarasingham et al. 2012).</p>
+          <p><strong>Classes.</strong> Joint, soma only and dendrite only as in Francioni et al. 2019 and Beaulieu-Laroche et al. 2019, who imaged soma and apical dendrite of layer 5 neurons in two planes. An unpaired transient at which the smoothed trace of the other ROI rises by <span class="c-sd"></span> noise SDs or more (largest value from 0.2 s before to 0.5 s after the onset, minus the median of the second ending 0.3 s before it) is classed as below threshold in that ROI.</p>
+          <p><strong>Tuning.</strong> Voigts &amp; Harnett 2020 compared the tuning of somata and apical dendrites in retrosplenial cortex with the two imaged in separate planes. Here the classes of transients of one ROI are compared by permuting the class labels.</p>
+          <p><strong>Images.</strong> Enhanced mean image and maximum projection of Suite2p (Pachitariu et al. 2017), and the ROI pixels of <span class="path">stat.npy</span>.</p>
+          <p><strong>Intervals.</strong> Hierarchical bootstrap over mice and then pairs (Saravanan et al. 2020).</p>
+        </div>
+      </details>
+      <details>
+        <summary>References</summary>
+        <ul class="plain">
+          <li>Amarasingham A, Harrison MT, Hatsopoulos NG, Geman S. 2012. "Conditional modeling and the jitter method of spike resampling." Journal of Neurophysiology 107(2):517-531. doi:10.1152/jn.00633.2011</li>
+          <li>Beaulieu-Laroche L, Toloza EHS, Brown NJ, Harnett MT. 2019. "Widespread and Highly Correlated Somato-dendritic Activity in Cortical Layer 5 Neurons." Neuron 103(2):235-241.e4. doi:10.1016/j.neuron.2019.05.014</li>
+          <li>Francioni V, Padamsey Z, Rochefort NL. 2019. "High and asymmetric somato-dendritic coupling of V1 layer 5 neurons independent of visual stimulation and locomotion." eLife 8:e49145. doi:10.7554/eLife.49145</li>
+          <li>Pachitariu M, Stringer C, Dipoppa M, et al. 2017. "Suite2p: beyond 10,000 neurons with standard two-photon microscopy." bioRxiv. doi:10.1101/061507. Code: github.com/MouseLand/suite2p</li>
+          <li>Saravanan V, Berman GJ, Sober SJ. 2020. "Application of the hierarchical bootstrap to multi-level data in neuroscience." Neurons, Behavior, Data analysis, and Theory 3(5). PMID 33644783; preprint doi:10.1101/819334</li>
+          <li>Voigts J, Harnett MT. 2020. "Somatic and dendritic encoding of spatial variables in retrosplenial cortex differs during 2D navigation." Neuron 105:237-245. doi:10.1016/j.neuron.2019.10.016</li>
+        </ul>
+      </details>
+      <details>
+        <summary>Code</summary>
+        <div class="prose">
+          <p>Pairing, classes and tuning: <span class="path">scripts/main_findings/somadend_stats.py</span>, run by <span class="path">scripts/main_findings/somadend/pairs.py</span> and <span class="path">events.py</span>. Image crops and outlines: <span class="path">hm2p.qc.somadend</span>. Data collection: <span class="path">scripts/main_findings/somadend/qc_page.py</span>; page: <span class="path">scripts/build_qc_reports_html.py</span>. Traces and transients of a soma are loaded when it is opened, from <span class="path">docs/qc/assets/somadend/</span>.</p>
+        </div>
+      </details>
+    </section>
+    <footer>Generated from the hm2p repository. All data are from the pipeline outputs; nothing on this page is simulated.</footer>
+  </main>
+</div>
+<!--__PLOTLY__-->
+<!--__QCJS__-->
+<script>
+const DATA = /*__DATA__*/null;
+const OV = DATA.overview || {}, CR = DATA.criteria || {};
+const UNITS = DATA.units || [], PAIRS = DATA.pairs || [];
+const BYKEY = Object.fromEntries(UNITS.map(u => [u.key, u]));
+const NS = "http://www.w3.org/2000/svg";
+const $ = id => document.getElementById(id);
+let CUR = null, REC = "";
+
+function pairsOf(u) {
+  return PAIRS.filter(p => p.exp_id === u.exp_id && p.soma === u.soma).sort((a, b) => u.dends.indexOf(a.dend) - u.dends.indexOf(b.dend));
+}
+function unitLabel(u) { return `${u.exp_id} · soma ${u.soma} · ${u.dends.length} dendrite${u.dends.length > 1 ? "s" : ""}`; }
+
+/* ---- table of pairs: {label, get(p), fmt(v, p), flag(v), title} ---- */
+const yes = v => (v ? "yes" : "no");
+const PCOLS = [
+  { label: "Dendrite's transients paired", get: p => p.frac_dend, fmt: v => QC.pct(v, 0), flag: v => (v < 0.7 ? "warn" : null) },
+  { label: "Soma's transients paired", get: p => p.frac_soma, fmt: v => QC.pct(v, 0) },
+  { label: "Paired transients", get: p => p.n_joint, fmt: v => QC.fmt(v, 0), flag: v => (v < 15 ? "warn" : null) },
+  { label: "Transients, soma / dendrite", get: p => p.n_soma, fmt: (v, p) => `${p.n_soma} / ${p.n_dend}` },
+  { label: "Second soma", get: p => p.second, fmt: v => QC.pct(v, 0), flag: v => (v >= 0.5 ? "bad" : v >= 0.3 ? "warn" : null) },
+  { label: "Both halves", get: p => (p.both_halves ? 1 : 0), fmt: yes, flag: v => (v ? null : "warn") },
+  { label: "Size ρ", get: p => p.amp_rho, fmt: v => QC.fmt(v, 2), flag: v => (v <= 0 ? "warn" : null) },
+  { label: "Lag (ms)", get: p => (QC.isNum(p.lag_median_s) ? 1000 * p.lag_median_s : null), fmt: v => QC.fmt(v, 0), flag: v => (Math.abs(v) > 100 ? "warn" : null) },
+  { label: "Gap (px)", get: p => p.gap_px, fmt: v => QC.fmt(v, 1), flag: v => (v <= 2 ? "warn" : null) },
+  { label: "Centres apart (px)", get: p => p.dist_px, fmt: v => QC.fmt(v, 0) },
+  { label: "Same unit", get: p => (p.same_unit ? 1 : 0), fmt: yes },
+  { label: "Both / soma, dend. below / dend., soma below / soma only / dend. only", get: p => p.ev_dend_only, fmt: (v, p) => `${p.ev_joint} / ${p.ev_soma_sub} / ${p.ev_dend_sub} / ${p.ev_soma_only} / ${p.ev_dend_only}` },
+  { label: "Tuned, soma / dendrite", get: p => (p.hd_p_soma < 0.05 ? 1 : 0) + (p.hd_p_dend < 0.05 ? 1 : 0), fmt: (v, p) => `${yes(p.hd_p_soma < 0.05)} / ${yes(p.hd_p_dend < 0.05)}` },
+];
+function levels(p) {
+  let warn = 0, bad = 0;
+  for (const c of PCOLS) { const v = c.get(p); const f = c.flag && QC.isNum(v) ? c.flag(Number(v)) : null; if (f === "warn") warn++; if (f === "bad") bad++; }
+  return { warn, bad };
+}
+function pairTable(el, rows, opts) {
+  let sortKey = null, dir = 1;
+  const first = opts.unit ? [{ label: "Dendrite", get: p => opts.unit.dends.indexOf(p.dend) + 1, fmt: (v, p) => `${v} (ROI ${p.dend})` }]
+    : [{ label: "Recording", get: null, fmt: (v, p) => `${QC.esc(p.exp_id)} ${QC.chips(p)}` }, { label: "Soma", get: p => p.soma, fmt: v => QC.fmt(v, 0) }, { label: "Dendrite", get: p => p.dend, fmt: v => QC.fmt(v, 0) }];
+  const cols = [...first, { label: "Checks", get: p => { const l = levels(p); return 10 * l.bad + l.warn; }, fmt: (v, p) => { const l = levels(p); return l.bad + l.warn ? `${l.bad ? l.bad + " ●" : ""}${l.bad && l.warn ? " " : ""}${l.warn ? l.warn + " ▲" : ""}` : "none"; } }, ...PCOLS];
+  function render() {
+    const R = rows.slice();
+    if (sortKey !== null && cols[sortKey].get) {
+      const c = cols[sortKey];
+      R.sort((a, b) => { const va = c.get(a), vb = c.get(b); if (!QC.isNum(va) && !QC.isNum(vb)) return 0; if (!QC.isNum(va)) return 1; if (!QC.isNum(vb)) return -1; return dir * (va - vb); });
+    }
+    const head = `<tr>${cols.map((c, i) => `<th class="sortable" data-i="${i}"${sortKey === i ? ` aria-sort="${dir > 0 ? "ascending" : "descending"}"` : ""}>${c.label}</th>`).join("")}</tr>`;
+    const body = R.map(p => {
+      const cells = cols.map(c => { const v = c.get ? c.get(p) : null; const f = c.flag && QC.isNum(v) ? c.flag(Number(v)) : null; return `<td class="${c.get ? "num" : ""}${f ? " flag-" + f : ""}">${c.fmt(v, p)}</td>`; }).join("");
+      const key = `${p.exp_id}_s${p.soma}`;
+      return `<tr class="pick" tabindex="0" data-key="${QC.esc(key)}" aria-selected="${key === CUR}">${cells}</tr>`;
+    }).join("");
+    el.innerHTML = `<table class="compact"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+    el.querySelectorAll("th.sortable").forEach(th => th.addEventListener("click", () => { const i = Number(th.dataset.i); if (sortKey === i) dir = -dir; else { sortKey = i; dir = 1; } render(); }));
+    el.querySelectorAll("tr.pick").forEach(tr => {
+      tr.addEventListener("click", () => selectUnit(tr.dataset.key, true));
+      tr.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectUnit(tr.dataset.key, true); } });
+    });
+  }
+  render();
+}
+
+/* ---- images ---- */
+function roiImage(u, which, withOutlines, tag) {
+  const im = u.images[which], wrap = document.createElement("div");
+  wrap.className = "roi-img";
+  const cv = document.createElement("canvas"); cv.width = im.w; cv.height = im.h;
+  const g = cv.getContext("2d"), px = g.createImageData(im.w, im.h), v = QC.decodeTyped(im.b64, Uint8Array);
+  for (let i = 0; i < v.length; i++) { const q = v[i] === 255 ? 26 : v[i]; px.data[4 * i] = px.data[4 * i + 1] = px.data[4 * i + 2] = q; px.data[4 * i + 3] = 255; }
+  g.putImageData(px, 0, 0);
+  wrap.append(cv);
+  if (withOutlines) {
+    const s = document.createElementNS(NS, "svg");
+    s.setAttribute("viewBox", `0 0 ${im.w} ${im.h}`); s.setAttribute("preserveAspectRatio", "none"); s.setAttribute("aria-hidden", "true");
+    [u.soma, ...u.dends].forEach((r, k) => {
+      const polys = u.outlines[r] || [];
+      for (const poly of polys) { const p = document.createElementNS(NS, "polygon"); p.setAttribute("points", poly.map(q => q.join(",")).join(" ")); p.setAttribute("class", k ? "dend" : "soma"); s.append(p); }
+      if (k && polys.length) { // number the dendrite at the right edge of its outline
+        const pts = polys.flat(), x = Math.max(...pts.map(q => q[0])), ys = pts.map(q => q[1]), y = (Math.min(...ys) + Math.max(...ys)) / 2;
+        const lab = document.createElement("span"); lab.className = "lab"; lab.textContent = String(k);
+        lab.style.left = `${100 * x / im.w}%`; lab.style.top = `${100 * y / im.h}%`; wrap.append(lab);
+      }
+    });
+    wrap.append(s);
+  }
+  if (tag) { const t = document.createElement("span"); t.className = "tag"; t.textContent = tag; wrap.append(t); }
+  return wrap;
+}
+
+/* ---- contact sheet ---- */
+function sheetOrder(list) {
+  const how = $("sheet-order").value, L = list.slice();
+  const worst = u => Math.min(...pairsOf(u).map(p => p.frac_dend)), gap = u => Math.max(...pairsOf(u).map(p => p.gap_px));
+  if (how === "n") L.sort((a, b) => b.dends.length - a.dends.length);
+  if (how === "share") L.sort((a, b) => worst(a) - worst(b));
+  if (how === "gap") L.sort((a, b) => gap(b) - gap(a));
+  return L;
+}
+function drawSheet() {
+  const grid = $("sheet-grid"), list = sheetOrder(UNITS.filter(u => !REC || u.exp_id === REC));
+  grid.textContent = "";
+  $("sheet-n").textContent = `${list.length} of ${UNITS.length} somata`;
+  if (!list.length) { grid.innerHTML = '<div class="empty">No soma with a dendrite in this recording.</div>'; return; }
+  for (const u of list) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "unit"; b.dataset.key = u.key; b.setAttribute("aria-selected", u.key === CUR);
+    const im = document.createElement("div"); im.className = "imgs";
+    im.append(roiImage(u, "mean", $("out-mean").checked), roiImage(u, "max", $("out-max").checked));
+    const P = pairsOf(u), cap = document.createElement("div"); cap.className = "cap";
+    cap.innerHTML = `<b>soma ${u.soma}</b> · ${QC.esc(u.exp_id)}<br>${P.map((p, k) => `${k + 1}: ${QC.pct(p.frac_dend, 0)} of its transients, gap ${QC.fmt(p.gap_px, 0)} px`).join("<br>")}`;
+    b.append(im, cap);
+    b.addEventListener("click", () => selectUnit(u.key, true));
+    grid.append(b);
+  }
+}
+
+/* ---- one soma ---- */
+function selectUnit(key, scroll) {
+  if (!BYKEY[key]) return;
+  CUR = key;
+  $("sel-unit").value = key;
+  document.querySelectorAll("[data-key]").forEach(e => e.setAttribute("aria-selected", e.dataset.key === key ? "true" : "false"));
+  drawUnit();
+  try { localStorage.setItem("qc-somadend-unit", key); } catch (e) { /* storage unavailable */ }
+  if (scroll) $("unit").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function drawUnit() {
+  const u = BYKEY[CUR]; if (!u) return;
+  const P = pairsOf(u), box = u.box;
+  $("unit-stat").textContent = `mouse ${u.animal} · ${u.celltype === "penk" ? "Penk+" : "Penk⁻CamKII+"} · ${UNITS.indexOf(u) + 1} of ${UNITS.length}`;
+  const im = $("unit-imgs"); im.textContent = "";
+  im.append(roiImage(u, "mean", true, "enhanced mean"), roiImage(u, "max", $("out-max").checked, "maximum projection"));
+  $("unit-img-cap").textContent = `Rows ${box[0]} to ${box[1]} and columns ${box[2]} to ${box[3]} of a frame of ${u.frame[0]} × ${u.frame[1]} pixels. Blue: soma ROI ${u.soma}. Orange: its dendrites, numbered as in the table. The switch for the outlines on the maximum projection is above the contact sheet.`;
+  pairTable($("unit-table"), P, { unit: u });
+  drawTraces(u);
+}
+async function drawTraces(u) {
+  const div = $("plot-tr"), members = [u.soma, ...u.dends], n = members.length;
+  const height = 150 + 105 * n;
+  div.style.height = `${height}px`;
+  let a;
+  try { a = await QC.loadAsset("somadend", u.key); } catch (e) { QC.empty(div, String(e.message || e)); return; }
+  if (CUR !== u.key) return; // another soma was opened meanwhile
+  const x = Array.from({ length: a.n }, (_, i) => i / a.fps), step = 1.3;
+  const soma = QC.css("--soma"), dend = QC.css("--dend"), muted = QC.css("--muted");
+  const traces = [], tickvals = [], ticktext = [];
+  const marks = (t, y, name, marker, size) => traces.push({ type: "scattergl", mode: "markers", x: t, y: t.map(() => y), marker, name, customdata: size || t.map(() => null),
+    hovertemplate: `${QC.esc(name)}<br>%{x:.1f} s${size ? "<br>%{customdata} noise SDs" : ""}<extra></extra>` });
+  members.forEach((r, k) => {
+    const y = QC.decodeU8(a.traces[r]), base = (n - 1 - k) * step;
+    let top = 0; for (const v of y) if (v !== null && v > top) top = v;
+    traces.push({ type: "scattergl", mode: "lines", x, y: y.map(v => (v === null ? null : base + v / (top || 1))), line: { width: 1, color: k ? dend : soma }, hoverinfo: "skip", name: "" });
+    tickvals.push(base + 0.45); ticktext.push(`${k ? "dendrite " + k : "soma"}<br>ROI ${r}<br>${top.toFixed(0)} SD`);
+    if (!k) { marks(a.soma_t, base - 0.08, "soma transient", { symbol: "line-ns-open", size: 7, color: muted, line: { width: 1.5, color: muted } }); return; }
+    const e = a.events[r] || { t: [], c: [], a: [] }, pick = code => e.t.map((_, i) => i).filter(i => e.c[i] === code);
+    const kinds = [
+      [0, "in the dendrite and the soma", base - 0.08, { symbol: "line-ns-open", size: 7, color: muted, line: { width: 1.5, color: muted } }],
+      [1, "dendrite; the soma rises below threshold", base - 0.08, { symbol: "circle-open", size: 8, color: dend, line: { width: 2, color: dend } }],
+      [2, "dendrite only", base - 0.08, { symbol: "diamond", size: 9, color: dend, line: { width: 1, color: QC.css("--surface") } }],
+      [3, "soma; this dendrite rises below threshold", base - 0.2, { symbol: "circle-open", size: 8, color: soma, line: { width: 2, color: soma } }],
+      [4, "soma only: nothing in this dendrite", base - 0.2, { symbol: "diamond", size: 9, color: soma, line: { width: 1, color: QC.css("--surface") } }],
+    ];
+    for (const [code, name, yy, marker] of kinds) { const I = pick(code); if (I.length) marks(I.map(i => e.t[i]), yy, `dendrite ${k}: ${name}`, marker, I.map(i => e.a[i])); }
+  });
+  const shapes = (a.dark || []).map(([i0, i1]) => ({ type: "rect", xref: "x", yref: "paper", x0: i0 / a.fps, x1: i1 / a.fps, y0: 0, y1: 1, fillcolor: QC.css("--dark-c"), opacity: 0.1, line: { width: 0 }, layer: "below" }))
+    .concat((a.bad || []).map(([i0, i1]) => ({ type: "rect", xref: "x", yref: "paper", x0: i0 / a.fps, x1: i1 / a.fps, y0: 0, y1: 1, fillcolor: QC.css("--bad"), opacity: 0.12, line: { width: 0 }, layer: "below" })));
+  const lay = QC.layout({ height, margin: { l: 96, r: 14, t: 8, b: 44 }, shapes, hovermode: "closest",
+    xaxis: { title: QC.axTitle("Time from the start of the recording (s)"), range: [a.show[0], a.show[0] + a.show[1]] },
+    yaxis: { tickvals, ticktext, range: [-0.4, (n - 1) * step + 1.15], showgrid: false, zeroline: false, fixedrange: true } });
+  QC.plot(div, traces, lay);
+}
+
+/* ---- overview ---- */
+function tiles() {
+  const med = OV.median || {}, T = [
+    [OV.putative_pairs, `dendrites given to a soma, of ${OV.dendrites_tested} tested`],
+    [OV.somas_paired, `somata with a dendrite, of ${OV.somas_tested} tested`],
+    [`${OV.recordings} / ${OV.mice}`, "recordings / mice with a pair"],
+    [QC.pct(med.frac_dend, 0), "of a dendrite's transients are paired (median)"],
+    [QC.pct(med.frac_soma, 0), "of a soma's transients are paired (median)"],
+    [OV.chosen_in_both_halves, "pairs that meet the criteria in each half alone"],
+  ];
+  $("tiles").innerHTML = T.map(([v, t]) => `<div class="tile"><b>${v ?? "—"}</b><span>${QC.esc(t)}</span></div>`).join("");
+}
+function drawHist() {
+  const c = OV.top_share_counts;
+  if (!c) return QC.empty($("plot-hist"), "No data.");
+  const x = c.map((_, i) => 5 + 10 * i), ink = QC.css("--ink");
+  const lay = QC.layout({ bargap: 0.06, shapes: [{ type: "line", xref: "x", yref: "paper", x0: 100 * (CR.min_frac || 0.5), x1: 100 * (CR.min_frac || 0.5), y0: 0, y1: 1, line: { dash: "dash", width: 1.5, color: ink } }] });
+  lay.xaxis.title = QC.axTitle("Largest share of the dendrite's transients paired with one soma (%)"); lay.xaxis.range = [0, 100]; lay.xaxis.dtick = 10;
+  lay.yaxis.title = QC.axTitle("Dendrite ROIs");
+  QC.plot("plot-hist", [{ type: "bar", x, y: c, width: 10, marker: { color: QC.css("--dend") }, text: c.map(String), textposition: "outside", cliponaxis: false,
+    hovertemplate: "%{customdata}: %{y} dendrites<extra></extra>", customdata: c.map((_, i) => `${10 * i} to ${10 * i + 10} %`) }], lay);
+}
+const CLASS = [["ev_joint", "in both"], ["ev_soma_sub", "soma; dendrite below threshold"], ["ev_dend_sub", "dendrite; soma below threshold"], ["ev_soma_only", "soma only"], ["ev_dend_only", "dendrite only"]];
+function drawClasses() {
+  const S = OV.shares, H = OV.shares_held_out;
+  if (!S) return QC.empty($("plot-cls"), "No data.");
+  const names = CLASS.map(c => c[1]), val = (o, k, f) => (o && o[k] && QC.isNum(o[k][f]) ? 100 * o[k][f] : null);
+  const est = CLASS.map(([k]) => val(S, k, "est")), ink = QC.css("--ink");
+  const traces = [{ type: "bar", orientation: "h", y: names, x: est, name: "all transients of the pairs", marker: { color: QC.css("--s1") },
+    error_x: { type: "data", symmetric: false, array: CLASS.map(([k], i) => val(S, k, "hi") - est[i]), arrayminus: CLASS.map(([k], i) => est[i] - val(S, k, "lo")), color: ink, thickness: 1.5, width: 4 },
+    hovertemplate: "%{y}: %{x:.1f} %<extra></extra>" }];
+  if (H) traces.push({ type: "bar", orientation: "h", y: names, x: CLASS.map(([k]) => val(H, k, "est")), name: "chosen in one half, counted in the other",
+    marker: { color: "rgba(0,0,0,0)", line: { width: 2, color: QC.css("--s1") } }, hovertemplate: "%{y}, held out: %{x:.1f} %<extra></extra>" });
+  const top = Math.max(...CLASS.map(([k]) => val(S, k, "hi") || 0));
+  const notes = CLASS.map(([k, name], i) => ({ x: (val(S, k, "hi") || est[i]) + 0.012 * top, y: name, yshift: 9, text: est[i] === null ? "" : est[i].toFixed(1) + " %", showarrow: false, xanchor: "left", font: { size: 12, color: ink } }));
+  const lay = QC.layout({ barmode: "group", bargap: 0.25, bargroupgap: 0.08, showlegend: true, annotations: notes, margin: { l: 220, r: 60, t: 44, b: 44 }, legend: { orientation: "h", y: 1.16, x: 0, font: { size: 12 } } });
+  lay.xaxis.title = QC.axTitle("Share of the transients (%)"); lay.xaxis.rangemode = "tozero"; lay.yaxis.autorange = "reversed";
+  QC.plot("plot-cls", traces, lay);
+}
+function tuneTable() {
+  const sets = [["dendrite_only_vs_joint", "Dendrite-only against joint transients of the dendrite", "pairs"], ["soma_only_vs_joint", "Soma-only against joint transients of the soma", "somata"], ["soma_only_vs_joint_size_held", "The same, size held", "somata"]];
+  const rows = [];
+  for (const [key, name, what] of sets) for (const [kind, label] of [["hd", "head direction"], ["place", "place"]]) {
+    const r = OV[key] && OV[key][kind], d = r && r.pooled_distance, m = r && r.distance_at_random_times;
+    if (!d) continue;
+    rows.push(`<tr><td>${name}</td><td>${label}</td><td class="num">${d.n} ${what}, ${d.mice} mice</td><td class="num">${d.transients}</td><td class="num">${QC.fmt(d.est, 3)}</td><td class="num">${QC.fmt(d.null_mean, 3)} ± ${QC.fmt(d.null_sd, 3)}</td><td class="num">${d.p < 0.05 ? "<strong>" + QC.fmt(d.p, 3) + "</strong>" : QC.fmt(d.p, 3)}</td><td class="num">${d.mice_above_shuffles} of ${d.mice}</td><td class="num">${m ? `${m["p_below_0.05"]} of ${m.draws}` : "—"}</td></tr>`);
+  }
+  $("tune-table").innerHTML = `<thead><tr><th>Comparison</th><th>Variable</th><th>ROIs</th><th>Transients of the first class</th><th>Distance</th><th>Shuffled</th><th>p</th><th>Mice above their shuffles</th><th>Detected at random times</th></tr></thead><tbody>${rows.join("") || '<tr><td colspan="9" class="na">No data.</td></tr>'}</tbody>`;
+}
+
+/* ---- recordings ---- */
+const SCOLS = [
+  { label: "Somata", get: s => s.summary.somata, fmt: v => QC.fmt(v, 0) },
+  { label: "Dendrites", get: s => s.summary.dendrites, fmt: v => QC.fmt(v, 0) },
+  { label: "Pairs tested", get: s => s.summary.pairs_tested, fmt: v => QC.fmt(v, 0) },
+  { label: "Dendrites given to a soma", get: s => s.summary.paired_dendrites, fmt: v => QC.fmt(v, 0) },
+  { label: "Somata with a dendrite", get: s => s.summary.paired_somata, fmt: v => QC.fmt(v, 0) },
+];
+
+function fillCriteria() {
+  const put = (cls, v) => document.querySelectorAll("." + cls).forEach(e => { e.textContent = v; });
+  put("c-min", CR.min_events ?? "?"); put("c-sd", CR.response_sd ?? "?"); put("c-win", CR.window_s ?? "?");
+  put("c-frac", CR.min_frac !== undefined ? QC.pct(CR.min_frac, 0) : "?"); put("c-surr", (CR.n_surrogates ?? "?").toLocaleString("en")); put("c-jit", CR.jitter_s ?? "?");
+}
+
+QC.nav("qc-somadend.html");
+QC.header(DATA);
+fillCriteria();
+tiles(); drawHist(); drawClasses(); tuneTable();
+QC.sessionTable($("tbl"), DATA.sessions, SCOLS);
+QC.onSession(id => { REC = id; $("sheet-rec").value = id; drawSheet(); });
+$("sheet-rec").innerHTML = '<option value="">all</option>' + DATA.sessions.filter(s => s.summary && s.summary.paired_somata).map(s => `<option value="${QC.esc(s.exp_id)}">${QC.esc(s.exp_id)} (${s.summary.paired_somata})</option>`).join("");
+$("sheet-rec").addEventListener("change", e => { REC = e.target.value; drawSheet(); });
+for (const id of ["sheet-order", "out-mean", "out-max"]) $(id).addEventListener("change", () => { drawSheet(); if (id === "out-max") drawUnit(); });
+$("sel-unit").innerHTML = UNITS.map(u => `<option value="${QC.esc(u.key)}">${QC.esc(unitLabel(u))}</option>`).join("");
+$("sel-unit").addEventListener("change", e => selectUnit(e.target.value, false));
+function stepUnit(d) { if (!UNITS.length) return; const i = UNITS.indexOf(BYKEY[CUR]); selectUnit(UNITS[(i + d + UNITS.length) % UNITS.length].key, false); }
+$("prev").addEventListener("click", () => stepUnit(-1));
+$("next").addEventListener("click", () => stepUnit(1));
+pairTable($("pair-table"), PAIRS, {});
+drawSheet();
+let first = null;
+try { first = localStorage.getItem("qc-somadend-unit"); } catch (e) { /* storage unavailable */ }
+if (UNITS.length) selectUnit(BYKEY[first] ? first : UNITS[0].key, false);
+QC.onTheme(() => { drawHist(); drawClasses(); if (CUR) drawTraces(BYKEY[CUR]); });
+</script>
+</body>
+</html>

@@ -2,7 +2,8 @@
 """Build the standalone data-quality and behaviour report pages.
 
 Reads ``results/qc/data/{tracking,movement,behaviour,syllables,rois,spikes,events,sync}.json``
-(written by ``scripts/make_qc_reports.py``) and writes
+(written by ``scripts/make_qc_reports.py``) and ``somadend.json`` (written by
+``scripts/main_findings/somadend/qc_page.py``) and writes
 ``docs/qc/qc-{name}.html``. Each page embeds its data, Plotly.js (copied from
 the installed ``plotly`` package), the stylesheet shared with the results
 pages and the QC helpers in ``scripts/templates/qc_common.{css,js}``, so it
@@ -42,7 +43,17 @@ REPO = Path(__file__).resolve().parent.parent
 TEMPLATES = REPO / "scripts" / "templates"
 DATA_DIR = REPO / "results" / "qc" / "data"
 OUT_DIR = REPO / "docs" / "qc"
-REPORTS = ("tracking", "movement", "behaviour", "syllables", "rois", "spikes", "events", "sync")
+REPORTS = (
+    "tracking",
+    "movement",
+    "behaviour",
+    "syllables",
+    "rois",
+    "spikes",
+    "events",
+    "sync",
+    "somadend",
+)
 SIGNOFF = REPO / "metadata" / "qc_signoff.csv"
 SESSION_SHEET = REPO / "metadata" / "experiments.csv"
 # report page -> stage name in the sign-off sheet
@@ -55,6 +66,7 @@ SIGNOFF_STAGE = {
     "spikes": "spikes",
     "events": "spikes",
     "sync": "sync",
+    "somadend": "spikes",  # built on the ROIs of stage 1 and the transients of stage 4
 }
 # further asset folders a report loads lazily, besides the one named after it
 EXTRA_ASSETS = {"rois": ("rois_all",)}

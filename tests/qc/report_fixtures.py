@@ -9,7 +9,17 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from hm2p.qc import behaviour, events, movement, rois, spikes, syllables, sync, tracking
+from hm2p.qc import (
+    behaviour,
+    events,
+    movement,
+    rois,
+    somadend,
+    spikes,
+    syllables,
+    sync,
+    tracking,
+)
 from tests.qc.test_behaviour import _kin_route
 from tests.qc.test_events import _ca as _ca_events
 from tests.qc.test_movement import _kin
@@ -249,6 +259,63 @@ def behaviour_doc() -> dict:
     )
 
 
+def somadend_doc() -> dict:
+    """One soma with one dendrite, in the structure of ``somadend/qc_page.py``."""
+    rng = np.random.default_rng(0)
+    img = rng.random((60, 80))
+    soma = np.mgrid[20:30, 30:40]
+    dend = np.mgrid[24:27, 50:62]
+    box = somadend.crop_box(
+        np.r_[soma[0].ravel(), dend[0].ravel()], np.r_[soma[1].ravel(), dend[1].ravel()], (60, 80)
+    )
+    unit = {
+        "key": f"{META[0]['exp_id']}_s3",
+        "exp_id": META[0]["exp_id"],
+        "animal": META[0]["animal"],
+        "celltype": META[0]["celltype"],
+        "soma": 3,
+        "dends": [7],
+        "box": list(box),
+        "frame": [60, 80],
+        "images": {"mean": somadend.crop_u8(img, box), "max": somadend.crop_u8(img, box)},
+        "outlines": {
+            "3": somadend.outlines(soma[0].ravel(), soma[1].ravel(), box),
+            "7": somadend.outlines(dend[0].ravel(), dend[1].ravel(), box),
+        },
+    }
+    pair = {
+        "exp_id": META[0]["exp_id"],
+        "animal": META[0]["animal"],
+        "celltype": META[0]["celltype"],
+        "soma": 3,
+        "dend": 7,
+        "same_unit": True,
+        "both_halves": True,
+        "second": 0.1,
+        "n_soma": 40,
+        "n_dend": 30,
+        "n_joint": 25,
+        "frac_dend": 0.83,
+        "frac_soma": 0.62,
+    }
+    entries = [
+        {
+            **m,
+            "summary": {"somata": 4, "dendrites": 6, "paired_somata": int(i == 0)},
+            "error": None,
+        }
+        for i, m in enumerate(META)
+    ]
+    return _doc(
+        "somadend",
+        entries,
+        criteria={"window_s": 0.3, "min_events": 10, "min_frac": 0.5},
+        overview={"putative_pairs": 1, "top_share_counts": [3, 1, 0, 0, 0, 0, 0, 0, 1, 1]},
+        pairs=[pair],
+        units=[unit],
+    )
+
+
 DOCS = {
     "behaviour": behaviour_doc,
     "sync": sync_doc,
@@ -258,4 +325,5 @@ DOCS = {
     "rois": rois_doc,
     "spikes": spikes_doc,
     "events": events_doc,
+    "somadend": somadend_doc,
 }
