@@ -251,6 +251,12 @@ for the control regions alone.
   - `population/summary.py` (a few minutes) tests them over recordings, conditions and cell
     types and writes `summary.csv`; its printed table was kept as `summary.log`.
   - `population/page_data.py` gathers the tables into `data/population.json` for the page.
+  - `population/page_section.py` is not run on its own: its function `section(J)` turns the
+    content of that file into the section of the page (text and tables), the rows for the
+    table of key findings, a sentence for the section on the model of each cell, the limits
+    and the rows for the table of the two cell types. It stops the build when a sentence
+    states something the numbers no longer support. `build.py` is to import it; unit test
+    on a made-up dict in `tests/scripts/test_main_findings_population_page_section.py`.
 
   **Measures.**
 
@@ -368,8 +374,8 @@ for the control regions alone.
   - *Penk+ against Penk⁻CamKII+.* No difference in any measure. Median correlation of a cell
     with the other cell bodies of its recording, Penk+ minus Penk⁻CamKII+ over cells (271 and
     121 cells of 11 and 4 mice): total 0.007 (-0.026 to 0.032, p = 0.58; against the cell
-    types shuffled over mice p = 0.66), residual -0.005 (-0.032 to 0.016, p = 0.90; 0.70);
-    within the sets of nine 0.009 and -0.003. One value per mouse, 8 against 4 mice, exact
+    types shuffled over mice p = 0.66, per mouse p = 0.41), residual -0.005 (-0.032 to 0.016,
+    p = 0.90; 0.70; 1.0); within the sets of nine 0.009 and -0.003. One value per mouse, 8 against 4 mice, exact
     permutation: participation ratio 0.44 higher in Penk+ (p = 0.37), eigenvalues above
     shifted cells after the model 0.93 more (p = 0.073), population events 0.05 per minute
     more (p = 0.68).
@@ -403,7 +409,9 @@ for the control regions alone.
   `structure.py`.
 
   **For the page.** Every number below is in `data/population.json` (`results`, one entry per
-  row of `summary.csv`; `n` for the counts).
+  row of `summary.csv`; `n` for the counts; `extra` for the few that are in no test).
+  `population/page_section.py` writes this text from the file, with tables in place of the
+  charts; the charts listed below are the specification for a later step.
 
   *Text of the section* ("Activity shared between cell bodies"):
 
@@ -521,7 +529,7 @@ Natl Acad Sci USA 111(38):E4053-E4061. doi:10.1073/pnas.1406077111
 | 2026-12-31 | model of each cell again with the test over blocks of held-out time: `encoding/cells.py 8` (about 6 min), `cells_summary.py`, `shared.py 8` (about 3 min), `shared_summary.py`, `page_data.py`, `celltype/compare.py`, `build.py --from-results`, all run on the Mac | branch `fix/model-chance-test` | 0.5 to 5.8 % of the cells of another mouse pass; 26 unit tests of `encoding_stats.py`; page opened in a browser, no script errors |
 | 2026-12-31 | properties of the cell bodies that need no behaviour (`celltype/basic.py`), peeks in the model (`encoding/peeks.py 8`), then `celltype/compare.py` and `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 8 unit tests of `celltype_stats.py`; the seven earlier rows of the calcium signal reproduced exactly from the new table; page opened in a browser, no script errors |
 | 2026-12-31 | cell types compared without fibre type and with the cell-level test checked by shuffling the cell types over mice: `celltype/compare.py` (about 75 s), `tuning/groups.py`, `robust/summarise.py` (2 min), `encoding/cells_summary.py`, `shared_summary.py`, `page_data.py`, `turning/summarise.py`, `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 6 new unit tests of `cell_level.group_shuffle_check`; the page opened in a browser, no script errors, 189 rows in the table of every comparison; no mention of a comparison within fibre type left on the page except the note that it was used before |
-| 2027-01-01 | population structure of the cell bodies: `population/residuals.py 8` (at `e191508`), then `population/structure.py 8` (at `87d17e9`) and `population/summary.py` (at `b57e6e6`), all run on the Mac; `population/page_data.py` written | branch `feat/population-structure` | 12 unit tests of `population_stats.py`; the held-out share of variance per cell agrees with `encoding/cells-rois.csv` to 8e-14 for all 393 cell bodies; 1,167 control ROIs as in `roi_groups.py`; median correlation of shifted series -0.001; held-out prediction for shifted cells -0.2 %; loadings of the 20 component files orthonormal, eigenvalues sum to the number of cells |
+| 2027-01-01 | population structure of the cell bodies: `population/residuals.py 8` (at `e191508`), then `population/structure.py 8` (at `87d17e9`) and `population/summary.py` (at `03c51bc`), all run on the Mac; `population/page_data.py` and `population/page_section.py` written | branch `feat/population-structure` | 12 unit tests of `population_stats.py` and 10 of `population/page_section.py`; the held-out share of variance per cell agrees with `encoding/cells-rois.csv` to 8e-14 for all 393 cell bodies; 1,167 control ROIs as in `roi_groups.py`; median correlation of shifted series -0.001; held-out prediction for shifted cells -0.2 %; loadings of the 20 component files orthonormal, eigenvalues sum to the number of cells |
 
 ## Changing the page
 
