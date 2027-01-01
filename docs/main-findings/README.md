@@ -329,7 +329,7 @@ for the control regions alone.
     - Turn of the head over the time course of the signal, from the measured fused
       direction: 0.962 (0.940 to 0.971) for the CASCADE spike rate, taken as a Gaussian of
       SD 0.2 s centred on firing, the smoothing of the ground truth of model
-      `Global_EXC_10Hz_smoothing200ms` (median turn 5.3°, 90th percentile 26°); 0.893
+      `Global_EXC_10Hz_smoothing200ms` (median turn 5.3°, 90th percentile 26°); 0.892
       (0.843 to 0.914) for dF/F0, taken as an exponential decay of 0.4 s after firing
       (median turn 9.4°, 90th percentile 48°). Angular head velocity times lag gives 0.94
       and 0.79; it overstates the loss, because the velocity (median 49°/s while moving)
@@ -435,7 +435,7 @@ for the control regions alone.
   > activity signal. A calcium signal reports firing late and spread out in time, and in
   > that time the head turns: by 5.3° (median; 90th percentile 26°) over the 0.2 s
   > smoothing of the CASCADE spike rate and by 9.4° (48°) over a 0.4 s decay of dF/F0.
-  > The factors are 0.962 and 0.893. In all 15 mice this is more than the tracking error
+  > The factors are 0.962 and 0.892. In all 15 mice this is more than the tracking error
   > costs.
   >
   > For the results on this page. Tracking error and the lag of the signal lower the tuning
@@ -470,7 +470,7 @@ for the control regions alone.
   | opposite to travel 0.39 % and 0.90 %, p = 0.043, 9 and 2 mice | `light_dark` entry `travel_opposite`/`fast_travel`: `light_median`, `dark_median`, `p`, `mice_higher_dark`, `mice_higher_light` |
   | tracking factor 0.977 to 0.990; loss 1 to 2 % | `measures.mvl_factor_tracking.median`, `labels.ears.mvl_factor`; `derived.loss_tracking` |
   | turn 5.3° (26°) and 9.4° (48°) | `measures.turn_spikes_median_deg`, `turn_spikes_p90_deg`, `turn_dff_median_deg`, `turn_dff_p90_deg` (`median`) |
-  | factors 0.962 and 0.893; all 15 mice | `measures.mvl_factor_spikes.median`, `measures.mvl_factor_dff.median`; `derived.mice_time_costs_more` |
+  | factors 0.962 and 0.892; all 15 mice | `measures.mvl_factor_spikes.median`, `measures.mvl_factor_dff.median`; `derived.mice_time_costs_more` |
   | factors in light and dark: 0.0004 and −0.003 with intervals | `light_dark` entries `mvl_factor_tracking`/`moving`, `mvl_factor_dff`/`moving` |
   | decoding 4 to 7°; 5° and 9° | `labels.ears.median_deg`, `measures.decode_floor_deg.median`; `measures.turn_spikes_median_deg.median`, `measures.turn_dff_median_deg.median` |
 
@@ -541,7 +541,7 @@ Software 31(10):1-21. doi:10.18637/jss.v031.i10
 | 2026-12-31 | model of each cell again with the test over blocks of held-out time: `encoding/cells.py 8` (about 6 min), `cells_summary.py`, `shared.py 8` (about 3 min), `shared_summary.py`, `page_data.py`, `celltype/compare.py`, `build.py --from-results`, all run on the Mac | branch `fix/model-chance-test` | 0.5 to 5.8 % of the cells of another mouse pass; 26 unit tests of `encoding_stats.py`; page opened in a browser, no script errors |
 | 2026-12-31 | properties of the cell bodies that need no behaviour (`celltype/basic.py`), peeks in the model (`encoding/peeks.py 8`), then `celltype/compare.py` and `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 8 unit tests of `celltype_stats.py`; the seven earlier rows of the calcium signal reproduced exactly from the new table; page opened in a browser, no script errors |
 | 2026-12-31 | cell types compared without fibre type and with the cell-level test checked by shuffling the cell types over mice: `celltype/compare.py` (about 75 s), `tuning/groups.py`, `robust/summarise.py` (2 min), `encoding/cells_summary.py`, `shared_summary.py`, `page_data.py`, `turning/summarise.py`, `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 6 new unit tests of `cell_level.group_shuffle_check`; the page opened in a browser, no script errors, 189 rows in the table of every comparison; no mention of a comparison within fibre type left on the page except the note that it was used before |
-| 2027-01-01 | measurement error of head direction, lights on against off, and its cost for tuning and decoding (first look, not on the page): `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/hd_precision/compute.py` (84 s), run on the Mac, 25 recordings | branch `feat/hd-precision`, commit `f8b5c55` | 16 unit tests of `hd_precision_stats.py`; all 25 `kinematics.h5` and pose files are from model `dlc-20261227-hrnetw32-snap180` and have the same number of frames (the script stops otherwise); the angular error of the ear vector derived from the pixel error (6.6 to 7.7°) agrees with the one measured on the labelled frames (6.4 to 8.1°); a first definition of the check against the direction of travel (head faster than 12 cm/s, more than 90°) gave 11 % because sideways movement of the head counted as travel, and was replaced by the definition of the movement QC page before the run recorded here |
+| 2027-01-01 | measurement error of head direction, lights on against off, and its cost for tuning and decoding (first look, not on the page): `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/hd_precision/compute.py` (84 s), then `scripts/main_findings/hd_precision/page_data.py` with the same interpreter (writes `data/hd_precision.json` for the page, which is not built on this branch), both run on the Mac, 25 recordings | branch `feat/hd-precision`, commits `f8b5c55` (`compute.py`) and `3a0ea25` (`page_data.py`) | 16 unit tests of `hd_precision_stats.py`; all 25 `kinematics.h5` and pose files are from model `dlc-20261227-hrnetw32-snap180` and have the same number of frames (the script stops otherwise); the angular error of the ear vector derived from the pixel error (6.6 to 7.7°) agrees with the one measured on the labelled frames (6.4 to 8.1°); a first definition of the check against the direction of travel (head faster than 12 cm/s, more than 90°) gave 11 % because sideways movement of the head counted as travel, and was replaced by the definition of the movement QC page before the run recorded here; every number of the section text for the page compared with `data/hd_precision.json` |
 
 ## Changing the page
 
