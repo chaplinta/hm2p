@@ -1602,7 +1602,7 @@ Checks made: 5 unit tests of `hm2p.qc.somadend` and one of the page in
 script errors; the image crops compared with the frame size, the valid region and
 the ROI pixels of six somata. Only this page was built, so the other eight pages do
 not yet link to it. The "Summary and assessment" was written from a reading of about
-60 of the 68 cards and of three somata in the viewer.
+60 of the 68 cards and of two somata in the viewer.
 
 ## Sign-off sheet
 

@@ -413,7 +413,7 @@ for the control regions alone.
       ones, and whether that is more than a difference between small and large transients
       cannot be told.
     - The contact sheets were read on `docs/qc/qc-somadend.html` (about 60 of the 68 cards
-      and three somata in the viewer; no score per pair). In the 45 pairs whose outlines
+      and two somata in the viewer; no score per pair). In the 45 pairs whose outlines
       touch, most dendrite ROIs are elongated and start at the edge of the soma; in the 58
       more than 10 pixels apart no process joining the two was seen in most. Eight somata
       have four to seven dendrites, five of them in the three recordings of mouse 1115465.
