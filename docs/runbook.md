@@ -776,6 +776,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/population/page_data.py
   PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/timescales/autocorrelation.py
   PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/timescales/residual.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/timescales/population.py
   PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/timescales/summarise.py
   PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/timescales/page_data.py
   ```
@@ -797,9 +798,9 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
     `population/structure.py` reads the `residuals-{exp_id}.npz` files and writes one
     `population/components-{exp_id}.npz` per recording with three or more cell bodies.
     The first argument of both is the number of worker processes.
-  - `timescales/residual.py` reads `population/residuals-{exp_id}.npz`, so it runs after
-    `population/residuals.py`. `timescales/population.py` (the population components) is
-    written; it had not been run when the page was built on 2027-01-01.
+  - `timescales/residual.py` reads `population/residuals-{exp_id}.npz` and
+    `timescales/population.py` reads `population/components-{exp_id}.npz` as well, so
+    both run after `population/residuals.py` and `population/structure.py`.
   - The exposure, head-direction and darkness analyses use 25 recordings: the 23 of the
     page and the two left out for imaging quality alone. The others use the 23.
   - Every `page_data.py` reads only the tables of its own folder and writes
