@@ -71,6 +71,15 @@ for _s in CHAR.values():  # a line break after the heading, so the opening text 
     # These sections hold tables only, several of them wide: every card takes the full width,
     # so that no column is cut off (and a width the style does not define cannot occur).
     _s["html"] = re.sub(r'class="card w\d+"', 'class="card w12"', _s["html"])
+# The abstract and the heading of the behaviour section state the key finding of the darkness
+# section in their own words; its own checks stop the build when the numbers no longer carry it.
+if [f[0] for f in CHAR["darkness"]["findings"]] != [
+    "Behaviour differs between light and darkness only for about 20 s after the lights come on"
+]:
+    raise SystemExit(
+        "Behaviour: the key finding of the darkness section has changed; the abstract and the "
+        "heading of the behaviour section repeat it: revise them."
+    )
 
 R = {c["key"]: {r["measure"]: r for r in c["rows"]} for c in B["across"]["comparisons"]}
 en = [e for e in B["entries"] if not e["exclude"]]
@@ -1177,7 +1186,7 @@ model_section = f"""<section id="model"><h2>A model of each cell: behaviour pred
 ABSTRACT = f"""Retrosplenial cortex is thought to combine visual landmarks with self-motion signals to track heading and place, but whether its cell types contribute differently is unclear. We compared neurons that express proenkephalin (Penk+) with CamKII+ neurons that do not (Penk⁻CamKII+).
 In slices, Penk+ neurons were more excitable than unlabelled neighbours, firing up to {mx["med_pos"]:.0f} against {n1(mx["med_neg"])} spikes in one second from a lower threshold; dendritic shape did not clearly differ.
 We then used head-mounted two-photon calcium imaging to record {sum(r["n_soma"] for r in rec)} cell bodies in dorsal retrosplenial cortex of {len({r["animal"] for r in rec})} mice exploring a maze while the room lights went on and off every minute.
-In darkness, mice moved through the maze at a similar rate but looked into side arms about half as often.
+Behaviour differed between light and darkness for about 20 s after the lights came on, when the mice were still less and looked into side arms more often; in steady light and in darkness it was alike.
 Activity was higher during movement than at rest and higher in light than in darkness in each of four measures of activity (estimated spike rate {n1(cms["est"])} and {n1(cls["est"])} times, calcium events {n1(RA["move"]["events"]["soma"]["est"])} and {n1(RA["light"]["events"]["soma"]["est"])} times). Control regions, which the classifier rejected and whose calcium events are not like those of cells, changed less in {count_of(ahead(RA, "move"))} (spike rate {n1(cmc["est"], 2)} and {n1(clc["est"], 2)} times) and as much when calcium events were counted.
 {pc(eh["soma"])} of cell bodies were tuned to head direction and {pc(ep["soma"])} to place, against {pc(eh["control"])} and {pc(ep["control"])} of control regions; 5 % is expected by chance. Control regions have far fewer calcium events, and with the number of events made equal a difference could not be shown ({pc(thin_h["soma"]["est"])} against {pc(thin_h["control"]["est"])} for head direction, with only {thin_h["control"]["n_cells"]} control regions left). Apparent tuning to walls was also found in control regions, less often, and activity before a junction did not reveal the coming turn.
 Compared on {CTS["rows"]} measures from every analysis, the two populations did not differ after correction for the number of comparisons. The rise in activity with light did not differ between the two populations over cells (p = {n1(ct_light["p_cell"], 2)}). With one value per mouse it tended to be larger in Penk⁻CamKII+ mice ({times_of(ct["soma"]["nonpenk"])} against {times_of(ct["soma"]["penk"])} times, {pt(ct["soma"]["p"])}), as it did in control regions and in the raw fluorescence around the cells, so this difference between the two groups of mice cannot be assigned to the neurons.
@@ -1252,12 +1261,11 @@ rows = [
         "field",
         "walls",
     ),
-    (
-        "In the dark, mice peek less into side arms but keep moving",
-        f"Peeks fall from {n1(D['peeks_per_min']['median_first'])} to {n1(D['peeks_per_min']['median_second'])} per minute ({dirn(D['peeks_per_min'])} mice). The number of moves does not change ({pt(D['moves_per_min']['p'])}).",
-        "holds",
-        "behaviour",
-    ),
+    # The finding "In the dark, mice peek less into side arms but keep moving" stood here until
+    # 1 January 2027. The analysis of behaviour with the lights on and off (darkness/) found the
+    # difference in peeks confined to about 20 s after the lights come on, and that the comparison
+    # it rested on counts the first, dark minute of each recording. Its own finding takes the
+    # place of this one; it is put in below with the findings of the six analyses.
     (
         "Mice slow down as a recording goes on",
         f"Moves between squares fall from {n1(T['moves_per_min']['median_first'])} to {n1(T['moves_per_min']['median_second'])} per minute between the first and last third, and more junction passes include a pause ({pc(T['pass_paused_share']['median_first'])} to {pc(T['pass_paused_share']['median_second'])}).",
@@ -1361,7 +1369,7 @@ secs = f"""
 <div class="grid" id="inj-dots" data-ap="{pt(ig["expr_center_ap_mm"]["p_mannwhitney"])}" data-ml="{pt(ig["expr_ml_from_midline_mm"]["p_mannwhitney"])}" data-diam="{pt(ig["expr_equiv_diameter_um"]["p_mannwhitney"])}"></div>
 <div class="grid">{card(12, "In three dimensions", "All sites of a group together. In these pictures Penk⁻CamKII+ is drawn in red.", '<div class="imgs" id="inj-3d"></div>')}</div></section>
 
-<section id="behaviour"><h2>Mice cover the whole maze, slow down with time and peek less in the dark</h2>
+<section id="behaviour"><h2>Mice cover the whole maze and slow down with time; light and dark differ only just after the lights come on</h2>
 <p>A mouse makes about {bm("moves_per_min"):.0f} moves between squares per minute ({lo:.0f} to {hi:.0f}) and had entered all nine dead ends in {len(dead)} of {len(en)} recordings, after a median of {np.median(dead):.1f} minutes. At junctions it rarely turns back ({pc(bm("back_share"))}), goes left about as often as right from the stem ({pc(bm("left_share_from_stem"))} left), and does not favour the arm it visited longer ago ({pc(bm("least_recent_share"))}). Its choices are more regular than a random walk ({bm("choice_entropy_bits"):.2f} against 1.58 bits).</p>
 <p>From lights on to lights off, the time in the right third of the maze rises from {pc(D["time_right"]["median_first"])} to {pc(D["time_right"]["median_second"])} ({dirn(D["time_right"])} mice, {pt(D["time_right"]["p"])}) and going straight on along the bar from {pc(D["straight_share_from_bar"]["median_first"])} to {pc(D["straight_share_from_bar"]["median_second"])} ({pt(D["straight_share_from_bar"]["p"])}). The first of these is not explained.</p>
 <div class="grid"><div class="card w6"><h3>One recording</h3><p class="cap"><span style="white-space:nowrap">Time in each square: little <i id="beh-scale" style="display:inline-block;width:90px;height:9px;border-radius:2px;border:1px solid var(--line)"></i> much.</span> The orange line is the last 14 moves of the head.</p><div class="ctl" id="beh-ctl"></div><div id="beh-maze"></div><div class="ctl" id="beh-play" style="margin-top:8px"></div><p class="cap" id="beh-now"></p><div class="tiles" id="beh-info"></div></div>
