@@ -916,12 +916,13 @@ measures." J Neurophysiol 98(3):1064-1072. doi:10.1152/jn.00559.2007
   lights on and off; and in the limits and methods at the end, that the error of the
   stored direction has a median size of about 4 to 7° and that the time course of the
   signal lowers mean vector length by about 4 % (spike rate) to 11 % (dF/F0).
-- `timescales/` (1 January 2027; part A, and of part B the residual of the model): over what
+- `timescales/` (1 January 2027): over what
   time the spike rate of single cell bodies stays autocorrelated, with the behaviour of the same
   recording as reference, and how much of that the behaviour accounts for. 393 counted cell
   bodies, 15 mice (11 Penk+, 4 Penk⁻CamKII+), 23 recordings. Run in this order:
   `timescales/autocorrelation.py` (8 s), `timescales/residual.py` (3 s; needs the files
   `population/residuals-<exp_id>.npz` of the branch `feat/population-structure`),
+  `timescales/population.py` (4 s; needs its `population/components-<exp_id>.npz` too),
   `timescales/summarise.py` (about 1 min),
   `timescales/page_data.py`; outputs in `results/main-findings/timescales/` and
   `results/main-findings/data/timescales.json`. Helpers in `timescales_stats.py`, with unit tests.
@@ -995,6 +996,26 @@ measures." J Neurophysiol 98(3):1064-1072. doi:10.1152/jn.00559.2007
     autocovariance of the residual alone (87 % of that of the rate) and of the prediction alone
     (54 %) both hold the error of the fitted model and add to more than the whole; they are in
     `summary.csv` but are not the measure to read (docstring of `residual.py`).
+  - **Population components** (part B; `timescales/population.py`). For the 20 recordings with
+    three or more cell bodies (14 mice) task 5 stored the first three eigenvectors of the
+    correlation between the cell bodies in 1 s bins, for the rate and for what the model
+    leaves. Their time course was formed per frame (each cell standardised, times the
+    loadings) and analysed like a cell. The first component of the rate (14 % of the variance
+    of the binned activity, median) stays autocorrelated for longer than the single cell
+    bodies: 0.166 [0.111, 0.227] at 1.5 s, 0.061 [0.023, 0.109] at 10 s and 0.033
+    [0.007, 0.061] at 60 s, against 0.013 and 0.007 for single cell bodies. Summed over lags of
+    1.5 to 10 s: 0.71 against 0.26 s for the cell bodies of the same recordings, difference
+    0.45 [0.11, 0.86], p = 0.001, larger in 11 of 14 mice. The decay over seconds has the same
+    time constant (1.9 s [1.0, 4.5] against 1.7 s; ratio 1.17 [0.69, 2.41], p = 0.60); with
+    lags to 60 s the fit is not stable (7.4 s [1.1, 20.4]) because a slow part is added. The
+    second and third components (10 % and 7 %) do not have the slow part (0.018 and 0.015 at
+    10 s). Nor does the first component of what the model leaves: 0.015 [-0.004, 0.036] at 10 s
+    and 0.002 [-0.024, 0.022] at 60 s, with a time constant of 1.9 s [1.2, 4.1]. The slow
+    changes of activity are shared between the cell bodies and follow what the model predicts
+    from the behaviour and from slow drift; the grouping of activity over seconds is in single
+    cells and in the population alike. The loadings of task 5 for the residual come from its
+    rank residual and are applied here to rate minus prediction per frame; its stored time
+    courses in 1 s bins are not used, because the bins are not contiguous.
   - **Conditions.** Lights on against off: time constant 1.5 s against 2.1 s, ratio 0.73
     [0.50, 1.09], p = 0.13, longer in darkness in 11 of 14 mice; with lags to 45 s 0.80
     [0.53, 1.24], p = 0.28. Still against moving (lags to 10 s; 249 cell bodies of 10 mice, the
@@ -1018,8 +1039,10 @@ measures." J Neurophysiol 98(3):1064-1072. doi:10.1152/jn.00559.2007
     10 s, 393 cells).
   - **Limits.** In 9 of the 23 recordings the periods in which the mouse was held by the tether
     are not marked; they count as still there and add to the slow part of speed. The time
-    constants of the cell bodies are population averages. Of part B the time course of the
-    population components is not computed: it waits for the final files of task 5.
+    constants of the cell bodies are population averages. The components of the rate and of
+    what the model leaves are different weightings of the cells, analysed on different frames
+    (all good frames, and the frames of the model), so the two are set side by side, not
+    subtracted.
   - **For the page.** Section "Timescales of the activity", after the model of each cell; every
     number from `data/timescales.json` (`results.<name>`: `est`, `lo`, `hi`, `p`, `n_*`).
     - Text: "The spike rate of the cell bodies is autocorrelated over seconds. Averaged over
@@ -1039,7 +1062,10 @@ measures." J Neurophysiol 98(3):1064-1072. doi:10.1152/jn.00559.2007
       (`celltype_tau_20`). The behaviour, as the model of each cell reads it, accounts for
       `share_shared_1.5s` of the autocovariance at 1.5 s, `share_shared_10s` at 10 s and
       `share_of_area_shared` summed over 1.5 to 10 s, and what the model leaves has the time
-      constant of the rate (`tau_residual_over_observed_20`)."
+      constant of the rate (`tau_residual_over_observed_20`). The first population component
+      adds a slow part (`r_population_total_1_10s`, `area_population_minus_cells`) at the same
+      time constant (`tau_population_over_cells_20`), which is absent from what the model
+      leaves (`r_population_residual_1_60s`)."
     - Chart 1: mean autocorrelation of the cell bodies (`curves.cells`) and of the event onsets
       (`curves.onsets`, own scale) against lag (`lags`, log axis, 0.1 to 60 s), lags below 1.5 s
       shaded, with the fitted exponential (`tau_cells_20`: `amp`, `est`, `offset`).
@@ -1057,6 +1083,8 @@ measures." J Neurophysiol 98(3):1064-1072. doi:10.1152/jn.00559.2007
     - Chart 7: `curves.model_observed`, `curves.model_shared_share` and
       `curves.model_residual_share` against lag (one scale: shares of the variance of the
       rate), and `curves.model_predicted` on its own scale.
+    - Chart 8: `curves.population_total_1` to `_3` and `curves.population_residual_1`
+      against lag, with `curves.cells`.
     - Table: what the fit can recover (`limits`).
     - Opening summary: one row, marked as a first look (over what time the activity stays
       autocorrelated, against heading and speed, and the share the behaviour accounts for).
@@ -1882,8 +1910,8 @@ Natl Acad Sci USA 111(38):E4053-E4061. doi:10.1073/pnas.1406077111
 | 2027-01-01 | section of the page on the behaviour sampling as a function (`sampling/page_section.py`, `section(J)`); `sampling/page_data.py` run once more on the Mac (3 s) after the layout of the maze (heading bins, squares, wall configurations, squares per kind) was added to `data/sampling.json` | branch `feat/behaviour-sampling`, commit `f43a8b6` | 6 unit tests of `page_section.py` on a made-up dict (numbers and signs of the text, and five cases in which the build must stop); `sampling.json` compared with the file before: one new key, `layout`, every other value identical. `section()` was not called on the real file in this branch: that happens in the build of the page |
 | 2027-01-01 | measurement error of head direction, lights on against off, and its cost for tuning and decoding (first look, not on the page): `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/hd_precision/compute.py` (84 s), then `scripts/main_findings/hd_precision/page_data.py` with the same interpreter (writes `data/hd_precision.json` for the page, which is not built on this branch; run again after two numbers were added to it), both run on the Mac, 25 recordings | branch `feat/hd-precision`, commit `f8b5c55` for `compute.py`; `page_data.py` and `page_section.py` as at the tip of the branch | 16 unit tests of `hd_precision_stats.py` and 7 of `page_section.py`; all 25 `kinematics.h5` and pose files are from model `dlc-20261227-hrnetw32-snap180` and have the same number of frames (the script stops otherwise); the angular error of the ear vector derived from the pixel error (6.6 to 7.7°) agrees with the one measured on the labelled frames (6.4 to 8.1°); a first definition of the check against the direction of travel (head faster than 12 cm/s, more than 90°) gave 11 % because sideways movement of the head counted as travel, and was replaced by the definition of the movement QC page before the run recorded here; every number of the section text for the page compared with `data/hd_precision.json` |
 | 2027-01-01 | behaviour with the lights on and off (`darkness/measures.py`, 2 to 3 min), run on the Mac on 25 recordings: `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/darkness/measures.py`, then `darkness/page_data.py` in the same way | branch `feat/behaviour-darkness`, commits `58183d0` (`measures.py`) and `63b7387` (`page_data.py`) | 12 unit tests of `darkness_stats.py`; lit values of state shares and event rates equal those of `behaviour.json` (shares within 0.02, rates within 1 % in the median recording), dark values differ because `behaviour.json` counts the first minute and the incomplete last period as dark; switch times equal the dark stretches of `behaviour.json` within one imaging frame (0.10 s); a second run reproduced the summary exactly; `page_section.section` called on `data/darkness.json`: every guard passes and the numbers of its text equal those of this entry; 22 unit tests in all |
-| 2027-01-01 | timescales: `timescales/autocorrelation.py` (8 s), `residual.py` (3 s, from the files of `population/residuals.py`), `summarise.py` (about 1 min), `page_data.py`, run on the Mac; page not rebuilt | branch `feat/timescales`, commit `7cbfb58` | 21 unit tests of `timescales_stats.py`, which hold the simulation that fixes what the fit recovers, and 12 of `timescales/page_section.py`; 393 cell bodies, 15 mice and 23 recordings as in `celltype/basic-cells.csv`, and the same 393 by ROI index in the files of the model; the autocorrelation on the frames of the model agrees with that on all good frames (0.104 at 1.5 s in both); the fit repeated from 1.0, 2.0 and 3.0 s and on the event onsets; every script first run on made-up signals |
 | 2027-01-01 | population structure of the cell bodies: `population/residuals.py 8` (at `e191508`), then `population/structure.py 8` (at `87d17e9`), `population/summary.py` (at `03c51bc`) and `population/page_data.py` (at `fdc93d3`), all run on the Mac; `population/page_section.py` written, not yet called by `build.py` | branch `feat/population-structure` | 12 unit tests of `population_stats.py` and 11 of `population/page_section.py`; `section()` called on the written `data/population.json` passes all its guards and gives the text quoted in the entry; the held-out share of variance per cell agrees with `encoding/cells-rois.csv` to 8e-14 for all 393 cell bodies; 1,167 control ROIs as in `roi_groups.py`; median correlation of shifted series -0.001; held-out prediction for shifted cells -0.2 %; loadings of the 20 component files orthonormal, eigenvalues sum to the number of cells |
+| 2027-01-01 | timescales: `timescales/autocorrelation.py` (8 s), `residual.py` (3 s) and `population.py` (4 s), both from the files of task 5 in `results/main-findings/population/`, `summarise.py` (about 1 min), `page_data.py`, run on the Mac; page not rebuilt | branch `feat/timescales`, commit `68c86e0` | 21 unit tests of `timescales_stats.py`, which hold the simulation that fixes what the fit recovers, and 15 of `timescales/page_section.py`; 393 cell bodies, 15 mice and 23 recordings as in `celltype/basic-cells.csv`, and the same cell bodies by ROI index in the files of the model and of the components (20 recordings); the autocorrelation on the frames of the model agrees with that on all good frames (0.104 at 1.5 s in both); the fit repeated from 1.0, 2.0 and 3.0 s and on the event onsets; `cells.csv` and `recordings.csv` identical after the preprocessing was moved into a function; every script first run on made-up signals |
 
 ## Changing the page
 

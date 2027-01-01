@@ -88,6 +88,30 @@ def made_up() -> dict:
         "share_of_area_shared": r(0.34, 0.22, 0.42, p=0.001, mice_above=15, n_mice=15),
         "tau_residual_over_observed_20": r(1.04, 0.95, 1.14, p=0.34, tau_a=1.8, tau_b=1.7),
     }
+    for kind, at_lags in (
+        (
+            "total",
+            ((0.166, 0.075, 0.061, 0.033), (0.12, 0.04, 0.018, 0.012), (0.12, 0.03, 0.015, 0.013)),
+        ),
+        (
+            "residual",
+            (
+                (0.096, 0.034, 0.015, 0.002),
+                (0.1, 0.014, 0.006, 0.011),
+                (0.12, 0.04, 0.026, -0.002),
+            ),
+        ),
+    ):
+        for k, values in enumerate(at_lags, start=1):
+            results[f"tau_population_{kind}_{k}_20"] = r(
+                1.9, 1.0, 4.5, variance_share=0.14 / k, n_recordings=20, n_mice=14
+            )
+            for at, v in zip(("1.5", "5", "10", "60"), values, strict=True):
+                results[f"r_population_{kind}_{k}_{at}s"] = r(v, v - 0.02, v + 0.03)
+    results["tau_population_over_cells_20"] = r(1.17, 0.69, 2.41, p=0.6, tau_a=1.9, tau_b=1.7)
+    results["area_population_minus_cells"] = r(
+        0.45, 0.11, 0.86, p=0.001, mean_a=0.71, mean_b=0.26, mice_above=11, n_mice=14
+    )
     for at, v in (("1.5", 0.18), ("3", 0.29), ("5", 0.37), ("10", 0.64), ("20", 0.54)):
         results[f"share_shared_{at}s"] = r(v)
     for key, values in (
@@ -104,7 +128,7 @@ def made_up() -> dict:
         n_mice=15,
         n_recordings=23,
         recordings_without_marked_tether=9,
-        parts=dict(residual=True, population=False),
+        parts=dict(residual=True, population=True),
         lags=[1.5, 10.0],
         curves=dict(model_predicted=[0.39, 0.22]),
         limits=dict(
@@ -162,7 +186,8 @@ def test_section_takes_its_numbers_from_the_data():
     assert "<td>1117788</td><td>Penk⁻CamKII+</td>" in html and "too few events" in html
     assert "−0.00" in html and "-0.00" not in html  # minus signs as on the page
     assert "18 % of the autocovariance at 1.5 s (95 % interval 14 to 22 %)" in html  # part B
-    assert "population components is not computed yet" in html
+    assert "0.061 at 10 s (95 % interval 0.041 to 0.091)" in html  # first population component
+    assert "<td>what the model leaves</td><td>3</td>" in html
     assert "<script" not in html and "<svg" not in html
     assert [f[2:] for f in out["findings"]] == [("expl", "timescales")]
     assert all(li.startswith("<li>") and li.endswith("</li>") for li in out["limits"])
@@ -186,6 +211,9 @@ def test_section_takes_its_numbers_from_the_data():
         ("r_ahv_1.5s", dict(lo=0.01), "angular head velocity"),
         ("share_shared_1.5s", dict(est=0.7, hi=0.8), "minority of the autocorrelation"),
         ("tau_residual_over_observed_20", dict(lo=1.1), "what the model leaves"),
+        ("area_population_minus_cells", dict(lo=-0.1), "first population component"),
+        ("r_population_total_2_10s", dict(est=0.05), "second and third components"),
+        ("r_population_residual_1_60s", dict(lo=0.01), "absent from the first component"),
     ],
 )
 def test_section_stops_when_a_sentence_no_longer_holds(key, change, says):
@@ -197,6 +225,6 @@ def test_section_stops_when_a_sentence_no_longer_holds(key, change, says):
 
 def test_section_stops_when_the_parts_in_the_data_are_not_those_of_the_text():
     data = made_up()
-    data["parts"]["population"] = True
+    data["parts"]["population"] = False
     with pytest.raises(SystemExit, match="population components"):
         page_section.section(data)

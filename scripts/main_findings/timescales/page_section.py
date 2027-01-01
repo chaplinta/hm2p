@@ -69,8 +69,33 @@ def section(J: dict) -> dict:
     ]
 
     # ---- the conclusions the text states
-    if J["parts"] != {"residual": True, "population": False}:
-        stop("that the residual of the model is computed and the population components are not")
+    if J["parts"] != {"residual": True, "population": True}:
+        stop("that the residual of the model and the population components are both computed")
+    pop = {
+        (kind, k): R[f"tau_population_{kind}_{k}_20"]
+        for kind in ("total", "residual")
+        for k in (1, 2, 3)
+    }
+
+    def pop_r(kind: str, k: int, at: str) -> dict:
+        return R[f"r_population_{kind}_{k}_{at}s"]
+
+    more, same = R["area_population_minus_cells"], R["tau_population_over_cells_20"]
+    if not (
+        more["lo"] > 0
+        and pop_r("total", 1, "10")["lo"] > R["r_cells_10s"]["est"]
+        and same["lo"] < 1 < same["hi"]
+    ):
+        stop("that the first population component adds a slow part at the same time constant")
+    if not all(
+        pop_r("total", k, "10")["est"] < 0.5 * pop_r("total", 1, "10")["est"] for k in (2, 3)
+    ):
+        stop("that the second and third components lack the slow part of the first")
+    if not (
+        pop_r("residual", 1, "60")["lo"] < 0 < pop_r("residual", 1, "60")["hi"]
+        and pop_r("residual", 1, "10")["est"] < pop_r("total", 1, "10")["lo"]
+    ):
+        stop("that the slow part is absent from the first component of what the model leaves")
     shared, left = R["share_of_area_shared"], R["tau_residual_over_observed_20"]
     by_lag = [R[f"share_shared_{a}s"] for a in ("1.5", "3", "5", "10", "20")]
     if not (
@@ -215,6 +240,31 @@ def section(J: dict) -> dict:
         first=1,
     )
     predicted_at_10 = J["curves"]["model_predicted"][J["lags"].index(10.0)]
+    pop_table = html_table(
+        [
+            "Component of",
+            "Number",
+            "Share of the variance",
+            "1.5 s",
+            "5 s",
+            "10 s",
+            "60 s",
+            "Time constant",
+            "95 % interval",
+        ],
+        [
+            [
+                "the rate" if kind == "total" else "what the model leaves",
+                str(k),
+                pc(pop[kind, k]["variance_share"]),
+                *[num(pop_r(kind, k, a)["est"], 3) for a in ("1.5", "5", "10", "60")],
+                f"{n1(pop[kind, k]['est'])} s",
+                span(pop[kind, k]["lo"], pop[kind, k]["hi"], 1, 1, " s"),
+            ]
+            for kind in ("total", "residual")
+            for k in (1, 2, 3)
+        ],
+    )
     stays = J["stays"]
     ten = stays["seconds"].index(10.0)
     stay_table = html_table(
@@ -255,11 +305,12 @@ def section(J: dict) -> dict:
     n = f"{J['n_cells']} cell bodies of {J['n_mice']} mice"
     html = f"""<section id="timescales">
 <h2>The activity of cell bodies stays autocorrelated over about {n1(cells["est"], 0)} to {n1(onsets["est"], 0)} s, as long as heading and far shorter than the slow changes of speed (a first look)</h2>
-<p>How long does the activity of a cell body stay related to itself, and is that the time over which the behaviour changes? The autocorrelation of the spike rate was computed for every counted cell body ({n}, {J["n_recordings"]} recordings) within unbroken stretches of good frames, after the mean response over the light cycle had been subtracted. The spike inference smooths the rate in time (a Gaussian with a standard deviation of {n1(L["smoothing_sd_s"])} s), so the autocorrelation at lags below about a second is set by the method; an exponential with an offset is fitted from {n1(L["first_lag_s"])} s onwards. This is a first look: it has not been repeated on independent data, and the time course of the population components is not computed yet.</p>
+<p>How long does the activity of a cell body stay related to itself, and is that the time over which the behaviour changes? The autocorrelation of the spike rate was computed for every counted cell body ({n}, {J["n_recordings"]} recordings) within unbroken stretches of good frames, after the mean response over the light cycle had been subtracted. The spike inference smooths the rate in time (a Gaussian with a standard deviation of {n1(L["smoothing_sd_s"])} s), so the autocorrelation at lags below about a second is set by the method; an exponential with an offset is fitted from {n1(L["first_lag_s"])} s onwards. This is a first look: it has not been repeated on independent data.</p>
 <p>Averaged over the cell bodies, the autocorrelation is {num(R["r_cells_1.5s"]["est"], 3)} at {n1(L["first_lag_s"])} s ({iv(R["r_cells_1.5s"]["lo"], R["r_cells_1.5s"]["hi"], 3)}), {num(R["r_cells_5s"]["est"], 3)} at 5 s and {num(R["r_cells_10s"]["est"], 3)} at 10 s; about {pc(R["r_cells_60s"]["est"], 1)} of the variance is in changes slower than a minute. The fitted time constant is {sec(cells)} with lags to 20 s. The decay is not a single exponential: the time constant grows with the lag at which the fit starts, from {n1(from_lag[0])} s for 1.0 s to {n1(from_lag[-1])} s for 3.0 s, which it does not for simulated activity with one time constant. The onsets of the calcium events, which have no extent in time and so carry neither the smoothing nor the course of a single event, give {sec(onsets)} whatever the first lag. The calcium events of a cell body are therefore grouped in time over about {n1(onsets["est"], 0)} s; the faster part of the autocorrelation of the rate, between 1 and 3 s, cannot be told apart from the time course of a single event as the spike inference renders it.</p>
 <p>A time constant cannot be given for a single cell. In simulated activity a cell needs about {L["min_events_cell"]} events for three fits in four to fall within a factor of two of the truth; the cell bodies have a median of {n1(few["median_events"], 0)} calcium events and at most {few["max_events"]}. In the recordings the time constant fitted to a cell in one half of its recording does not predict that of the other half (rank correlation {num(halves["est"])}, {halves["n_cells"]} cell bodies, {pt(halves["p"])}). All time constants here are those of the autocorrelation averaged over cells, with the interval from resampling mice and then cells and repeating the fit.</p>
 <p>Of the behaviour, heading changes on the same scale: the mean cosine of its change falls with a time constant of {sec(R["tau_heading_20"])}, and per recording the time constant of the cell bodies is {num(over_heading["est"])} of it ({iv(over_heading["lo"], over_heading["hi"])}, {pt(over_heading["p"])}; {over_heading["n_recordings"]} recordings with {L["min_events_pooled"]:,} events or more). Signed angular head velocity is uncorrelated beyond 1 s. Speed is different. Half of its autocorrelation is gone within half a second ({num(R["r_speed_0.5s"]["est"])} at 0.5 s), but a slow part stays over tens of seconds: {num(R["r_speed_1.5s"]["est"])} at 1.5 s, {num(R["r_speed_10s"]["est"])} at 10 s and {num(R["r_speed_60s"]["est"])} at 60 s. Between 1.5 and 10 s the autocorrelation of speed keeps {pc(J["left_at_10s"]["speed"])} of its value, that of heading {pc(J["left_at_10s"]["heading"])} and that of the cell bodies {pc(J["left_at_10s"]["cells"], 1)}. The cell bodies have no slow part of that size ({num(R["r_cells_60s"]["est"], 3)} at 60 s), and their time constant is {num(over_speed["est"])} of the one fitted to speed ({iv(over_speed["lo"], over_speed["hi"])}, {pt(over_speed["p"])}).</p>
 <p>How much of this autocorrelation does the behaviour account for? The model of each cell predicts its rate from the behaviour on time left out of the fit; over the cell bodies that prediction accounts for {pc(R["model_variance_explained"]["est"], 1)} of the variance of the rate per frame. The covariance between the rate and the prediction one lag apart is the part of the autocovariance of the rate that it has in common with the behaviour. It is {pc(by_lag[0]["est"])} of the autocovariance at 1.5 s ({iv(by_lag[0]["lo"], by_lag[0]["hi"], 0, 100, " %")}), {pc(by_lag[2]["est"])} at 5 s and {pc(by_lag[3]["est"])} at 10 s ({iv(by_lag[3]["lo"], by_lag[3]["hi"], 0, 100, " %")}); summed over lags of 1.5 to 10 s, {pc(shared["est"])} ({iv(shared["lo"], shared["hi"], 0, 100, " %")}; above zero in {shared["mice_above"]} of {shared["n_mice"]} mice). The behaviour, as the model reads it, therefore accounts for a minority of the autocorrelation over a few seconds and for a larger share at longer lags, where the prediction also holds the term of the model for slow drift over the recording. The predicted rate itself changes slowly, as speed does: its own autocorrelation is still {num(predicted_at_10)} at 10 s. What the model leaves has the time constant of the rate ({n1(left["tau_a"])} against {n1(left["tau_b"])} s; ratio {num(left["est"])}, {iv(left["lo"], left["hi"])}, {pt(left["p"])}). That is the time course of the activity the model does not explain, not an intrinsic timescale of the cells: whatever the model lacks stays in it.</p>
+<p>The population was looked at through the first three components of the correlation between the cell bodies of a recording ({pop["total", 1]["n_recordings"]} recordings with three or more cell bodies, {pop["total", 1]["n_mice"]} mice). The first component, which holds {pc(pop["total", 1]["variance_share"])} of the variance of the activity in bins of a second, stays autocorrelated for longer than the single cell bodies: {num(pop_r("total", 1, "1.5")["est"], 3)} at 1.5 s, {num(pop_r("total", 1, "10")["est"], 3)} at 10 s ({iv(pop_r("total", 1, "10")["lo"], pop_r("total", 1, "10")["hi"], 3)}) and {num(pop_r("total", 1, "60")["est"], 3)} at 60 s, against {num(R["r_cells_10s"]["est"], 3)} and {num(R["r_cells_60s"]["est"], 3)} for single cell bodies. Summed over lags of 1.5 to 10 s its autocorrelation is {num(more["mean_a"])} s against {num(more["mean_b"])} s for the cell bodies of the same recordings (difference {num(more["est"])} s, {iv(more["lo"], more["hi"])}, {pt(more["p"])}; larger in {more["mice_above"]} of {more["n_mice"]} mice). The decay over seconds has the same time constant ({n1(same["tau_a"])} against {n1(same["tau_b"])} s; ratio {num(same["est"])}, {iv(same["lo"], same["hi"])}, {pt(same["p"])}): what the first component adds is a slow part over tens of seconds, as speed has. The second and third components do not have it ({num(pop_r("total", 2, "10")["est"], 3)} and {num(pop_r("total", 3, "10")["est"], 3)} at 10 s). In the first component of what the model leaves it is absent too ({num(pop_r("residual", 1, "10")["est"], 3)} at 10 s and {num(pop_r("residual", 1, "60")["est"], 3)} at 60 s, {iv(pop_r("residual", 1, "60")["lo"], pop_r("residual", 1, "60")["hi"], 3)}), while the time constant stays at {sec(pop["residual", 1])}. The slow changes of activity are therefore shared between the cell bodies and follow what the model predicts from the behaviour and from slow drift; the grouping of activity over seconds is found in single cells and in the population alike, and is mostly not explained by the behaviour.</p>
 <p>The time constant is not shown to differ between lights on and off ({n1(light["tau_a"])} against {n1(light["tau_b"])} s; ratio {num(light["est"])}, {iv(light["lo"], light["hi"])}, {pt(light["p"])}), between still and moving ({n1(state["tau_a"])} against {n1(state["tau_b"])} s; ratio {num(state["est"])}, {iv(state["lo"], state["hi"])}, {pt(state["p"])}; {state["n_cells"]} cell bodies of the {state["n_recordings"]} recordings with stretches long enough) or between Penk⁻CamKII+ and Penk+ cell bodies ({n1(types["tau_nonpenk"], 2)} against {n1(types["tau_penk"], 2)} s; ratio {num(types["est"])}, {iv(types["lo"], types["hi"])}, {pt(types["p"])}). The autocorrelation summed over lags of 1.5 to 10 s, which needs no fit, is larger when the mouse is still ({num(area_state["mean_a"])} against {num(area_state["mean_b"])} s, {pt(area_state["p"])}; {area_state["mice_above"]} of {area_state["n_mice"]} mice) and smaller in Penk⁻CamKII+ cell bodies ({num(area_types["mean_nonpenk"])} against {num(area_types["mean_penk"])} s; {pt(area_types["p"])} over cells, {pt(area_types["p_shuffle"])} with the cell types shuffled over mice, {pt(area_types["p_mouse"])} per mouse). That sum rises with the time constant and also with the share of the variance that the slow part holds, so with no difference in time constant it is not a difference in timescale.</p>
 <div class="grid">
 <div class="card w7"><h3>Autocorrelation by lag</h3><p class="cap">Cell bodies: mean over {J["n_cells"]} cells. Behaviour: median over the {J["n_recordings"]} recordings. Lags below 1.5 s are left out for the cell bodies because the spike inference sets them.</p>{lag_table}</div>
@@ -267,6 +318,7 @@ def section(J: dict) -> dict:
 <div class="card w6"><h3>The first lag of the fit</h3><p class="cap">With one time constant the result would not depend on where the fit starts. Lags to 20 s.</p>{first_table}</div>
 <div class="card w6"><h3>How long a movement state lasts</h3><p class="cap">Stays that begin and end within good frames; median over recordings of the median stay.</p>{stay_table}</div>
 <div class="card w12"><h3>What the behaviour accounts for</h3><p class="cap">Covariance between the spike rate and the rate the model of each cell predicts from the behaviour on held-out time, one lag apart, over the autocovariance of the spike rate at that lag: ratio of the means over {J["n_cells"]} cell bodies, interval from resampling mice and then cells.</p>{share_table}</div>
+<div class="card w12"><h3>Population components</h3><p class="cap">First three components of the correlation between the cell bodies of a recording, for the rate and for what the model of each cell leaves of it; time course formed per frame. Share of the variance: median over recordings, in bins of a second. Autocorrelation: mean over {pop["total", 1]["n_recordings"]} recordings. Time constant: fit to the mean autocorrelation, lags of 1.5 to 20 s, interval from resampling mice and then recordings.</p>{pop_table}</div>
 <div class="card w12"><h3>Conditions and cell types</h3><p class="cap">Time constant of the mean autocorrelation in each condition, from stretches cut to the same lengths, and in each cell type; ratio of the first to the second, tested against 1 by resampling mice and then cells.</p>{compare_table}</div>
 <div class="card w12"><details><summary>Time constant per mouse</summary><p class="cap">Mean autocorrelation over the cell bodies of a mouse; given for mice with {L["min_events_pooled"]:,} calcium events or more.</p>{mice_table}</details></div>
 </div>
@@ -286,7 +338,10 @@ def section(J: dict) -> dict:
         "not shown to differ with the lights, with movement or between the cell types. The "
         f"behaviour, as the model of each cell reads it, accounts for {pc(by_lag[0]['est'])} of the "
         f"autocovariance at 1.5 s and {pc(by_lag[3]['est'])} at 10 s, and what the model leaves "
-        "has the same time constant.",
+        "has the same time constant. The first component of the population adds a slow part "
+        f"over tens of seconds ({num(pop_r('total', 1, '10')['est'], 3)} at 10 s against "
+        f"{num(R['r_cells_10s']['est'], 3)} in single cell bodies), which is absent from what "
+        "the model leaves.",
         "expl",
         "timescales",
     )
