@@ -179,6 +179,12 @@ out["derived"] = dict(
         max=num(rec.agree_sd[~late].max()),
     ),
     label_pixel_median_range=[num(min(pixel)), num(max(pixel))],
+    # SD of the difference of two independent errors of the sizes found against the labels, and
+    # the same measure (1.4826 x median size) of the difference between the two estimates
+    label_two_errors_sd_deg=num(
+        np.hypot(lab["ears"]["robust_sd_deg"], lab["nose_head"]["robust_sd_deg"])
+    ),
+    agree_robust_sd_deg=num(1.4826 * rec.agree_mad_deg.median()),
 )
 
 with open(F / "data" / "hd_precision.json", "w") as fh:

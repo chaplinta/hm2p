@@ -383,98 +383,41 @@ for the control regions alone.
   6. Loading. The docstring names `movement.io.load_dataset()`; the code calls the loader
      of the tracker's format in `movement.io.load_poses`.
 
-  **For the page.** `hd_precision/page_data.py` gathers the tables into
-  `results/main-findings/data/hd_precision.json` (it computes nothing new; its docstring
-  lists the content). The section is not built on this branch: `build.py`, `page/` and
-  the page are unchanged. What follows is the text of the section, the charts and tables,
-  and where each number is in the file.
+  **For the page.** Two files prepare the section; neither builds the page, and
+  `build.py`, `page/` and the page are unchanged on this branch.
 
-  *Heading.* Head direction is measured to within a few degrees, equally well with the
-  lights on and off; the time course of the calcium signal costs more tuning than the
-  tracking error
+  - `hd_precision/page_data.py` gathers the tables into
+    `results/main-findings/data/hd_precision.json`. It computes nothing new except medians
+    over recordings and a few differences and counts (`derived`); its docstring lists the
+    content.
+  - `hd_precision/page_section.py` has `section(J)`, which takes the content of that file
+    and returns the section as HTML (`html`), its title for the contents bar (`nav`), two
+    sentences for sections already on the page (`support`: head-direction tuning in light
+    and darkness; population decoding) and two items for the list of limits (`limits`). It
+    reads no file; every number of the text is picked out of `J`. The text is the one of
+    this entry, shortened: what the stored direction is, the error against the labels, the
+    agreement of the two head-fixed estimates and its dependence on head direction, lights
+    on against off, the factors on mean vector length, and what follows for the tuning and
+    decoding results of the page. The results that are series are given as tables (by head
+    direction, maze square, speed and movement state, and per recording).
+  - `section(J)` stops the build when the numbers no longer support a sentence: error
+    within a few degrees; no direction reported in most frames with a difference above
+    90°; the same phase of the second harmonic in every recording; no difference between
+    lights on and off in nine comparisons (interval includes zero); error against the
+    labels not larger in darkness; no more keypoints below the cut-off in the first second
+    after a switch; one comparison of light and dark below 0.05, the one against the
+    direction of travel; the time course of the signal costing more than the tracking
+    error, in all mice.
+  - One sentence has no guard: that the limits set by tracking and by the turn of the head
+    are small against the errors of the population decoder. The errors of the decoder are
+    not in `hd_precision.json`.
+  - Checked by a unit test on a made-up dict
+    (`tests/scripts/test_main_findings_hd_precision_section.py`) and by comparing the
+    names the function picks with those in the file. The function was not called on the
+    file itself on this branch; the build of the page does that.
 
-  *Text.*
-
-  > Head direction on this page is the direction stage 3 stores: the mean of up to four
-  > estimates from the keypoints of the head and neck that agree with each other to within
-  > 30°, smoothed over 5 video frames (0.17 s). On 157 labelled frames of 4 recordings that
-  > the network was not trained on, the ear vector lies 4.3° from the one the labeller
-  > marked (median size of the error; circular SD 8.1°) and the line from the head midpoint
-  > to the nose 5.4° (circular SD 16.0°).
-  >
-  > In all 25 recordings (15 mice) the two estimates that are fixed to the head, ears and
-  > nose line, can be compared in every frame. They differ by 7.5° (median size; circular
-  > SD 12.5°, 8.0 to 20.0° over recordings), about what two independent errors of the size
-  > found against the labels give. They differ by more than 90° in 0.03 % of frames, in
-  > episodes of about two frames, and in 71 % of those frames stage 3 reports no direction.
-  > While the mouse is still the stored direction scatters by 0.9° from frame to frame.
-  >
-  > The difference between the two estimates depends on where the head points in the maze:
-  > its first harmonic over head direction has an amplitude of 4.8° and its second of 3.2°,
-  > the second with the same phase in every recording; the fourth, which could draw
-  > preferred directions to the axes of the maze, has 1.2°. At least one of the two
-  > estimates is therefore off by a few degrees in a way that depends on head direction.
-  > How much of this is in the stored direction is not known.
-  >
-  > None of this differs between lights on and off (mean difference light minus dark over
-  > 25 recordings, hierarchical bootstrap over mice and then recordings): scatter while
-  > still −0.04° (95 % interval −0.23 to 0.10), SD of the difference between the two
-  > estimates −0.11° (−0.52 to 0.34), share of frames with a head keypoint below the
-  > likelihood cut-off −0.6 percentage points (−2.3 to 0.4). Against the labels the error
-  > is not larger in darkness (ear vector 5.3° with the lights on, 4.0° off). The first
-  > second after a switch of the lights has no more keypoints below the cut-off than the
-  > rest of the period. Of 75 comparisons of light and dark one has p < 0.05, which is no
-  > more than chance gives: with the body moving faster than 10 cm/s the stored direction
-  > is opposite to the direction of travel in 0.39 % of frames with the lights on and
-  > 0.90 % in darkness (p = 0.043; higher in darkness in 9 mice, with the lights on in 2).
-  > That is either the network exchanging head and tail or the mouse moving backwards.
-  >
-  > An error of head direction that is independent of the activity multiplies the mean
-  > vector length of every tuning curve by the mean vector length of the error. For the
-  > tracking error this factor is 0.977 to 0.990, a loss of 1 to 2 %. More is lost to the
-  > activity signal. A calcium signal reports firing late and spread out in time, and in
-  > that time the head turns: by 5.3° (median; 90th percentile 26°) over the 0.2 s
-  > smoothing of the CASCADE spike rate and by 9.4° (48°) over a 0.4 s decay of dF/F0.
-  > The factors are 0.962 and 0.892. In all 15 mice this is more than the tracking error
-  > costs.
-  >
-  > For the results on this page. Tracking error and the lag of the signal lower the tuning
-  > of a cell and cannot produce it: the time-shifted activity that sets chance is measured
-  > against the same directions. The shares of cells tuned to head direction are therefore
-  > not raised by the tracking, and the strength of tuning, as mean vector length, is
-  > underestimated by a few per cent for the spike rate and by about a tenth for dF/F0. The
-  > time course of calcium events, which the main tests use, was not modelled. The comparison of tuning with the lights on
-  > and off is not affected, because both factors are the same in the two conditions
-  > (tracking 0.0004, −0.0012 to 0.0018; dF/F0 −0.003, −0.007 to 0.0003). A decoder scored
-  > against the stored direction cannot reach a median error below about 4 to 7° because of
-  > the tracking, and about 5° (spike rate) to 9° (dF/F0) while the mouse moves, unless it
-  > allows for the lag.
-
-  *Where the numbers are in `hd_precision.json`.* `measures.<name>` has `median`, `min`
-  and `max` over recordings; `light_dark` is a list with one entry per `measure` and
-  `state`. Shares of frames are fractions in the file and per cent in the text.
-
-  | In the text | In the file |
-  | --- | --- |
-  | 25 recordings, 15 mice; 157 frames, 4 recordings | `n.recordings`, `n.mice`; `labels.n_frames`, `labels.n_recordings` |
-  | ear vector 4.3°, SD 8.1°; nose line 5.4°, SD 16.0° | `labels.ears.median_deg`, `.circ_sd_deg`; `labels.nose_head.median_deg`, `.circ_sd_deg` |
-  | differ by 7.5°; SD 12.5°, 8.0 to 20.0° | `measures.agree_mad_deg.median`; `measures.agree_sd` |
-  | more than 90° in 0.03 %; 71 % not reported | `measures.gross90.median`; `derived.gross90_fused_not_reported` |
-  | episodes of two frames | `measures.episode_median_s.median` (0.067 s at 30 Hz) |
-  | scatter 0.9° | `measures.still_sd_fused.median` |
-  | harmonics 4.8°, 3.2°, 1.2° | `measures.offset_heading_h1_deg`, `_h2_deg`, `_h4_deg` (`median`); phase of the second: `measures.offset_heading_h2_peak_deg` (`min`, `max`) |
-  | light minus dark: −0.04°, −0.11°, −0.6 points, with intervals | `light_dark` entries `still_sd_fused`/`still`, `agree_sd`/`all`, `low_any`/`all`: `diff_mean`, `lo`, `hi` |
-  | labels 5.3° and 4.0° | `labels.ears.light_median_deg`, `.dark_median_deg` |
-  | first second after a switch | `after_switch` entries with `measure` = `low_any` |
-  | 75 comparisons, one below 0.05 | `derived.n_light_dark_tests`, `derived.n_light_dark_below_005` |
-  | opposite to travel 0.39 % and 0.90 %, p = 0.043, 9 and 2 mice | `light_dark` entry `travel_opposite`/`fast_travel`: `light_median`, `dark_median`, `p`, `mice_higher_dark`, `mice_higher_light` |
-  | tracking factor 0.977 to 0.990; loss 1 to 2 % | `measures.mvl_factor_tracking.median`, `labels.ears.mvl_factor`; `derived.loss_tracking` |
-  | turn 5.3° (26°) and 9.4° (48°) | `measures.turn_spikes_median_deg`, `turn_spikes_p90_deg`, `turn_dff_median_deg`, `turn_dff_p90_deg` (`median`) |
-  | factors 0.962 and 0.892; all 15 mice | `measures.mvl_factor_spikes.median`, `measures.mvl_factor_dff.median`; `derived.mice_time_costs_more` |
-  | factors in light and dark: 0.0004 and −0.003 with intervals | `light_dark` entries `mvl_factor_tracking`/`moving`, `mvl_factor_dff`/`moving` |
-  | decoding 4 to 7°; 5° and 9° | `labels.ears.median_deg`, `measures.decode_floor_deg.median`; `measures.turn_spikes_median_deg.median`, `measures.turn_dff_median_deg.median` |
-
-  *Charts and tables.*
+  *Charts and tables.* The section has tables only. The charts below are the
+  specification for a later step; `hd_precision.json` holds their values.
 
   1. Error against the human labels. Histogram; x: error of the direction in degrees (−60
      to 60, bins of 5°), y: number of labelled frames; one outline for the ear vector and
@@ -541,7 +484,7 @@ Software 31(10):1-21. doi:10.18637/jss.v031.i10
 | 2026-12-31 | model of each cell again with the test over blocks of held-out time: `encoding/cells.py 8` (about 6 min), `cells_summary.py`, `shared.py 8` (about 3 min), `shared_summary.py`, `page_data.py`, `celltype/compare.py`, `build.py --from-results`, all run on the Mac | branch `fix/model-chance-test` | 0.5 to 5.8 % of the cells of another mouse pass; 26 unit tests of `encoding_stats.py`; page opened in a browser, no script errors |
 | 2026-12-31 | properties of the cell bodies that need no behaviour (`celltype/basic.py`), peeks in the model (`encoding/peeks.py 8`), then `celltype/compare.py` and `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 8 unit tests of `celltype_stats.py`; the seven earlier rows of the calcium signal reproduced exactly from the new table; page opened in a browser, no script errors |
 | 2026-12-31 | cell types compared without fibre type and with the cell-level test checked by shuffling the cell types over mice: `celltype/compare.py` (about 75 s), `tuning/groups.py`, `robust/summarise.py` (2 min), `encoding/cells_summary.py`, `shared_summary.py`, `page_data.py`, `turning/summarise.py`, `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 6 new unit tests of `cell_level.group_shuffle_check`; the page opened in a browser, no script errors, 189 rows in the table of every comparison; no mention of a comparison within fibre type left on the page except the note that it was used before |
-| 2027-01-01 | measurement error of head direction, lights on against off, and its cost for tuning and decoding (first look, not on the page): `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/hd_precision/compute.py` (84 s), then `scripts/main_findings/hd_precision/page_data.py` with the same interpreter (writes `data/hd_precision.json` for the page, which is not built on this branch), both run on the Mac, 25 recordings | branch `feat/hd-precision`, commits `f8b5c55` (`compute.py`) and `3a0ea25` (`page_data.py`) | 16 unit tests of `hd_precision_stats.py`; all 25 `kinematics.h5` and pose files are from model `dlc-20261227-hrnetw32-snap180` and have the same number of frames (the script stops otherwise); the angular error of the ear vector derived from the pixel error (6.6 to 7.7°) agrees with the one measured on the labelled frames (6.4 to 8.1°); a first definition of the check against the direction of travel (head faster than 12 cm/s, more than 90°) gave 11 % because sideways movement of the head counted as travel, and was replaced by the definition of the movement QC page before the run recorded here; every number of the section text for the page compared with `data/hd_precision.json` |
+| 2027-01-01 | measurement error of head direction, lights on against off, and its cost for tuning and decoding (first look, not on the page): `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/hd_precision/compute.py` (84 s), then `scripts/main_findings/hd_precision/page_data.py` with the same interpreter (writes `data/hd_precision.json` for the page, which is not built on this branch; run again after two numbers were added to it), both run on the Mac, 25 recordings | branch `feat/hd-precision`, commit `f8b5c55` for `compute.py`; `page_data.py` and `page_section.py` as at the tip of the branch | 16 unit tests of `hd_precision_stats.py` and 7 of `page_section.py`; all 25 `kinematics.h5` and pose files are from model `dlc-20261227-hrnetw32-snap180` and have the same number of frames (the script stops otherwise); the angular error of the ear vector derived from the pixel error (6.6 to 7.7°) agrees with the one measured on the labelled frames (6.4 to 8.1°); a first definition of the check against the direction of travel (head faster than 12 cm/s, more than 90°) gave 11 % because sideways movement of the head counted as travel, and was replaced by the definition of the movement QC page before the run recorded here; every number of the section text for the page compared with `data/hd_precision.json` |
 
 ## Changing the page
 
