@@ -35,13 +35,14 @@ FILES = {
     "robust": "data/robust.json",
     "celltype": "data/celltype.json",
     "encoding": "data/encoding.json",
+    "decoding": "data/decoding.json",
 }
 if "--from-results" in sys.argv[1:]:
     folder = ROOT / "results/main-findings"
     data = {k: json.loads((folder / n).read_text()) for k, n in FILES.items()}
 else:
     data = read_blocks(PAGE.read_text())
-B, C, I, P, M, G, L, S, W, LD, X, RB, CT, EN = (data[k] for k in FILES)
+B, C, I, P, M, G, L, S, W, LD, X, RB, CT, EN, DC = (data[k] for k in FILES)
 
 R = {c["key"]: {r["measure"]: r for r in c["rows"]} for c in B["across"]["comparisons"]}
 en = [e for e in B["entries"] if not e["exclude"]]
@@ -697,6 +698,18 @@ CT_NONE = [
         ct_wall_s,
         f"Calcium events: {pc(ct_wall_e['penk'])} against {pc(ct_wall_e['nonpenk'])}.",
     ),
+    (
+        "Error of head direction decoded from the population while the mouse moves (degrees)",
+        {
+            "penk": DC["celltype"]["m_error"]["penk"],
+            "nonpenk": DC["celltype"]["m_error"]["nonpenk"],
+            "kind": "mean",
+            "p_cell": DC["celltype"]["m_error"]["p_boot"],
+            "p_shuffle": DC["celltype"]["m_error"]["p_shuffle"],
+            "p_mouse": DC["celltype"]["m_error"]["p_mouse"],
+        },
+        'One value per recording, not per cell; a first look (<a href="#decoding">section on decoding</a>).',
+    ),
 ]
 if any(r["p_cell"] < 0.05 for _, r, _ in CT_NONE):
     raise SystemExit("Summary of the cell types: a no-difference row now differs: revise it.")
@@ -925,6 +938,191 @@ en_shape_table = html_table(
     first=1,
 )
 en_first = EV["shapes"]["made_of"][0]["parts"]
+# ---------------------------------------------------------------- head direction from the population
+DS, DT, DCT = DC["stat"], DC["tests"], DC["celltype"]
+if not (DT["gain"]["lo"] > 0 and DT["m_gain"]["lo"] > 0 and DT["other_minus_error"]["lo"] > 0):
+    raise SystemExit("Decoding: the text says the population decodes better than the references.")
+if not (DT["adds"]["lo"] > 0 and DT["m_adds"]["lo"] > 0 and DT["maze_cost"]["lo"] > 0):
+    raise SystemExit("Decoding: the text on position no longer holds: revise it.")
+if DS["maze_across"]["median"] < 85:
+    raise SystemExit(
+        "Decoding: the text says decoding in the other part of the maze is at chance."
+    )
+for _k in (
+    "control_minus_cells_10",
+    "dark_minus_light_within",
+    "cross_dark_within",
+    "cross_light_within",
+    "m_cross_dark",
+    "m_cross_light",
+    "late_minus_early_dark_minus_light",
+    "coherence_dark_minus_light",
+):
+    if not (DT[_k]["lo"] < 0 < DT[_k]["hi"]):
+        raise SystemExit(f"Decoding: {_k} now differs from zero: revise the text.")
+if not (DT["soma_minus_dendrite_10"]["hi"] < 0 and DT["drop10_top_minus_random"]["lo"] > 0):
+    raise SystemExit("Decoding: the text on which ROIs carry the decoding no longer holds.")
+if DC["celltype_after_correction"] != ["error", "size18_gain"] or DCT["m_error"]["p_boot"] < 0.05:
+    raise SystemExit("Decoding: the comparison of the cell types has changed: revise the text.")
+if (
+    DC["rest"]["celltypes"] != ["penk"]
+    or DCT["share_still"]["penk"] <= DCT["share_still"]["nonpenk"]
+):
+    raise SystemExit(
+        "Decoding: the text ties the all-frame difference to immobility of Penk+ mice."
+    )
+
+
+def dg(v, d=0):
+    """Degrees as text."""
+    text = f"{v:.{d}f}"
+    return ("0" + text[2:] if float(text) == 0 and text.startswith("-") else text).replace(
+        "-", "−"
+    ) + "°"
+
+
+def dg_iv(r, d=1):
+    return iv(r["lo"], r["hi"], d, 1, "°")
+
+
+def of(r, key="positive"):
+    return r[key].replace("/", " of ")
+
+
+dc_ref_table = html_table(
+    ["Head direction decoded from", "All frames", "Frames in which the mouse moves"],
+    [
+        ["The activity of the population", dg(DS["error"]["median"]), dg(DS["m_error"]["median"])],
+        [
+            "The same, head direction shifted in time",
+            dg(DS["shift"]["median"]),
+            dg(DS["m_shift"]["median"]),
+        ],
+        ["The ROIs of another mouse", dg(DS["other"]["median"]), "–"],
+        [
+            "The most frequent heading, for every frame",
+            dg(DS["occupancy"]["median"]),
+            dg(DS["m_occupancy"]["median"]),
+        ],
+        ["The position of the head alone", dg(DS["prior"]["median"]), dg(DS["m_prior"]["median"])],
+        [
+            "Position and activity together",
+            dg(DS["with_prior"]["median"]),
+            dg(DS["m_with_prior"]["median"]),
+        ],
+    ],
+    first=1,
+)
+dc_size_table = html_table(
+    ["ROIs drawn at random", "Median error", "Recordings with that many"],
+    [[str(r["rois"]), dg(r["error"]), str(r["n"])] for r in DC["size"]]
+    + [
+        [
+            "All (median " + str(round(DS["n_rois"]["median"])) + ")",
+            dg(DS["error"]["median"]),
+            str(DC["n_sessions"]),
+        ]
+    ],
+    first=1,
+)
+dc_light_table = html_table(
+    [
+        "Decoder fitted with the lights",
+        "Tested with the lights",
+        "All frames",
+        "Frames in which the mouse moves",
+    ],
+    [
+        ["on", "on", dg(DS["LL_within"]["median"]), dg(DS["m_LL"]["median"])],
+        ["off", "off", dg(DS["DD_within"]["median"]), dg(DS["m_DD"]["median"])],
+        [
+            "on",
+            "off",
+            dg(DS["LD_within"]["median"]),
+            dg(DS["m_LD"]["median"]),
+        ],
+        [
+            "off",
+            "on",
+            dg(DS["DL_within"]["median"]),
+            dg(DS["m_DL"]["median"]),
+        ],
+    ],
+    first=2,
+)
+DC_ROWS = (
+    ("share_still", "Share of the time the mouse is still", "pc"),
+    ("error", "Error, all frames", "deg"),
+    ("m_error", "Error, frames in which the mouse moves", "deg"),
+    ("m_size18_gain", "Better than shifted with 18 ROIs, moving frames", "deg"),
+    ("m_size40_gain", "Better than shifted with 40 ROIs, moving frames", "deg"),
+    ("m_adds", "What the activity adds to position, moving frames", "deg"),
+    ("m_dark_minus_light", "Dark minus light, moving frames", "deg"),
+    (
+        "m_cross_dark",
+        "Cost of a decoder fitted in the light, tested in the dark, moving frames",
+        "deg",
+    ),
+    (
+        "m_cross_light",
+        "Cost of a decoder fitted in the dark, tested in the light, moving frames",
+        "deg",
+    ),
+    ("late_minus_early_dark", "Growth of the error through a dark minute", "deg"),
+    (
+        "coherence_dark_minus_light",
+        "Offset specific to a light cycle, dark minus lit cycles",
+        "num",
+    ),
+    ("top_share_10", "Share of the contribution in the top tenth of the ROIs", "pc"),
+    ("drop10_top_minus_random", "Cost of removing the top tenth over a tenth at random", "deg"),
+    ("maze_cost", "Cost of decoding in the other part of the maze", "deg"),
+)
+
+
+def dc_val(v, kind):
+    return pc(v) if kind == "pc" else dg(v, 1) if kind == "deg" else n1(v, 2).replace("-", "−")
+
+
+dc_type_table = html_table(
+    [
+        "Measure, one value per recording",
+        "Penk+",
+        "Penk⁻CamKII+",
+        "p over recordings",
+        "p, cell types shuffled over mice",
+        "p per mouse",
+    ],
+    [
+        [
+            name,
+            dc_val(DCT[k]["penk"], kind),
+            dc_val(DCT[k]["nonpenk"], kind),
+            n1(DCT[k]["p_boot"], 3),
+            n1(DCT[k]["p_shuffle"], 3),
+            n1(DCT[k]["p_mouse"], 3),
+        ]
+        for k, name, kind in DC_ROWS
+    ],
+    first=1,
+)
+decoding_section = f"""<section id="decoding"><h2>Head direction decoded from the population: above chance but weak, tied to place, and alike in light and dark</h2>
+<p>The tests above take one ROI at a time. Here head direction is decoded from all ROIs of a recording at once: counted cell bodies, counted dendrites and the rejected ROIs with cell-like calcium events, {DS["n_rois"]["min"]:.0f} to {DS["n_rois"]["max"]:.0f} per recording (median {DS["n_rois"]["median"]:.0f}). A Bayesian decoder takes the tuning curve of each ROI to head direction as the mean of a Poisson likelihood, treats the ROIs as independent given head direction, and reads the head direction at the peak of the posterior. It is fitted to three quarters of a recording, in blocks of two light cycles, and applied to the remaining quarter, for each quarter in turn. Its input is the spike rate summed over about one second. The measure is the median absolute error between the decoded and the actual head direction over the held-out frames; a decoder without information gives 90° when all directions are equally frequent. This is a first look: {DC["n_sessions"]} recordings of {DC["n_mice"]} mice, not repeated on other data.</p>
+<div class="grid"><div class="card w7"><h3>How well is head direction decoded?</h3><p class="cap">Median over the recordings of the median absolute error on held-out frames. The position of the head is the quarter of the maze square it is in.</p><div style="overflow-x:auto">{dc_ref_table}</div></div>
+<div class="card w5"><h3>More ROIs decode better</h3><p class="cap">Mean over 20 random draws of that many ROIs in each recording, then the median over the recordings.</p><div style="overflow-x:auto">{dc_size_table}</div></div></div>
+<p>The population decodes head direction {dg(DT["gain"]["mean"], 1)} better than with the heading shifted in time ({dg_iv(DT["gain"])}; {of(DT["gain"])} recordings) and {dg(DT["other_minus_error"]["mean"], 1)} better than the ROIs of another mouse ({dg_iv(DT["other_minus_error"])}). In single recordings the error is below the shifted values at p ≤ 0.05 in {DC["counts"]["shift"]} of {DC["n_sessions"]} and below both references in {DC["counts"]["both"]}. A ridge regression onto the cosine and sine of head direction gives {dg(DS["linear"]["median"])} against {dg(DS["linear_shift"]["median"])} shifted.</p>
+<p>Part of this is not head direction. A mouse at rest faces one way, and activity is lower at rest, so the level of activity alone points to the resting direction. In {DC["rest"]["n"]} recordings, all of Penk+ mice that were still for {pc(DC["rest"]["still"][0])} to {pc(DC["rest"]["still"][1])} of the time, the most frequent heading given to every frame has an error of {dg(DC["rest"]["occupancy"][0])} to {dg(DC["rest"]["occupancy"][1])}, as low as that of the decoder ({dg(DC["rest"]["error"][0])} to {dg(DC["rest"]["error"][1])}). With the decoders fitted and tested only on the frames in which the mouse moves, the error is {dg(DS["m_error"]["median"])} against {dg(DS["m_shift"]["median"])} shifted: {dg(DT["m_gain"]["mean"], 1)} better ({dg_iv(DT["m_gain"])}; {of(DT["m_gain"])} recordings; p ≤ 0.05 in {DC["counts"]["moving_shift"]}).</p>
+<p>Where the head is says far more about head direction than the activity does. The quarter of the maze square alone gives {dg(DS["prior"]["median"])}, because corridors one square wide leave the mouse few ways to face. With the activity added to it, the weight of the activity chosen within the training data, the error falls by {dg(DT["adds"]["mean"], 1)} ({dg_iv(DT["adds"])}; {of(DT["adds"])} recordings), and by {dg(DT["m_adds"]["mean"], 1)} on the frames in which the mouse moves ({dg_iv(DT["m_adds"])}), which is {dg(DT["m_adds_minus_shift"]["mean"], 1)} more than with the heading shifted ({of(DT["m_adds_minus_shift"])}). A decoder fitted in the west or the east part of the maze has an error of {dg(DS["maze_within"]["median"])} in the same part and {dg(DS["maze_across"]["median"])} in the other (cost {dg(DT["maze_cost"]["mean"], 1)}, {dg_iv(DT["maze_cost"])}; {of(DT["maze_cost"])} recordings), which is what a decoder without information gives. The head direction that can be read from the population is therefore tied to place; it is not a compass signal that holds across the maze.</p>
+<p>Ten control ROIs, rejected by the classifier and without cell-like calcium events, decode as well as ten of the ROIs used (difference {dg(DT["control_minus_cells_10"]["mean"], 1)}, {dg_iv(DT["control_minus_cells_10"])}), so the signal is not shown to be specific to cells. Ten cell bodies are {dg(-DT["soma_minus_dendrite_10"]["mean"], 1)} better than ten dendrites ({dg_iv({"lo": -DT["soma_minus_dendrite_10"]["hi"], "hi": -DT["soma_minus_dendrite_10"]["lo"]})}). The error falls with the length of the window over which the activity is summed, from {dg(DC["window"][0]["error"])} at {DC["window"][0]["seconds"]:.1f} s to {dg(DC["window"][-1]["error"])} at {DC["window"][-1]["seconds"]:.0f} s. Removing the tenth of the ROIs that contribute most to the decoding costs {dg(DT["drop10_top_minus_random"]["mean"], 1)} more than removing a tenth at random ({dg_iv(DT["drop10_top_minus_random"])}); that tenth holds {pc(DS["top_share_10"]["median"])} of the summed contribution, so the information is spread over many ROIs.</p>
+<h3 style="margin-top:18px">Light against dark</h3>
+<p>Decoders were fitted on the frames of one light condition, with the same number of training frames, and tested on the held-out frames of both. Before that, each ROI was scaled to the same mean in the two conditions, so that the rise of the fluorescence with the room lights is not part of the comparison. A decoder fitted and tested in the dark is as accurate as one fitted and tested in the light (difference {dg(DT["dark_minus_light_within"]["mean"], 1)}, {dg_iv(DT["dark_minus_light_within"])}). A decoder fitted in the light and tested in the dark is {dg(DT["cross_dark_within"]["mean"], 1)} worse than one fitted in the dark ({dg_iv(DT["cross_dark_within"])}; on the frames in which the mouse moves {dg(DT["m_cross_dark"]["mean"], 1)}, {dg_iv(DT["m_cross_dark"])}). The reverse costs {dg(DT["cross_light_within"]["mean"], 1)} ({dg_iv(DT["cross_light_within"])}; moving frames {dg(DT["m_cross_light"]["mean"], 1)}, {dg_iv(DT["m_cross_light"])}). The tuning that the decoder uses is therefore the same with and without vision, within this resolution.</p>
+<p>If the represented direction drifted without vision, the error of a decoder fitted in the light would grow through each dark minute and fall when the lights return. The error is {dg(DT["late_minus_early_dark"]["mean"], 1)} larger 40 to 60 s after the lights go off than in the first 20 s ({dg_iv(DT["late_minus_early_dark"])}), and {dg(DT["late_minus_early_light"]["mean"], 1)} larger at the same times after they go on ({dg_iv(DT["late_minus_early_light"])}); the difference between dark and light is {dg(DT["late_minus_early_dark_minus_light"]["mean"], 1)} ({dg_iv(DT["late_minus_early_dark_minus_light"])}). A rotation of the whole representation during a dark minute would give the error an offset specific to that minute. Such an offset is as large in lit cycles as in dark ones (difference {n1(DT["coherence_dark_minus_light"]["mean"], 2)}, {iv(DT["coherence_dark_minus_light"]["lo"], DT["coherence_dark_minus_light"]["hi"], 2)}), so it follows what the mouse does within a cycle. No drift in darkness is shown. With errors near 80°, a drift of a few tens of degrees would not be seen, so this does not rule one out.</p>
+<div class="grid"><div class="card w6"><h3>Decoders fitted in one light condition</h3><p class="cap">Median over the recordings of the median absolute error on held-out frames; the same number of training frames for each decoder.</p><div style="overflow-x:auto">{dc_light_table}</div></div></div>
+<h3 style="margin-top:18px">The two cell types</h3>
+<p>A recording holds one cell type, so the comparison is between recordings: {DC["sessions_by_type"]["penk"]} recordings of {DC["mice_by_type"]["penk"]} Penk+ mice and {DC["sessions_by_type"]["nonpenk"]} recordings of {DC["mice_by_type"]["nonpenk"]} Penk⁻CamKII+ mice, tested as in the <a href="#types">section on the cell types</a> with the recording in the place of the cell. Over all frames the error is lower in Penk+ recordings ({dg(DCT["error"]["penk"])} against {dg(DCT["error"]["nonpenk"])}; p = {n1(DCT["error"]["p_boot"], 3)} over recordings, {n1(DCT["error"]["p_shuffle"], 3)} against shuffles of the cell types over mice, {n1(DCT["error"]["p_mouse"], 3)} per mouse), also with 18 ROIs drawn from each recording. This follows from immobility: the Penk+ mice were still for {pc(DCT["share_still"]["penk"])} of the time against {pc(DCT["share_still"]["nonpenk"])}, and the {DC["rest"]["n"]} recordings in which the resting direction is decoded are theirs. On the frames in which the mouse moves the error is {dg(DCT["m_error"]["penk"], 1)} against {dg(DCT["m_error"]["nonpenk"], 1)} (p = {n1(DCT["m_error"]["p_boot"], 2)}). Of {DC["celltype_tested"]} comparisons, the two that remain after correction are the all-frame error and its value with 18 ROIs. The cost of decoding in the other light condition, the growth of the error in darkness, the spread of the information over the ROIs and the cost of decoding in the other part of the maze do not differ after correction. The smallest uncorrected p value among them is for a decoder fitted in the dark and tested in the light, on the frames in which the mouse moves: it costs {dg(DCT["m_cross_light"]["penk"], 1)} in Penk+ and {dg(DCT["m_cross_light"]["nonpenk"], 1)} in Penk⁻CamKII+ recordings (p = {n1(DCT["m_cross_light"]["p_boot"], 3)} over recordings, {n1(DCT["m_cross_light"]["p_shuffle"], 2)} against the shuffles, {n1(DCT["m_cross_light"]["p_mouse"], 2)} per mouse).</p>
+<div class="grid"><div class="card w12"><h3>Penk+ against Penk⁻CamKII+ recordings</h3><p class="cap">Mean over the recordings of each cell type. “p over recordings”: the mice of each type and then their recordings resampled. The p values are not corrected for the {DC["celltype_tested"]} comparisons.</p><div style="overflow-x:auto">{dc_type_table}</div></div></div></section>
+
+"""
 model_section = f"""<section id="model"><h2>A model of each cell: behaviour predicts most cells, but only a few per cent of their activity</h2>
 <p>The tuning tests above take one variable at a time. In a maze of corridors one square wide, where the mouse is, which way it faces, what walls it sees and how it turns are tied together, so a cell tuned to one of them passes the tests for the others. Here one model per cell body predicts its activity in every frame from all of them at once: turning speed, heading, place (to a quarter of a maze square), place by heading, the distance to the walls ahead, to either side and behind, speed and movement state, and the lights. A variable is credited only with what it adds when it comes last, after all the others. The model is fitted to three quarters of a recording, in blocks of two light cycles, and tested on the remaining quarter, for each quarter in turn.</p>
 <p>Each cell is tested on its own held-out time. The gain of one model over another in log-likelihood is summed within each two-minute block of held-out time, about fifteen blocks per recording, and tested across the blocks with a one-sided signed-rank test. As a check, the model of every recording was also fitted to the cell bodies of another mouse, frame for frame; the two share only the schedule of the lights. Of those {EV["n_check"]} cells, {pc(min(en_check), 1)} to {pc(max(en_check), 1)} pass for the behaviour and for each group of behavioural regressors, where 5 % or fewer are expected, and {pc(EV["check"]["light"]["est"])} pass for the lights. A first version of the test, which shifted the activity against the behaviour, passed about 10 % of such cells and was replaced. This is a first look: {EN["n_cells"]} cell bodies of {EN["n_mice"]} mice, one model per cell, not repeated on other data.</p>
@@ -988,6 +1186,12 @@ rows = [
         f"With everything else in the model, movement still improves the prediction in {pc(EV['passes']['speed']['est'])} of cell bodies, the distance to the walls around the head in {pc(EV['passes']['walls']['est'])}, place by heading in {pc(EV['passes']['conj']['est'])}, the lights in {pc(EV['passes']['light']['est'])}, turning speed in {pc(EV['passes']['turn']['est'])}, place in {pc(EV['passes']['place']['est'])} and heading in {pc(EV['passes']['heading']['est'])}. Within the dark frames alone, movement ({pc(EV['light']['speed']['dark']['est'])}), the walls ({pc(EV['light']['walls']['dark']['est'])}), turning ({pc(EV['light']['turn']['dark']['est'])}) and place by heading ({pc(EV['light']['conj']['dark']['est'])}) still count, and for no variable is the gain per event smaller in the dark. Of the {bh['n']} cell bodies that pass the binned head-direction test, {pc(bh['tuned']['heading'])} keep a contribution of heading in the model.",
         "expl",
         "model",
+    ),
+    (
+        "Head direction can be decoded from the population only weakly, and what is decoded is tied to place",
+        f"From all ROIs of a recording at once, head direction is decoded with a median error of {dg(DS['error']['median'])}, against {dg(DS['shift']['median'])} with the heading shifted in time ({dg(DT['gain']['mean'], 1)} better, {dg_iv(DT['gain'])}; {of(DT['gain'])} recordings); on the frames in which the mouse moves, {dg(DS['m_error']['median'])} against {dg(DS['m_shift']['median'])}. The quarter of the maze square the head is in gives {dg(DS['prior']['median'])} on its own, and the activity adds {dg(DT['adds']['mean'], 1)} to it. A decoder fitted in one part of the maze gives {dg(DS['maze_across']['median'])} in the other. Decoding is as accurate in the dark as in the light (difference {dg(DT['dark_minus_light_within']['mean'], 1)}, {dg_iv(DT['dark_minus_light_within'])}), a decoder fitted in one light condition works in the other, and the error does not grow in darkness more than in the light. The two cell types do not differ once the frames at rest are left out ({dg(DCT['m_error']['penk'], 1)} against {dg(DCT['m_error']['nonpenk'], 1)}, p = {n1(DCT['m_error']['p_boot'], 2)}).",
+        "expl",
+        "decoding",
     ),
     (
         "Activity does not give away the next turn",
@@ -1058,6 +1262,7 @@ nav = [
     ("tuning", "Head direction and place"),
     ("walls", "Walls and junctions"),
     ("model", "Model of each cell"),
+    ("decoding", "Population decoding"),
     ("types", "Penk+ against the rest"),
     ("checks", "Checks"),
     ("ephys", "Slice recordings"),
@@ -1141,7 +1346,7 @@ secs = f"""
 <div class="card w5"><h3>Does the cell know where the mouse will go?</h3><p class="cap">Cells whose activity differs by the arm taken, for the same junction and the same way in. {arm["approach"]["n"]} cells; each dot is a mouse, the bar all cells together.</p><div id="arm-chart"></div></div>
 <div class="card w7"><h3>Activity around moves</h3><p class="cap">Activity peaks as the head crosses into the next square. Below the chart it is compared, cell by cell, with what the movement state alone gives.</p><div class="ctl" id="pass-ctl"></div><div id="pass-chart"></div><p class="cap" id="pass-text"></p></div></div></section>
 
-{model_section}<section id="types"><h2>In the maze, Penk+ and Penk⁻CamKII+ cells look alike; per mouse the rise in activity with light tends to be larger in Penk⁻CamKII+ mice, in the cells and around them</h2>
+{model_section}{decoding_section}<section id="types"><h2>In the maze, Penk+ and Penk⁻CamKII+ cells look alike; per mouse the rise in activity with light tends to be larger in Penk⁻CamKII+ mice, in the cells and around them</h2>
 <p>Light raises the activity of both cell types. Over cells the rise does not differ: {n1(ct_light["ratio_nonpenk"], 2)} times in Penk⁻CamKII+ and {n1(ct_light["ratio_penk"], 2)} times in Penk+ cell bodies for the spike rate (p = {n1(ct_light["p_cell"], 2)}). With one value per mouse it tends to be larger in Penk⁻CamKII+ mice: {times_of(ct["soma"]["nonpenk"])} against {times_of(ct["soma"]["penk"])} times for the spike rate ({pt(ct["soma"]["p"])}), and likewise for dF/F0 ({pt(RC["dff"]["soma"]["p"])}) and the deconvolved signal ({pt(RC["deconv"]["soma"]["p"])}), but not for calcium events ({pt(RC["events"]["soma"]["p"])}). The chart below shows the earlier form of this measure, the median over the cells of a mouse ({pt(grp["light_idx"]["p"])}).</p>
 <p>The same tendency is found in the control ROIs ({times_of(ct["control"]["nonpenk"])} against {times_of(ct["control"]["penk"])} times, {pt(ct["control"]["p"])}) and, before any processing, in the raw fluorescence of the neuropil around the cell bodies while the mouse is still: {pc(npil["nonpenk"], 1)} brighter with the lights on in Penk⁻CamKII+ mice against {pc(npil["penk"], 1)} in Penk+ mice ({pt(npil["p"])}). Where the two groups differ it is therefore a difference between the groups of mice, which also differ in the virus and in the months of recording, and it can be optical (room light reaching the detector) as well as neural. Until 31 December 2026 this page compared the mice within fibre type, which gave p = 0.007 for the spike rate; the fibre type of a recording is no longer used when the cell types are compared. Of the other measures, none differs after correction for the number of comparisons (below).</p>
 <p>This does not show that the two groups are the same. There are {an("penk")} Penk+ and {an("nonpenk")} Penk⁻CamKII+ mice ({nu("penk")} and {nu("nonpenk")} with five or more cell bodies), so only large differences would show.</p>
@@ -1179,6 +1384,7 @@ secs = f"""
 <li>Unless marked “corrected”, p values are not corrected for the number of measures shown.</li>
 <li>The intervals over cells come from {len({r["animal"] for r in rec})} mice. With so few, such an interval can be somewhat narrower than 95 %, which is why the number of mice showing an effect is given with each result.</li>
 <li>Three recordings are left out ({", ".join(e["exp_id"][:4] + "-" + e["exp_id"][4:6] + "-" + e["exp_id"][6:8] for e in B["entries"] if e["exclude"])}). Repeated recordings of a mouse are averaged where mice are compared, and their cells are taken together in the results over cells; order of exposure to the maze is not used.</li>
+<li>The decoding of head direction from the population is a first look on one data set. With errors near 80° it cannot show a drift of the represented direction of less than a few tens of degrees, so the absence of drift in darkness is weak evidence. Control ROIs decode as well as the ROIs used, so the signal is not shown to be specific to cells.</li>
 <li>The model of each cell is a first look: one model per cell, on one data set. Its test errs towards not passing ({pc(min(en_check), 1)} to {pc(max(en_check), 1)} of cells pass when the activity of another mouse is used), so its shares of cells are lower bounds.</li>
 <li>The imaged side of mouse 1118317 is not settled. It only appears under the injection sites.</li>
 </ul></div>
@@ -1190,6 +1396,7 @@ secs = f"""
 <li><b>Tuning:</b> frames with speed of 2.5 cm/s or more; 2,000 time shifts of the activity within those frames give the p value.</li>
 <li><b>Control ROIs:</b> rejected by the classifier, with at least one calcium event, and not cell-like. Cell-like = event signal-to-noise of 3 or more, decay between 0.2 and 4 s, and five or more events in the recording; rejected ROIs of that kind, and those with no event, are left out.</li>
 <li><b>Model of each cell:</b> one ridge-penalised Poisson regression per cell body, with each variable entered through overlapping bumps; four folds made of blocks of two light cycles, with five seconds dropped at each block boundary; models with and without a group of regressors are compared on the held-out fold; the gain in log-likelihood is summed within each block and tested across the blocks of a recording with a one-sided Wilcoxon signed-rank test (Hardcastle et al. 2017. “A Multiplexed, Heterogeneous, and Adaptive Code for Navigation in Medial Entorhinal Cortex.” Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03.025).</li>
+<li><b>Population decoding:</b> Bayesian decoder with independent Poisson likelihoods from the tuning curve of each ROI to head direction (36 bins of 10°, smoothed over one bin), on the spike rate summed over ten frames; four folds made of blocks of two light cycles, with five seconds dropped at each block boundary; median absolute error on the held-out frames. References: the heading shifted in time (100 shifts of a minute or more), the ROIs of the recordings of other mice, the most frequent heading of the training frames, and the distribution of headings in each quarter of a maze square. For what the activity adds to position, the log-likelihood is multiplied by a weight chosen within the training folds before it meets that distribution as a prior. Over recordings: the mean, with a bootstrap over mice and then recordings. Zhang et al. 1998. “Interpreting neuronal population activity by reconstruction: unified framework with application to hippocampal place cells.” Journal of Neurophysiology. doi:10.1152/jn.1998.79.2.1017. Decoded minus actual head direction as the measure of drift: Ajabi et al. 2023. “Population dynamics of head-direction neurons during drift and reorientation.” Nature. doi:10.1038/s41586-023-05813-2</li>
 <li><b>Walls:</b> share of the variance explained by each variable against 500 time shifts, after removing speed, turning and light.</li>
 <li><b>Frames left out:</b> times marked in the recording sheet as the mouse being caught in the fibre or cable, and frames marked as bad imaging, in every analysis of the maze recordings.</li>
 <li><b>Tests over cells:</b> each cell is divided by its own mean; the result is the mean over cells in one condition divided by the mean in the other (or a share of cells, or bits per event pooled over cells). Interval and p value: hierarchical bootstrap, 10,000 draws of mice and then of cells within each mouse; 2.5th to 97.5th percentile; p is twice the smaller share of draws on either side of no effect (Saravanan et al. 2020. “Application of the hierarchical bootstrap to multi-level data in neuroscience.” Neurons, Behavior, Data analysis, and Theory 3(5). PMID 33644783; preprint doi:10.1101/819334).</li>
