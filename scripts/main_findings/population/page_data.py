@@ -68,7 +68,7 @@ def value(v):
     if isinstance(v, (int, np.integer)):
         return int(v)
     if isinstance(v, (float, np.floating)):
-        return round(float(v), 5) if np.isfinite(v) else None
+        return float(f"{v:.6g}") if np.isfinite(v) else None  # six significant digits
     if v is None:
         return None
     return int(v) if str(v).isdigit() else str(v)  # a count read from a column of mixed types

@@ -148,6 +148,8 @@ def section(J: dict) -> dict:
     size = pick(J, "events", f"active cells of {k} in a population event")
     if not ev_d["lo"] > 0:
         stop("that population events are more frequent than for shifted cells")
+    if round(pick(J, "events", f"threshold (active cells of {k})")["est"]) != 2:
+        stop("that a population event is three or more cells")
 
     light = {s: pick(J, cond, "median r minus shifted", s, "light minus dark") for s, _ in SERIES}
     move = {s: pick(J, cond, "median r minus shifted", s, "moving minus still") for s, _ in SERIES}
@@ -277,10 +279,11 @@ def section(J: dict) -> dict:
         ["the same, shifted cells", *[num(stops0[s]["est"], 1) for s, _ in SERIES]],
     ]
     set_table = html_table([f"Sets of {k} cell bodies", *[label for _, label in SERIES]], set_rows, 1)
+    shares = ("share_of_bins", "share_shifted")
     count_table = html_table(
         [f"Cell bodies of {k} with an event onset in the bin", "Share of bins", "Shifted cells"],
         [
-            [whole(q["active_cells"]), pc(q["share_of_bins"], 3), pc(q["share_shifted"], 3)]
+            [whole(q["active_cells"]), *[pc(q[c], 4 if q[c] < 1e-4 else 2) for c in shares]]
             for q in J["event_counts"]["mean"]
             if q["active_cells"] <= x["most_active_cells"]
         ],
@@ -380,7 +383,7 @@ def section(J: dict) -> dict:
 <div class="grid">{card(12, "Correlation against distance", "Mean correlation of the pairs in each bin of distance, over all recordings. “Cells exchanged”: the same after the identities of the ROIs of a recording are permuted, 1,000 times.", dist_table)}</div>
 <h3 style="margin-top:18px">How many dimensions do {k} cell bodies share?</h3>
 <p>Recordings hold different numbers of cell bodies, and any measure of dimensionality grows with that number, so it was taken in sets of {k} cell bodies that are all at least 30 pixels apart (up to 20 random sets per recording). Such sets exist in {n["recordings_sets"]} recordings of {n["mice_sets"]} mice ({n["mice_sets_penk"]} Penk+, {n["mice_sets_nonpenk"]} Penk⁻CamKII+). The participation ratio of the eigenvalues of their correlation matrix, which is {k} for independent cells and 1 when all follow one course, is {num(pr["total"]["est"], 2)} ({rng(pr["total"], 2)}) against {num(pr0["total"]["est"], 2)} when every cell is shifted on its own (difference {num(pr_d["total"]["est"], 2)}, {rng(pr_d["total"], 2)}; lower in {of(pr_d["total"], False)} mice). {num(eig["total"]["est"], 1)} eigenvalues on average exceed those of shifted cells. In time left out of the fit, the other {k - 1} cells predict {pc(held["total"][0]["est"], 1)} of the variance of a cell through one shared dimension ({rng(held["total"][0], 1, 100, " %")}; median over recordings {pc(held["total"][0]["median"], 1)}), {pc(held["total"][1]["est"], 1)} through two and {pc(held["total"][4]["est"], 1)} through five; after the model {pc(held["residual"][0]["est"], 1)} ({rng(held["residual"][0], 1, 100, " %")}; median {pc(held["residual"][0]["median"], 1)}) and {pc(held["residual"][1]["est"], 1)}.</p>
-<p>{k} cell bodies are thus close to independent. Three or more of them have the onset of a calcium event in the same bin {num(ev["est"], 2)} times per minute ({rng(ev, 2)}), against {num(ev0["est"], 2)} ({rng(ev0, 2)}) for shifted cells: {pc(x["event_share"], 2)} of the bins against {pc(x["event_share_shifted"], 2)}, more than shifted in {of(ev_d)} mice. Such an event has {num(size["est"], 1)} active cells on average and never more than {x["most_active_cells"]}.</p>
+<p>Sets of {k} cell bodies are thus close to independent. Three or more of the {k} have the onset of a calcium event in the same bin {num(ev["est"], 2)} times per minute ({rng(ev, 2)}), against {num(ev0["est"], 2)} ({rng(ev0, 2)}) for shifted cells: {pc(x["event_share"], 2)} of the bins against {pc(x["event_share_shifted"], 2)}, more than shifted in {of(ev_d)} mice. Such an event has {num(size["est"], 1)} active cells on average and never more than {x["most_active_cells"]}.</p>
 <div class="grid">{card(7, f"Sets of {k} cell bodies", f"Mean over {n['recordings_sets']} recordings. Held-out variance: a factor model fitted to three quarters of the recording predicts each cell from the other {k - 1} in the remaining quarter. Within a light condition the cells of a set cannot all be 60 s apart, so the smallest shift between two of them there is {x['min_shift_condition'][0]} to {x['min_shift_condition'][1]} s ({x['min_shift_all'][0]} to {x['min_shift_all'][1]} s over the whole recording).", set_table)}{card(5, "Cell bodies active in the same second", f"Share of the bins of about 1 s by the number of the {k} cell bodies with the onset of a calcium event, and the same with every cell shifted on its own.", count_table)}</div>
 <h3 style="margin-top:18px">Light against dark, still against moving</h3>
 <p>Each measure was taken again within the bins with the lights on, with the lights off, with the mouse still and with it moving, each against shifts made within the same bins, because a correlation depends on the rates and the mice are more active with the lights on. After the model, cell bodies are less correlated with the lights on than off: {num(level["light"]["residual"]["est"])} against {num(level["dark"]["residual"]["est"])} above the shifted value, a difference of {num(-light["residual"]["est"])} ({span(-light["residual"]["hi"], -light["residual"]["lo"], 3)}, {pt(light["residual"]["p"])}) seen in {of(light["residual"], False)} mice, and also in the {whole(marked["recordings"])} recordings in which the periods on the tether are marked ({num(-marked["est"])}, {span(-marked["hi"], -marked["lo"], 3)}). The participation ratio after the model is correspondingly closer to that of shifted cells in the light (by {num(pr_light["est"], 2)}, {rng(pr_light, 2)}). For the total correlation the difference is {num(-light["total"]["est"])} ({span(-light["total"]["hi"], -light["total"]["lo"], 3)}, {pt(light["total"]["p"])}). Still against moving shows no difference (after the model {num(move["residual"]["est"])}, {rng(move["residual"])}, {pt(move["residual"]["p"])}; {whole(move["residual"]["recordings"])} recordings of {whole(move["residual"]["mice"])} mice have enough still bins). Population events are more frequent in the light ({num(ev_rate["light"]["est"], 2)} against {num(ev_rate["dark"]["est"], 2)} per minute) only as far as the rates are higher: beyond the shifted rate the difference is {num(100 * ev_light["est"], 2)} points of the bins ({rng(ev_light, 2, 100)}).</p>
@@ -388,14 +391,14 @@ def section(J: dict) -> dict:
 <h3 style="margin-top:18px">The two cell types</h3>
 <p>Penk+ and Penk⁻CamKII+ cell bodies do not differ. The median correlation of a cell with the other cell bodies of its recording is {num(by_cell["total"]["penk"])} in Penk+ and {num(by_cell["total"]["nonpenk"])} in Penk⁻CamKII+ cells (difference {num(by_cell["total"]["est"])}, {rng(by_cell["total"])}, {pt(by_cell["total"]["p"])}; {by_cell["total"]["cells"]} cells of {by_cell["total"]["mice"]} mice), after the model {num(by_cell["residual"]["penk"])} and {num(by_cell["residual"]["nonpenk"])} ({num(by_cell["residual"]["est"])}, {rng(by_cell["residual"])}, {pt(by_cell["residual"]["p"])}). The participation ratio of {k} cells is {num(pr_type["penk"], 2)} in Penk+ and {num(pr_type["nonpenk"], 2)} in Penk⁻CamKII+ mice ({pr_type["mice"]} mice, {pt(pr_type["p_mouse"])}).</p>
 <div class="grid">{card(12, "Penk+ against Penk⁻CamKII+", "Over cells: mean over the cell bodies of each cell type, with the mice and then the cells resampled. One value per mouse: mean over the recordings of a mouse, exact permutation of the cell type over mice. The p values are not corrected.", type_table)}</div>
-<p>{k} cells do not give the dimensionality of the population: they bound the participation ratio at {k} and the number of factors that can be tried at five. What the cell bodies share is small, and it cannot be attributed to the neurons themselves, because the control ROIs share as much.</p></section>
+<p>Sets of {k} cells do not give the dimensionality of the population: they bound the participation ratio at {k} and the number of factors that can be tried at five. What the cell bodies share is small, and it cannot be attributed to the neurons themselves, because the control ROIs share as much.</p></section>
 
 """
     findings = [
         (
             "Activity shared between cell bodies",
             f"Cell bodies of one recording are weakly correlated (median rank correlation "
-            f"{num(r['total']['est'], 2)} in bins of 1 s, {num(r['residual']['est'], 2)} after "
+            f"{num(r['total']['est'])} in bins of 1 s, {num(r['residual']['est'])} after "
             f"the model of each cell), and control ROIs at the same distances are at least as "
             f"correlated.",
             "field",

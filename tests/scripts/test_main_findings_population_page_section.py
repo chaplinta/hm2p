@@ -142,6 +142,7 @@ def made_up() -> dict:
             "events", "share of bins that are events minus shifted", est=0.0037, lo=0.002, hi=0.005
         ),
         result("events", "active cells of 9 in a population event", est=3.1),
+        result("events", "threshold (active cells of 9)", est=1.99),
         dict(
             section="cell types, one value per mouse",
             measure="participation ratio of a set, total",
