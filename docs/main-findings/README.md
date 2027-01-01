@@ -302,7 +302,7 @@ for the control regions alone.
     10,000 resamples give; 13 of 15 mice); travelling +5.5 points (1.6 to 9.3); on the spot
     +3.6 points (0.8 to 6.8). The same contrast within the dark minute: −3.0 (−7.8 to 1.7),
     +3.1 (−0.8 to 7.1) and −0.1 (−2.0 to 1.7). Last 30 s, lit minus dark minute: still
-    −3.5 points (−9.1 to 1.3), travelling +4.2 (−0.4 to 9.2): a lasting difference of that
+    −3.5 points (−9.0 to 1.3), travelling +4.2 (−0.4 to 9.2): a lasting difference of that
     size is neither shown nor excluded.
   - Peeks per minute by 10 s: 2.63, 1.99, 1.85, 1.71, 1.57, 1.60 in the lit minute; 1.41,
     1.27, 1.32, 1.55, 1.44, 1.42 in the dark minute. First 10 s minus last 30 s of the lit
@@ -420,7 +420,8 @@ for the control regions alone.
   tables, the key finding, the sentences for other sections, two items for the list of
   limits and two rows for the table of the cell types. It reads no file, and it stops the
   build when a conclusion of the text is no longer supported by the numbers (unit test on
-  made-up numbers in `tests/scripts/test_main_findings_darkness_page_section.py`). Its
+  made-up numbers in `tests/scripts/test_main_findings_darkness_page_section.py`; called
+  once on the file as written on 1 January 2027, when every guard passed). Its
   `html_table` is that of `build.py`, which needs Python 3.12. The build needs
   `darkness.json` in `FILES` of `build.py`, and the order under "Computing the results
   again" needs `darkness/measures.py` and `darkness/page_data.py` after
@@ -451,7 +452,7 @@ for the control regions alone.
   > throughout the dark minute; the first 10 s of light differ from its last 30 s by −9.2
   > points (−13.2 to −5.3; 13 of 15 mice). Peeks are at 2.63 a minute in the first 10 s of
   > light and at 1.57 to 1.99 afterwards, against 1.27 to 1.55 in darkness. In the last
-  > 30 s the lit and the dark minute differ by −3.5 points of time still (−9.1 to 1.3) and
+  > 30 s the lit and the dark minute differ by −3.5 points of time still (−9.0 to 1.3) and
   > by +0.15 peeks a minute (−0.23 to 0.51): a lasting difference is neither shown nor
   > excluded. When the lights go off, no measure changes.
   > [`timecourse.frac_still.s10.light[0].est`, `.light[5].est`, `.dark[*].est`;
@@ -559,7 +560,7 @@ Medial Entorhinal Cortex." Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03
 | 2026-12-31 | model of each cell again with the test over blocks of held-out time: `encoding/cells.py 8` (about 6 min), `cells_summary.py`, `shared.py 8` (about 3 min), `shared_summary.py`, `page_data.py`, `celltype/compare.py`, `build.py --from-results`, all run on the Mac | branch `fix/model-chance-test` | 0.5 to 5.8 % of the cells of another mouse pass; 26 unit tests of `encoding_stats.py`; page opened in a browser, no script errors |
 | 2026-12-31 | properties of the cell bodies that need no behaviour (`celltype/basic.py`), peeks in the model (`encoding/peeks.py 8`), then `celltype/compare.py` and `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 8 unit tests of `celltype_stats.py`; the seven earlier rows of the calcium signal reproduced exactly from the new table; page opened in a browser, no script errors |
 | 2026-12-31 | cell types compared without fibre type and with the cell-level test checked by shuffling the cell types over mice: `celltype/compare.py` (about 75 s), `tuning/groups.py`, `robust/summarise.py` (2 min), `encoding/cells_summary.py`, `shared_summary.py`, `page_data.py`, `turning/summarise.py`, `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 6 new unit tests of `cell_level.group_shuffle_check`; the page opened in a browser, no script errors, 189 rows in the table of every comparison; no mention of a comparison within fibre type left on the page except the note that it was used before |
-| 2027-01-01 | behaviour with the lights on and off (`darkness/measures.py`, 2 to 3 min), run on the Mac on 25 recordings: `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/darkness/measures.py` | branch `feat/behaviour-darkness`, commit `58183d0` | 12 unit tests of `darkness_stats.py`; lit values of state shares and event rates equal those of `behaviour.json` (shares within 0.02, rates within 1 % in the median recording), dark values differ because `behaviour.json` counts the first minute and the incomplete last period as dark; switch times equal the dark stretches of `behaviour.json` within one imaging frame (0.10 s); a second run reproduced the summary exactly |
+| 2027-01-01 | behaviour with the lights on and off (`darkness/measures.py`, 2 to 3 min), run on the Mac on 25 recordings: `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/darkness/measures.py`, then `darkness/page_data.py` in the same way | branch `feat/behaviour-darkness`, commits `58183d0` (`measures.py`) and `63b7387` (`page_data.py`) | 12 unit tests of `darkness_stats.py`; lit values of state shares and event rates equal those of `behaviour.json` (shares within 0.02, rates within 1 % in the median recording), dark values differ because `behaviour.json` counts the first minute and the incomplete last period as dark; switch times equal the dark stretches of `behaviour.json` within one imaging frame (0.10 s); a second run reproduced the summary exactly; `page_section.section` called on `data/darkness.json`: every guard passes and the numbers of its text equal those of this entry; 22 unit tests in all |
 
 ## Changing the page
 
