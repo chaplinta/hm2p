@@ -371,7 +371,15 @@ for the control regions alone.
   - **For the page.** The page is not changed on this branch. `exposure/page_data.py` gathers
     what the section needs into `results/main-findings/data/exposure.json`, from the four
     tables of `exposure/compute.py`; the names in brackets below are its keys. The section is
-    a first look and should be marked as one.
+    a first look and should be marked as one. `exposure/page_section.py` holds the section as
+    a function, `section(J)`, for `build.py` to call with the content of that file: it returns
+    the HTML of the section (the text below and five tables, no charts), one sentence for the
+    finding "Mice slow down as a recording goes on", two entries for the list of limits and
+    one row for the table of the cell types, and it stops the build when a conclusion stated
+    in the text no longer holds. It has unit tests on a made-up dict
+    (`tests/scripts/test_main_findings_exposure_page_section.py`) and has not been called on
+    the real file on this branch. The charts listed below are the specification for a later
+    step.
     - *Place and heading.* Part of the section on behaviour, after the thirds of a recording
       and the lights: "Exploration slows within a recording; over the recordings of a mouse it
       shows no consistent change (five mice)".
