@@ -1172,6 +1172,7 @@ entropy of heading and in the dead ends the heading out of the dead end is hardl
 (1 % of the time there). How firm: measured on
 the behaviour of all 23 recordings; its effect on the tuning tests was not measured on
 activity. None of the measures belongs in the table of differences between the cell types.
+
 Murray et al. 2014. "A hierarchy of intrinsic timescales across primate cortex." Nature
 Neuroscience 17(12):1661-1663. doi:10.1038/nn.3862
 
