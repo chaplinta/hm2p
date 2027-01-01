@@ -37,18 +37,25 @@ FILES = {
     "celltype": "data/celltype.json",
     "encoding": "data/encoding.json",
     "decoding": "data/decoding.json",
+    "somadend": "data/somadend.json",
 }
+folder = ROOT / "results/main-findings"
 # The six analyses of 1 January 2027 (behaviour, tracking, population, timescales). Each has its
 # data file and supplies its section as a function in its own file, <folder>/page_section.py.
 CHAR_KEYS = ("exposure", "darkness", "sampling", "hd_precision", "population", "timescales")
 NEURAL = ("population", "timescales")  # placed after the decoding; the others after the syllables
 FILES.update({k: f"data/{k}.json" for k in CHAR_KEYS})
 if "--from-results" in sys.argv[1:]:
-    folder = ROOT / "results/main-findings"
     data = {k: json.loads((folder / n).read_text()) for k, n in FILES.items()}
 else:
     data = read_blocks(PAGE.read_text())
-B, C, I, P, M, G, L, S, W, LD, X, RB, CT, EN, DC = (data[k] for k in FILES if k not in CHAR_KEYS)
+    for k, n in FILES.items():  # a block the page does not hold yet comes from its result file
+        if k not in data:
+            data[k] = json.loads((folder / n).read_text())
+            print(f"{k}: not in the page yet, read from {folder / n}")
+B, C, I, P, M, G, L, S, W, LD, X, RB, CT, EN, DC, SD = (
+    data[k] for k in FILES if k not in CHAR_KEYS
+)
 
 
 def page_section(key):
@@ -1183,6 +1190,109 @@ model_section = f"""<section id="model"><h2>A model of each cell: behaviour pred
 
 """
 
+# ---------------------------------------------------------------- soma and dendrite ROIs of one neuron
+SDS = SD["summary"]
+sd_cls, sd_held = SDS["shares"], SDS["shares_held_out"]
+sd_of_soma, sd_of_dend = SDS["shares_of_soma_transients"], SDS["shares_of_dendrite_transients"]
+sd_top = SDS["top_share_counts"]
+sd_touch = sum(p["gap_px"] <= 2 for p in SD["pairs"])
+sd_amp = SDS["somata"]["amp_sd_soma_only_minus_joint"]
+SD_SETS = [
+    ("dendrite_only_vs_joint", "Dendrite-only against joint transients of the dendrite", "pairs"),
+    ("soma_only_vs_joint", "Soma-only against joint transients of the cell body", "cell bodies"),
+    (
+        "soma_only_vs_joint_size_held",
+        "The same, labels shuffled within thirds of transient size",
+        "cell bodies",
+    ),
+]
+SD_VARS = (("hd", "head direction"), ("place", "place"))
+sd_dist = {(k, v): SDS[k][v]["pooled_distance"] for k, _, _ in SD_SETS for v, _ in SD_VARS}
+sd_rand = {
+    (k, v): SDS[k][v]["distance_at_random_times"] for k, _, _ in SD_SETS for v, _ in SD_VARS
+}
+sd_al = SDS["dendrite_only_vs_joint"]["hd"]["tuned"]
+if not (max(sd_top[5:7]) < sd_top[8] and sd_top[4] < sd_top[1]):
+    raise SystemExit("Soma and dendrite: the shares no longer fall into two groups: revise it.")
+if not sd_of_soma["ev_joint"]["hi"] < sd_of_dend["ev_joint"]["lo"]:
+    raise SystemExit("Soma and dendrite: the coupling is no longer clearly asymmetric.")
+if any(sd_dist["dendrite_only_vs_joint", v]["p"] < 0.05 for v, _ in SD_VARS):
+    raise SystemExit("Soma and dendrite: dendrite-only transients now differ in tuning.")
+if not (
+    sd_dist["soma_only_vs_joint", "place"]["p"] < 0.05
+    and sd_dist["soma_only_vs_joint", "hd"]["p"] > 0.05
+    and sd_dist["soma_only_vs_joint_size_held", "place"]["p"] > 0.05
+):
+    raise SystemExit("Soma and dendrite: the text on soma-only transients and place no longer holds.")
+if not sd_amp["hi"] < 0:
+    raise SystemExit("Soma and dendrite: soma-only transients are no longer the smaller ones.")
+if not sd_al["alignment"]["est"] > sd_al["alignment_at_random_times"]["range_est"][1]:
+    raise SystemExit("Soma and dendrite: the alignment of dendrite-only transients no longer holds.")
+
+
+def sd_share(r, k):
+    """A share of transients with its interval as text."""
+    return f"{pc(r[k]['est'], 1)} ({span(r[k]['lo'], r[k]['hi'], 1, 100, ' %')})"
+
+
+sd_class_table = html_table(
+    ["Transients", "Share", "Chosen in one half, counted in the other"],
+    [
+        (name, sd_share(sd_cls, k), sd_share(sd_held, k))
+        for k, name in (
+            ("ev_joint", "in cell body and dendrite"),
+            ("ev_soma_sub", "in the cell body; the dendrite rises below threshold"),
+            ("ev_dend_sub", "in the dendrite; the cell body rises below threshold"),
+            ("ev_soma_only", "in the cell body only"),
+            ("ev_dend_only", "in the dendrite only"),
+        )
+    ],
+    first=1,
+)
+sd_tune_table = html_table(
+    [
+        "Comparison",
+        "Variable",
+        "ROIs",
+        "Transients of the first class",
+        "Distance",
+        "Labels shuffled",
+        "p",
+        "Mice above their shuffles",
+        "Detected at random times",
+    ],
+    [
+        (
+            name,
+            label,
+            f"{sd_dist[k, v]['n']} {what}, {sd_dist[k, v]['mice']} mice",
+            sd_dist[k, v]["transients"],
+            n1(sd_dist[k, v]["est"], 3),
+            f"{n1(sd_dist[k, v]['null_mean'], 3)} ± {n1(sd_dist[k, v]['null_sd'], 3)}",
+            n1(sd_dist[k, v]["p"], 3),
+            f"{sd_dist[k, v]['mice_above_shuffles']} of {sd_dist[k, v]['mice']}",
+            f"{sd_rand[k, v]['p_below_0.05']} of {sd_rand[k, v]['draws']}",
+        )
+        for k, name, what in SD_SETS
+        for v, label in SD_VARS
+    ],
+)
+dd, dr = sd_dist["dendrite_only_vs_joint", "hd"], sd_rand["dendrite_only_vs_joint", "hd"]
+sp, sh_ = sd_dist["soma_only_vs_joint", "place"], sd_dist["soma_only_vs_joint", "hd"]
+sps = sd_dist["soma_only_vs_joint_size_held", "place"]
+spsr = sd_rand["soma_only_vs_joint_size_held", "place"]
+sd_range = sd_al["alignment_at_random_times"]["range_est"]
+somadend_section = f"""<section id="somadend"><h2>Dendrites that fire with a cell body of the same image share most of their transients with it; the cell body has many they lack {tag("expl")}</h2>
+<p>Cell bodies and dendrites lie in one image plane, and which dendrite belongs to which cell body is not known. A dendrite ROI was given to a cell body of its recording when at least half of its calcium transients started within 0.3 s of one of that cell body, and more of them than in any of 1,000 surrogates in which every onset of the dendrite was moved within its own 5 s. This gave {SDS["putative_pairs"]} of {SDS["dendrites_tested"]} dendrite ROIs to {SDS["somas_paired"]} of {SDS["somas_tested"]} cell bodies, in {SDS["mice"]} of {len({r["animal"] for r in rec})} mice. The dendrites fall into two groups: {sum(sd_top[:3])} have less than 30 % of their transients paired with those of any cell body and {sum(sd_top[8:])} have 80 % or more. {SDS["chosen_in_both_halves"]} of the pairs meet the criteria in each half of the recording alone, and the sizes of the paired transients are rank-correlated (median ρ {n1(SDS["median"]["amp_rho"], 2)}). The pairs are putative: none has been followed in the z-stack, and in {sd_touch} the two outlines touch, where fluorescence of the cell body in the dendrite ROI is not excluded. The images and traces of every pair are on the <a href="../qc/qc-somadend.html">quality page</a>.</p>
+<p>The coupling is asymmetric. Of the transients of a dendrite, {pc(sd_of_dend["ev_joint"]["est"])} have a detected transient in its cell body and another {pc(sd_of_dend["ev_dend_sub"]["est"])} a rise below the detection threshold; {pc(sd_of_dend["ev_dend_only"]["est"])} have neither. Of the transients of the cell body, {pc(sd_of_soma["ev_joint"]["est"])} have a detected transient in the dendrite, {pc(sd_of_soma["ev_soma_sub"]["est"])} a rise below threshold and {pc(sd_of_soma["ev_soma_only"]["est"])} neither. The somatic transients that are missing in the dendrite are the small ones ({n1(-sd_amp["est"], 0)} noise SDs smaller, {iv(-sd_amp["hi"], -sd_amp["lo"], 0)}), as when single action potentials or short bursts do not raise calcium in the dendrite (Francioni et al. 2019). The share of dendrite-only transients is that of dendrites chosen for having few, because a pair is found only if most of the transients of the dendrite coincide with those of the cell body; the share of soma-only transients is not constrained in this way.</p>
+<p>Whether transients seen in one ROI alone have the tuning of the joint ones was tested by shuffling the two labels among the transients of each ROI. Dendrite-only transients are too few to tell: over {dd["n"]} pairs their head directions differ from those of the joint transients no more than with shuffled labels ({pt(dd["p"])}), but the test detects transients moved to random times in only {dr["p_below_0.05"]} of {dr["draws"]} repeats. In the {sd_al["distance"]["n"]} dendrites that are tuned to head direction and have such transients, the dendrite-only transients lie towards the preferred direction of the joint ones (alignment {n1(sd_al["alignment"]["est"], 2)}, against {span(sd_range[0], sd_range[1], 2)} at random times). Soma-only transients are spread over the maze differently from joint ones ({pt(sp["p"])}; {sp["mice_above_shuffles"]} of {sp["mice"]} mice), about as differently as transients at random times, and not differently over head direction ({pt(sh_["p"])}). This cannot be separated from their smaller size: with the labels shuffled within thirds of transient size the difference in place is not shown ({pt(sps["p"])}), in a test that detects little ({spsr["p_below_0.05"]} of {spsr["draws"]} repeats).</p>
+<div class="grid"><div class="card w4"><h3>Dendrites by the share of their transients that start with those of one cell body</h3><p class="cap">Each dendrite ROI with 10 transients or more, against the cell body with which most of its transients are paired. Dashed: the share a pair needs.</p><div id="sd-hist"></div></div>
+<div class="card w4"><h3>The pairs: how much each side shares</h3><p class="cap">One dot per pair. Below the dashed line the dendrite shares more of its transients than the cell body does.</p><span data-leg="types"></span><div id="sd-pairs"></div></div>
+<div class="card w4"><h3>Classes of transients</h3><p class="cap">Share of all transients of the pairs, a joint transient counted once, with 95 % intervals over mice and pairs. Last column: pairs chosen in alternate light cycles and counted in the other cycles.</p>{sd_class_table}</div>
+<div class="card w12"><h3>Tuning of the transients seen in one ROI alone</h3><p class="cap">Distance: total variation distance between the histograms of the two classes (12 sectors of head direction; squares of the maze), averaged over ROIs with the number of transients of the first class as weight; 0 = spread alike. Labels shuffled within each ROI and state of the lights, 2,000 times (mean ± SD); p two-sided. Last column: in how many of 20 repeats the test gives p &lt; 0.05 when the transients of the first class are moved to random times of the recording. Onsets while the mouse moves.</p>{sd_tune_table}</div></div></section>
+
+"""
+
 ABSTRACT = f"""Retrosplenial cortex is thought to combine visual landmarks with self-motion signals to track heading and place, but whether its cell types contribute differently is unclear. We compared neurons that express proenkephalin (Penk+) with CamKII+ neurons that do not (Penk⁻CamKII+).
 In slices, Penk+ neurons were more excitable than unlabelled neighbours, firing up to {mx["med_pos"]:.0f} against {n1(mx["med_neg"])} spikes in one second from a lower threshold; dendritic shape did not clearly differ.
 We then used head-mounted two-photon calcium imaging to record {sum(r["n_soma"] for r in rec)} cell bodies in dorsal retrosplenial cortex of {len({r["animal"] for r in rec})} mice exploring a maze while the room lights went on and off every minute.
@@ -1230,6 +1340,12 @@ rows = [
         f"With everything else in the model, movement still improves the prediction in {pc(EV['passes']['speed']['est'])} of cell bodies, the distance to the walls around the head in {pc(EV['passes']['walls']['est'])}, place by heading in {pc(EV['passes']['conj']['est'])}, the lights in {pc(EV['passes']['light']['est'])}, turning speed in {pc(EV['passes']['turn']['est'])}, place in {pc(EV['passes']['place']['est'])} and heading in {pc(EV['passes']['heading']['est'])}. Within the dark frames alone, movement ({pc(EV['light']['speed']['dark']['est'])}), the walls ({pc(EV['light']['walls']['dark']['est'])}), turning ({pc(EV['light']['turn']['dark']['est'])}) and place by heading ({pc(EV['light']['conj']['dark']['est'])}) still count, and for no variable is the gain per event smaller in the dark. Of the {bh['n']} cell bodies that pass the binned head-direction test, {pc(bh['tuned']['heading'])} keep a contribution of heading in the model.",
         "expl",
         "model",
+    ),
+    (
+        "Dendrites that fire with a cell body share most of their transients with it",
+        f"{SDS['putative_pairs']} of {SDS['dendrites_tested']} dendrite ROIs start at least half of their calcium transients together with one cell body of the same image ({SDS['somas_paired']} cell bodies, {SDS['mice']} mice). Of the transients of such a dendrite {pc(sd_of_dend['ev_joint']['est'])} are also detected in the cell body; of those of the cell body {pc(sd_of_soma['ev_joint']['est'])} are detected in the dendrite, and the ones that are missing are its small ones. Transients in the dendrite alone are rare ({pc(sd_cls['ev_dend_only']['est'], 1)} of all) and too few to say whether their tuning differs. The pairs rest on the timing of the transients; none has been confirmed anatomically.",
+        "expl",
+        "somadend",
     ),
     (
         "Head direction can be decoded from the population only weakly, and what is decoded is tied to place",
@@ -1316,6 +1432,7 @@ nav = [
     ("model", "Model of each cell"),
     ("decoding", "Population decoding"),
     *((CHAR[k]["id"], CHAR[k]["nav"]) for k in NEURAL),
+    ("somadend", "Soma and dendrite"),
     ("types", "Penk+ against the rest"),
     ("checks", "Checks"),
     ("ephys", "Slice recordings"),
@@ -1402,7 +1519,7 @@ secs = f"""
 <div class="card w5"><h3>Does the cell know where the mouse will go?</h3><p class="cap">Cells whose activity differs by the arm taken, for the same junction and the same way in. {arm["approach"]["n"]} cells; each dot is a mouse, the bar all cells together.</p><div id="arm-chart"></div></div>
 <div class="card w7"><h3>Activity around moves</h3><p class="cap">Activity peaks as the head crosses into the next square. Below the chart it is compared, cell by cell, with what the movement state alone gives.</p><div class="ctl" id="pass-ctl"></div><div id="pass-chart"></div><p class="cap" id="pass-text"></p></div></div></section>
 
-{model_section}{decoding_section}{char_neural}<section id="types"><h2>In the maze, Penk+ and Penk⁻CamKII+ cells look alike; per mouse the rise in activity with light tends to be larger in Penk⁻CamKII+ mice, in the cells and around them</h2>
+{model_section}{decoding_section}{char_neural}{somadend_section}<section id="types"><h2>In the maze, Penk+ and Penk⁻CamKII+ cells look alike; per mouse the rise in activity with light tends to be larger in Penk⁻CamKII+ mice, in the cells and around them</h2>
 <p>Light raises the activity of both cell types. Over cells the rise does not differ: {n1(ct_light["ratio_nonpenk"], 2)} times in Penk⁻CamKII+ and {n1(ct_light["ratio_penk"], 2)} times in Penk+ cell bodies for the spike rate (p = {n1(ct_light["p_cell"], 2)}). With one value per mouse it tends to be larger in Penk⁻CamKII+ mice: {times_of(ct["soma"]["nonpenk"])} against {times_of(ct["soma"]["penk"])} times for the spike rate ({pt(ct["soma"]["p"])}), and likewise for dF/F0 ({pt(RC["dff"]["soma"]["p"])}) and the deconvolved signal ({pt(RC["deconv"]["soma"]["p"])}), but not for calcium events ({pt(RC["events"]["soma"]["p"])}). The chart below shows the earlier form of this measure, the median over the cells of a mouse ({pt(grp["light_idx"]["p"])}).</p>
 <p>The same tendency is found in the control ROIs ({times_of(ct["control"]["nonpenk"])} against {times_of(ct["control"]["penk"])} times, {pt(ct["control"]["p"])}) and, before any processing, in the raw fluorescence of the neuropil around the cell bodies while the mouse is still: {pc(npil["nonpenk"], 1)} brighter with the lights on in Penk⁻CamKII+ mice against {pc(npil["penk"], 1)} in Penk+ mice ({pt(npil["p"])}). Where the two groups differ it is therefore a difference between the groups of mice, which also differ in the virus and in the months of recording, and it can be optical (room light reaching the detector) as well as neural. Until 31 December 2026 this page compared the mice within fibre type, which gave p = 0.007 for the spike rate; the fibre type of a recording is no longer used when the cell types are compared. Of the other measures, none differs after correction for the number of comparisons (below).</p>
 <p>This does not show that the two groups are the same. There are {an("penk")} Penk+ and {an("nonpenk")} Penk⁻CamKII+ mice ({nu("penk")} and {nu("nonpenk")} with five or more cell bodies), so only large differences would show.</p>
@@ -1452,6 +1569,7 @@ secs = f"""
 <li><b>Tuning:</b> frames with speed of 2.5 cm/s or more; 2,000 time shifts of the activity within those frames give the p value.</li>
 <li><b>Control ROIs:</b> rejected by the classifier, with at least one calcium event, and not cell-like. Cell-like = event signal-to-noise of 3 or more, decay between 0.2 and 4 s, and five or more events in the recording; rejected ROIs of that kind, and those with no event, are left out.</li>
 <li><b>Model of each cell:</b> one ridge-penalised Poisson regression per cell body, with each variable entered through overlapping bumps; four folds made of blocks of two light cycles, with five seconds dropped at each block boundary; models with and without a group of regressors are compared on the held-out fold; the gain in log-likelihood is summed within each block and tested across the blocks of a recording with a one-sided Wilcoxon signed-rank test (Hardcastle et al. 2017. “A Multiplexed, Heterogeneous, and Adaptive Code for Navigation in Medial Entorhinal Cortex.” Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03.025).</li>
+<li><b>Soma and dendrite:</b> onsets of the calcium transients of a dendrite ROI and a cell body are paired one to one within 0.3 s, and the coincidences compared with 1,000 surrogates in which every dendrite onset is redrawn inside its own window of 5 s (interval jitter; Amarasingham et al. 2012. “Conditional modeling and the jitter method of spike resampling.” Journal of Neurophysiology 107(2):517-531. doi:10.1152/jn.00633.2011). A dendrite is given to the cell body with which at least half of its transients are paired. Classes of transients after Francioni et al. 2019 (“High and asymmetric somato-dendritic coupling of V1 layer 5 neurons independent of visual stimulation and locomotion.” eLife 8:e49145. doi:10.7554/eLife.49145) and Beaulieu-Laroche et al. 2019 (“Widespread and Highly Correlated Somato-dendritic Activity in Cortical Layer 5 Neurons.” Neuron 103(2):235-241.e4. doi:10.1016/j.neuron.2019.05.014); an unpaired transient at which the other ROI rises by 3 noise SDs or more counts as below threshold there.</li>
 <li><b>Population decoding:</b> Bayesian decoder with independent Poisson likelihoods from the tuning curve of each ROI to head direction (36 bins of 10°, smoothed over one bin), on the spike rate summed over ten frames; four folds made of blocks of two light cycles, with five seconds dropped at each block boundary; median absolute error on the held-out frames. References: the heading shifted in time (100 shifts of a minute or more), the ROIs of the recordings of other mice, the most frequent heading of the training frames, and the distribution of headings in each quarter of a maze square. For what the activity adds to position, the log-likelihood is multiplied by a weight chosen within the training folds before it meets that distribution as a prior. Over recordings: the mean, with a bootstrap over mice and then recordings. Zhang et al. 1998. “Interpreting neuronal population activity by reconstruction: unified framework with application to hippocampal place cells.” Journal of Neurophysiology. doi:10.1152/jn.1998.79.2.1017. Decoded minus actual head direction as the measure of drift: Ajabi et al. 2023. “Population dynamics of head-direction neurons during drift and reorientation.” Nature. doi:10.1038/s41586-023-05813-2</li>
 <li><b>Walls:</b> share of the variance explained by each variable against 500 time shifts, after removing speed, turning and light.</li>
 <li><b>Frames left out:</b> times marked in the recording sheet as the mouse being caught in the fibre or cable, and frames marked as bad imaging, in every analysis of the maze recordings.</li>

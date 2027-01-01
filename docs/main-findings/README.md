@@ -3,9 +3,10 @@
 [main-findings.html](main-findings.html) is an interactive page on the main findings of the
 project as of 28 December 2026, with the tests over cells added on 30 December and the
 comparison of the cell types on every analysis and the model of each cell added on
-31 December, and the decoding of head direction and six analyses of the behaviour, the
-tracking and the population added on 1 January 2027 ("Record of the results" below). It is
-one self-contained file: open it in a browser.
+31 December, and the decoding of head direction, six analyses of the behaviour, the
+tracking and the population, and the soma and dendrite ROIs of one neuron added on
+1 January 2027 ("Record of the results" below). It is one self-contained file: open it in a
+browser.
 
 It starts with an executive summary (title, abstract, key findings with how firm each one is,
 and a summary table of the differences between the two cell types) and has sections on the
@@ -13,8 +14,9 @@ injection sites, behaviour in the maze, movement syllables, exploration over the
 a mouse, behaviour with the lights on and off, the sampling of heading and place, the
 measurement error of head direction, activity with movement and light, tuning to head
 direction and place, walls and junctions, a model of each cell, the decoding of head direction
-from the population, the activity shared between cell bodies, its timescales, Penk+ against
-Penk⁻CamKII+ neurons, slice recordings and cell shape. The last section lists limits and
+from the population, the activity shared between cell bodies, its timescales, the soma and
+dendrite ROIs of one neuron, Penk+ against Penk⁻CamKII+ neurons, slice recordings and cell
+shape. The last section lists limits and
 methods. The abstract is a summary of this page, not of a paper.
 
 ## Data
@@ -142,8 +144,9 @@ the four signals and for cell bodies, dendrites and rejected regions, and reads 
 local files. They are first looks: none has been repeated on independent data. Of the
 analyses listed here, the model of each cell (`encoding/`), the decoding of head direction
 (`decoding/`) and, since 1 January 2027, the six analyses from `exposure/` to `population/`
-are shown on the page, each in its own section and marked as a first look; the others are not.
-For each, a `page_data.py` gathers its numbers into a file under `data/`, and the build stops
+and the soma and dendrite ROIs of one neuron (`somadend/`) are shown on the page, each in its
+own section and marked as a first look; the others are not. For each, a `page_data.py` (for
+`somadend/`, `events.py`) gathers its numbers into a file under `data/`, and the build stops
 if they no longer support the text of the section. The entries of the six analyses were
 written on their own branches before the page was assembled: where one says that its section
 is not on the page yet, that describes its branch at the time, and "Changing the page" below
@@ -311,6 +314,133 @@ for the control regions alone.
   `encoding/all-per-roi.csv`, which `celltype/compare.py` reads. Helpers in
   `encoding_stats.py`, with unit tests; the basis functions are those of
   `hm2p.analysis.encoding`.
+
+- `somadend/` (1 January 2027): which dendrite ROIs belong to a soma ROI of the same image, and
+  what their calcium transients have in common. Helpers in `somadend_stats.py`, with 23 unit
+  tests on simulated event times. Run on the 23 recordings on 1 January 2027; the results are
+  at the end of this entry.
+  - `pairs.py` compares every counted soma with every counted dendrite of its recording. The
+    onsets of the transients of the two ROIs (`hm2p.calcium.transients`) are paired one to one
+    within 0.3 s. The number of coincidences is tested against 1,000 surrogates in which every
+    dendrite onset is redrawn inside its own window of 5 s (interval jitter, Amarasingham et
+    al. 2012), so that two ROIs that are active in the same seconds for another reason, such
+    as movement of the mouse, are not taken for one neuron. The table also holds the lag of
+    the paired onsets, the rank correlation of their sizes, the distance between the ROIs and
+    whether stage 1 put them in one unit.
+  - `events.py` gives each dendrite to the soma with whose transients the largest share of
+    its own are paired, if both have 10 transients or more, that share is at least a half,
+    and no surrogate has as many coincidences. The share of the soma's transients that are
+    paired is not a criterion. The rule was set after the first run of `pairs.py` (below);
+    the rule written beforehand asked for half of the transients of both ROIs. For each such
+    pair it classes every transient as joint, soma only or dendrite only, as in Francioni et
+    al. 2019 and Beaulieu-Laroche et al. 2019. An unpaired transient at which the trace of
+    the other ROI rises by 3 noise SDs or more is put in a class of its own (a transient
+    below the detection threshold of 5 SDs) and not counted as soma only or dendrite only.
+    Because pairs are chosen by a share of paired transients, the shares are also given for
+    pairs chosen in alternate light cycles and counted in the other cycles.
+  - The same script tests whether the dendrite-only transients of a dendrite occur at the
+    head directions and places of its joint transients (onsets while the mouse moves): total
+    variation distance between the two histograms, against 2,000 shuffles of the class
+    labels within lights on and within lights off; for head direction also how far the
+    dendrite-only transients lie at the preferred direction of the joint ones. Pairs with 15
+    transients of each class are tested one by one; all pairs with at least one
+    dendrite-only and 15 joint transients are tested together, each weighted by its number
+    of dendrite-only transients. As a measure of what the pooled test can detect, it is
+    repeated 20 times with the dendrite-only transients of every pair put at random times of
+    the same recording and state of the lights. Voigts & Harnett 2020 compared the tuning of
+    somata and apical dendrites in retrosplenial cortex with soma and dendrite imaged in
+    separate planes.
+  - Soma-only transients are compared with joint ones in the same way, per soma over all
+    the dendrites given to it: joint when paired in at least one of them, soma only when
+    unpaired and without a rise in every one. Because soma-only transients are the small
+    ones, the comparison is repeated with the labels shuffled within thirds of transient
+    size.
+  - `qc_page.py` collects the data of the page `docs/qc/qc-somadend.html`: for every soma
+    with a dendrite the crop of the Suite2p enhanced mean image and maximum projection with
+    the ROI outlines (`hm2p.qc.somadend`), and the traces and classed transients.
+    `events.py` also writes `data/somadend.json`, from which `build.py` makes the section
+    "Soma and dendrite" of the main findings page and one row of its key findings.
+  - Limits: both ROIs lie in one image plane, so only dendrites that run in the plane of
+    their soma can be found, and a dendrite ROI can hold signal of other processes. Timing
+    alone does not show that two ROIs are one neuron, and no anatomical check has been made.
+    A pair can only be found if most of the dendrite's transients coincide with the soma's,
+    so the share of dendrite-only transients is that of dendrites chosen for having few. The
+    distances are in pixels of the image, 0.5 µm wide and 0.707 µm high
+    (`population/pixel-size.csv`; half of that in the two recordings of 1114356 at twice the
+    zoom), so 10 pixels are 5 to 7 µm and 30 pixels 15 to 21 µm. Recordings of one mouse on
+    different days can hold the same neurons.
+  - Results (23 recordings, 15 mice; 379 somata and 547 dendrites with 10 transients or more,
+    11,054 pairs):
+    - The largest share of a dendrite's transients paired with those of any soma has two
+      modes: below 0.3 in 347 dendrites and 0.8 or more in 72, with fewest between 0.5 and
+      0.7 (37). The threshold of a half lies in that gap.
+    - 132 dendrites (24 %) are given to 68 somata (18 %), in 21 recordings of 13 mice; 31
+      somata have two to seven dendrites. For 129 of the 132 no second soma reaches a half.
+      The rule passes in both halves of the recording separately in 106. Stage 1 had put 54
+      in one unit. The paired onsets differ by a median of -0.009 s (dendrite minus soma)
+      and their sizes are rank-correlated (median rho 0.45, positive in 118 of 129).
+    - Closeness of two ROIs does not produce coincidence: of the 709 pairs whose outlines
+      touch or lie within 2 pixels, 602 have fewer than a fifth of the dendrite's transients
+      paired and 45 meet the rule. Of the 132 pairs, 58 are more than 10 pixels apart.
+    - Of the dendrite's transients a median of 81 % are paired (10th to 90th percentile 57
+      to 94 %), of the soma's 46 % (20 to 79 %).
+    - Classes, pooled over the 132 pairs, with the 95 % interval of the bootstrap over mice
+      and pairs: joint 39.3 % (34.8 to 45.2); detected in the soma with a rise below
+      threshold in the dendrite 17.4 % (14.9 to 19.6); detected in the dendrite with a rise
+      below threshold in the soma 9.4 % (6.2 to 12.6); soma only 29.7 % (21.9 to 36.6);
+      dendrite only 4.3 % (3.1 to 5.8). Chosen in one half and counted in the other: 39.1,
+      17.1, 9.4, 29.9 and 4.5 %. At random frames the soma trace rises by 3 SDs in 9 % of
+      cases and the dendrite trace in 5 % (medians over pairs).
+    - Of the soma's transients 45 % are joint, 20 % have a rise below threshold in the
+      dendrite and 34 % none; of the dendrite's 74 %, 18 % and 8 %. Soma-only transients are
+      small (median 10.7 noise SDs, against 23.5 for the joint ones); dendrite-only
+      transients are smaller than the joint ones of the same dendrite by 3.5 SDs (2.3 to
+      5.3; 105 pairs, 12 mice).
+    - Tuning: two pairs have 15 dendrite-only transients while the mouse moves, and neither
+      differs. Pooled over 49 pairs of 10 mice (185 dendrite-only transients), the distance
+      between the head directions of dendrite-only and joint transients is 0.580, against
+      0.577 (SD 0.019) with the class labels shuffled (p = 0.82); for place 0.673 against
+      0.652 (SD 0.017; p = 0.25). The test cannot settle the question: with the
+      dendrite-only transients at random times it gives p < 0.05 in 5 of 20 repeats for head
+      direction and 4 of 20 for place. Of the 132 dendrites, 20 are tuned to head direction
+      in stage 6; 8 of them, in 3 mice, have dendrite-only transients while the mouse moves
+      (51). In those the dendrite-only transients lie at the preferred direction of the
+      joint ones (alignment 0.185, against 0.125 with the labels shuffled and -0.26 to 0.17
+      in the 20 repeats at random times).
+    - Soma-only against joint transients, per soma over all its dendrites (68 somata, 13
+      mice): 51 % of a soma's transients are joint with at least one dendrite (41 to 61),
+      31 % are soma only in every one (23 to 41), and the soma-only ones are smaller by 19
+      noise SDs (15 to 24). Pooled over 40 somata of 12 mice (608 soma-only transients while
+      the mouse moves), head direction does not differ (distance 0.395 against 0.381, SD
+      0.018, with the labels shuffled; p = 0.47; detected at random times in 7 of 20
+      repeats). In the 7 tuned somata with such transients (102, 5 mice) the soma-only
+      transients lie towards the preferred direction of the joint ones (alignment 0.155,
+      against -0.14 to 0.10 at random times). Place differs: distance 0.521 against 0.471
+      (SD 0.017; p = 0.004; 9 of 12 mice above their shuffles), about what transients at
+      random times give (0.508; detected in 16 of 20). With the labels shuffled within
+      thirds of transient size the difference in place is not shown (0.521 against 0.506,
+      SD 0.015; p = 0.31), in a test that detects transients at random times in 2 of 20
+      repeats. So soma-only transients are spread over the maze differently from joint
+      ones, and whether that is more than a difference between small and large transients
+      cannot be told.
+    - The contact sheets were read on `docs/qc/qc-somadend.html` (about 60 of the 68 cards
+      and two somata in the viewer; no score per pair). In the 45 pairs whose outlines
+      touch, most dendrite ROIs are elongated and start at the edge of the soma; in the 58
+      more than 10 pixels apart no process joining the two was seen in most. Eight somata
+      have four to seven dendrites, five of them in the three recordings of mouse 1115465.
+
+Amarasingham et al. 2012. "Conditional modeling and the jitter method of spike resampling."
+Journal of Neurophysiology 107(2):517-531. doi:10.1152/jn.00633.2011
+
+Francioni et al. 2019. "High and asymmetric somato-dendritic coupling of V1 layer 5 neurons
+independent of visual stimulation and locomotion." eLife 8:e49145. doi:10.7554/eLife.49145
+
+Beaulieu-Laroche et al. 2019. "Widespread and Highly Correlated Somato-dendritic Activity in
+Cortical Layer 5 Neurons." Neuron 103(2):235-241.e4. doi:10.1016/j.neuron.2019.05.014
+
+Voigts & Harnett 2020. "Somatic and dendritic encoding of spatial variables in retrosplenial
+cortex differs during 2D navigation." Neuron 105:237-245. doi:10.1016/j.neuron.2019.10.016.
+Code: <https://github.com/jvoigts/cell_labeling_bhv>
 
 - `exposure/` (1 January 2027): exploration of the maze over the recordings of a mouse, within
   a recording, and in the two cell types at the first recording. It is a description and not a
@@ -1898,12 +2028,14 @@ Natl Acad Sci USA 111(38):E4053-E4061. doi:10.1073/pnas.1406077111
 | --- | --- | --- | --- |
 | 2026-12-28 | all sections of the page from the re-run of stages 3 to 6 | `scripts/main_findings/` at that date | listed in the pull requests of that date |
 | 2026-12-30 | tests over cells (hierarchical bootstrap) | pull requests 112 and 113 | junction outputs reproduced exactly |
+| 2027-01-01 | soma and dendrite ROIs of one neuron: `somadend/pairs.py 6` (25 s), `somadend/events.py 6` (20 s), `somadend/qc_page.py`, then `build_qc_reports_html.py --reports somadend --data-dir <HM2P_ROOT>/results/qc/data` and `build.py` without `--from-results` (the new block read from `data/somadend.json`, every other block from the page); run on the Mac from a worktree with `HM2P_ROOT` set to the checkout that holds the data; outputs in `results/main-findings/somadend/` (`pairs.csv` 12,123 rows, `events.csv` 20,445, `pair-events.csv` 148, `soma-events.csv` 68, `summary.json`), `results/main-findings/data/somadend.json`, `results/qc/data/somadend.json` and `results/qc/assets/somadend/` | branch `feat/soma-dendrite-pairs` (on `ede29c2`) | 23 unit tests of `somadend_stats.py`, 5 of `hm2p.qc.somadend`; the first two scripts run first on two simulated recordings, where the simulated pair was found; the rule for a pair changed after the first run of `pairs.py` (`events.py` was run six times while the tests of tuning were added; the last run is the one recorded); the other 14 data blocks and the text of every other section of the main findings page compared before and after the build and found unchanged; both pages opened in a browser, no script errors |
 | 2026-12-31 | four signals, control group, first looks; tuning to turning speed; cell types on every analysis; model of each cell with its section on the page | pull requests 114 to 117, 121, 122 | unit tests of the helper modules; the page opened in a browser after each build |
 | 2026-12-31 | model of each cell again with the test over blocks of held-out time: `encoding/cells.py 8` (about 6 min), `cells_summary.py`, `shared.py 8` (about 3 min), `shared_summary.py`, `page_data.py`, `celltype/compare.py`, `build.py --from-results`, all run on the Mac | branch `fix/model-chance-test` | 0.5 to 5.8 % of the cells of another mouse pass; 26 unit tests of `encoding_stats.py`; page opened in a browser, no script errors |
 | 2026-12-31 | properties of the cell bodies that need no behaviour (`celltype/basic.py`), peeks in the model (`encoding/peeks.py 8`), then `celltype/compare.py` and `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 8 unit tests of `celltype_stats.py`; the seven earlier rows of the calcium signal reproduced exactly from the new table; page opened in a browser, no script errors |
 | 2026-12-31 | cell types compared without fibre type and with the cell-level test checked by shuffling the cell types over mice: `celltype/compare.py` (about 75 s), `tuning/groups.py`, `robust/summarise.py` (2 min), `encoding/cells_summary.py`, `shared_summary.py`, `page_data.py`, `turning/summarise.py`, `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 6 new unit tests of `cell_level.group_shuffle_check`; the page opened in a browser, no script errors, 189 rows in the table of every comparison; no mention of a comparison within fibre type left on the page except the note that it was used before |
 | 2027-01-01 | head direction decoded from all ROIs of a recording: `decoding/decode.py 8` (about 6 min), `decoding/summarise.py` (about 30 s), run on the Mac; not on the page | branch `feat/hd-decoding` | 37 unit tests of `decoding_stats.py` on a simulated ring population; a first run of one recording; the first full run was repeated after frames in which the mouse moves and the reference of the most frequent heading were added |
 | 2027-01-01 | section on population decoding added to the page: `decoding/summarise.py`, `decoding/page_data.py`, `build.py --from-results`, run on the Mac | branch `feat/hd-decoding` | page opened in a browser: no script errors, the section, its four tables, the key finding, the entry in the contents, the methods and the limits are there; a negative zero and two wordings corrected after reading it |
+| 2027-01-01 | page built again after `main` with pull requests 124 and 125 (cell types over cells, population decoding) was merged into the branch of the soma and dendrite ROIs: `build.py` without `--from-results`, on the page of `main`, with the block `somadend` read from `data/somadend.json` | branch `feat/soma-dendrite-pairs`, merge of `main` at `afad1a4` | the 15 data blocks of the page of `main` unchanged; the text of every section unchanged but the executive summary (one more key finding, 17) and the limits and methods (one more item); page opened in a browser, no script errors |
 | 2027-01-01 | exploration of the maze over the recordings of a mouse, within a recording and in the two cell types at the first recording (first look, not yet on the page): `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/exposure/compute.py` (16 s; its printed tables are kept as `exposure/compute.log`), then `scripts/main_findings/exposure/page_data.py` with the same interpreter, which writes `data/exposure.json` for the page; both run on the Mac | branch `feat/exploration-exposures`, commit `f0dc112` (results first computed at `67b2af7`; the later commits add three constants to `summary.json` and the second script) | 15 unit tests of `exposure_stats.py`; the measures of the first and last third recomputed from `behaviour.json` agree with its block measures (junction passes identical in all 50 thirds, minutes of route within 0.001, dead-end entries within 0.001 per min, moves within 0.005 per min, going back within 0.0001); 25 recordings of 15 mice, 11 and 4 by cell type, as expected; `courses.png` looked at; `recordings.csv`, `courses.csv` and `junctions.csv` identical byte for byte between the run at `67b2af7` and the run at `f0dc112`; every number of the part "For the page" compared with `data/exposure.json` |
 | 2027-01-01 | joint sampling of heading, place, speed and angular head velocity in the 23 recordings (behaviour only; not on the page): `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/sampling/measures.py`, run on the Mac (73 s), writes `results/main-findings/sampling/` | branch `feat/behaviour-sampling`, commit `81b8808` | 11 unit tests of `sampling_stats.py`; run twice (commits `1ebaa5a` and `81b8808`, the second with the statement per recording and the time per heading quadrant added): every value the two runs share is identical; frames of the per-square table of one recording add up to the frames of its summary row; corrected mutual information of heading and square agrees with the share of the entropy of heading times that entropy to 0.007 bits (the two use shifts in opposite directions); heading in the corridor squares of one recording has its two modes on the axis of the corridor. The step with simulated activity of known tuning was not run |
 | 2027-01-01 | numbers of the behaviour sampling for the page: `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/sampling/page_data.py`, run on the Mac (3 s), reads the tables of `measures.py` and writes `results/main-findings/data/sampling.json` (258 kB). The section is not on the page yet | branch `feat/behaviour-sampling`, commit `3481250` | `sampling.json` is the only new file in `data/`; every number of the part "For the page" read back from the file at the key given there and found the same; run twice, the second time with five decimals in place of four, so that a share in per cent with one decimal rounds as the full value |
@@ -1913,6 +2045,7 @@ Natl Acad Sci USA 111(38):E4053-E4061. doi:10.1073/pnas.1406077111
 | 2027-01-01 | population structure of the cell bodies: `population/residuals.py 8` (at `e191508`), then `population/structure.py 8` (at `87d17e9`), `population/summary.py` (at `03c51bc`) and `population/page_data.py` (at `fdc93d3`), all run on the Mac; `population/page_section.py` written, not yet called by `build.py` | branch `feat/population-structure` | 12 unit tests of `population_stats.py` and 11 of `population/page_section.py`; `section()` called on the written `data/population.json` passes all its guards and gives the text quoted in the entry; the held-out share of variance per cell agrees with `encoding/cells-rois.csv` to 8e-14 for all 393 cell bodies; 1,167 control ROIs as in `roi_groups.py`; median correlation of shifted series -0.001; held-out prediction for shifted cells -0.2 %; loadings of the 20 component files orthonormal, eigenvalues sum to the number of cells |
 | 2027-01-01 | timescales: `timescales/autocorrelation.py` (8 s), `residual.py` (3 s) and `population.py` (4 s), both from the files of task 5 in `results/main-findings/population/`, `summarise.py` (about 1 min), `page_data.py`, run on the Mac; page not rebuilt | branch `feat/timescales`, commit `68c86e0` | 21 unit tests of `timescales_stats.py`, which hold the simulation that fixes what the fit recovers, and 15 of `timescales/page_section.py`; 393 cell bodies, 15 mice and 23 recordings as in `celltype/basic-cells.csv`, and the same cell bodies by ROI index in the files of the model and of the components (20 recordings); the autocorrelation on the frames of the model agrees with that on all good frames (0.104 at 1.5 s in both); the fit repeated from 1.0, 2.0 and 3.0 s and on the event onsets; `cells.csv` and `recordings.csv` identical after the preprocessing was moved into a function; every script first run on made-up signals |
 | 2027-01-01 | the six analyses of that day put on the page: their branches merged into one, then `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/build.py --from-results`, run on the Mac; the key finding on peeks in the dark replaced by that of `darkness/` | branch `feat/page-characterisation`, built at the merge `777c863` from the page-data files as the six analyses left them that day | `section(J)` of each of the six called on its data file: each returns a complete section and none of their checks stops; the page opened in a browser at 1,280 px: no script errors, 21 sections, every link target present, 5 key findings added, 7 rows in the new group of the summary of the cell types, 12 entries added to the limits and 11 sentences to five earlier sections; two wide tables and three folded per-recording tables scroll sideways inside their cards. the data blocks of the page are identical to the six final page-data files; the result paragraphs of the six entries above were compared with their sections by number: each main result is on the page, and some ranges and secondary contrasts are in the README only; the unit tests of the main findings (292) pass together. Not done: the numbers of the six sections were not compared again with the tables of the analyses (each was checked on its own branch), and the sections have no charts |
+| 2027-01-01 | page built again after `main` with pull request 127 (the six analyses) was merged into the branch of the soma and dendrite ROIs: `build.py` without `--from-results`, on the page of `main`, with the block `somadend` read from `data/somadend.json`; `qc-somadend.html` built again with the pixel size and the number of somata read in the viewer (two, not three) corrected in its text | branch `feat/soma-dendrite-pairs`, merge of `main` at `7b925e1` | the 21 data blocks of the page of `main` unchanged; the text of every section unchanged but the executive summary (one more key finding) and the limits and methods (one more item); the data of the QC page unchanged; page opened in a browser, no script errors |
 
 ## Changing the page
 
@@ -2016,6 +2149,10 @@ read from or written to S3. Run with `PYTHONPATH=src`, in this order:
      `timescales/page_data.py`
 
    then `build.py --from-results`.
+9. `somadend/pairs.py`, `somadend/events.py` (which writes `data/somadend.json`), then
+   `build.py --from-results`
+10. for the page `docs/qc/qc-somadend.html`: `somadend/qc_page.py`, then
+    `scripts/build_qc_reports_html.py --reports somadend`
 
 The commands as they are typed, what each step reads that is easy to miss, and which results
 of an earlier run are reused are in section 7 of [the runbook](../runbook.md).

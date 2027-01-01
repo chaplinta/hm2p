@@ -2,7 +2,7 @@
 
 How the pipeline is run today, from the raw recordings to the two final products:
 
-- the data-quality pages, `docs/qc/qc-*.html` (eight pages);
+- the data-quality pages, `docs/qc/qc-*.html` (nine pages);
 - the main findings page, `docs/main-findings/main-findings.html`.
 
 For each step this document gives the command, where it runs, what it reads and
@@ -624,6 +624,12 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/build_qc_reports_html.py
 - `--offline` never contacts S3. `--no-tracking-frames` leaves out the frame viewer;
   on a refresh that removes it from the page.
 - The build needs plotly, which is in `results/venv-qc/`.
+- **The page `qc-somadend.html`** (soma and dendrite ROIs of one neuron, added
+  2027-01-01) is not collected by `make_qc_reports.py`. Its data come from the
+  analysis under `scripts/main_findings/somadend/`; the commands are in section 7.
+  It loads the traces of a soma from `docs/qc/assets/somadend/` when the soma is
+  opened. The link to it in the row of pages at the top is added to another page
+  when that page is next built; on 2027-01-01 only this page was built.
 
 **4. Rewrite the summaries.** The "Summary and assessment" at the top of each page is
 text in `scripts/templates/qc_<page>.html` with its date. It is not computed. After
@@ -657,10 +663,10 @@ or under `HM2P_ROOT` if that is set.
 | `results/rerun-2026-12-26/kinematics/sub-*/ses-*/kinematics.h5` | stage 3 | `build_sync.py` |
 | `results/rerun-2026-12-26/kin-flat/<exp_id>.kinematics.h5` | links to the same 26 files | behaviour, syllables, walls, passes, frames |
 | `results/rerun-2026-12-26/calcium/sub-*/ses-*/ca.h5` | stage 4 with spikes | `build_sync.py` |
-| `results/rerun-2026-12-26/analysis/sub-*/ses-*/analysis.h5` | stage 6 | `tuning/` |
+| `results/rerun-2026-12-26/analysis/sub-*/ses-*/analysis.h5` | stage 6 | `tuning/`, `somadend/pairs.py` |
 | `results/rerun-2026-12-26/syllables/sub-*/ses-*/syllables.npz` | stage 3b, the fit of December | `syll/compute.py` |
 | `data/s3/hm2p-derivatives/movement/sub-*/ses-*/timestamps.h5` | stage 0 | `build_sync.py` |
-| `results/stage1/full-2026-12-18/sub-*/ses-*/suite2p/plane0/` | `ops.npy`, `stat.npy`, `F.npy` | `neighbours/brain_movement.py`, `turning/compute.py` with `HM2P_TURN_RESID=1`, `encoding/shared.py`, `celltype/basic.py` |
+| `results/stage1/full-2026-12-18/sub-*/ses-*/suite2p/plane0/` | `ops.npy`, `stat.npy`, `F.npy`, `hm2p_roi_flags.npz` | `neighbours/brain_movement.py`, `turning/compute.py` with `HM2P_TURN_RESID=1`, `encoding/shared.py`, `celltype/basic.py`, `somadend/pairs.py` (`stat.npy`, `F.npy` and the flags), `somadend/qc_page.py` (`ops.npy`, `stat.npy`) |
 | `results/anatomy/`, `results/patching_review/`, `~/.brainglobe/allen_mouse_25um_v1.2` | injection sites, slice recordings, atlas | `prep_static.py` |
 | `results/qc/root-2026-12-28/pose/sub-*/ses-*/*.h5`, `results/qc/root-2026-12-28/dlc-champion.json` | DeepLabCut output of the model in use (the copy made for the QC pages) and the declaration of that model | `hd_precision/compute.py` |
 | `results/dlc-retrain-2026-12-26/lr5e-5/models/_per_bodypart_eval.json` | predicted and labelled keypoint positions on the labelled frames, written by the training run of the model in use | `hd_precision/compute.py` |
@@ -740,6 +746,38 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
     `celltype/compare.py` reads when it is there.
   - `page_data.py` writes `data/encoding.json`; it needs `all-summary.csv`,
     `cells-summary.csv`, `shared-summary.csv` and the per-cell tables beside them.
+- **Soma and dendrite ROIs of one neuron** (`somadend/`, added 2027-01-01; a first
+  look with its own section on the page and its own QC page). Run on the Mac on that
+  day, from a worktree (last point below): `pairs.py 6` took 25 s and `events.py 6`
+  20 s. The argument is the number of worker processes (6 without it):
+
+  ```bash
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/somadend/pairs.py 6
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/somadend/events.py 6
+  PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/somadend/qc_page.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/build_qc_reports_html.py --reports somadend
+  ```
+
+  - `pairs.py` reads `sync.h5` of `build_sync.py`, `analysis.h5`, and `stat.npy`,
+    `F.npy` and `hm2p_roi_flags.npz` of the Suite2p run. It stops for a recording
+    whose `F.npy` is not the `F_raw` of its `sync.h5`. It creates
+    `results/main-findings/somadend/` and writes `pairs.csv` there.
+  - `events.py` reads `pairs.csv` and `sync.h5` and writes `events.csv`,
+    `pair-events.csv`, `soma-events.csv` and `summary.json` beside it, and
+    `data/somadend.json` for the main findings page (it does not create `data/`). It
+    stops when no pair meets the criteria of `somadend_stats.passes`.
+  - `qc_page.py` reads those tables, `sync.h5`, and `ops.npy` and `stat.npy` of the
+    Suite2p run, and writes `results/qc/data/somadend.json` and
+    `results/qc/assets/somadend/` (one file per soma; files of an earlier collection
+    there are removed first). The build then writes `docs/qc/qc-somadend.html` and
+    `docs/qc/assets/somadend/`. `make_qc_reports.py` does not collect this page.
+  - `HM2P_SOMADEND_REJECTED=1` before `pairs.py` adds the rejected ROIs with
+    cell-like calcium events as candidate dendrites.
+  - From a git worktree, which has no `results/`, set `HM2P_ROOT` to the checkout
+    that holds the data and call the interpreter by its full path. The helper
+    modules are then taken from the worktree and the data, the session sheet and
+    the outputs from `HM2P_ROOT`. The QC build takes its data from the checkout it
+    runs in, so there it needs `--data-dir <HM2P_ROOT>/results/qc/data`.
 - **The comparison of the cell types** (`celltype/compare.py`, about 75 s) reads the
   per-cell tables of the other folders and writes `data/celltype.json`. For every
   measure over cells it also runs the bootstrap with the cell types given to the mice
@@ -820,12 +858,15 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/build.py --from-
 
 - Without `--from-results` the page is built again from the data blocks inside the
   existing page: text, style and charts change, results do not.
+- A data block that the page does not hold yet is read from its result file, so a new
+  analysis can be added to the page without `--from-results`; the build prints which
+  block that was (added 2027-01-01 for `data/somadend.json`).
 - With `--from-results` the build reads every file listed in `FILES` of `build.py`
   from `results/main-findings/` and stops if one is missing; since 2026-12-31 these
   include `data/celltype.json`, `data/encoding.json` and `data/decoding.json`, and since
-  2027-01-01 the data files of the six analyses above (`data/exposure.json`,
-  `darkness.json`, `sampling.json`, `hd_precision.json`, `population.json`,
-  `timescales.json`).
+  2027-01-01 `data/somadend.json` and the data files of the six analyses above
+  (`data/exposure.json`, `darkness.json`, `sampling.json`, `hd_precision.json`,
+  `population.json`, `timescales.json`).
 - The sections of those six analyses are not written in `build.py`: it imports
   `section(J)` from `<folder>/page_section.py` of each and places what it returns
   (`CHAR_KEYS` in `build.py`; [main-findings/README.md](main-findings/README.md),

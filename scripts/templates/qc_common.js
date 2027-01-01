@@ -10,6 +10,7 @@ const QC = (() => {
     ["qc-sync.html", "Synchronisation"],
     ["qc-spikes.html", "Spike extraction"],
     ["qc-events.html", "Event detection"],
+    ["qc-somadend.html", "Soma and dendrite"],
   ];
   const CONFIG = { displaylogo: false, responsive: true, modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"] };
 

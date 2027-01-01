@@ -196,3 +196,16 @@ const isDark = () => css("--card") !== "#fff" && css("--card") !== "#ffffff";
 /* ---------- recordings table and navigation ---------- */
 table($("#rec-table"), ["Recording", "Mouse", "Cell type", "Fibre", "Main recording", "Minutes used", "Minutes moving", "Cell bodies", "Dendrites"], X.overview.recs.map(r => [day(r.exp_id), r.animal, NAME[r.type], r.fibre, r.primary ? "yes" : "", fmt(r.minutes, 0), fmt(r.moving_min, 0), r.n_soma, r.n_dend]), [5, 6, 7, 8]);
 (function () { const as = [...document.querySelectorAll("nav a")], ob = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) as.forEach(a => a.classList.toggle("on", a.hash === "#" + e.target.id)); }, {rootMargin: "-20% 0px -70% 0px"}); document.querySelectorAll("section[id]").forEach(s => ob.observe(s)); $("#theme").addEventListener("click", () => { document.documentElement.dataset.theme = isDark() ? "light" : "dark"; repaint.forEach(f => f()); }); })();
+
+/* ---------- soma and dendrite ROIs of one neuron ---------- */
+(function () {
+  const D = J("somadend"), c = D.summary.top_share_counts, h = $("#sd-hist");
+  const f = frame({w: 520, h: 300, l: 46, b: 40, xd: [0, 100], yd: [0, Math.max(...c) * 1.1], xt: [0, 20, 40, 60, 80, 100], xl: "largest share of the dendrite’s transients paired with one cell body (%)", yl: "dendrite ROIs", label: "Dendrite ROIs by the share of their transients paired with those of one cell body"});
+  c.forEach((n, i) => { const x = f.X(10 * i) + 1, w = f.X(10) - f.X(0) - 2; f.s.append(hov(E("rect", {x, width: w, y: f.Y(n), height: f.Y(0) - f.Y(n), rx: 3, fill: i >= 5 ? "var(--accent)" : "var(--ctl)", tabindex: 0}), `${10 * i} to ${10 * i + 10} %: ${n} dendrite ROIs`), E("text", {x: x + w / 2, y: f.Y(n) - 5, "text-anchor": "middle"}, String(n))); });
+  f.s.append(ref(f, 50, "", false));
+  h.append(legend([["var(--ctl)", "below half", "b"], ["var(--accent)", "half or more: given to that cell body if above every surrogate", "b"]]), f.s);
+  const P = D.pairs, q = frame({w: 460, h: 380, l: 50, b: 40, xd: [45, 100], yd: [0, 100], xt: [50, 60, 70, 80, 90, 100], xgrid: true, xl: "share of the dendrite’s transients paired (%)", yl: "share of the cell body’s transients paired (%)", label: "Share of paired transients of the dendrite and of the cell body, per pair"});
+  q.s.append(E("line", {x1: q.X(45), y1: q.Y(45), x2: q.X(100), y2: q.Y(100), class: "rf"}));
+  for (const p of P) q.s.append(hov(dot(q.X(100 * p.frac_dend), q.Y(100 * p.frac_soma), COL[p.celltype], {r: 4}), `Mouse ${p.animal}, ${NAME[p.celltype]}\ndendrite ${pct(p.frac_dend)}, cell body ${pct(p.frac_soma)}\noutlines ${fmt(p.gap_px, 0)} pixels apart${p.sel_h0 && p.sel_h1 ? "" : "\nnot met in each half of the recording alone"}`));
+  $("#sd-pairs").append(q.s);
+})();

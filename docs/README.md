@@ -20,7 +20,7 @@ pull request.
 | Document | Subject |
 | --- | --- |
 | [runbook.md](runbook.md) | All steps, end to end |
-| [qc-reports.md](qc-reports.md) | Building the eight QC pages; what each page checks; sign-off sheet. From "Findings, first full run" on it is a dated record of the runs and of what they found |
+| [qc-reports.md](qc-reports.md) | Building the nine QC pages; what each page checks; sign-off sheet. From "Findings, first full run" on it is a dated record of the runs and of what they found |
 | [main-findings/README.md](main-findings/README.md) | The main findings page: data, unit of analysis, order of the scripts |
 | [dlc-retraining.md](dlc-retraining.md) | Labelling frames, training DeepLabCut, promoting a run |
 | [dlc-pipeline.md](dlc-pipeline.md) | The EC2 machines for DeepLabCut: GPU checks, monitoring, troubleshooting |
@@ -52,7 +52,7 @@ pull request.
 | Document | Subject |
 | --- | --- |
 | [main-findings/main-findings.html](main-findings/main-findings.html) | Main findings: results of 2026-12-28, tests over cells of 2026-12-30, cell types on every analysis and the model of each cell of 2026-12-31 |
-| [qc/](qc/) | The eight QC pages, collected 2026-12-28 |
+| [qc/](qc/) | The nine QC pages: eight collected 2026-12-28, and `qc-somadend.html` (soma and dendrite ROIs of one neuron) of 2027-01-01 |
 | [patching-review/](patching-review/) | Slice recordings and cell shape, reviews of 2026-12-25 and 26 |
 | [results-penk-vs-nonpenk.md](results-penk-vs-nonpenk.md), `.html` | Earlier summary of the cell-type comparison. Its in vivo numbers come from before the stage 1 re-run of 2026-12-13 and were not computed again |
 | [manuscripts/](manuscripts/) | Behaviour manuscript material of May to November 2026, from before the December re-runs |

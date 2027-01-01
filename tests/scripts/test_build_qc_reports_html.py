@@ -287,3 +287,28 @@ def test_data_from_page_rejects_a_page_without_data():
         data_from_page("<html><body>no data</body></html>")
     with pytest.raises(ValueError):
         data_from_page("<script>const DATA = [1, 2];</script>")
+
+
+def test_somadend_page_has_the_sheet_the_viewer_and_the_references():
+    data = DOCS["somadend"]()
+    data["signoff"] = {}
+    html = build_page("somadend", data, "test-build", "/* plotly */")
+    for needle in (
+        'id="summary"',
+        "Summary and assessment",
+        "sheet-grid",
+        "plot-tr",
+        "pair-table",
+        "Warning levels",
+        'QC.loadAsset("somadend", u.key)',
+        "doi:10.1152/jn.00633.2011",
+        "doi:10.7554/eLife.49145",
+        "doi:10.1016/j.neuron.2019.05.014",
+        "doi:10.1016/j.neuron.2019.10.016",
+        "doi:10.1101/061507",
+    ):
+        assert needle in html
+    assert '["qc-somadend.html", "Soma and dendrite"]' in html  # in the shared navigation
+    built = data_from_page(html)
+    assert built["units"][0]["dends"] == [7] and built["pairs"][0]["frac_dend"] == 0.83
+    assert len(built["units"][0]["outlines"]["3"]) == 1
