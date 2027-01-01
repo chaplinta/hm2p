@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import copy
+import importlib.util
 import re
-import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(
-    0, str(Path(__file__).resolve().parents[2] / "scripts" / "main_findings" / "hd_precision")
-)
-import page_section as ps  # noqa: E402
+# loaded by path under its own name: other analyses have a file of the same name
+_path = Path(__file__).resolve().parents[2] / "scripts/main_findings/hd_precision/page_section.py"
+_spec = importlib.util.spec_from_file_location("hd_precision_page_section", _path)
+ps = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ps)
 
 BIN = dict(
     offset_mean_deg=-1.2,

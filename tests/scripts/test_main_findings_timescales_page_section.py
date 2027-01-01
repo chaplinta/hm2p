@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import copy
-import sys
+import importlib.util
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "main_findings"))
-sys.path.insert(
-    0, str(Path(__file__).resolve().parents[2] / "scripts" / "main_findings" / "timescales")
-)
-import page_section  # noqa: E402
+# loaded by path under its own name: other analyses have a file of the same name
+_path = Path(__file__).resolve().parents[2] / "scripts/main_findings/timescales/page_section.py"
+_spec = importlib.util.spec_from_file_location("timescales_page_section", _path)
+page_section = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(page_section)
 
 
 def r(est, lo=None, hi=None, **more):
