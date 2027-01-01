@@ -6,9 +6,16 @@ histograms of the pairwise correlations and the means over recordings of the tab
 distance and by number of active cells. Local.
 
 Contents of the file:
-  n               recordings, mice, cell bodies, control ROIs and pairs in the analysis, and
-                  the same for the recordings with a set of cell bodies of the matched size;
-                  the bin edges of distance; how many recordings have the tether periods marked
+  n               recordings, mice, cell bodies, control ROIs and pairs in the analysis; the
+                  same for the recordings with ``MIN_PAIRS`` or more pairs, from which the
+                  values per recording come (``..._used``), and for those with a set of cell
+                  bodies of the matched size; the bin edges of distance; the share of bins in
+                  which the rate of a cell body is zero; the largest distance of a pair; how
+                  many of the recordings used have the tether periods marked
+  extra           numbers of the text that are in no test: share of bins that are population
+                  events, observed and shifted, and the largest number of active cells; the
+                  range of the smallest shift between two cells of a set; the median
+                  correlation of the pairs under 15 pixels and from 15 to 30 pixels
   results         every row of summary.csv: section, measure, group of ROIs, series (total or
                   residual), contrast, estimate, interval, p, the value under the null where
                   there is one, and n. The text of the section takes its numbers from here
@@ -36,6 +43,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+from summary import MIN_PAIRS
 
 ROOT = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])))
 F = ROOT / "results" / "main-findings"
@@ -100,8 +109,16 @@ def main() -> None:
         read("cells"),
     )
     soma = rec[(rec.group == "soma") & (rec.condition == "all") & (rec.signal == "total")]
+    # the values per recording of the cell bodies come from the recordings with enough pairs
+    few = set(soma.exp_id[soma.pairs < MIN_PAIRS])
+    all_pairs = int(soma.pairs.sum())
+    rec, dist, pairs = (t[~((t.group == "soma") & t.exp_id.isin(few))] for t in (rec, dist, pairs))
     ctrl = rec[(rec.group == "control") & (rec.condition == "all") & (rec.signal == "total")]
     sets = dim[(dim.condition == "all") & (dim.signal == "total")]
+    used = soma[soma.pairs >= MIN_PAIRS]
+    near = pairs[~pairs.far & (pairs.group == "soma") & pairs.exp_id.isin(used.exp_id)]
+    every = ev[ev.condition == "all"]
+    seen = counts[counts.share_of_bins > 0]
     out = dict(
         n=dict(
             recordings=int(cells.exp_id.nunique()),
@@ -109,7 +126,7 @@ def main() -> None:
             cells=int(len(cells)),
             recordings_with_pairs=int((soma.pairs > 0).sum()),
             mice_with_pairs=int(soma[soma.pairs > 0].animal.nunique()),
-            pairs=int(soma.pairs.sum()),
+            pairs=all_pairs,
             control_rois=int(ctrl.cells.sum()),
             control_pairs=int(ctrl.pairs.sum()),
             set_size=int(dim.set_size.iloc[0]),
@@ -118,8 +135,38 @@ def main() -> None:
             mice_sets_penk=int(sets[sets.celltype == "penk"].animal.nunique()),
             mice_sets_nonpenk=int(sets[sets.celltype == "nonpenk"].animal.nunique()),
             cells_sets=int(cells.median_total_matched.notna().sum()),
-            recordings_tether_marked=int(sum(MARKED[e] for e in soma.exp_id)),
+            min_pairs=MIN_PAIRS,
+            recordings_used=int(len(used)),
+            mice_used=int(used.animal.nunique()),
+            mice_used_penk=int(used[used.celltype == "penk"].animal.nunique()),
+            mice_used_nonpenk=int(used[used.celltype == "nonpenk"].animal.nunique()),
+            cells_used=int(used.cells.sum()),
+            pairs_used=int(used.pairs.sum()),
+            zero_share=float(used.zero_share.median()),
+            max_pair_um=float(pairs[pairs.far & (pairs.group == "soma")].dist_um.max()),
+            recordings_tether_marked=int(sum(MARKED[e] for e in used.exp_id)),
             distance_edges_um=sorted(set(dist.um_from[~dist.under_30_px]) | {dist.um_to.max()}),
+        ),
+        extra=dict(
+            event_share=float(every.event_share.mean()),
+            event_share_shifted=float(every.null_share.mean()),
+            most_active_cells=int(seen.active_cells.max()),
+            min_shift_all=[int(every.min_shift.min()), int(every.min_shift.max())],
+            min_shift_condition=[
+                int(ev[ev.condition != "all"].min_shift.min()),
+                int(ev[ev.condition != "all"].min_shift.max()),
+            ],
+            near_pairs=[
+                dict(
+                    px_from=lo,
+                    px_to=hi,
+                    pairs=int(((near.dist_px >= lo) & (near.dist_px < hi)).sum()),
+                    median_total=float(
+                        near[(near.dist_px >= lo) & (near.dist_px < hi)].r_total.median()
+                    ),
+                )
+                for lo, hi in ((0, 15), (15, 30))
+            ],
         ),
         results=records(summary),
         recordings=records(rec),

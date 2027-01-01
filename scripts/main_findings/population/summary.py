@@ -80,10 +80,13 @@ def add(section: str, measure: str, result: dict, **labels) -> None:
     ROWS.append(dict(section=section, measure=measure, **labels, **result))
 
 
-def spread(v) -> str:
+def spread(v) -> dict:
+    """Median and range of the values per recording."""
     v = np.asarray(v, dtype=float)
     v = v[np.isfinite(v)]
-    return f"median {np.median(v):.3g}, range {v.min():.3g} to {v.max():.3g}" if v.size else ""
+    if not v.size:
+        return {}
+    return dict(median=float(np.median(v)), lowest=float(v.min()), highest=float(v.max()))
 
 
 def levels(rec: pd.DataFrame, pairs: pd.DataFrame, dist: pd.DataFrame) -> None:
@@ -94,6 +97,12 @@ def levels(rec: pd.DataFrame, pairs: pd.DataFrame, dist: pd.DataFrame) -> None:
             g = r[(r.group == group) & (r.signal == sig)]
             lab = dict(group=group, signal=sig)
             add("correlation", "median over pairs", over(g.r_median, g.animal, False), **lab)
+            add(
+                "correlation",
+                "median over pairs of shifted series",
+                over(g.null_median, g.animal, False),
+                **lab,
+            )
             add(
                 "correlation",
                 "median over pairs minus that of shifted series",
@@ -188,7 +197,7 @@ def matched(dim: pd.DataFrame, ev: pd.DataFrame) -> None:
             ],
             ("score_1_shifted", "the same through 1 dimension for shifted cells"),
         ):
-            result = dict(**over(g[col], g.animal, False), values=spread(g[col]))
+            result = dict(**over(g[col], g.animal, False), **spread(g[col]))
             add("dimension", name, result, **lab)
         add(
             "dimension",
@@ -209,7 +218,7 @@ def matched(dim: pd.DataFrame, ev: pd.DataFrame) -> None:
         ("cells_in_event", f"active cells of {size} in a population event"),
         ("threshold", f"threshold (active cells of {size})"),
     ):
-        result = dict(**over(g[col], g.animal, False), values=spread(g[col]))
+        result = dict(**over(g[col], g.animal, False), **spread(g[col]))
         add("events", name, result, group="soma")
     add(
         "events",
@@ -280,6 +289,12 @@ def cell_types(
         g = cells[np.isfinite(cells[col])]
         t = group_difference_test(g[col], g.animal, g.celltype, "penk")
         c = group_shuffle_check(g[col], g.animal, g.celltype, "penk")
+        # one value per mouse: the mean over its cell bodies, five or more
+        m = g.groupby("animal").agg(
+            v=(col, "mean"), n=(col, "size"), celltype=("celltype", "first")
+        )
+        m = m[m.n >= 5]
+        per_mouse = stratified_permutation(m.v, m.celltype, np.zeros(len(m)), "penk")
         add(
             "cell types, over cells",
             name,
@@ -289,7 +304,10 @@ def cell_types(
                 hi=t["hi"],
                 p=t["p"],
                 p_shuffle=c["p_shuffle"],
+                p_mouse=per_mouse["p"],
                 false_positive=c["false_positive"],
+                penk=float(g[col][g.celltype == "penk"].mean()),
+                nonpenk=float(g[col][g.celltype != "penk"].mean()),
                 cells=f"{t['n_cells'][0]} and {t['n_cells'][1]}",
                 mice=f"{t['n_mice'][0]} and {t['n_mice'][1]}",
             ),
@@ -326,8 +344,10 @@ def cell_types(
             name,
             dict(
                 est=float(m.v[penk].mean() - m.v[~penk].mean()),
-                p=s["p"],
+                p_mouse=s["p"],
                 delta=s["delta"],
+                penk=float(m.v[penk].mean()),
+                nonpenk=float(m.v[~penk].mean()),
                 mice=f"{int(penk.sum())} and {int((~penk).sum())}",
             ),
             group="soma",
