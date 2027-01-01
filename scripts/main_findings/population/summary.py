@@ -240,6 +240,16 @@ def conditions(rec: pd.DataFrame, dim: pd.DataFrame, ev: pd.DataFrame) -> None:
             w = g.pivot(index="exp_id", columns="condition", values="value")
             animal = w.index.str.split("_").str[-1]
             marked = np.array([MARKED[e] for e in w.index])
+            for cond in w.columns:  # the level within each condition
+                result = over(w[cond].to_numpy(), animal, name.endswith("shifted"))
+                add(
+                    "conditions, levels",
+                    name,
+                    result,
+                    group="soma",
+                    signal=sig or "",
+                    contrast=cond,
+                )
             for a, b in CONTRASTS:
                 if a not in w or b not in w:
                     continue
