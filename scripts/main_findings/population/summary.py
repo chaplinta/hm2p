@@ -18,6 +18,10 @@ The periods in which a mouse was held by the tether are not marked in the record
 ``bad_behav_times`` is "?" in ``metadata/experiments.csv``. The comparisons between conditions
 are therefore repeated on the recordings in which they are marked.
 
+A recording enters the values per recording of the pairwise correlation with ``MIN_PAIRS`` or
+more pairs of cell bodies at least 30 pixels apart. The measures per cell use every cell body
+with at least one other cell body 30 pixels away.
+
 Usage: PYTHONPATH=src python scripts/main_findings/population/summary.py
 """
 
@@ -46,6 +50,7 @@ MARKED = {
     for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
 }
 SIGNALS = ("total", "residual")
+MIN_PAIRS = 10
 CONTRASTS = (("light", "dark"), ("moving", "still"))
 ROWS: list[dict] = []
 
@@ -57,8 +62,9 @@ def read(name: str) -> pd.DataFrame:
     return t
 
 
-def over(values, animals) -> dict:
-    """Mean over recordings with its bootstrap interval and p value against zero."""
+def over(values, animals, test: bool = True) -> dict:
+    """Mean over recordings with its bootstrap interval, and the p value against zero when
+    ``test`` (a level such as a participation ratio is described, not tested against zero)."""
     v, a = np.asarray(values, dtype=float), np.asarray(animals).astype(str)
     ok = np.isfinite(v)
     v, a = v[ok], a[ok]
@@ -67,7 +73,7 @@ def over(values, animals) -> dict:
     if mice.size < 2:
         return dict(est=float(v.mean()) if v.size else np.nan, **out)
     r = cell_test(v, a, statistic=np.mean)
-    return dict(est=r["est"], lo=r["lo"], hi=r["hi"], p=r["p"], **out)
+    return dict(est=r["est"], lo=r["lo"], hi=r["hi"], **({"p": r["p"]} if test else {}), **out)
 
 
 def add(section: str, measure: str, result: dict, **labels) -> None:
@@ -87,7 +93,7 @@ def levels(rec: pd.DataFrame, pairs: pd.DataFrame, dist: pd.DataFrame) -> None:
         for sig in SIGNALS:
             g = r[(r.group == group) & (r.signal == sig)]
             lab = dict(group=group, signal=sig)
-            add("correlation", "median over pairs", over(g.r_median, g.animal), **lab)
+            add("correlation", "median over pairs", over(g.r_median, g.animal, False), **lab)
             add(
                 "correlation",
                 "median over pairs minus that of shifted series",
@@ -100,12 +106,20 @@ def levels(rec: pd.DataFrame, pairs: pd.DataFrame, dist: pd.DataFrame) -> None:
                 over(g.rho_distance, g.animal),
                 **lab,
             )
+    for group in ("soma", "control"):
+        w = r[r.group == group].pivot(index="exp_id", columns="signal", values="r_median")
+        add(
+            "correlation",
+            "median over pairs, total minus residual",
+            over(w.total - w.residual, w.index.str.split("_").str[-1]),
+            group=group,
+        )
     far = pairs[pairs.far & (pairs.group == "soma")]
     plain = far.groupby("exp_id").r_plain.median()
     add(
         "correlation",
         "median over pairs, ranks of rate minus prediction (not used)",
-        over(plain, plain.index.str.split("_").str[-1]),
+        over(plain, plain.index.str.split("_").str[-1], False),
         group="soma",
         signal="residual",
     )
@@ -167,12 +181,15 @@ def matched(dim: pd.DataFrame, ev: pd.DataFrame) -> None:
             ("pr_null", f"participation ratio of {size} cells, shifted"),
             ("dims_shift", "eigenvalues above those of shifted cells"),
             ("dims_holdout", "dimensions at which the held-out prediction stops improving"),
+            ("dims_holdout_shifted", "the same for shifted cells"),
             *[
                 (f"score_{k}", f"held-out share of variance predicted through {k} dimensions")
                 for k in range(1, 6)
             ],
+            ("score_1_shifted", "the same through 1 dimension for shifted cells"),
         ):
-            add("dimension", name, dict(**over(g[col], g.animal), values=spread(g[col])), **lab)
+            result = dict(**over(g[col], g.animal, False), values=spread(g[col]))
+            add("dimension", name, result, **lab)
         add(
             "dimension",
             "participation ratio minus shifted",
@@ -192,7 +209,8 @@ def matched(dim: pd.DataFrame, ev: pd.DataFrame) -> None:
         ("cells_in_event", f"active cells of {size} in a population event"),
         ("threshold", f"threshold (active cells of {size})"),
     ):
-        add("events", name, dict(**over(g[col], g.animal), values=spread(g[col])), group="soma")
+        result = dict(**over(g[col], g.animal, False), values=spread(g[col]))
+        add("events", name, result, group="soma")
     add(
         "events",
         "share of bins that are events minus shifted",
@@ -310,6 +328,12 @@ def cell_types(
 def main() -> None:
     rec, pairs, dist, cells = read("recordings"), read("pairs"), read("distance"), read("cells")
     dim, ev = read("dimension"), read("events")
+    # a median over fewer than MIN_PAIRS pairs is too uncertain to count as one recording
+    n = rec[(rec.group == "soma") & (rec.condition == "all") & (rec.signal == "total")]
+    few = set(n.exp_id[n.pairs < MIN_PAIRS])
+    rec = rec[~((rec.group == "soma") & rec.exp_id.isin(few))]
+    dist = dist[~((dist.group == "soma") & dist.exp_id.isin(few))]
+    pairs = pairs[~((pairs.group == "soma") & pairs.exp_id.isin(few))]
     levels(rec, pairs, dist)
     matched(dim, ev)
     conditions(rec, dim, ev)
@@ -320,7 +344,8 @@ def main() -> None:
     t.to_csv(OUT / "summary.csv", index=False)
     n = rec[(rec.group == "soma") & (rec.condition == "all") & (rec.signal == "total")]
     print(
-        f"{len(n)} recordings with two or more cell bodies, {n.animal.nunique()} mice, "
+        f"{len(n)} recordings with {MIN_PAIRS} or more pairs of cell bodies ({len(few)} with "
+        f"fewer left out of the values per recording), {n.animal.nunique()} mice, "
         f"{int(n.pairs.sum())} pairs at least 30 px apart; "
         f"{dim.exp_id.nunique()} recordings with a set of {int(dim.set_size.iloc[0])}, "
         f"{dim.animal.nunique()} mice"

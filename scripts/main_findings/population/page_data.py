@@ -166,7 +166,8 @@ def main() -> None:
     print(
         f"{n['cells']} cell bodies, {n['recordings']} recordings, {n['mice']} mice; {n['pairs']} "
         f"pairs in {n['recordings_with_pairs']} recordings; sets of {n['set_size']} in "
-        f"{n['recordings_sets']} recordings of {n['mice_sets']} mice; {len(out['results'])} results"
+        f"{n['recordings_sets']} recordings of {n['mice_sets']} mice; "
+        f"{len(out['results'])} results"
     )
 
 

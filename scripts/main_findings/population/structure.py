@@ -35,7 +35,8 @@ Measures.
         ratio of the eigenvalues of the correlation matrix, the number of eigenvalues above
         those of ``K_SETS`` copies in which every cell is shifted on its own, and the number
         of shared dimensions at which the prediction of a left-out cell in left-out time
-        stops improving (the four folds of the encoding model). References in
+        stops improving (the four folds of the encoding model; the same for one shifted copy
+        of each set as its null, columns ``..._shifted``). References in
         ``population_stats.py``.
   5     in the same sets: bins in which more cells have the onset of a calcium event
         than the 99th percentile of the same shifted copies.
@@ -347,6 +348,9 @@ def matched_part(exp_id, d, b, masks, rng, out) -> None:
                         scores = holdout_scores(zs, b["fold"][m], RANKS)
                         acc[sig, "scores"].append(scores)
                         acc[sig, "dims_holdout"].append(first_peak(scores))
+                        shifted = holdout_scores(roll_rows(zs, sets[0]), b["fold"][m], RANKS)
+                        acc[sig, "score_1_shifted"].append(shifted[0])
+                        acc[sig, "dims_holdout_shifted"].append(first_peak(shifted))
                         with_others = np.median(c[off].reshape(N_MATCH, -1), axis=1)
                         for cell, v in zip(sub, with_others, strict=True):
                             per_cell[sig][int(cell)].append(v)
@@ -376,7 +380,16 @@ def matched_part(exp_id, d, b, masks, rng, out) -> None:
         )
         for sig in ("total", "residual"):
             row = dict(**key, signal=sig, min_shift=min_shift)
-            for name in ("pr", "pr_null", "eig1", "eig1_null95", "dims_shift", "dims_holdout"):
+            for name in (
+                "pr",
+                "pr_null",
+                "eig1",
+                "eig1_null95",
+                "dims_shift",
+                "dims_holdout",
+                "dims_holdout_shifted",
+                "score_1_shifted",
+            ):
                 if acc[sig, name]:
                     row[name] = float(np.mean(acc[sig, name]))
             if acc[sig, "scores"]:
