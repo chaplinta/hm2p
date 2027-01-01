@@ -7,6 +7,7 @@ state that last longer than a given time. Local.
 
   results      every row of summary.csv by its name: estimate, interval, p, n, test
   limits       what the fit can recover (timescales_stats.py)
+  left_at_10s  autocorrelation at 10 s over that at 1.5 s, cell bodies and behaviour
   lags, curves mean autocorrelation over cell bodies (all, each cell type, each condition, and
                of the onsets of the calcium events) and
                over recordings (speed, angular head velocity, heading); every 0.1 s to 5 s,
@@ -164,6 +165,11 @@ if (OUT / "curves-residual.npz").exists():  # part B: what the encoding model le
         res,
         ["exp_id", "roi", "variance_explained", "area_observed_s", "area_residual_share_s"],
     )
+# what is left at 10 s of the autocorrelation at 1.5 s, for the cell bodies and the behaviour
+out["left_at_10s"] = {
+    k: num(out["results"][f"r_{k}_10s"]["est"] / out["results"][f"r_{k}_1.5s"]["est"], 3)
+    for k in ("cells", "speed", "abs_ahv", "heading")
+}
 with open(F / "data" / "timescales.json", "w") as fh:
     json.dump(out, fh, allow_nan=False)
 r = out["results"]

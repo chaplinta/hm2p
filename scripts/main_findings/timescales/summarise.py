@@ -251,7 +251,7 @@ for name in ("speed", "ahv", "abs_ahv", "heading"):
             n_mice=r["n_mice"],
             test="median over recordings; bootstrap over mice, then recordings",
         )
-    for at in AT_LAGS:
+    for at in (0.5, *AT_LAGS):  # 0.5 s as well: the behaviour is not smoothed by CASCADE
         v = z[name].astype(float)[:, lags == at][:, 0]
         r = over_recordings(v)
         add(
