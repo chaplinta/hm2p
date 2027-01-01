@@ -15,8 +15,14 @@ computed with the steps of timescales/autocorrelation.py:
 
 The loadings come from ranks in 1 s bins and are applied here to rates per frame, so a
 component is a weighted sum of the cells with the weights of task 5, not the principal
-component of the frame-by-frame rates. The cell bodies are matched by ROI index, and the
-script stops if those of a component file are not those of cells.csv.
+component of the frame-by-frame rates. For the residual, task 5 took its loadings from the
+ranks of the rate with the ranks of the prediction regressed out, because the ranks of rate
+minus prediction give a spurious correlation between cells. Here those loadings weight the
+difference of the rates itself: an autocovariance is a mean of products of one series with
+itself, and no ranks enter it. The time courses that task 5 stored (``course_*``) are not
+used: their 1 s bins are not contiguous in time, and the autocorrelation here is computed
+from frames within unbroken stretches only. The cell bodies are matched by ROI index, and
+the script stops if those of a component file are not those of cells.csv.
 
 Outputs in results/main-findings/timescales: ``population-components.csv`` (one row per
 recording, kind and component: share of the variance of the binned series that the component
