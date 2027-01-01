@@ -42,8 +42,11 @@ COUNTS = ("squares_passes", "squares_passes_frames", "squares_seconds", "passes"
 ID = ["exp_id", "animal", "celltype", "tether_marked"]
 
 
-def num(v, d: int = 4):
-    """A number for JSON: rounded, None when it is not finite; other values as they are."""
+def num(v, d: int = 5):
+    """A number for JSON: rounded, None when it is not finite; other values as they are.
+
+    Five decimals, so that a share shown in per cent with one decimal rounds as the full value.
+    """
     if isinstance(v, (bool, np.bool_)):
         return bool(v)
     if isinstance(v, (int, float, np.integer, np.floating)):
