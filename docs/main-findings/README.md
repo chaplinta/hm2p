@@ -907,6 +907,132 @@ measures." J Neurophysiol 98(3):1064-1072. doi:10.1152/jn.00559.2007
   lights on and off; and in the limits and methods at the end, that the error of the
   stored direction has a median size of about 4 to 7° and that the time course of the
   signal lowers mean vector length by about 4 % (spike rate) to 11 % (dF/F0).
+- `timescales/` (1 January 2027, part A): over what time the spike rate of single cell bodies
+  stays autocorrelated, with the behaviour of the same recording as reference. 393 counted cell
+  bodies, 15 mice (11 Penk+, 4 Penk⁻CamKII+), 23 recordings. Run in this order:
+  `timescales/autocorrelation.py` (8 s), `timescales/summarise.py` (about 1 min),
+  `timescales/page_data.py`; outputs in `results/main-findings/timescales/` and
+  `results/main-findings/data/timescales.json`. Helpers in `timescales_stats.py`, with unit tests.
+  - **Method.** Spike rate of CASCADE per frame, bad frames and frames without an estimate left
+    out. The mean response over the 120 s light cycle is subtracted (1 s of phase per bin). The
+    autocorrelation is computed from pairs of frames within one unbroken stretch of good frames,
+    at lags up to 60 s, and read at lags common to all recordings. An exponential with an offset
+    is fitted from 1.5 s, to 20 s and to 60 s (Murray et al. 2014). Behaviour: the same for the
+    speed of the head and for angular head velocity, signed and unsigned; heading as the mean
+    cosine of its change over the lag; the length of every complete stay in a movement state.
+    Lights on against off and still against moving use stretches cut to the same lengths.
+  - **What the fit can recover** (simulated activity of known time constant in the unit tests,
+    fixed before the recordings were analysed). The CASCADE model smooths with a symmetric
+    Gaussian of standard deviation 0.2 s (its configuration file and README; no figure is given
+    for a further error of the network in time). Shortest time constant 1 s. Longest 30 s with
+    lags to 60 s, 10 s with lags to 20 s (stretches of one light condition). One cell needs
+    about 400 events; the cell bodies have a median of 48 calcium events in good frames and at
+    most 334, so **no time constant is given per cell**: the fit is made on the autocorrelation
+    averaged over cells, each with the same weight, and its interval comes from the bootstrap
+    over mice and then cells with the fit repeated. The data agree: the time constant fitted to
+    one cell in the first half of its recording does not predict that of the second half
+    (Spearman 0.09, 243 cells, p = 0.15).
+  - **Cell bodies.** The mean autocorrelation is 0.104 [0.088, 0.117] at 1.5 s, 0.043
+    [0.031, 0.053] at 3 s, 0.027 [0.017, 0.036] at 5 s, 0.013 [0.006, 0.020] at 10 s and 0.007
+    [0.004, 0.011] at 60 s. The fitted time constant is 1.7 s [1.3, 2.1] with lags to 20 s
+    (R² 0.98) and 2.2 s [1.5, 3.1] with lags to 60 s (R² 0.95). It is not one time constant: it
+    grows with the first lag of the fit (1.4, 1.7, 2.1 and 2.9 s for fits from 1.0, 1.5, 2.0 and
+    3.0 s, lags to 20 s), which it does not in the simulation. The onsets of the calcium events,
+    which carry no smoothing and nothing of the course of one event, give 3.1 s [1.9, 4.7]
+    (lags to 20 s; 3.5 s [2.1, 5.6] to 60 s), and this does not grow with the first lag (3.4,
+    3.1, 2.9, 2.4 s). So the events of a cell body are grouped in time over about 3 s; the
+    faster part of the autocorrelation of the rate, between 1 and 3 s, cannot be told apart from
+    the course of a single event as the spike inference renders it. About 1 % of the variance
+    is in fluctuations slower than a minute. Mice with 1,000 events or more (9): 1.5 to 4.6 s.
+    The mouse with GCaMP8f (1115816) has 4 counted cell bodies and 144 events, too few for an
+    estimate of its own; without it the result is the same (2.2 s [1.5, 3.2]).
+  - **Behaviour** (median over the 23 recordings). Speed is not an exponential: its
+    autocorrelation falls to 0.45 within 0.5 s and then stays high, 0.27 [0.20, 0.46] at 1.5 s,
+    0.20 [0.15, 0.29] at 10 s and 0.12 [0.08, 0.16] at 60 s; the fit from 1.5 s gives 20 s
+    [13, 33] but ranges from 4 to 216 s between recordings. Unsigned angular head velocity has
+    the same form at a lower level (0.06 at 1.5 s, 0.03 at 60 s). Signed angular head velocity
+    is uncorrelated from 1 s on. Heading: the mean cosine of its change is 0.62 [0.54, 0.78]
+    at 1.5 s, 0.23 [0.09, 0.50] at 5 s and 0.12 at 10 s; time constant 2.3 s [1.7, 3.7] with
+    lags to 20 s (R² 0.98). Median stay: still 1.3 s [1.2, 2.0], on the spot 1.0 s [1.0, 1.1],
+    travelling 3.0 s [2.6, 3.5]; 8 % of the stays in still and 10 % of those in travelling last
+    longer than 10 s.
+  - **Cell bodies against behaviour.** From 1.5 s to 10 s the autocorrelation of the cell bodies
+    falls to 12.5 % of its value, that of heading to 20 %, that of speed to 72 %. Per recording
+    with 1,000 events or more, the time constant of the cell bodies is 0.23 [0.09, 0.37] of that
+    of speed (p = 0.001; 10 recordings, 8 mice, below it in all 8) and 0.85 [0.58, 1.27] of that
+    of heading (p = 0.25; 11 recordings). The slow part of speed, over tens of seconds, has no
+    counterpart of that size in the cell bodies. Across mice the summed autocorrelation of the
+    cell bodies is not related to that of speed (Spearman 0.18, p = 0.57, 13 mice) or of heading
+    (0.25, p = 0.42). How much of the autocorrelation of the cells the behaviour accounts for is
+    the question of part B (the residual of the encoding model), which is not in these numbers.
+  - **Conditions.** Lights on against off: time constant 1.5 s against 2.1 s, ratio 0.73
+    [0.50, 1.09], p = 0.13, longer in darkness in 11 of 14 mice; with lags to 45 s 0.80
+    [0.53, 1.24], p = 0.28. Still against moving (lags to 10 s; 249 cell bodies of 10 mice, the
+    15 recordings with stretches long enough): 1.8 s against 1.1 s, ratio 1.64 [0.72, 3.68],
+    p = 0.24. The autocorrelation summed over lags of 1.5 to 10 s, which needs no fit, is larger
+    when still (0.32 against 0.17 s; difference 0.15 [0.03, 0.24], p = 0.024, 8 of 10 mice) and
+    does not differ with the lights (-0.03 [-0.07, 0.03], p = 0.32). That sum follows the time
+    constant and the share of the variance in the slow part alike. The stays are short, so the
+    lags of 5 to 10 s come from few long stretches.
+  - **Cell types.** Time constant of Penk⁻CamKII+ against Penk+ cell bodies: 1.74 against
+    1.73 s with lags to 20 s (ratio 1.00 [0.52, 1.62]; p = 0.98 over cells, 0.99 with the cell
+    types shuffled over mice, 0.71 per mouse) and 1.74 against 2.36 s with lags to 60 s (ratio
+    0.74 [0.38, 1.39]; p = 0.32, 0.50, 0.55). No difference in time constant is shown. The
+    summed autocorrelation is smaller in Penk⁻CamKII+ cell bodies (0.18 against 0.30 s,
+    difference -0.12 [-0.22, -0.01]; p = 0.032 over cells, 0.057 shuffled over mice, 0.11 per
+    mouse), in the direction of `ac_2s` of `celltype/basic.py`.
+  - **Relation to `celltype_stats.autocorr_at`.** `ac_2s` and `ac_10s` are the height of the
+    rank autocorrelation of the rate in 1 s bins at two lags, with the light cycle and slow
+    drift left in. The time constant is the rate at which the autocorrelation falls, apart from
+    its height and its floor. The two agree in rank over cells (Spearman 0.46 at 2 s, 0.38 at
+    10 s, 393 cells).
+  - **Limits.** In 9 of the 23 recordings the periods in which the mouse was held by the tether
+    are not marked; they count as still there and add to the slow part of speed. The time
+    constants of the cell bodies are population averages. Part B (residual of the encoding
+    model, population components) is not yet run.
+  - **For the page.** Section "Timescales of the activity", after the model of each cell; every
+    number from `data/timescales.json` (`results.<name>`: `est`, `lo`, `hi`, `p`, `n_*`).
+    - Text: "The spike rate of the cell bodies is autocorrelated over seconds. Averaged over
+      393 cell bodies (15 mice) the autocorrelation is `r_cells_1.5s` at 1.5 s, the first lag
+      beyond the smoothing of the spike inference, `r_cells_5s` at 5 s and `r_cells_10s` at
+      10 s. An exponential fitted from 1.5 s has a time constant of `tau_cells_20` s (lags to
+      20 s), but the decay is not a single exponential: the time constant grows with the first
+      lag of the fit (`tau_cells_20_from_1s`, `_from_2s`, `_from_3s`). The onsets of the calcium
+      events, which are free of the smoothing, give `tau_onsets_20` s whatever the first lag. A
+      time constant cannot be given per cell: a cell body has a median of 48 calcium events and
+      about 400 are needed. Of the behaviour, heading changes on the same scale
+      (`tau_heading_20` s; cell bodies `tau_cells_over_heading` of it), signed angular head
+      velocity is uncorrelated beyond 1 s, and speed keeps a slow part over tens of seconds
+      (`r_speed_10s` at 10 s, `r_speed_60s` at 60 s; `left_at_10s`) that the cell bodies do not have. The time
+      constant does not differ between lights on and off (`tau_light_over_dark_20`), between
+      still and moving (`tau_still_over_moving_10`) or between the cell types
+      (`celltype_tau_20`)." Then the sentence on part B once it is run.
+    - Chart 1: mean autocorrelation of the cell bodies (`curves.cells`) and of the event onsets
+      (`curves.onsets`, own scale) against lag (`lags`, log axis, 0.1 to 60 s), lags below 1.5 s
+      shaded, with the fitted exponential (`tau_cells_20`: `amp`, `est`, `offset`).
+    - Chart 2: behaviour, mean over recordings: `curves.speed`, `abs_ahv`, `ahv`, `heading`
+      against lag, and beside it every curve divided by its value at 1.5 s, with `curves.cells`.
+    - Chart 3: one point per recording with 1,000 events or more (`recordings`): time constant
+      of the mean over its cell bodies (`tau_cells_s`) against that of heading
+      (`tau_heading_s`), coloured by cell type, with the line of equality.
+    - Chart 4: `curves.light` and `curves.dark`, and `curves.still` and `curves.moving`,
+      against lag from 1.5 to 20 s.
+    - Chart 5: `curves.cells_penk` and `curves.cells_nonpenk` against lag, and the time constant
+      per mouse (`mice`: `tau_20_s`, mice with `enough_events`) by cell type.
+    - Chart 6: share of the stays in each movement state that last longer than a given time
+      (`stays.longer` against `stays.seconds`, log y axis).
+    - Table: what the fit can recover (`limits`).
+    - Opening summary: one row, marked as a first look (over what time the activity stays
+      autocorrelated, against heading and speed). The statement of more interest, how much of
+      the autocorrelation the behaviour accounts for, needs part B. Table of differences
+      between the cell types: the time constant belongs with the main measures in which none
+      was found (`celltype_tau_20`); the summed autocorrelation (`celltype_area`) goes in the
+      table of every comparison.
+    - `timescales/page_section.py` holds the section as a function of the JSON
+      (`section(J)`: the HTML with tables only, the row for the key findings, the limits and
+      the two rows for the table of the cell types). It stops when a sentence no longer agrees
+      with the numbers, and when part B is in the JSON (`parts`) but not yet in the text. Its
+      unit test uses a made-up data file; it has not been called on the real JSON.
 
 Keshavarzi et al. 2022. "Multisensory coding of angular head velocity in the retrosplenial
 cortex." Neuron 110(3):532-543.e9. doi:10.1016/j.neuron.2021.10.031
@@ -1046,6 +1172,9 @@ entropy of heading and in the dead ends the heading out of the dead end is hardl
 (1 % of the time there). How firm: measured on
 the behaviour of all 23 recordings; its effect on the tuning tests was not measured on
 activity. None of the measures belongs in the table of differences between the cell types.
+Murray et al. 2014. "A hierarchy of intrinsic timescales across primate cortex." Nature
+Neuroscience 17(12):1661-1663. doi:10.1038/nn.3862
+
 Rupprecht et al. 2021. "A database and deep learning toolbox for noise-optimized, generalized
 spike inference from calcium imaging." Nature Neuroscience 24(9):1324-1337.
 doi:10.1038/s41593-021-00895-5. Code: <https://github.com/HelmchenLabSoftware/Cascade>
@@ -1070,6 +1199,7 @@ Software 31(10):1-21. doi:10.18637/jss.v031.i10
 | 2027-01-01 | numbers of the behaviour sampling for the page: `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/sampling/page_data.py`, run on the Mac (3 s), reads the tables of `measures.py` and writes `results/main-findings/data/sampling.json` (258 kB). The section is not on the page yet | branch `feat/behaviour-sampling`, commit `3481250` | `sampling.json` is the only new file in `data/`; every number of the part "For the page" read back from the file at the key given there and found the same; run twice, the second time with five decimals in place of four, so that a share in per cent with one decimal rounds as the full value |
 | 2027-01-01 | section of the page on the behaviour sampling as a function (`sampling/page_section.py`, `section(J)`); `sampling/page_data.py` run once more on the Mac (3 s) after the layout of the maze (heading bins, squares, wall configurations, squares per kind) was added to `data/sampling.json` | branch `feat/behaviour-sampling`, commit `f43a8b6` | 6 unit tests of `page_section.py` on a made-up dict (numbers and signs of the text, and five cases in which the build must stop); `sampling.json` compared with the file before: one new key, `layout`, every other value identical. `section()` was not called on the real file in this branch: that happens in the build of the page |
 | 2027-01-01 | measurement error of head direction, lights on against off, and its cost for tuning and decoding (first look, not on the page): `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/hd_precision/compute.py` (84 s), then `scripts/main_findings/hd_precision/page_data.py` with the same interpreter (writes `data/hd_precision.json` for the page, which is not built on this branch; run again after two numbers were added to it), both run on the Mac, 25 recordings | branch `feat/hd-precision`, commit `f8b5c55` for `compute.py`; `page_data.py` and `page_section.py` as at the tip of the branch | 16 unit tests of `hd_precision_stats.py` and 7 of `page_section.py`; all 25 `kinematics.h5` and pose files are from model `dlc-20261227-hrnetw32-snap180` and have the same number of frames (the script stops otherwise); the angular error of the ear vector derived from the pixel error (6.6 to 7.7°) agrees with the one measured on the labelled frames (6.4 to 8.1°); a first definition of the check against the direction of travel (head faster than 12 cm/s, more than 90°) gave 11 % because sideways movement of the head counted as travel, and was replaced by the definition of the movement QC page before the run recorded here; every number of the section text for the page compared with `data/hd_precision.json` |
+| 2027-01-01 | timescales, part A: `timescales/autocorrelation.py` (8 s), `summarise.py` (about 1 min), `page_data.py`, run on the Mac; page not rebuilt | branch `feat/timescales`, commit `d505d9a` | 21 unit tests of `timescales_stats.py`, which hold the simulation that fixes what the fit recovers; 393 cell bodies, 15 mice and 23 recordings as in `celltype/basic-cells.csv`; the fit repeated from 1.0, 2.0 and 3.0 s and on the event onsets; every script first run on made-up signals |
 
 ## Changing the page
 
