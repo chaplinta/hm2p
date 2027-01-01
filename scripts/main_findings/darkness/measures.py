@@ -61,7 +61,15 @@ first 10 s minus the last 30 s of the dark period, the same for the light period
 last 30 s in light minus the last 30 s in the dark. The first 10 s are also given in bins of
 1 s. Events are pooled over the periods and recordings of each mouse (rate = events / minutes),
 and over mice with a bootstrap over mice and then light periods; the entropy of the choice at
-junctions is computed from the pooled passes in the same way.
+junctions is computed from the passes pooled over mice. It has no interval per bin: mice
+differ in the arms they prefer, a resample holds fewer different mice than the data, and the
+entropy of its pooled passes is lower for that reason alone. The contrasts between bins are
+differences within a resample and keep their intervals.
+
+First minute. Every recording begins with 60 s of darkness before the first switch. That
+stretch is not a light period here, but the blocks "dark" of behaviour.json and the
+comparisons of activity between light and dark on the page count it as dark. The state
+shares, speed and event rates in it are given beside those of the later dark periods.
 
 Tracking. In frames in which the mouse is still (``move_state`` 0) the head speed and the
 angular head velocity are close to the error of the tracking (an upper limit: the head can
@@ -79,6 +87,7 @@ Output, in results/main-findings/darkness/
   timecourse.csv, timecourse-summary.csv, contrasts.csv
   events-mice.csv, events-summary.csv, events-contrasts.csv, choice-mice.csv
   tracking.csv, tracking-summary.csv, tracking-after-switch.csv
+  first-minute.csv, first-minute-summary.csv
 
 Usage: PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/darkness/measures.py
 """
@@ -124,6 +133,16 @@ MIN_BIN_FRAMES = 30  # frames in a time bin of a recording, all periods together
 MIN_PERIODS = 5  # periods with both neighbours before a recording has a difference
 MIN_PASSES = 30  # junction passes for an entropy (hm2p.maze.route_measures)
 FEW_EVENTS = 5
+FIRST = (
+    "frac_still",
+    "frac_spot",
+    "frac_travel",
+    "speed_moving",
+    "ahv_moving",
+    "moves_per_min",
+    "peeks_per_min",
+    "dead_end_per_min",
+)  # measures given for the stretch before the first switch
 FAR_DEG = 135.0  # head-on-body angle further than this from its mean direction: reversed
 N_BOOT, N_BOOT_COURSE = 10000, 2000
 
@@ -359,6 +378,19 @@ def one(r: dict, beh: dict) -> dict:
             hb, m & np.isfinite(hb), int(round(fps))
         )
 
+    # the stretch before the first switch, beside the complete dark periods
+    before = usable & (t < t[sw[0]])
+    first = []
+    for m in FIRST:
+        if m in frame:
+            value = mean_of(frame[m][before])
+        else:
+            name = m.removesuffix("_per_min")
+            n_before = (event_t[name] < t[sw[0]]).sum()
+            value = rate(n_before, (in_maze & before).sum() / fps / 60.0)
+        first.append({"measure": m, "first": value, "dark": pooled[m][0], "light": pooled[m][1]})
+    first_info = {"first_s": float(t[sw[0]] - t[0]), "first_light": bool(light[0])}
+
     lengths = np.diff(t[sw])[complete[:-1]]
     info = {
         "exp_id": e,
@@ -388,6 +420,7 @@ def one(r: dict, beh: dict) -> dict:
         "fine": fine_course,
         "floors": floors,
         "pooled": pooled,
+        "first": [{**{k: info[k] for k in ID}, **first_info, **row} for row in first],
     }
 
 
@@ -636,7 +669,6 @@ if __name__ == "__main__":
     for li in (0, 1):
         sel = p_on == bool(li)
         for j in range(N_BINS):
-            r = pooled_over_mice(table[j][sel], p_animal[sel], entropy)
             evs.append(
                 {
                     "event": "choice_entropy",
@@ -645,9 +677,9 @@ if __name__ == "__main__":
                     "bin": j,
                     "events": int(table[j][sel].sum()),
                     "minutes": np.nan,
-                    "est": r["est"],
-                    "lo": r["lo"],
-                    "hi": r["hi"],
+                    "est": entropy(table[j][sel]),
+                    "lo": np.nan,
+                    "hi": np.nan,
                 }
             )
         # the first bin against each of the last three, which hold as many passes as it does
@@ -688,6 +720,23 @@ if __name__ == "__main__":
                     }
                 )
     pd.DataFrame(cm).to_csv(OUT / "choice-mice.csv", index=False)
+
+    # the first minute of the recording against the later dark periods
+    fm = pd.DataFrame([row for x in res for row in x["first"]])
+    fm.to_csv(OUT / "first-minute.csv", index=False)
+    pd.DataFrame(
+        [
+            {
+                "measure": m,
+                "unit": unit_of(m),
+                "first_mean": mean_of(d["first"]),
+                "dark_mean": mean_of(d.dark),
+                "light_mean": mean_of(d.light),
+                **over_recordings(d["first"] - d.dark, d.animal),
+            }
+            for m, d in fm.groupby("measure", sort=False)
+        ]
+    ).to_csv(OUT / "first-minute-summary.csv", index=False)
 
     # the tracking: what the difference of the floors alone would give
     hd = pd.read_csv(HD / "by-light.csv", dtype={"animal": str})
