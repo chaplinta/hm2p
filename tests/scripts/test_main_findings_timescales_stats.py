@@ -43,6 +43,13 @@ def test_runs_of():
     assert ts.runs_of(np.zeros(5, dtype=bool)).shape == (0, 2)
 
 
+def test_runs_of_indices_ends_a_stretch_where_a_frame_is_missing():
+    frames = np.array([4, 5, 6, 9, 11, 12, 20, 21, 22, 23])
+    assert ts.runs_of_indices(frames).tolist() == [[0, 3], [4, 6], [6, 10]]
+    assert ts.runs_of_indices(frames, min_len=1).tolist() == [[0, 3], [3, 4], [4, 6], [6, 10]]
+    assert ts.runs_of_indices(np.arange(7)).tolist() == [[0, 7]]
+
+
 def test_match_runs_gives_both_conditions_the_same_lengths():
     a = np.array([[0, 10], [20, 50], [60, 64]])  # lengths 10, 30, 4
     b = np.array([[100, 120], [130, 133], [140, 141], [150, 190]])  # 20, 3, 1, 40

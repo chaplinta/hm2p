@@ -62,6 +62,18 @@ def runs_of(mask, min_len: int = 2) -> np.ndarray:
     return runs[(runs[:, 1] - runs[:, 0]) >= min_len]
 
 
+def runs_of_indices(frames, min_len: int = 2) -> np.ndarray:
+    """Stretches of consecutive frame numbers in ``frames``, as (start, stop) of its rows.
+
+    For signals that are stored for a selection of the frames of a recording (rows in
+    increasing order of frame): a stretch ends where the next row is not the next frame.
+    """
+    frames = np.asarray(frames)
+    cut = np.flatnonzero(np.diff(frames) != 1) + 1
+    runs = np.column_stack([np.r_[0, cut], np.r_[cut, frames.size]])
+    return runs[(runs[:, 1] - runs[:, 0]) >= min_len]
+
+
 def match_runs(a: np.ndarray, b: np.ndarray, min_len: int = 2) -> tuple[np.ndarray, np.ndarray]:
     """Stretches of two conditions cut to the same set of lengths.
 

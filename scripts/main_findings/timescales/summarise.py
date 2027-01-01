@@ -8,9 +8,15 @@ then cells (``cell_level.cell_test``), with the fit repeated on every resample.
 
 cell bodies    all mice; without the mouse with GCaMP8f (1115816) and that mouse alone; fitted
                from 1.0, 2.0 and 3.0 s as a check that the first lag is beyond the smoothing
-               of CASCADE (the time constant should not depend on it); per mouse
+               of CASCADE (the time constant should not depend on it); per mouse; and the
+               value of the mean autocorrelation at ``AT_LAGS``, which needs no fit
+event onsets   the same fits for the autocorrelation of the onsets of the calcium events,
+               which holds no smoothing and nothing of the time course of one event
 behaviour      median over recordings of the time constant of speed, angular head velocity
-               and heading, and of the median stay in each movement state
+               and heading, of their autocorrelation at ``AT_LAGS``, and of the median stay in
+               each movement state
+across mice    rank correlation over mice (five cell bodies or more) of the summed
+               autocorrelation of the cell bodies with that of speed and of heading
 cells against behaviour   per recording with ``MIN_EVENTS_POOLED`` events or more: log of the
                time constant of the mean over its cells over that of the behaviour; median
                over recordings, bootstrap over mice and then recordings
@@ -29,6 +35,12 @@ without a fit  the autocorrelation of each cell summed over lags of 1.5 to 10 s 
                and the cell types (``cell_level.group_difference_test`` with
                ``group_shuffle_check``, and one value per mouse with five cells or more). It
                follows the time constant and the share of the variance in the slow part alike
+model          (when timescales/residual.py has run) time constant of the mean
+               autocorrelation of the rate on the frames of the encoding model, of the rate
+               the model predicts and of the residual; residual against observed as for the
+               conditions; the share of the autocovariance of the observed rate, summed over
+               lags of 1.5 to 10 s, that is left in the residual and that the prediction holds
+               (``cell_level.ratio_test``: ratio of the means over cells)
 single cells   how many have ``MIN_EVENTS_CELL`` events; rank correlation of the time constant
                of a cell between the two halves of its recording; rank correlation of its
                autocorrelation at 2 and 10 s with ``ac_2s`` and ``ac_10s`` of celltype/basic.py
@@ -57,6 +69,7 @@ from cell_level import (  # noqa: E402
     group_difference_test,
     group_shuffle_check,
     mean_difference_test,
+    ratio_test,
 )
 from mouse_level import stratified_permutation  # noqa: E402
 
@@ -65,6 +78,7 @@ OUT = F / "timescales"
 N_BOOT = 2000
 FIRST = ts.FIRST_LAG_S
 GCAMP8 = "8f"
+AT_LAGS = (1.5, 3.0, 5.0, 10.0, 20.0, 60.0)  # s
 
 cells = pd.read_csv(OUT / "cells.csv", dtype={"animal": str})
 recs = pd.read_csv(OUT / "recordings.csv", dtype={"animal": str})
@@ -105,6 +119,19 @@ def log_ratio_of_rows(last: float):
         return float(np.log(a / b))
 
     return stat
+
+
+def tested(values, clusters, statistic) -> dict:
+    """``cell_test``; no numbers when fewer than two mice have a value."""
+    try:
+        return cell_test(values, clusters, statistic, n_boot=N_BOOT)
+    except ValueError:
+        return dict(est=np.nan, lo=np.nan, hi=np.nan, p=np.nan, n_cells=0, n_mice=0)
+
+
+def over_recordings(v: np.ndarray) -> dict:
+    """Median over recordings with its bootstrap (mice, then recordings)."""
+    return tested(v, recs.animal.to_numpy(), np.median)
 
 
 def counts(mask: np.ndarray) -> dict:
@@ -148,6 +175,44 @@ for suffix, last in (("", 60.0), ("_20", 20.0)):
             **counts(has),
         )
 
+for at in AT_LAGS:
+    r = cell_test(all_cells[:, lags == at][:, 0], animals, np.mean, n_boot=N_BOOT)
+    add(
+        f"r_cells_{at:g}s",
+        est=r["est"],
+        lo=r["lo"],
+        hi=r["hi"],
+        n_cells=r["n_cells"],
+        n_mice=r["n_mice"],
+        test="mean over cells; bootstrap over mice, then cells",
+    )
+
+# ---- onsets of the calcium events: no smoothing, nothing of the course of one event
+onsets = z["cells_onsets"].astype(float)
+has_onsets = np.isfinite(onsets[:, window(60.0)]).all(axis=1)
+for suffix, last in (("", 60.0), ("_20", 20.0)):
+    r = cell_test(
+        onsets[has_onsets][:, window(last)], animals[has_onsets], tau_of_rows(last), n_boot=N_BOOT
+    )
+    f = ts.fit_exponential(lags, ts.mean_curve(onsets[has_onsets]), FIRST, last)
+    add(
+        f"tau_onsets{suffix}",
+        est=r["est"],
+        lo=r["lo"],
+        hi=r["hi"],
+        amp=f["amp"],
+        offset=f["offset"],
+        r2=f["r2"],
+        test="bootstrap over mice, then cells",
+        **counts(has_onsets),
+    )
+    for first in (1.0, 2.0, 3.0):
+        add(
+            f"tau_onsets{suffix}_from_{first:g}s",
+            est=tau(ts.mean_curve(onsets[has_onsets]), last, first),
+            **counts(has_onsets),
+        )
+
 # ---- per mouse
 mice = []
 for a, g in cells.groupby("animal"):
@@ -173,7 +238,7 @@ rec_animals = recs.animal.to_numpy()
 for name in ("speed", "ahv", "abs_ahv", "heading"):
     for suffix in ("", "_20"):
         v = recs[f"tau_{name}{suffix}_s"].to_numpy()
-        r = cell_test(v, rec_animals, np.median, n_boot=N_BOOT)
+        r = over_recordings(v)
         add(
             f"tau_{name}{suffix}",
             est=r["est"],
@@ -186,9 +251,23 @@ for name in ("speed", "ahv", "abs_ahv", "heading"):
             n_mice=r["n_mice"],
             test="median over recordings; bootstrap over mice, then recordings",
         )
+    for at in AT_LAGS:
+        v = z[name].astype(float)[:, lags == at][:, 0]
+        r = over_recordings(v)
+        add(
+            f"r_{name}_{at:g}s",
+            est=r["est"],
+            lo=r["lo"],
+            hi=r["hi"],
+            min=float(np.nanmin(v)),
+            max=float(np.nanmax(v)),
+            n_recordings=int(np.isfinite(v).sum()),
+            n_mice=r["n_mice"],
+            test="median over recordings; bootstrap over mice, then recordings",
+        )
 for label in ("still", "on_the_spot", "travelling"):
     v = recs[f"stay_median_{label}_s"].to_numpy()
-    r = cell_test(v, rec_animals, np.median, n_boot=N_BOOT)
+    r = over_recordings(v)
     add(
         f"stay_median_{label}",
         est=r["est"],
@@ -207,7 +286,7 @@ enough = recs[recs.enough_events]
 for name in ("speed", "abs_ahv", "heading"):
     d = np.log(enough.tau_cells_s / enough[f"tau_{name}_s"]).to_numpy()
     ok = np.isfinite(d)
-    r = cell_test(d[ok], enough.animal.to_numpy()[ok], np.median, n_boot=N_BOOT)
+    r = tested(d[ok], enough.animal.to_numpy()[ok], np.median)
     per = pd.Series(d[ok]).groupby(enough.animal.to_numpy()[ok]).median()
     add(
         f"tau_cells_over_{name}",
@@ -221,11 +300,30 @@ for name in ("speed", "abs_ahv", "heading"):
         test="median log ratio over recordings against 0; bootstrap over mice, then recordings",
     )
 
+# ---- across mice: summed autocorrelation (1.5 to 10 s) of the cell bodies and of the behaviour
+summed = (lags >= FIRST) & (lags <= 10.0)
+per_mouse = cells.groupby("animal").area_s.agg(["mean", "size"])
+per_mouse = per_mouse[per_mouse["size"] >= 5]
+for name in ("speed", "heading"):
+    beh = pd.Series(z[name].astype(float)[:, summed].sum(axis=1) * 0.1).groupby(rec_animals).mean()
+    both = pd.concat([per_mouse["mean"], beh.rename("behaviour")], axis=1).dropna()
+    sr = spearmanr(both["mean"], both["behaviour"])
+    add(
+        f"mice_area_cells_with_{name}",
+        est=float(sr.statistic),
+        p=float(sr.pvalue),
+        n_mice=len(both),
+        test="Spearman rank correlation over mice of the autocorrelation summed over lags of "
+        f"1.5 to 10 s: mean over the cell bodies of a mouse against {name} (mean over its "
+        "recordings)",
+    )
+
 
 # ---- conditions, from stretches of equal lengths
-def condition(name: str, a: str, b: str, last: float) -> None:
+def two_curves(name: str, ca: np.ndarray, cb: np.ndarray, last: float, label: str) -> None:
+    """Log ratio of the time constants of two sets of curves of the same cells (a over b)."""
     w = window(last)
-    va, vb = z[f"cells_{a}"].astype(float)[:, w], z[f"cells_{b}"].astype(float)[:, w]
+    va, vb = ca.astype(float)[:, w], cb.astype(float)[:, w]
     ok = np.isfinite(va).all(axis=1) & np.isfinite(vb).all(axis=1)
     r = cell_test(np.hstack([va[ok], vb[ok]]), animals[ok], log_ratio_of_rows(last), n_boot=N_BOOT)
     lag = lags[w]
@@ -247,10 +345,14 @@ def condition(name: str, a: str, b: str, last: float) -> None:
         tau_b=ts.fit_exponential(lag, vb[ok].mean(axis=0), FIRST, last)["tau"],
         mice_above=int((per[:, 0] > per[:, 1]).sum()) if per.size else 0,
         mice_with_both=int(len(per)),
-        test=f"log ratio of the time constants ({a} over {b}) against 0, lags to {last:g} s; "
+        test=f"log ratio of the time constants ({label}) against 0, lags to {last:g} s; "
         "bootstrap over mice, then cells",
         **counts(ok),
     )
+
+
+def condition(name: str, a: str, b: str, last: float) -> None:
+    two_curves(name, z[f"cells_{a}"], z[f"cells_{b}"], last, f"{a} over {b}")
 
 
 condition("tau_light_over_dark_20", "light", "dark", 20.0)
@@ -388,6 +490,80 @@ for name, part in (("", cells), ("_gcamp7f", cells[cells.gcamp != GCAMP8])):
         n_mice_penk=c["n_mice"][1],
         test="difference of the means over cells, Penk-negative CamKII+ minus Penk+; bootstrap "
         "over the mice of each type, then cells; cell types shuffled over mice; per mouse",
+    )
+
+# ---- what the encoding model leaves (timescales/residual.py)
+if (OUT / "curves-residual.npz").exists():
+    zr = np.load(OUT / "curves-residual.npz")
+    res = pd.read_csv(OUT / "residual-cells.csv", dtype={"animal": str})
+    if not (res[["exp_id", "roi"]].to_numpy() == cells[["exp_id", "roi"]].to_numpy()).all():
+        raise ValueError("residual-cells.csv is not in the order of cells.csv")
+    for kind in ("observed", "predicted", "residual"):
+        c = zr[kind].astype(float)
+        for suffix, last in (("", 60.0), ("_20", 20.0)):
+            ok = np.isfinite(c[:, window(last)]).all(axis=1)
+            r = cell_test(c[ok][:, window(last)], animals[ok], tau_of_rows(last), n_boot=N_BOOT)
+            f = ts.fit_exponential(lags, ts.mean_curve(c[ok]), FIRST, last)
+            add(
+                f"tau_model_{kind}{suffix}",
+                est=r["est"],
+                lo=r["lo"],
+                hi=r["hi"],
+                amp=f["amp"],
+                offset=f["offset"],
+                r2=f["r2"],
+                test="bootstrap over mice, then cells",
+                **counts(ok),
+            )
+    for last in (20.0, 60.0):
+        two_curves(
+            f"tau_residual_over_observed_{last:g}",
+            zr["residual"],
+            zr["observed"],
+            last,
+            "residual over observed",
+        )
+    for kind in ("residual", "predicted"):
+        va, vb = res[f"area_{kind}_share_s"].to_numpy(), res.area_observed_s.to_numpy()
+        ok = np.isfinite(va) & np.isfinite(vb)
+        r = ratio_test(va[ok], vb[ok], animals[ok], n_boot=N_BOOT)
+        per = pd.DataFrame(dict(a=va[ok], b=vb[ok])).groupby(animals[ok]).mean()
+        add(
+            f"share_of_area_{kind}",
+            est=r["est"],
+            lo=r["lo"],
+            hi=r["hi"],
+            p=r["p"],
+            mice_above=int((per.a > per.b).sum()),
+            test=f"autocovariance of the {kind} rate over that of the observed rate, both summed "
+            "over lags of 1.5 to 10 s: ratio of the means over cells against 1; bootstrap over "
+            "mice, then cells",
+            **counts(ok),
+        )
+    for at in (1.5, 5.0, 10.0):
+        for kind in ("observed", "residual_share", "predicted_share"):
+            r = cell_test(
+                zr[kind].astype(float)[:, lags == at][:, 0], animals, np.mean, n_boot=N_BOOT
+            )
+            add(
+                f"r_model_{kind}_{at:g}s",
+                est=r["est"],
+                lo=r["lo"],
+                hi=r["hi"],
+                n_cells=r["n_cells"],
+                n_mice=r["n_mice"],
+                test="mean over cells; bootstrap over mice, then cells",
+            )
+    r = cell_test(res.variance_explained.to_numpy(), animals, np.mean, n_boot=N_BOOT)
+    add(
+        "model_variance_explained",
+        est=r["est"],
+        lo=r["lo"],
+        hi=r["hi"],
+        n_cells=r["n_cells"],
+        n_mice=r["n_mice"],
+        test="share of the variance of the rate per frame that the held-out prediction accounts "
+        "for: mean over cells; bootstrap over mice, then cells",
     )
 
 # ---- single cells

@@ -9,6 +9,10 @@ cell bodies   The spike rate estimated by CASCADE (expected spikes per frame) of
     good frames, at lags from one frame to 60 s (``timescales_stats.autocorr``). It is then
     read at lags common to all recordings (``LAGS``, every 0.1 s), because the frame rate
     differs between recordings.
+event onsets  The same for the onsets of the calcium events (the number of events that start
+    in each frame). An onset has no extent in time, so this autocorrelation holds neither the
+    smoothing of CASCADE nor the time course of a single event: what it shows at a lag of
+    seconds is how the events are placed in time.
 by condition  The same within the frames of one condition: lights on and lights off, still
     (``move_state`` 0) and moving (1 or 2). The stretches of the two conditions of a pair are
     cut to the same lengths first (``timescales_stats.match_runs``), and the mean of the
@@ -41,7 +45,8 @@ Outputs in results/main-findings/timescales:
   cells.csv       one row per cell body: fit of its own autocorrelation, of each half of the
                   recording, its autocorrelation at 2 and 10 s, calcium events in good frames
   curves.npz      ``lags`` and the autocorrelation of every cell body (rows as in cells.csv):
-                  ``cells``, ``cells_light``, ``cells_dark``, ``cells_still``, ``cells_moving``;
+                  ``cells``, ``cells_light``, ``cells_dark``, ``cells_still``, ``cells_moving``,
+                  ``cells_onsets``;
                   of the behaviour per recording (rows as in recordings.csv): ``speed``,
                   ``ahv``, ``abs_ahv``, ``heading``
   recordings.csv  one row per recording: fits of the behaviour and of the mean over its cells
@@ -141,6 +146,7 @@ def one(rec: dict) -> dict:
         cells_dark=curves(x, light_runs[1], fps),
         cells_still=curves(x, state_runs[0], fps),
         cells_moving=curves(x, state_runs[1], fps),
+        cells_onsets=curves(ts.subtract_cycle_mean(onsets, phase, good), ts.runs_of(good), fps),
     )
     first = curves(x, ts.runs_of(good & half), fps)
     second = curves(x, ts.runs_of(good & ~half), fps)
@@ -231,7 +237,7 @@ def main() -> None:
     cells.to_csv(OUT / "cells.csv", index=False)
     pd.DataFrame([d["recording"] for d in done]).to_csv(OUT / "recordings.csv", index=False)
     pd.concat([d["dwell"] for d in done], ignore_index=True).to_csv(OUT / "dwell.csv", index=False)
-    per_cell = ("cells", "cells_light", "cells_dark", "cells_still", "cells_moving")
+    per_cell = ("cells", "cells_onsets", *(f"cells_{c}" for c in CONDITIONS))
     np.savez_compressed(
         OUT / "curves.npz",
         lags=LAGS,
