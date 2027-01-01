@@ -228,10 +228,13 @@ for the control regions alone.
   `encoding_stats.py`, with unit tests; the basis functions are those of
   `hm2p.analysis.encoding`.
 
-- `timescales/` (1 January 2027, part A): over what time the spike rate of single cell bodies
-  stays autocorrelated, with the behaviour of the same recording as reference. 393 counted cell
+- `timescales/` (1 January 2027; part A, and of part B the residual of the model): over what
+  time the spike rate of single cell bodies stays autocorrelated, with the behaviour of the same
+  recording as reference, and how much of that the behaviour accounts for. 393 counted cell
   bodies, 15 mice (11 Penk+, 4 Penk⁻CamKII+), 23 recordings. Run in this order:
-  `timescales/autocorrelation.py` (8 s), `timescales/summarise.py` (about 1 min),
+  `timescales/autocorrelation.py` (8 s), `timescales/residual.py` (3 s; needs the files
+  `population/residuals-<exp_id>.npz` of the branch `feat/population-structure`),
+  `timescales/summarise.py` (about 1 min),
   `timescales/page_data.py`; outputs in `results/main-findings/timescales/` and
   `results/main-findings/data/timescales.json`. Helpers in `timescales_stats.py`, with unit tests.
   - **Method.** Spike rate of CASCADE per frame, bad frames and frames without an estimate left
@@ -284,8 +287,26 @@ for the control regions alone.
     of heading (p = 0.25; 11 recordings). The slow part of speed, over tens of seconds, has no
     counterpart of that size in the cell bodies. Across mice the summed autocorrelation of the
     cell bodies is not related to that of speed (Spearman 0.18, p = 0.57, 13 mice) or of heading
-    (0.25, p = 0.42). How much of the autocorrelation of the cells the behaviour accounts for is
-    the question of part B (the residual of the encoding model), which is not in these numbers.
+    (0.25, p = 0.42).
+  - **What the behaviour accounts for** (part B; `timescales/residual.py`). For every cell body
+    task 5 stored the rate that the full encoding model of `encoding/cells.py` predicts on time
+    left out of the fit. The cell bodies were matched by ROI index (the same 393). The
+    prediction accounts for 2.9 % [2.2, 3.7] of the variance of the rate per frame. The
+    covariance between the rate and the prediction one lag apart is the part of the
+    autocovariance of the rate that it has in common with the behaviour: 18 % [13, 22] at
+    1.5 s, 29 % [19, 36] at 3 s, 37 % [23, 49] at 5 s, 64 % [36, 97] at 10 s, and 34 % [22, 42]
+    summed over lags of 1.5 to 10 s (above zero in all 15 mice; ratio of the means over cells,
+    bootstrap over mice and then cells). The behaviour, as the model reads it, accounts for a
+    minority of the autocorrelation over a few seconds and for more at longer lags; at 60 s
+    the share is not determined. The prediction holds the term of the model for slow drift, so
+    at long lags what is shared includes drift. The predicted rate itself is slow, like speed
+    (its own autocorrelation is 0.39 at 1.5 s and 0.22 at 10 s). What the model leaves has the
+    time constant of the rate: 1.8 s [1.3, 2.3] against 1.7 s [1.3, 2.2] on the same frames,
+    ratio 1.04 [0.95, 1.14], p = 0.34. This is the time course of the activity the model does
+    not explain, not an intrinsic timescale: whatever the model lacks stays in it. The
+    autocovariance of the residual alone (87 % of that of the rate) and of the prediction alone
+    (54 %) both hold the error of the fitted model and add to more than the whole; they are in
+    `summary.csv` but are not the measure to read (docstring of `residual.py`).
   - **Conditions.** Lights on against off: time constant 1.5 s against 2.1 s, ratio 0.73
     [0.50, 1.09], p = 0.13, longer in darkness in 11 of 14 mice; with lags to 45 s 0.80
     [0.53, 1.24], p = 0.28. Still against moving (lags to 10 s; 249 cell bodies of 10 mice, the
@@ -309,8 +330,8 @@ for the control regions alone.
     10 s, 393 cells).
   - **Limits.** In 9 of the 23 recordings the periods in which the mouse was held by the tether
     are not marked; they count as still there and add to the slow part of speed. The time
-    constants of the cell bodies are population averages. Part B (residual of the encoding
-    model, population components) is not yet run.
+    constants of the cell bodies are population averages. Of part B the time course of the
+    population components is not computed: it waits for the final files of task 5.
   - **For the page.** Section "Timescales of the activity", after the model of each cell; every
     number from `data/timescales.json` (`results.<name>`: `est`, `lo`, `hi`, `p`, `n_*`).
     - Text: "The spike rate of the cell bodies is autocorrelated over seconds. Averaged over
@@ -327,7 +348,10 @@ for the control regions alone.
       (`r_speed_10s` at 10 s, `r_speed_60s` at 60 s; `left_at_10s`) that the cell bodies do not have. The time
       constant does not differ between lights on and off (`tau_light_over_dark_20`), between
       still and moving (`tau_still_over_moving_10`) or between the cell types
-      (`celltype_tau_20`)." Then the sentence on part B once it is run.
+      (`celltype_tau_20`). The behaviour, as the model of each cell reads it, accounts for
+      `share_shared_1.5s` of the autocovariance at 1.5 s, `share_shared_10s` at 10 s and
+      `share_of_area_shared` summed over 1.5 to 10 s, and what the model leaves has the time
+      constant of the rate (`tau_residual_over_observed_20`)."
     - Chart 1: mean autocorrelation of the cell bodies (`curves.cells`) and of the event onsets
       (`curves.onsets`, own scale) against lag (`lags`, log axis, 0.1 to 60 s), lags below 1.5 s
       shaded, with the fitted exponential (`tau_cells_20`: `amp`, `est`, `offset`).
@@ -342,17 +366,21 @@ for the control regions alone.
       per mouse (`mice`: `tau_20_s`, mice with `enough_events`) by cell type.
     - Chart 6: share of the stays in each movement state that last longer than a given time
       (`stays.longer` against `stays.seconds`, log y axis).
+    - Chart 7: `curves.model_observed`, `curves.model_shared_share` and
+      `curves.model_residual_share` against lag (one scale: shares of the variance of the
+      rate), and `curves.model_predicted` on its own scale.
     - Table: what the fit can recover (`limits`).
     - Opening summary: one row, marked as a first look (over what time the activity stays
-      autocorrelated, against heading and speed). The statement of more interest, how much of
-      the autocorrelation the behaviour accounts for, needs part B. Table of differences
+      autocorrelated, against heading and speed, and the share the behaviour accounts for).
+      Table of differences
       between the cell types: the time constant belongs with the main measures in which none
       was found (`celltype_tau_20`); the summed autocorrelation (`celltype_area`) goes in the
       table of every comparison.
     - `timescales/page_section.py` holds the section as a function of the JSON
       (`section(J)`: the HTML with tables only, the row for the key findings, the limits and
       the two rows for the table of the cell types). It stops when a sentence no longer agrees
-      with the numbers, and when part B is in the JSON (`parts`) but not yet in the text. Its
+      with the numbers, and when the parts of part B in the JSON (`parts`) are not those of the
+      text. Its
       unit test uses a made-up data file; it has not been called on the real JSON.
 
 Keshavarzi et al. 2022. "Multisensory coding of angular head velocity in the retrosplenial
@@ -378,7 +406,7 @@ doi:10.1038/s41593-021-00895-5. Code: <https://github.com/HelmchenLabSoftware/Ca
 | 2026-12-31 | model of each cell again with the test over blocks of held-out time: `encoding/cells.py 8` (about 6 min), `cells_summary.py`, `shared.py 8` (about 3 min), `shared_summary.py`, `page_data.py`, `celltype/compare.py`, `build.py --from-results`, all run on the Mac | branch `fix/model-chance-test` | 0.5 to 5.8 % of the cells of another mouse pass; 26 unit tests of `encoding_stats.py`; page opened in a browser, no script errors |
 | 2026-12-31 | properties of the cell bodies that need no behaviour (`celltype/basic.py`), peeks in the model (`encoding/peeks.py 8`), then `celltype/compare.py` and `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 8 unit tests of `celltype_stats.py`; the seven earlier rows of the calcium signal reproduced exactly from the new table; page opened in a browser, no script errors |
 | 2026-12-31 | cell types compared without fibre type and with the cell-level test checked by shuffling the cell types over mice: `celltype/compare.py` (about 75 s), `tuning/groups.py`, `robust/summarise.py` (2 min), `encoding/cells_summary.py`, `shared_summary.py`, `page_data.py`, `turning/summarise.py`, `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 6 new unit tests of `cell_level.group_shuffle_check`; the page opened in a browser, no script errors, 189 rows in the table of every comparison; no mention of a comparison within fibre type left on the page except the note that it was used before |
-| 2027-01-01 | timescales, part A: `timescales/autocorrelation.py` (8 s), `summarise.py` (about 1 min), `page_data.py`, run on the Mac; page not rebuilt | branch `feat/timescales`, commit `d505d9a` | 21 unit tests of `timescales_stats.py`, which hold the simulation that fixes what the fit recovers; 393 cell bodies, 15 mice and 23 recordings as in `celltype/basic-cells.csv`; the fit repeated from 1.0, 2.0 and 3.0 s and on the event onsets; every script first run on made-up signals |
+| 2027-01-01 | timescales: `timescales/autocorrelation.py` (8 s), `residual.py` (3 s, from the files of `population/residuals.py`), `summarise.py` (about 1 min), `page_data.py`, run on the Mac; page not rebuilt | branch `feat/timescales`, commit `7cbfb58` | 21 unit tests of `timescales_stats.py`, which hold the simulation that fixes what the fit recovers, and 12 of `timescales/page_section.py`; 393 cell bodies, 15 mice and 23 recordings as in `celltype/basic-cells.csv`, and the same 393 by ROI index in the files of the model; the autocorrelation on the frames of the model agrees with that on all good frames (0.104 at 1.5 s in both); the fit repeated from 1.0, 2.0 and 3.0 s and on the event onsets; every script first run on made-up signals |
 
 ## Changing the page
 
