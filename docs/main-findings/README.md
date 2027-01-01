@@ -343,11 +343,17 @@ for the control regions alone.
     - Chart 6: share of the stays in each movement state that last longer than a given time
       (`stays.longer` against `stays.seconds`, log y axis).
     - Table: what the fit can recover (`limits`).
-    - Opening summary: not yet; the statement of interest is how much of the autocorrelation
-      the behaviour accounts for, which needs part B. Table of differences between the cell
-      types: the time constant belongs with the main measures in which none was found
-      (`celltype_tau_20`); the summed autocorrelation (`celltype_area`) goes in the table of
-      every comparison only.
+    - Opening summary: one row, marked as a first look (over what time the activity stays
+      autocorrelated, against heading and speed). The statement of more interest, how much of
+      the autocorrelation the behaviour accounts for, needs part B. Table of differences
+      between the cell types: the time constant belongs with the main measures in which none
+      was found (`celltype_tau_20`); the summed autocorrelation (`celltype_area`) goes in the
+      table of every comparison.
+    - `timescales/page_section.py` holds the section as a function of the JSON
+      (`section(J)`: the HTML with tables only, the row for the key findings, the limits and
+      the two rows for the table of the cell types). It stops when a sentence no longer agrees
+      with the numbers, and when part B is in the JSON (`parts`) but not yet in the text. Its
+      unit test uses a made-up data file; it has not been called on the real JSON.
 
 Keshavarzi et al. 2022. "Multisensory coding of angular head velocity in the retrosplenial
 cortex." Neuron 110(3):532-543.e9. doi:10.1016/j.neuron.2021.10.031

@@ -5,6 +5,7 @@ Reads only the outputs of timescales/autocorrelation.py and timescales/summarise
 computes nothing new except means of the stored curves and the share of stays in a movement
 state that last longer than a given time. Local.
 
+  parts        which parts of part B the file holds (``residual``, ``population``)
   results      every row of summary.csv by its name: estimate, interval, p, n, test
   limits       what the fit can recover (timescales_stats.py)
   left_at_10s  autocorrelation at 10 s over that at 1.5 s, cell bodies and behaviour
@@ -79,6 +80,9 @@ out = dict(
     n_mice=int(cells.animal.nunique()),
     n_recordings=int(cells.exp_id.nunique()),
     recordings_without_marked_tether=int((~recs.tether_marked).sum()),
+    # which parts of the analysis the file holds: part A always; of part B the residual of the
+    # encoding model once timescales/residual.py has run; the population components not yet
+    parts=dict(residual=(OUT / "curves-residual.npz").exists(), population=False),
     limits=dict(
         first_lag_s=ts.FIRST_LAG_S,
         min_events_cell=ts.MIN_EVENTS_CELL,
