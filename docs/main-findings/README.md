@@ -1794,6 +1794,7 @@ doi:10.1038/s41593-021-00895-5. Code: <https://github.com/HelmchenLabSoftware/Ca
 
 Berens 2009. "CircStat: A MATLAB Toolbox for Circular Statistics." Journal of Statistical
 Software 31(10):1-21. doi:10.18637/jss.v031.i10
+
 Mazzucato, Fontanini & La Camera 2016. "Stimuli Reduce the Dimensionality of Cortical Activity."
 Front Syst Neurosci 10:11. doi:10.3389/fnsys.2016.00011
 
