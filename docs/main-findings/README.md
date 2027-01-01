@@ -415,10 +415,16 @@ for the control regions alone.
 
   **For the page.** `darkness/page_data.py` gathers the tables into
   `results/main-findings/data/darkness.json` (keys in its docstring); every number below is
-  in that file under the key given. The build needs `darkness.json` in `FILES` of
-  `build.py`, and the order under "Computing the results again" needs
-  `darkness/measures.py` and `darkness/page_data.py` after `hd_precision/compute.py`; this
-  branch changed neither.
+  in that file under the key given. `darkness/page_section.py` holds the section as a
+  function `section(J)` of the content of that file: the text below as HTML with its
+  tables, the key finding, the sentences for other sections, two items for the list of
+  limits and two rows for the table of the cell types. It reads no file, and it stops the
+  build when a conclusion of the text is no longer supported by the numbers (unit test on
+  made-up numbers in `tests/scripts/test_main_findings_darkness_page_section.py`). Its
+  `html_table` is that of `build.py`, which needs Python 3.12. The build needs
+  `darkness.json` in `FILES` of `build.py`, and the order under "Computing the results
+  again" needs `darkness/measures.py` and `darkness/page_data.py` after
+  `hd_precision/compute.py`; this branch changed neither.
 
   *Section, in the part on behaviour, after the existing section on the maze.* Heading:
   "When the lights come on the mouse moves more for about 20 s; in steady light and
@@ -525,14 +531,17 @@ for the control regions alone.
   *Opening summary and table of the cell types.* One key finding for the opening summary:
   "Behaviour differs between light and darkness for about 20 s after the lights come on
   (less time still, more travelling and peeks); speed, turning and the choice of route do
-  not differ", marked as established in 15 mice for the first part. The existing key
+  not differ", marked as a first look. The existing key
   finding "In the dark, mice peek less into side arms but keep moving" and the heading of
   the behaviour section ("... peek less in the dark") should be reworded: the difference in
   peeks is confined to the first 20 s after lights-on, and the mouse is still for 5 points
   more of the time in the dark. The light-against-dark rows of the existing behaviour
-  section count the first minute of the recording as dark. Nothing belongs in the table of
-  differences between the two cell types: these are measures of the mice, and none differs
-  between the groups.
+  section count the first minute of the recording as dark. For the table of the two cell
+  types there are two rows, time still and peeks per minute, lights on minus off, one value
+  per mouse (−5.7 against −4.8 points, p = 0.95; +0.65 against +0.74 per minute, p = 0.66):
+  they are measures of the mice, not of cells, and show that the two groups respond to the
+  lights alike, so that behaviour does not explain a difference between the groups in the
+  effect of light on activity.
 
 Keshavarzi et al. 2022. "Multisensory coding of angular head velocity in the retrosplenial
 cortex." Neuron 110(3):532-543.e9. doi:10.1016/j.neuron.2021.10.031

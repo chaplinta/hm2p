@@ -1,8 +1,9 @@
 """The numbers of the comparison of behaviour with the lights on and off, gathered in one file.
 
 Reads only the tables that darkness/measures.py wrote to results/main-findings/darkness/ and
-writes results/main-findings/data/darkness.json for the main-findings page. It computes nothing
-new: it renames and regroups. Local.
+writes results/main-findings/data/darkness.json for the main-findings page, which
+darkness/page_section.py turns into the section. It renames and regroups; the only values it
+derives are sums, counts and a change of unit (``derived``). Local.
 
 Keys of the file
   measures[name]     light against dark over recordings (summary.csv), with ``recordings`` and
@@ -19,8 +20,15 @@ Keys of the file
                      floors and the one the floors alone give; ``other`` holds the light-minus-
                      dark differences of the tracking task and their rank correlation with the
                      behavioural difference over mice
-  tracking_recordings, tracking_after_switch
+  tracking_recordings
+  tracking_after_switch[measure][light or dark]   the first second after a switch to that
+                     light against the rest of the period (table of the tracking task)
   first_minute[name] the 60 s before the first switch against the later dark periods
+  derived            ``midline_mm`` (the difference in the distance from the midline in mm),
+                     ``moving_share`` (share of the time on the spot or travelling),
+                     ``early_off`` (contrasts at the switch to darkness: how many, and how
+                     many with an interval that excludes zero), ``celltype_p_min``,
+                     ``first_s`` (length of the stretch before the first switch)
 
 Usage: PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/darkness/page_data.py
 """
@@ -109,6 +117,8 @@ ev_contrasts = pd.read_csv(D / "events-contrasts.csv")
 tracking = pd.read_csv(D / "tracking.csv", dtype={"animal": str})
 tracking_summary = pd.read_csv(D / "tracking-summary.csv")
 first = pd.read_csv(D / "first-minute-summary.csv")
+first_rows = pd.read_csv(D / "first-minute.csv")
+after = pd.read_csv(D / "tracking-after-switch.csv").drop(columns="source")
 primary = summary.measure[summary.primary].tolist()
 mice = info.drop_duplicates("animal")[["animal", "celltype"]]
 
@@ -148,6 +158,28 @@ for m, d in tracking_summary.groupby("measure", sort=False):
         "other": {k: v for k, v in rows.items() if k.startswith("hd_")},
     }
 
+by_name = summary.set_index("measure")
+midline, squares = by_name.loc["midline_moving"], float(info.mm_per_square.mean())
+early_off = pd.concat(
+    [
+        contrasts[contrasts.contrast.map(CONTRASTS) == "early_off"][["lo", "hi"]],
+        ev_contrasts[ev_contrasts.contrast.map(CONTRASTS) == "early_off"][["lo", "hi"]],
+    ]
+)
+derived = dict(
+    midline_mm={k: num(midline[k] * squares, 3) for k in ("est", "lo", "hi")},
+    moving_share={
+        k: num(by_name.loc["frac_spot", f"{k}_mean"] + by_name.loc["frac_travel", f"{k}_mean"])
+        for k in ("light", "dark")
+    },
+    early_off=dict(
+        n=int(len(early_off)),
+        excluding_zero=int(((early_off.lo > 0) | (early_off.hi < 0)).sum()),
+    ),
+    celltype_p_min=num(summary.celltype_p.min()),
+    first_s=num(first_rows.first_s.median(), 1),
+)
+
 out = dict(
     n_recordings=int(len(info)),
     n_mice=int(info.animal.nunique()),
@@ -159,6 +191,7 @@ out = dict(
     n_primary=len(primary),
     primary=primary,
     periods=dict(
+        total=int(info.periods.sum()),
         median=num(info.periods.median()),
         least=int(info.periods.min()),
         most=int(info.periods.max()),
@@ -176,7 +209,11 @@ out = dict(
     choice_mice=records(pd.read_csv(D / "choice-mice.csv", dtype={"animal": str})),
     tracking=tracked,
     tracking_recordings=records(tracking),
-    tracking_after_switch=records(pd.read_csv(D / "tracking-after-switch.csv")),
+    tracking_after_switch={
+        m: {r.pop("switch_to"): r for r in records(d, ("measure",))}
+        for m, d in after.groupby("measure", sort=False)
+    },
+    derived=derived,
     first_minute={r.pop("measure"): r for r in records(first)},
 )
 (F / "data").mkdir(exist_ok=True)
