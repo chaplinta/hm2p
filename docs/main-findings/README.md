@@ -303,6 +303,271 @@ for the control regions alone.
   `encoding_stats.py`, with unit tests; the basis functions are those of
   `hm2p.analysis.encoding`.
 
+- `exposure/` (1 January 2027): exploration of the maze over the recordings of a mouse, within
+  a recording, and in the two cell types at the first recording. It is a description and not a
+  test of an effect of exposure: five mice were recorded more than once. `exposure/compute.py`
+  reads the route and the junction passes in `behaviour/behaviour.json` (so
+  `behaviour/compute.py` has to have run) and `metadata/experiments.csv`, creates
+  `results/main-findings/exposure/` and writes `recordings.csv` (one row per recording),
+  `junctions.csv` (choices per recording and junction), `courses.csv` and `courses.png` (the
+  measures by order of recording) and `summary.json`. Helpers in `exposure_stats.py`, with unit
+  tests.
+  - **Recordings.** 25 recordings of 15 mice (11 Penk+, 4 Penk⁻CamKII+): the 23 used for
+    imaging and the two left out for imaging quality alone (`20211028_10_22_38_1114356`,
+    `20220804_13_52_02_1117646`); not `20221117_13_20_31_1118317`, in which the mouse stayed on
+    one side of the maze. Five mice have two to four recordings (1114356, 1115465, 1116663,
+    1117217, 1117646), 2.5 h to 34 days apart; ten have one.
+  - **Order of recording is not the number of the exposure.** The recordings of a mouse are
+    ordered by date (`hm2p.qc.behaviour.exposure_order`). Of the 15 first recordings, five are
+    known to be the first exposure to the maze (Penk+ 1115816, 1116663, 1118023; Penk⁻CamKII+
+    1117217, 1118213; for 1117217 the sheet has the "1" on the recording of 1 June 2022, the
+    first exposure was 31 May), four are the second or third maze session by the sheet
+    (1114353, 1114356, 1115464, 1118320, all Penk+) and six are not known.
+  - **Measures**, over the first 25 min of each recording (the recordings last 25 to 61.5 min).
+    Time is minutes of route (`hm2p.maze.route`, peeks removed), which leaves out the frames
+    marked `bad_behav`: 10 to 25 min of route per recording, fewer than 20 in five. Squares
+    visited, of 23; minutes until 12 and until 21 squares had been entered, censored at the
+    minutes of route when not reached; moves between squares and entries of a dead end per
+    minute; the share of entries of a dead end followed by another entry of the same dead end
+    within 60 s of leaving it, whatever is visited between (entries with less than 60 s of
+    unbroken route after them are left out); the share of entries that are into the dead end
+    entered before, which does not depend on how fast the mouse moves; directness between two
+    different dead ends entered one after the other (shortest path through the maze divided by
+    the moves made; it would measure learning only if the dead ends had value for the mouse);
+    the share of junction passes that leave by the arm they came in by; and two entropies of
+    the arm out, given the junction and the arm in, and given the junction alone (the
+    transitions at the junction squares; elsewhere the maze fixes the transition). The
+    estimate of an entropy falls with the number of passes, so both are computed in 58 passes
+    drawn without replacement 200 times, the number of the recording with the fewest, and set
+    against a random walk on the maze graph at the same passes
+    (`exposure_stats.equalised_entropy`; estimator of `hm2p.maze.route_measures.entropy_bits`,
+    references in [maze-route.md](../maze-route.md)). At 58 passes both are well below their
+    values in a whole recording, so they are read against the random walk and against each
+    other only.
+  - **Each recording.** All 23 squares were visited in 20 of 25 recordings (20 to 22 in the
+    others). 12 squares had been entered after a median 0.56 min of route (0.14 to 7.8) and 21
+    squares after 2.3 min (1.0 to 18.4; not reached in two: 1117646 on 2 August 2022, 20
+    squares in 16.6 min of route, "Restricted by tether" in the sheet, and the fourth recording
+    of 1114356, 20 squares in 25 min). Moves between squares 18.5 per min (4.6 to 42.8),
+    dead-end entries 2.8 per min (1.1 to 6.8). 38 % of dead-end entries (13 to 69 %) were
+    followed by a return to the same dead end within 60 s; in 6 % (0 to 17 %) the dead end
+    entered was the one entered before. Directness 0.84 (0.68 to 1.0). The mouse went back by
+    the arm it came in by in 6.5 % of junction passes (2.2 to 9.2 %; over all 5,548 passes
+    9.8 % at the four corner junctions, 3.7 % at the two side junctions, 2.3 % at the centre).
+    Entropy of the arm out given the junction 1.53 bits (1.47 to 1.65) against 1.54 (1.52 to
+    1.56) for the random walk: taken junction by junction, without the arm in, the transitions
+    are not distinguishable from a random walk. Given the junction and the arm in 0.88 bits
+    (0.71 to 0.96) against 1.22 (1.18 to 1.28), lower than the random walk in every recording,
+    which is the rarity of going back.
+  - **Over the recordings of a mouse** (five mice, first against last recording, 2 to 38 days
+    apart). No measure changed in the same direction in all five mice. Moves per minute were
+    lower in the last recording in four (1114356 11.2 to 4.6; 1115465 11.5 to 7.2; 1116663
+    23.2 to 22.2; 1117646 13.3 to 8.8) and higher in one (1117217 21.4 to 23.2); median change
+    −4.3 per min. The time to 21 squares was longer in three (1114356 2.9 to more than 25 min;
+    1115465 5.9 to 16.0; 1117217 1.1 to 2.1) and shorter in two (1116663 2.3 to 1.3; 1117646
+    more than 16.6 to 12.5). Squares visited: more in two, fewer in one, the same in two.
+    Every other measure went up in two or three mice and down in the others. Recordings
+    between the first and the last do not lie between them: 1117646 made 41.5 moves per min in
+    its second recording and 8.8 in its third, 2.5 h later, nearly the whole range over the
+    mice at their first recording (10.1 to 42.8).
+    Between mice, 21 squares were reached in 1.1 to 2.3 min at the five known first exposures
+    and in 2.3 to 7.0 min in the four first recordings that were a second or third session;
+    these are different mice, three of the four recorded in 2021, and the comparison was not
+    planned.
+  - **Within a recording** (last third minus first third, thirds as on the page, about 10 min
+    each; mean over recordings with mice and then recordings resampled, `cell_level.cell_test`;
+    15 mice, 25 recordings). Moves per minute fell by 10.1 (95 % interval 6.4 to 15.4; medians
+    over mice 25.3 and 14.6), in 15 of 15 mice. Dead-end entries fell by 1.7 per min (1.1 to
+    2.4), in 14 of 15. Squares visited in a third fell by 2.5 (0.7 to 4.6; fewer in 9 mice,
+    more in 2). Returns to the same dead end within 60 s fell by 0.15 of the entries (0.04 to
+    0.25; lower in 11 of 14 mice, 20 recordings with five or more entries in both thirds),
+    while entries into the dead end entered before rose by 0.08 (0.01 to 0.17; higher in 10 of
+    14, lower in 1): fewer returns fall within 60 s because the mouse moves more slowly, not
+    because it returns less. That rise is largest in 1118023 (0.02 to 0.67), whose sheet notes
+    a tether that became more restrictive after 20 min. Going back at a junction rose by 0.032
+    of the passes (0.008 to 0.059; higher in 11 of 15). Directness (−0.012; −0.056 to 0.035)
+    and the entropies (given junction and arm in 0.002, −0.08 to 0.11; given the junction
+    0.04, −0.001 to 0.09; 18 recordings of 14 mice with 30 passes in both thirds, each at the
+    smaller number of the two) did not change.
+  - **The two set beside each other.** The fall of locomotion and of dead-end entries within a
+    recording is present in every mouse and is larger (10 moves per min between thirds about
+    20 min apart) than the change from the first to the last recording of a mouse (median 4.3
+    per min, one of five mice in the other direction). The data show a change over the time
+    in a session and no consistent change over sessions. The thirds of a recording differ in
+    tiredness and in the pull of the fibre as well as in time spent in the maze, and the last
+    third has less route where periods are marked (`bad_behav`).
+  - **Cell types.** At the first recording, 11 Penk+ against 4 Penk⁻CamKII+ mice, exact
+    permutation of the cell type over mice (`mouse_level.stratified_permutation`): no measure
+    separates them. Cliff's delta lies between −0.32 and 0.41 over the eleven measures and p
+    between 0.28 and 1.0, not corrected. Medians, Penk+ and Penk⁻CamKII+: moves 18.5 and 23.2
+    per min; time to 21 squares 2.3 and 1.2 min; dead-end entries 3.2 and 3.2 per min; going
+    back 6.6 and 6.3 % of passes. The four first recordings known to be a later session are
+    all of Penk+ mice, so cell type and exposure are not separated here, and with four mice in
+    one group only a near-complete separation could have shown. At a known first exposure, 3
+    Penk+ (1115816, 1116663, 1118023) against 2 Penk⁻CamKII+ mice (1117217, 1118213), no test
+    (the smallest two-sided p of a rank test is 0.2): all five visited all 23 squares; time to
+    21 squares 2.3, 2.3 and 1.2 min against 1.1 and 1.3; moves 15.7, 23.2 and 32.7 per min
+    against 21.4 and 32.8; dead-end entries 2.9, 4.0 and 3.2 per min against 3.8 and 5.1;
+    returns within 60 s 0.33, 0.69 and 0.35 against 0.38 and 0.36.
+  - **Tether.** `bad_behav_times` gives periods in 7 of the 25 recordings (2.5 to 15 of the
+    first 25 min), is "?" in 10, where the periods in which the mouse was held by the tether
+    are not marked, and is empty in 8. The sheet notes restriction by the tether in four
+    recordings (1115465 on 28 October 2021, 1117646 on 2 August 2022, 1117788, 1118023).
+    Squares visited, the times to 12 and 21 squares and the dead-end measures reflect the
+    reach the tether allowed as well as exploration. Four of the five mice recorded more than
+    once differ in this between their first and last recording: 1115465, 1116663 and 1117646
+    have 6.8 to 8.3 min marked in the first and "?" or nothing in the later ones, and 1117217
+    has "?" in the first, its known first exposure, and 2.5 min marked in the last; 1114356 has
+    "?" in all four. 1117646 was also recorded with another fibre type from its second
+    recording on. `recordings.csv` has the columns `bad_times`, `bad_min` and `tether_note`,
+    the other two tables `bad_times`, and the figure marks all three.
+  - **Choices made in the analysis**, none of them decided by Tristan; each can be changed in
+    `exposure/compute.py`.
+    - The thirds are those of the whole recording, as on the page (about 10 min each, 20.5 min
+      in the recording of double length), not thirds of the first 25 min. This lets the script
+      check its values against the block measures of `behaviour.json`.
+    - A return to a dead end within 60 s counts whatever the mouse visits between, the other
+      dead end of the same corner included. Because that share falls when the mouse moves more
+      slowly, the share of entries into the dead end entered before was added after the first
+      run; it does not depend on speed.
+    - Moves between squares per minute was added to the measures of the brief, because the
+      measures per minute scale with locomotion.
+    - A share of fewer than five entries, pairs or passes is not given. This was added after
+      the first run, in which the last third of `20211028_10_22_38_1114356` had one junction
+      pass and a share of going back of 1. It changes no value of the first 25 min.
+    - The change within a recording is the mean over recordings; with the median the interval
+      of squares visited is not usable, because many recordings have a change of exactly zero.
+  - **What the number of mice does not allow.** Any statement about a change with exposure:
+    five mice, of which two start at a known first exposure, one at its third session and two
+    at an unknown one, with intervals of hours to weeks. A Spearman correlation over three
+    recordings can only take the values ±0.5 and ±1, and a signed-rank test over five mice
+    cannot go below a two-sided p of 0.0625; neither is given. Whether the cell types differ
+    at first exposure: three against two mice.
+  - **For the page.** The page is not changed on this branch. `exposure/page_data.py` gathers
+    what the section needs into `results/main-findings/data/exposure.json`, from the four
+    tables of `exposure/compute.py`; the names in brackets below are its keys. The section is
+    a first look and should be marked as one. `exposure/page_section.py` holds the section as
+    a function, `section(J)`, for `build.py` to call with the content of that file: it returns
+    the HTML of the section (the text below and five tables, no charts), one sentence for the
+    finding "Mice slow down as a recording goes on", two entries for the list of limits and
+    one row for the table of the cell types, and it stops the build when a conclusion stated
+    in the text no longer holds. It has unit tests on a made-up dict
+    (`tests/scripts/test_main_findings_exposure_page_section.py`) and has not been called on
+    the real file on this branch. The charts listed below are the specification for a later
+    step.
+    - *Place and heading.* Part of the section on behaviour, after the thirds of a recording
+      and the lights: "Exploration slows within a recording; over the recordings of a mouse it
+      shows no consistent change (five mice)".
+    - *Text.*
+      1. How a mouse covers the maze was described in the first 25 min [`window_min`] of each
+         of 25 recordings of 15 mice (11 Penk+, 4 Penk⁻CamKII+) [`n`]: the recordings used for
+         imaging and 2 left out for the quality of the imaging alone
+         [`n.excluded_for_imaging`]. Time is counted as minutes of route, which leaves out the
+         periods marked as bad behaviour. All 23 squares [`n_squares`] were visited in 20 of
+         the 25 recordings [`all_squares`], and 21 squares had been entered after a median of
+         2.3 min (1.0 to 18.4; not reached in 2) [`each.min_to_90`: `median`, `min`,
+         `max_reached`, `not_reached`]. A mouse made 18.5 moves between squares per minute (4.6
+         to 42.8) [`each.moves_per_min`] and entered a dead end 2.8 times per minute (1.1 to
+         6.8) [`each.dead_entries_per_min`]; 38 % of these entries (13 to 69 %)
+         [`each.return_share`] were followed by a return to the same dead end within 60 s
+         [`return_s`]. At a junction it went back by the arm it came in by in 6.5 % of passes
+         (2.2 to 9.2 %) [`each.back_share`].
+      2. Taken junction by junction, without the arm the mouse came in by, the arm out is as
+         uncertain as in a random walk on the maze graph: 1.53 against 1.54 bits
+         [`each.junction_entropy.median`, `.walk.median`], both estimated in 58 passes per
+         recording [`passes_per_entropy`]. Given the arm in as well, the entropy is below that
+         of the random walk in all 25 recordings [`each.choice_entropy.below_walk`], 0.88
+         against 1.22 bits [`.median`, `.walk.median`], which is the rarity of going back.
+      3. Within a recording exploration slows. From the first to the last third, about 10 min
+         each [`within.third_min.median`], moves between squares fell by 10.1 per minute (95 %
+         interval 6.4 to 15.4; in 15 of 15 mice) and dead-end entries by 1.7 per minute (1.1
+         to 2.4; in 14 of 15). Returns to the same dead end within 60 s fell by 0.15 of the
+         entries (0.04 to 0.25; in 11 of 14 mice), while entries into the dead end the mouse
+         had just left rose by 0.08 (0.01 to 0.17; in 10 of 14): fewer returns fall within
+         60 s because the mouse moves more slowly, not because it returns less. Going back at
+         a junction rose by 0.03 of the passes (0.01 to 0.06; in 11 of 15). Directness between
+         dead ends and the entropy of the choices did not change. [`within.rows`, one row per
+         measure: `change`, `lo`, `hi`, `mice_down`, `mice_up`, `n_mice`, `n_recordings`, `p`;
+         the test is in `within.test`]
+      4. Five mice [`n.recorded_more_than_once`] were recorded two to four times, 2.5 h to 34
+         days apart [`courses.gap_hours_min`, `courses.gap_days_max`]. From the first to the
+         last recording no measure changed in the same direction in all five. Moves per minute
+         were lower in the last recording in 4 of 5 (median change −4.3 per minute), and the
+         time to 21 squares was longer in 3 and shorter in 2 [`courses.direction`: `down`,
+         `up`, `median_change`]. Two recordings of one mouse can differ as much as two mice:
+         one mouse made 41.5 and 8.8 moves per minute in two recordings 2.5 h apart
+         [`recordings`, 1117646, order 2 and 3]. This is a description without a test
+         [`courses.descriptive`]. Only 2 of the five mice were recorded from their first
+         exposure to the maze [`courses.start_known_first`], and five mice do not allow a
+         statement about a change with exposure: a rank correlation over three recordings can
+         take four values only, and a signed-rank test over five mice cannot give a two-sided
+         p below 0.0625.
+      5. At the first recording no measure separates the 11 Penk+ from the 4 Penk⁻CamKII+
+         mice: exact permutation of the cell type over mice, Cliff's delta between −0.32 and
+         0.41, p between 0.28 and 1.0 over 11 measures, not corrected [`celltype.delta`,
+         `celltype.p`, `celltype.rows`, `celltype.test`]. The 4 first recordings known to be a
+         second or third session in the maze are all of Penk+ mice
+         [`first_by_exposure.later`], so cell type and exposure are not separated. At a known
+         first exposure, 3 Penk+ and 2 Penk⁻CamKII+ mice, the ranges of the two groups overlap
+         in all 11 measures [`known_first`: `penk`, `nonpenk`, `ranges_overlap`]; these are
+         too few mice for a test.
+      6. Squares visited, the time to cover the maze and the dead-end measures reflect the
+         reach the tether allowed as well as exploration. Periods in which the mouse was held
+         by the tether are marked in 7 of the 25 recordings, not recorded in 10 ("?" in the
+         sheet) and absent in 8 [`tether.states`], and the notes of 4 recordings mention
+         restriction by the tether [`tether.notes`]. In 4 of the five mice recorded more than
+         once the first and the last recording differ in this
+         [`tether.repeated_mice_that_differ`].
+    - *Charts.*
+      1. Each measure by order of recording. x: order of recording of the mouse, 1 to 4. y:
+         the measure in its unit [`measures`: `label`, `unit`], one measure at a time with a
+         control to choose it, moves between squares per minute first. One line per mouse
+         recorded more than once, one point per mouse recorded once. Colour: cell type.
+         Marker shape: `bad_behav_times` with periods given, "?" or empty [`bad_times`]. Ring:
+         known first exposure [`exposure`]. A mark at recordings whose notes mention the
+         tether [`tether_note`], and at times that were not reached [`half_censored`,
+         `most_censored`]. For the two entropies a dashed line at the random walk
+         [`choice_entropy_walk`, `junction_entropy_walk`]. Values in `recordings`.
+         `results/main-findings/exposure/courses.png` is this chart with all measures.
+      2. First against last third of a recording. x: first third, last third. y: the measure.
+         One line per mouse (mean of its recordings), colour: cell type. Four panels: moves
+         between squares per minute, dead-end entries per minute, returns within 60 s,
+         entries into the dead end entered before. Values in `recordings`, columns
+         `<measure>_t1` and `<measure>_t3`.
+      3. The two cell types at the first recording. x: Penk+, Penk⁻CamKII+. y: the measure,
+         with the same control. One point per mouse; filled for a known first exposure, half
+         filled for a later session, open where it is not known. Values in
+         `celltype.per_mouse`.
+    - *Tables.*
+      1. The recordings, 25 rows [`recordings`]: mouse, date, cell type, order of recording,
+         days since the first recording, exposure (first, later, not known), `bad_behav_times`
+         (periods given, "?", empty), minutes marked in the first 25, the note on the tether,
+         minutes of route, and the eleven measures, with ">" before a time that was not
+         reached.
+      2. Within a recording [`within.rows`]: measure, medians of the first and last third,
+         change with its interval, mice in which it fell and rose, recordings.
+      3. First against last recording of the five mice [`courses.rows`, `courses.direction`]:
+         per mouse the days and the values in order, marked as a description without a test.
+      4. Cell types at the first recording [`celltype.rows`]: measure, median and range of
+         each group, Cliff's delta, p.
+    - *Opening summary.* No new key finding. The existing one, "Mice slow down as a recording
+      goes on", can take from here that moves per minute fall in 15 of 15 mice. The course
+      over recordings is a description of five mice and belongs in this section and in the
+      list of limits ("whether exploration changes with repeated exposure to the maze cannot
+      be said: five mice were recorded more than once, two of them from their first
+      exposure"), not among the key findings.
+    - *Table of the differences between the two cell types.* One row under "Light, and the
+      behaviour of the mice": moves between squares per minute at the first recording, Penk+
+      18.5, Penk⁻CamKII+ 23.2, p per mouse 0.85 [`celltype.rows`, measure `moves_per_min`];
+      the two p values over cells do not apply, because there is one value per mouse. Reading:
+      no difference found in 11 measures of exploration, 11 against 4 mice, smallest p 0.28.
+      The values per mouse are in `celltype.per_mouse`, which are the rows of `recordings.csv`
+      with `date_rank` 1.
+
+Rosenberg et al. 2021. "Mice in a labyrinth show rapid learning, sudden insight, and efficient
+exploration." eLife 10:e66175. doi:10.7554/eLife.66175 (PMID 34196271).
+Code: <https://github.com/markusmeister/Rosenberg-2021-Repository>
+
 Keshavarzi et al. 2022. "Multisensory coding of angular head velocity in the retrosplenial
 cortex." Neuron 110(3):532-543.e9. doi:10.1016/j.neuron.2021.10.031
 
@@ -321,6 +586,7 @@ Medial Entorhinal Cortex." Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03
 | 2026-12-31 | cell types compared without fibre type and with the cell-level test checked by shuffling the cell types over mice: `celltype/compare.py` (about 75 s), `tuning/groups.py`, `robust/summarise.py` (2 min), `encoding/cells_summary.py`, `shared_summary.py`, `page_data.py`, `turning/summarise.py`, `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 6 new unit tests of `cell_level.group_shuffle_check`; the page opened in a browser, no script errors, 189 rows in the table of every comparison; no mention of a comparison within fibre type left on the page except the note that it was used before |
 | 2027-01-01 | head direction decoded from all ROIs of a recording: `decoding/decode.py 8` (about 6 min), `decoding/summarise.py` (about 30 s), run on the Mac; not on the page | branch `feat/hd-decoding` | 37 unit tests of `decoding_stats.py` on a simulated ring population; a first run of one recording; the first full run was repeated after frames in which the mouse moves and the reference of the most frequent heading were added |
 | 2027-01-01 | section on population decoding added to the page: `decoding/summarise.py`, `decoding/page_data.py`, `build.py --from-results`, run on the Mac | branch `feat/hd-decoding` | page opened in a browser: no script errors, the section, its four tables, the key finding, the entry in the contents, the methods and the limits are there; a negative zero and two wordings corrected after reading it |
+| 2027-01-01 | exploration of the maze over the recordings of a mouse, within a recording and in the two cell types at the first recording (first look, not yet on the page): `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/exposure/compute.py` (16 s; its printed tables are kept as `exposure/compute.log`), then `scripts/main_findings/exposure/page_data.py` with the same interpreter, which writes `data/exposure.json` for the page; both run on the Mac | branch `feat/exploration-exposures`, commit `f0dc112` (results first computed at `67b2af7`; the later commits add three constants to `summary.json` and the second script) | 15 unit tests of `exposure_stats.py`; the measures of the first and last third recomputed from `behaviour.json` agree with its block measures (junction passes identical in all 50 thirds, minutes of route within 0.001, dead-end entries within 0.001 per min, moves within 0.005 per min, going back within 0.0001); 25 recordings of 15 mice, 11 and 4 by cell type, as expected; `courses.png` looked at; `recordings.csv`, `courses.csv` and `junctions.csv` identical byte for byte between the run at `67b2af7` and the run at `f0dc112`; every number of the part "For the page" compared with `data/exposure.json` |
 
 ## Changing the page
 
