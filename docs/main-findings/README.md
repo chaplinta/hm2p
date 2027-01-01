@@ -567,12 +567,253 @@ for the control regions alone.
 Rosenberg et al. 2021. "Mice in a labyrinth show rapid learning, sudden insight, and efficient
 exploration." eLife 10:e66175. doi:10.7554/eLife.66175 (PMID 34196271).
 Code: <https://github.com/markusmeister/Rosenberg-2021-Repository>
+- `sampling/` (1 January 2027): which combinations of heading, place, speed and angular head
+  velocity each recording samples, how strongly these variables depend on one another, and how
+  far heading is fixed by place. Behaviour only, at the imaging frames, in the 23 recordings
+  (15 mice: 11 Penk+, 4 Penk⁻CamKII+). `sampling/measures.py` writes
+  `results/main-findings/sampling/`; helpers in `sampling_stats.py`, with unit tests.
+  - Frames: not bad, head in a maze square, heading, speed, angular head velocity and movement
+    state known (median 30 min per recording, range 16 to 61). Everything is given for all such
+    frames, for the moving frames (on the spot or travelling; median 17 min, 9 to 30) and for
+    lights on and off, the larger of the two thinned at random to the size of the other. In 9
+    of the 23 recordings the periods in which the mouse was held by the tether are not marked,
+    so such periods are in the frames of those recordings (`tether_marked` in the tables).
+  - Method. Heading in 36 bins of 10° in the frame of the maze. Place as the maze square (23),
+    as a quarter of a square (92) and as the wall configuration of the square, that is which of
+    its sides are open (9 kinds among the 23 squares), so that what this last variable says
+    about heading follows from the layout of the corridors alone. H(heading | place) /
+    H(heading) is a plug-in estimate from frame counts, which is biased towards dependence
+    (Panzeri et al. 2007). It is therefore given beside the same ratio for 500 circular shifts
+    of place against heading among the frames used, joined end to end: shifts of at least 60 s,
+    without those that pair half of the frames or more with a frame within 10 s of a multiple
+    of 120 s away, which keep the phase of the lights. The ratio of the shifts minus the
+    observed ratio is the share of the entropy of heading that place accounts for. This
+    difference can remove more than the bias (it does where the wall configuration comes out
+    above the square, below), so it is the low estimate and the plug-in value the high one.
+    Mutual information between each pair of
+    heading, square, speed, angular head velocity and movement state is corrected in the same
+    way. Speed has 5 bins with edges at 2.47, 4.29, 6.64 and 10.28 cm/s, angular head velocity
+    7 bins with edges at ±11, ±39 and ±91 deg/s, the same in every recording: quantiles of the
+    moving frames of all recordings pooled. A pass is one stay of the head in a square; a
+    return within 1 s of leaving it continues the pass, so that a head held at a doorway is
+    one stay. Passes are counted per square and heading quadrant in two ways: in the quadrant
+    of the mean heading of the pass, and in every quadrant in which the pass has a frame.
+  - Found, moving frames, median over the 23 recordings with the range. Heading as such is
+    sampled almost evenly: its entropy is 5.14 bits (5.09 to 5.16) of the 5.17 possible. The
+    maze square accounts for 9.0 % of that entropy (5.8 to 11.6 %; 0.46 bits; plug-in 13.4 %,
+    shifts 3.8 %) and a quarter of a square for 16.1 % (11.1 to 19.2 %; 0.82 bits; plug-in
+    26.8 %, shifts 11.0 %). H(heading | place) / H(heading) without the bias is therefore
+    0.91 for the square and 0.84 for the quarter: at a resolution of 10° heading is far from
+    fixed by place. Over all frames the values are 9.9 % and 17.6 %.
+  - The dependence that is there is that of the corridor layout. The wall configuration alone
+    accounts for 8.4 % of the entropy of heading (5.7 to 12.1 %), which is 93 % of what the
+    square accounts for (79 to 106 %; above 100 % in 2 recordings because the correction
+    removes more for 23 squares than for 9 configurations). It is strongest in the 9 dead-end
+    squares: 72 % of the time there (61 to 86 %) falls in one heading quadrant, the one that
+    points into the dead end (in 203 of 207 dead-end squares over the recordings), and 1.0 %
+    (0 to 6.5 %) in the quadrant that points at the open side, because the head leaves the
+    square when the mouse turns round. In the 7 corridor squares 81 % of the time (70 to 87 %)
+    falls in two quadrants and in the 7 T-junctions 70 % (63 to 74 %), where 50 % is expected
+    for a heading that does not depend on the square.
+  - The other pairs, moving frames, mutual information without the bias: speed and angular head
+    velocity 0.08 bits (0.04 to 0.12), speed and movement state 0.06, square and movement state
+    0.03, square and speed 0.02, heading and speed 0.02 (0.00 to 0.04), square and angular head
+    velocity 0.007, heading and movement state 0.006, heading and angular head velocity 0.002,
+    angular head velocity and movement state 0.000. Over all frames the movement state carries
+    most of the dependence: speed and state 0.50 bits (0.20 to 0.62), speed and angular head
+    velocity 0.25, angular head velocity and state 0.23, square and state 0.12 (0.02 to 0.29),
+    heading and state 0.06 (0.02 to 0.21).
+  - Passes, moving frames: in 7 of the 23 squares (2 to 13) three or more heading quadrants
+    have five or more passes each when a pass counts in the quadrant of its mean heading, in
+    16 (6 to 23) when it counts in every quadrant in which it has a frame, and in 10 (5 to 21)
+    three quadrants have 5 s or more each (for reference: 5 s can be one pass).
+  - Lights on against off, equal numbers of frames, moving frames: the square accounts for
+    7.5 % of the entropy of heading with the lights on and 9.0 % with them off (means over
+    recordings), a difference of -1.5 percentage points (95 % interval -2.6 to -0.5, p = 0.002, hierarchical bootstrap
+    over mice and then recordings, `cell_level.mean_difference_test`; larger in the dark in 12
+    of 15 mice). For a quarter of a square the difference is -1.3 points (-2.5 to -0.3,
+    p = 0.009; 10 of 15 mice), over all frames -1.0 points for the square (-2.0 to 0.1,
+    p = 0.064). The number of squares with three sampled quadrants does not differ (3.8
+    against 3.2 in half of the frames each; difference 0.6, -0.3 to 1.6, p = 0.19). One
+    recording (`20211102_15_11_34_1115465`) has 1,449 moving frames per light condition and
+    214 and 278 shifts in place of 500.
+  - Cell types and tether, no test (these are properties of the behaviour; values per mouse in
+    `mice.csv`): share of the entropy of heading for the square, moving frames, median over
+    mice 9.1 % in the 11 Penk+ mice (6.9 to 11.6 %) and 9.0 % in the 4 Penk⁻CamKII+ mice (8.6
+    to 10.0 %). Median 9.1 % in the 14 recordings with the tether periods marked and 8.8 % in
+    the 9 without.
+  - Statement per recording (`statement.csv`): can tuning to heading independent of place be
+    estimated? Criterion, fixed before the measures were computed; among the moving frames
+    both must hold: (a) in at least 4 squares three or more heading quadrants have five or
+    more passes each, a pass counted in the quadrant of its mean heading; (b) a quarter of a
+    square leaves at least half of the entropy of heading. The thresholds 4 and one half are
+    conventions. (b) holds in all 23 recordings (0.81 to 0.89), so (a) decides: the criterion
+    is met in 20 of 23 recordings and in at least one recording of 14 of the 15 mice. Not met:
+    `20210924_16_09_21_1114356` (3 squares), `20211102_15_11_34_1115465` (3) and
+    `20220608_16_22_06_1116994` (2; the only recording of that mouse), three of the five
+    recordings with the least time moving (8.7 to 11.3 min). With a pass counted in every
+    quadrant in which it has a frame, (a) holds in all 23.
+  - Limit of the statement. Both conditions are necessary conditions on the behaviour. They do
+    not show that the nested comparison of the encoding model or the tuning-curve test of
+    stage 6 credits a cell tuned to heading with heading and a cell tuned to place with place.
+    That takes activity with known tuning, simulated on the behaviour of each recording and
+    passed through both analyses. This step of the plan was not done: `CLAUDE.md` forbids
+    simulated data outside unit tests, and whether the rule is set aside for it was not
+    decided. So it is not established in which recordings the two analyses separate heading
+    from place. Two consequences for tuning to head direction follow from the sampling and
+    were not measured on activity. In the dead-end squares the heading towards the open side
+    is hardly sampled, so a cell with a place field in a dead end and a cell tuned to the
+    heading into it can be told apart only by the corridor squares and T-junctions in which
+    the same heading occurs. And a tuning curve over head direction that is computed without
+    place takes up a difference in activity between the dead ends and the rest of the maze.
+  - For the page. The results are to go onto the page (decision of 1 January 2027); the
+    section is added to `build.py` in one step with those of the other analyses of that day.
+    `sampling/page_data.py` gathers every number below, the statement per recording and the
+    values per recording for the charts into `results/main-findings/data/sampling.json`, from
+    the tables of `measures.py` alone; the part after this list gives the text, the charts and
+    the place of each number in that file.
+
+Panzeri et al. 2007. "Correcting for the sampling bias problem in spike train information
+measures." J Neurophysiol 98(3):1064-1072. doi:10.1152/jn.00559.2007
 
 Keshavarzi et al. 2022. "Multisensory coding of angular head velocity in the retrosplenial
 cortex." Neuron 110(3):532-543.e9. doi:10.1016/j.neuron.2021.10.031
 
 Hardcastle et al. 2017. "A Multiplexed, Heterogeneous, and Adaptive Code for Navigation in
 Medial Entorhinal Cortex." Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03.025
+
+### For the page: joint sampling of heading and place (`sampling/`)
+
+`sampling/page_section.py` holds the section as a function, `section(J)`, with `J` the content
+of `data/sampling.json`. It returns the HTML of the section (text and tables, no charts), the
+key finding for the table at the top of the page, one sentence each for the sections on tuning
+and on decoding, and two entries for the list of limits; it stops the build when a conclusion
+of the text is no longer supported by the numbers. It is wired into `build.py` on the branch
+that assembles the page, not here. Where its wording differs from the text below, the
+function is what goes onto the page; the charts below are the specification for a later step.
+
+Numbers are written as they stand in `data/sampling.json` of 1 January 2027; on the page each
+is to be taken from that file, at the key given in brackets (`M` stands for `conditions.moving`, `A` for
+`conditions.all`; a key that ends in a measure has `median`, `min`, `max` and `n`).
+
+**Heading of the section.** The maze square accounts for 9 % of the entropy of heading and a
+quarter of a square for 16 %, through the layout of the corridors.
+
+**Text.**
+
+Tuning to head direction and tuning to place can be told apart only as far as the mouse takes
+different headings in one place and the same heading in different places. This was measured on
+the behaviour alone, at the imaging frames, in 23 recordings of 15 mice (11 Penk+, 4
+Penk⁻CamKII+) [`n_recordings`, `n_mice`, `n_mice_by_celltype`], in the frames in which the mouse
+moves (median 17 min per recording, 9 to 30 [`M.minutes`]). Heading was taken in 36 bins of 10°
+and place as the maze square (23) or a quarter of a square (92). The measure is the share of
+the entropy of heading that place accounts for, 1 - H(heading | place) / H(heading). Estimated
+from frame counts it is biased towards dependence, so every value is given after the same
+share for place shifted in time against heading has been taken off (500 circular shifts of at
+least 60 s [`settings.n_shifts`, `settings.min_shift_s`]).
+
+Heading as such is sampled almost evenly: its entropy is 5.14 bits of 5.17 possible (5.09 to
+5.16 over recordings [`M.heading_entropy`]). The maze square accounts for 9.0 % of it (5.8 to
+11.6 % [`M.place.square.share`]; 13.4 % before the correction and 3.8 % for the shifts
+[`M.place.square.plugin`, `.shifts`]) and a quarter of a square for 16.1 % (11.1 to 19.2 %
+[`M.place.quarter.share`]; 26.8 % and 11.0 %). Nearly all of this follows from the walls of
+the square: which of its sides are open (9 configurations among the 23 squares) accounts for
+8.4 % [`M.place.walls.share`], which is 93 % of the value for the square (79 to 106 %
+[`M.walls_of_square`]). It is strongest in the 9 dead-end squares, where 72 % of the time (61
+to 86 % [`M.dead_end.into`]) is spent with the head within 45° of the direction into the dead
+end and 1.0 % (0 to 6.5 % [`M.dead_end.towards`]) within 45° of the direction out of it: the
+head has left the square by the time the mouse has turned round. In the corridor squares 81 %
+of the time (70 to 87 % [`M.quadrants.corridor.two`]) falls in two of the four heading
+quadrants and in the T-junctions 70 % (63 to 74 % [`M.quadrants.t_junction.two`]); 50 % is
+expected for a heading that does not depend on the square.
+
+With the lights off the square accounts for more of the entropy of heading than with them on:
+9.0 against 7.5 % in equal numbers of frames, a difference of 1.5 percentage points (95 %
+interval 0.5 to 2.6, p = 0.002, hierarchical bootstrap over mice and then recordings; larger
+in the dark in 12 of 15 mice [`light_dark`, the row with `measure` = `share_square` and
+`frames` = `moving`; `est` there is light minus dark]). The value does not differ visibly
+between the cell types: 9.1 % in the Penk+ mice and 9.0 % in the Penk⁻CamKII+ mice
+[`celltype.penk.share_square`, `celltype.nonpenk.share_square`]; it is a property of the
+behaviour and was not tested.
+
+No other pair of the behavioural variables shares more than 0.1 bit while the mouse moves:
+speed and angular head velocity 0.08 bits, heading and speed 0.02, heading and angular head
+velocity 0.002 [`M.mi.<pair>.corrected`, pairs `speed-ahv`, `heading-speed`, `heading-ahv`].
+Over all frames the movement state carries most of the dependence (speed and state 0.50 bits,
+square and state 0.12, heading and state 0.06 [`A.mi.<pair>.corrected`]).
+
+Whether a recording samples enough for tuning to heading independent of place to be estimated
+was judged by two conditions fixed beforehand, in the moving frames [`criterion`]: at least 4
+squares in which three or more heading quadrants have five or more passes each (a pass is one
+stay of the head in a square, counted in the quadrant of its mean heading), and at least half
+of the entropy of heading left by a quarter of a square. The second holds in all 23 recordings
+(0.81 to 0.89 [`statement.met_b`, `statement.entropy_left_quarter`]). The first holds in 20
+[`statement.met_a`, `statement.met`]; the other three are among the five recordings with the
+least time moving, and one of them is the only recording of its mouse
+[`statement.recordings`, `statement.mice_with_a_recording_that_meets_it`]. A recording has a
+median of 7 such squares of 23 (2 to 13 [`M.counts.squares_passes`]). Both are necessary
+conditions on the behaviour. Whether the model of each cell and the binned tests credit a
+cell with the variable it is tuned to was not tested: that takes activity of known tuning,
+simulated on the behaviour of each recording [`simulation`].
+
+What this means for the results on the page. The binned test of tuning to head direction takes
+no account of place, and the binned test of place none of heading. With heading restricted at
+a given place, and to one quadrant in the dead ends, a cell whose activity differs between
+places has a tuning curve over head direction that is not flat, and a cell tuned to heading
+has a map that is not flat. The cell bodies that pass one binned test therefore include cells
+tuned to the other variable, and the binned tests do not say to which of the two a cell is
+tuned. The model of each cell holds place, place by heading and the walls while it tests
+heading, and is built to separate them; how well it does so in each recording was not tested.
+The page already gives the share of the cells of the binned head-direction test that keep
+heading in the model (`data/encoding.json`, `binned.hd`). For a decoder of heading
+from the activity, the reference is what place alone gives: the maze square carries 0.46 bits
+about heading and a quarter of a square 0.82 bits, of 5.14 [`M.place.square.bits`,
+`M.place.quarter.bits`], and in the dead ends the square gives the heading to within a
+quadrant for 72 % of the time. The decoding results are not in the branch of this analysis;
+this sentence is for their section.
+
+**Charts and tables.**
+
+1. Heading by maze square, one recording. The maze drawn as its 23 squares (7 by 5 grid); in
+   each square a polar histogram of heading in 36 bins of 10° (angle: heading in the frame of
+   the maze; radius: share of the moving time in that square). Two panels: the recording with
+   the most and the one with the fewest squares that meet the first condition
+   [`examples.most`, `examples.fewest`; per square `heading`, `seconds`, `type`, `open_sides`].
+2. Share of the entropy of heading that place accounts for. x: place variable (maze square,
+   quarter of a square, wall configuration); y: share in per cent; one point per recording,
+   colour by cell type, the median marked. For each recording the value before the correction
+   and the value of the shifts with their 2.5th to 97.5th percentile can be shown on hover
+   [`recordings[].conditions.moving`: `share_<place>`, `plugin_<place>`, `shifts_<place>`,
+   `ratio_<place>_null_lo`, `ratio_<place>_null_hi`].
+3. Time in the most occupied heading quadrants, by kind of square. x: dead ends, corridor
+   squares, T-junctions, each with the share of the time in the one and in the two most
+   occupied quadrants; y: share of the time in per cent, one point per recording; reference
+   lines at 25 and 50 % [`recordings[].conditions.moving.quadrants1_<kind>`, `quadrants2_<kind>`].
+4. Mutual information between the behavioural variables. A 5 by 5 matrix (heading, maze square,
+   speed, angular head velocity, movement state); each cell the median over recordings of the
+   mutual information after the correction, in bits; one matrix for the moving frames and one
+   for all frames [`conditions.<condition>.mi.<pair>.corrected`].
+5. Lights on against off. x: lights on, lights off; y: share of the entropy of heading that the
+   maze square accounts for, moving frames, equal numbers of frames; one line per recording,
+   colour by mouse; the mean difference with its interval in the caption
+   [`recordings[].conditions.moving_light.share_square`, `.moving_dark.share_square`,
+   `light_dark`].
+6. Squares with three sampled heading quadrants. x: minutes moving; y: number of squares (0 to
+   23) in which three or more quadrants have five or more passes; one point per recording,
+   colour by cell type; a line at 4, the first condition
+   [`statement.recordings[]`: `minutes`, `squares_passes`, `celltype`].
+7. Table of the statement per recording: recording, mouse, cell type, tether periods marked or
+   not, minutes moving, squares with three sampled quadrants (by the mean heading of a pass and
+   by every quadrant in which a pass has a frame), share of the entropy of heading left by a
+   quarter of a square, both conditions met or not [`statement.recordings[]`].
+
+**Opening summary of the page.** One key finding, as a limit on the tuning results and not as
+a difference between the cell types: head direction and place are only partly separable in
+this maze, because the square accounts for 9 % and a quarter of a square for 16 % of the
+entropy of heading and in the dead ends the heading out of the dead end is hardly sampled
+(1 % of the time there). How firm: measured on
+the behaviour of all 23 recordings; its effect on the tuning tests was not measured on
+activity. None of the measures belongs in the table of differences between the cell types.
 
 ## Record of the results
 
@@ -587,6 +828,9 @@ Medial Entorhinal Cortex." Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03
 | 2027-01-01 | head direction decoded from all ROIs of a recording: `decoding/decode.py 8` (about 6 min), `decoding/summarise.py` (about 30 s), run on the Mac; not on the page | branch `feat/hd-decoding` | 37 unit tests of `decoding_stats.py` on a simulated ring population; a first run of one recording; the first full run was repeated after frames in which the mouse moves and the reference of the most frequent heading were added |
 | 2027-01-01 | section on population decoding added to the page: `decoding/summarise.py`, `decoding/page_data.py`, `build.py --from-results`, run on the Mac | branch `feat/hd-decoding` | page opened in a browser: no script errors, the section, its four tables, the key finding, the entry in the contents, the methods and the limits are there; a negative zero and two wordings corrected after reading it |
 | 2027-01-01 | exploration of the maze over the recordings of a mouse, within a recording and in the two cell types at the first recording (first look, not yet on the page): `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/exposure/compute.py` (16 s; its printed tables are kept as `exposure/compute.log`), then `scripts/main_findings/exposure/page_data.py` with the same interpreter, which writes `data/exposure.json` for the page; both run on the Mac | branch `feat/exploration-exposures`, commit `f0dc112` (results first computed at `67b2af7`; the later commits add three constants to `summary.json` and the second script) | 15 unit tests of `exposure_stats.py`; the measures of the first and last third recomputed from `behaviour.json` agree with its block measures (junction passes identical in all 50 thirds, minutes of route within 0.001, dead-end entries within 0.001 per min, moves within 0.005 per min, going back within 0.0001); 25 recordings of 15 mice, 11 and 4 by cell type, as expected; `courses.png` looked at; `recordings.csv`, `courses.csv` and `junctions.csv` identical byte for byte between the run at `67b2af7` and the run at `f0dc112`; every number of the part "For the page" compared with `data/exposure.json` |
+| 2027-01-01 | joint sampling of heading, place, speed and angular head velocity in the 23 recordings (behaviour only; not on the page): `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/sampling/measures.py`, run on the Mac (73 s), writes `results/main-findings/sampling/` | branch `feat/behaviour-sampling`, commit `81b8808` | 11 unit tests of `sampling_stats.py`; run twice (commits `1ebaa5a` and `81b8808`, the second with the statement per recording and the time per heading quadrant added): every value the two runs share is identical; frames of the per-square table of one recording add up to the frames of its summary row; corrected mutual information of heading and square agrees with the share of the entropy of heading times that entropy to 0.007 bits (the two use shifts in opposite directions); heading in the corridor squares of one recording has its two modes on the axis of the corridor. The step with simulated activity of known tuning was not run |
+| 2027-01-01 | numbers of the behaviour sampling for the page: `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/sampling/page_data.py`, run on the Mac (3 s), reads the tables of `measures.py` and writes `results/main-findings/data/sampling.json` (258 kB). The section is not on the page yet | branch `feat/behaviour-sampling`, commit `3481250` | `sampling.json` is the only new file in `data/`; every number of the part "For the page" read back from the file at the key given there and found the same; run twice, the second time with five decimals in place of four, so that a share in per cent with one decimal rounds as the full value |
+| 2027-01-01 | section of the page on the behaviour sampling as a function (`sampling/page_section.py`, `section(J)`); `sampling/page_data.py` run once more on the Mac (3 s) after the layout of the maze (heading bins, squares, wall configurations, squares per kind) was added to `data/sampling.json` | branch `feat/behaviour-sampling`, commit `f43a8b6` | 6 unit tests of `page_section.py` on a made-up dict (numbers and signs of the text, and five cases in which the build must stop); `sampling.json` compared with the file before: one new key, `layout`, every other value identical. `section()` was not called on the real file in this branch: that happens in the build of the page |
 
 ## Changing the page
 
