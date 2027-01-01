@@ -84,7 +84,12 @@ def made_up() -> dict:
         "single_cells_enough_events": dict(est=0.0, n_with=0, median_events=48.0, max_events=334),
         "single_cells_halves_all": dict(est=0.09, p=0.15, n_cells=243),
         "r_speed_0.5s": r(0.45),
+        "model_variance_explained": r(0.029),
+        "share_of_area_shared": r(0.34, 0.22, 0.42, p=0.001, mice_above=15, n_mice=15),
+        "tau_residual_over_observed_20": r(1.04, 0.95, 1.14, p=0.34, tau_a=1.8, tau_b=1.7),
     }
+    for at, v in (("1.5", 0.18), ("3", 0.29), ("5", 0.37), ("10", 0.64), ("20", 0.54)):
+        results[f"share_shared_{at}s"] = r(v)
     for key, values in (
         ("cells", (0.104, 0.043, 0.027, 0.013, 0.013, 0.007)),
         ("speed", (0.27, 0.24, 0.21, 0.20, 0.18, 0.12)),
@@ -99,7 +104,9 @@ def made_up() -> dict:
         n_mice=15,
         n_recordings=23,
         recordings_without_marked_tether=9,
-        parts=dict(residual=False, population=False),
+        parts=dict(residual=True, population=False),
+        lags=[1.5, 10.0],
+        curves=dict(model_predicted=[0.39, 0.22]),
         limits=dict(
             first_lag_s=1.5,
             min_events_cell=400,
@@ -154,7 +161,8 @@ def test_section_takes_its_numbers_from_the_data():
     assert "longer with the lights off in 11 of 14" in html
     assert "<td>1117788</td><td>Penk⁻CamKII+</td>" in html and "too few events" in html
     assert "−0.00" in html and "-0.00" not in html  # minus signs as on the page
-    assert "not computed yet" in html  # part B
+    assert "18 % of the autocovariance at 1.5 s (95 % interval 14 to 22 %)" in html  # part B
+    assert "population components is not computed yet" in html
     assert "<script" not in html and "<svg" not in html
     assert [f[2:] for f in out["findings"]] == [("expl", "timescales")]
     assert all(li.startswith("<li>") and li.endswith("</li>") for li in out["limits"])
@@ -176,6 +184,8 @@ def test_section_takes_its_numbers_from_the_data():
         ("single_cells_enough_events", dict(n_with=3), "enough events"),
         ("area_still_minus_moving", dict(lo=-0.1), "summed autocorrelation"),
         ("r_ahv_1.5s", dict(lo=0.01), "angular head velocity"),
+        ("share_shared_1.5s", dict(est=0.7, hi=0.8), "minority of the autocorrelation"),
+        ("tau_residual_over_observed_20", dict(lo=1.1), "what the model leaves"),
     ],
 )
 def test_section_stops_when_a_sentence_no_longer_holds(key, change, says):
@@ -185,8 +195,8 @@ def test_section_stops_when_a_sentence_no_longer_holds(key, change, says):
         page_section.section(data)
 
 
-def test_section_stops_when_part_b_is_in_the_data_but_not_in_the_text():
+def test_section_stops_when_the_parts_in_the_data_are_not_those_of_the_text():
     data = made_up()
-    data["parts"]["residual"] = True
-    with pytest.raises(SystemExit, match="not yet computed"):
+    data["parts"]["population"] = True
+    with pytest.raises(SystemExit, match="population components"):
         page_section.section(data)

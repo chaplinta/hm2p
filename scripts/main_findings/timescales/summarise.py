@@ -38,9 +38,11 @@ without a fit  the autocorrelation of each cell summed over lags of 1.5 to 10 s 
 model          (when timescales/residual.py has run) time constant of the mean
                autocorrelation of the rate on the frames of the encoding model, of the rate
                the model predicts and of the residual; residual against observed as for the
-               conditions; the share of the autocovariance of the observed rate, summed over
-               lags of 1.5 to 10 s, that is left in the residual and that the prediction holds
-               (``cell_level.ratio_test``: ratio of the means over cells)
+               conditions; the share of the autocovariance of the observed rate that it has
+               in common with the prediction (``shared``), summed over lags of 1.5 to 10 s and
+               at single lags, as the ratio of the means over cells; and the same ratio for
+               the autocovariance of the residual and of the prediction, which both hold the
+               error of the model (timescales/residual.py)
 single cells   how many have ``MIN_EVENTS_CELL`` events; rank correlation of the time constant
                of a cell between the two halves of its recording; rank correlation of its
                autocorrelation at 2 and 10 s with ``ac_2s`` and ``ac_10s`` of celltype/basic.py
@@ -69,6 +71,7 @@ from cell_level import (  # noqa: E402
     group_difference_test,
     group_shuffle_check,
     mean_difference_test,
+    ratio_of_means,
     ratio_test,
 )
 from mouse_level import stratified_permutation  # noqa: E402
@@ -538,6 +541,43 @@ if (OUT / "curves-residual.npz").exists():
             test=f"autocovariance of the {kind} rate over that of the observed rate, both summed "
             "over lags of 1.5 to 10 s: ratio of the means over cells against 1; bootstrap over "
             "mice, then cells",
+            **counts(ok),
+        )
+    va, vb = res.area_shared_share_s.to_numpy(), res.area_observed_s.to_numpy()
+    ok = np.isfinite(va) & np.isfinite(vb)
+    r = cell_test(
+        np.column_stack([va[ok], vb[ok]]), animals[ok], ratio_of_means, 0.0, n_boot=N_BOOT
+    )
+    per = pd.DataFrame(dict(a=va[ok], b=vb[ok])).groupby(animals[ok]).mean()
+    add(
+        "share_of_area_shared",
+        est=r["est"],
+        lo=r["lo"],
+        hi=r["hi"],
+        p=r["p"],
+        mice_above=int((per.a > 0).sum()),
+        mouse_min=float((per.a / per.b).min()),
+        mouse_max=float((per.a / per.b).max()),
+        test="covariance of the observed rate with the held-out prediction over the "
+        "autocovariance of the observed rate, both summed over lags of 1.5 to 10 s: ratio of "
+        "the means over cells against 0; bootstrap over mice, then cells",
+        **counts(ok),
+    )
+    for at in (1.5, 3.0, 5.0, 10.0, 20.0, 60.0):
+        v = np.column_stack(
+            [zr[k].astype(float)[:, lags == at][:, 0] for k in ("shared_share", "observed")]
+        )
+        ok = np.isfinite(v).all(axis=1)
+        r = cell_test(v[ok], animals[ok], ratio_of_means, 0.0, n_boot=N_BOOT)
+        add(
+            f"share_shared_{at:g}s",
+            est=r["est"],
+            lo=r["lo"],
+            hi=r["hi"],
+            p=r["p"],
+            test="covariance of the observed rate with the held-out prediction at that lag over "
+            "the autocovariance of the observed rate: ratio of the means over cells against 0; "
+            "bootstrap over mice, then cells",
             **counts(ok),
         )
     for at in (1.5, 5.0, 10.0):

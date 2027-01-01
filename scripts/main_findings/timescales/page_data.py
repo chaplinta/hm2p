@@ -163,11 +163,18 @@ out = dict(
 if (OUT / "curves-residual.npz").exists():  # part B: what the encoding model leaves
     zr = np.load(OUT / "curves-residual.npz")
     res = pd.read_csv(OUT / "residual-cells.csv")
-    for k in ("observed", "predicted", "residual", "predicted_share", "residual_share"):
+    for k in (
+        "observed",
+        "predicted",
+        "residual",
+        "predicted_share",
+        "residual_share",
+        "shared_share",
+    ):
         out["curves"][f"model_{k}"] = [num(v) for v in ts.mean_curve(zr[k].astype(float))[keep]]
     out["model_cells"] = records(
         res,
-        ["exp_id", "roi", "variance_explained", "area_observed_s", "area_residual_share_s"],
+        ["exp_id", "roi", "variance_explained", "area_observed_s", "area_shared_share_s"],
     )
 # what is left at 10 s of the autocorrelation at 1.5 s, for the cell bodies and the behaviour
 out["left_at_10s"] = {
