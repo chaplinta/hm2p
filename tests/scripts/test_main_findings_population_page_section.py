@@ -262,6 +262,9 @@ def test_section_is_built_from_the_dict_alone():
         "weak",
         "mice",
     }
+    titles = [f[0] for f in out["findings"]]
+    assert "no more than control ROIs" in titles[0]  # a title states the result
+    assert "less correlated with the lights on" in titles[1]
     assert out["support"][0][0] == "model"
     assert all(item.startswith("<li>") and item.endswith("</li>") for item in out["limits"])
     label, values, _ = out["celltype"][0]

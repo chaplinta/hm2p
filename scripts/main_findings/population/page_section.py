@@ -394,21 +394,28 @@ def section(J: dict) -> dict:
 <p>Sets of {k} cells do not give the dimensionality of the population: they bound the participation ratio at {k} and the number of factors that can be tried at five. What the cell bodies share is small, and it cannot be attributed to the neurons themselves, because the control ROIs share as much.</p></section>
 
 """
+    # Each title states a result; the guards above stop the build before this point when the
+    # level is not small, when cell bodies are above the control ROIs, or when the residual
+    # correlation is not lower with the lights on.
     findings = [
         (
-            "Activity shared between cell bodies",
-            f"Cell bodies of one recording are weakly correlated (median rank correlation "
-            f"{num(r['total']['est'])} in bins of 1 s, {num(r['residual']['est'])} after "
-            f"the model of each cell), and control ROIs at the same distances are at least as "
-            f"correlated.",
+            "Cell bodies imaged together share little activity, no more than control ROIs at "
+            "the same distance",
+            f"Median rank correlation of the spike rate in bins of 1 s: {num(r['total']['est'])} "
+            f"between cell bodies ({num(r0['total']['est'])} when shifted in time) and "
+            f"{num(r['residual']['est'])} after the model of each cell; between control ROIs "
+            f"{num(ctrl['total']['est'])} and {num(ctrl['residual']['est'])}.",
             "field",
             "population",
         ),
         (
-            "Shared activity in light and dark",
-            f"After the model, cell bodies are less correlated with the lights on than off "
-            f"({num(level['light']['residual']['est'])} against "
-            f"{num(level['dark']['residual']['est'])}; {of(light['residual'], False)} mice).",
+            "Once the model of each cell is taken out, cell bodies are less correlated with "
+            "the lights on than off",
+            f"{num(level['light']['residual']['est'])} against "
+            f"{num(level['dark']['residual']['est'])} above the shifted value (difference "
+            f"{num(-light['residual']['est'])}, "
+            f"{span(-light['residual']['hi'], -light['residual']['lo'], 3)}), in "
+            f"{of(light['residual'], False)} mice.",
             "expl",
             "population",
         ),
