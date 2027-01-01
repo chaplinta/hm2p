@@ -142,6 +142,7 @@ def made_up() -> dict:
             "events", "share of bins that are events minus shifted", est=0.0037, lo=0.002, hi=0.005
         ),
         result("events", "active cells of 9 in a population event", est=3.1),
+        result("events", "threshold (active cells of 9)", est=1.99),
         dict(
             section="cell types, one value per mouse",
             measure="participation ratio of a set, total",
@@ -261,12 +262,23 @@ def test_section_is_built_from_the_dict_alone():
         "weak",
         "mice",
     }
+    titles = [f[0] for f in out["findings"]]
+    assert "no more than control ROIs" in titles[0]  # a title states the result
+    assert "less correlated with the lights on" in titles[1]
     assert out["support"][0][0] == "model"
     assert all(item.startswith("<li>") and item.endswith("</li>") for item in out["limits"])
     label, values, _ = out["celltype"][0]
     assert values == dict(
         penk=0.055, nonpenk=0.048, kind="mean", p_cell=0.6, p_shuffle=0.66, p_mouse=0.4
     )
+
+
+def test_counts_may_be_held_as_text_or_floats():
+    data = made_up()
+    for r in data["results"]:
+        if isinstance(r["mice"], int):
+            r["mice"], r["mice_positive"] = str(r["mice"]), float(r["mice_positive"])
+    assert ps.section(data)["html"] == ps.section(made_up())["html"]
 
 
 def test_numbers_use_a_true_minus_and_no_negative_zero():

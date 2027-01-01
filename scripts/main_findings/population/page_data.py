@@ -6,7 +6,8 @@ histograms of the pairwise correlations and the means over recordings of the tab
 distance and by number of active cells. Local.
 
 Contents of the file:
-  n               recordings, mice, cell bodies, control ROIs and pairs in the analysis; the
+  n               recordings with two or more cell bodies, their mice, cell bodies, pairs and
+                  control ROIs; the
                   same for the recordings with ``MIN_PAIRS`` or more pairs, from which the
                   values per recording come (``..._used``), and for those with a set of cell
                   bodies of the matched size; the bin edges of distance; the share of bins in
@@ -67,8 +68,10 @@ def value(v):
     if isinstance(v, (int, np.integer)):
         return int(v)
     if isinstance(v, (float, np.floating)):
-        return round(float(v), 5) if np.isfinite(v) else None
-    return None if v is None else str(v)
+        return float(f"{v:.6g}") if np.isfinite(v) else None  # six significant digits
+    if v is None:
+        return None
+    return int(v) if str(v).isdigit() else str(v)  # a count read from a column of mixed types
 
 
 def records(t: pd.DataFrame) -> list[dict]:
