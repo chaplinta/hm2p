@@ -6,7 +6,9 @@ Tests over cells use the bootstrap of cell_level.py (mice, then cells within eac
 Saravanan et al. 2020, Neurons, Behavior, Data analysis, and Theory 3(5), PMID 33644783, preprint
 doi:10.1101/819334). Comparisons of cell bodies with control ROIs per mouse use the Wilcoxon
 signed-rank test over units (animal under one fibre, five or more ROIs of each kind). The two
-cell types are compared within fibre type with an exact permutation test (mouse_level.py). The
+cell types are compared with one value per mouse (five or more ROIs over all its recordings)
+and an exact permutation of the cell type over the mice (mouse_level.py); the fibre type of a
+recording is not used in that comparison. The
 control is the group "control" of roi_groups.py: rejected ROIs with calcium events that are not
 cell-like. Rejected ROIs with cell-like events, or with none, are left out.
 
@@ -79,6 +81,16 @@ def unit_effect(x, a, b, signal):
     else:
         v = ((x[a] - x[b]) / x.sd.where(x.sd > 0)).groupby(x.unit).mean()
     return v[n >= MIN_UNIT].replace([np.inf, -np.inf], np.nan).dropna()
+
+
+def mouse_effect(x, a, b, signal):
+    """The same effect per mouse, over the ROIs of all its recordings (five or more)."""
+    return unit_effect(x.assign(unit=x.animal), a, b, signal)
+
+
+def over_mice(v, ty):
+    """Exact permutation of the cell type over mice; fibre type is not used."""
+    return stratified_permutation(v, ty, np.zeros(len(v), dtype=int), "nonpenk")
 
 
 def paired(u, v):
@@ -247,36 +259,29 @@ out["maps"] = P
 
 # ---------------------------------------------------------------- cell types: effect of light
 C = {}
-info = act.groupby("unit")[["celltype", "fibre", "animal"]].first()
+info = act.groupby("animal")[["celltype"]].first()
 for s in SIG:
     x = act[act.signal == s]
     k = kinds(x)
-    soma = unit_effect(x[k["soma"]], "light", "dark", s)
-    ctl = unit_effect(x[k["control"]], "light", "dark", s).reindex(soma.index)
-    ty, fb = info.celltype[soma.index].to_numpy(), info.fibre[soma.index].to_numpy()
-    twice = info.animal[soma.index].duplicated(keep=False).to_numpy()
-    C[s] = dict(units=list(soma.index), type=list(ty), twice=[bool(v) for v in twice])
+    soma = mouse_effect(x[k["soma"]], "light", "dark", s)
+    ctl = mouse_effect(x[k["control"]], "light", "dark", s).reindex(soma.index)
+    ty = info.celltype[soma.index].to_numpy()
+    C[s] = dict(units=list(soma.index), type=list(ty))
     for name, v in (("soma", soma), ("control", ctl), ("relative", soma - ctl)):
         v = v.to_numpy(float)
-        r = stratified_permutation(v, ty, fb, "nonpenk")
-        once = [
-            stratified_permutation(np.delete(v, i), np.delete(ty, i), np.delete(fb, i), "nonpenk")[
-                "p"
-            ]
-            for i in np.flatnonzero(twice)
-        ]
         C[s][name] = dict(
             values=[None if not np.isfinite(q) else round(float(q), 4) for q in v],
             penk=float(np.nanmedian(v[ty == "penk"])),
             nonpenk=float(np.nanmedian(v[ty == "nonpenk"])),
-            p_once=[round(float(q), 4) for q in once],
-            **r,
+            mice_penk=int((np.isfinite(v) & (ty == "penk")).sum()),
+            mice_nonpenk=int((np.isfinite(v) & (ty == "nonpenk")).sum()),
+            **over_mice(v, ty),
         )
     print(
         f"cell types, light, {s:7s} "
         + " | ".join(
             f"{n}: penk {C[s][n]['penk']:.3f} non {C[s][n]['nonpenk']:.3f} delta {C[s][n]['delta']:+.2f} "
-            f"p {C[s][n]['p']:.3f} (one unit of the twice-recorded mouse left out: {C[s][n]['p_once']})"
+            f"p {C[s][n]['p']:.3f}"
             for n in ("soma", "control", "relative")
         ),
         flush=True,
@@ -290,18 +295,18 @@ for name in ("move", "light", "hd_all", "place_all", "hd_dark", "place_dark"):
     for s in SIG:
         if name in CONTRASTS:
             x = act[(act.signal == s) & (act.group == "soma")]
-            v = unit_effect(x, *CONTRASTS[name], s)
+            v = mouse_effect(x, *CONTRASTS[name], s)
         else:
             col = f"{s}_{name}"
             x = t[(t.group == "soma") & t[col].notna()]
-            n = x.groupby("unit").size()
-            v = (x[col] < 0.05).groupby(x.unit).mean()[n >= MIN_UNIT]
-        ty, fb = info.celltype[v.index].to_numpy(), info.fibre[v.index].to_numpy()
+            n = x.groupby("animal").size()
+            v = (x[col] < 0.05).groupby(x.animal).mean()[n >= MIN_UNIT]
+        ty = info.celltype[v.index].to_numpy()
         v = v.to_numpy(float)
         K[name][s] = dict(
             penk=float(np.nanmedian(v[ty == "penk"])),
             nonpenk=float(np.nanmedian(v[ty == "nonpenk"])),
-            **stratified_permutation(v, ty, fb, "nonpenk"),
+            **over_mice(v, ty),
         )
     print(
         f"cell types, {name:10s} "
@@ -320,14 +325,14 @@ for col in ("raw_step", "neuropil_step"):
     RW[col] = {}
     for name, m in kinds(raw).items():
         q = raw[m & raw[col].notna()]
-        n = q.groupby("unit").size()
-        v = q.groupby("unit")[col].median()[n >= MIN_UNIT]
-        ty, fb = info.celltype[v.index].to_numpy(), info.fibre[v.index].to_numpy()
+        n = q.groupby("animal").size()
+        v = q.groupby("animal")[col].median()[n >= MIN_UNIT]
+        ty = info.celltype[v.index].to_numpy()
         v = v.to_numpy(float)
         RW[col][name] = dict(
             penk=float(np.median(v[ty == "penk"])),
             nonpenk=float(np.median(v[ty == "nonpenk"])),
-            **stratified_permutation(v, ty, fb, "nonpenk"),
+            **over_mice(v, ty),
         )
     print(
         f"raw step with the lights, {col}: "

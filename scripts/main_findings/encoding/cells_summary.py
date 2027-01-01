@@ -15,8 +15,10 @@ explained   share of the deviance and of the variance of held-out activity that 
 light       each group within the frames with the lights on and within those with them off,
             the difference between the two, and whether a separate curve for the lit frames
             improves the prediction
-cell types  Penk-negative CamKII+ against Penk+ on the above, per mouse and fibre (permutation
-            within fibre, mouse_level.py) and over cells (cell_level.group_difference_test)
+cell types  Penk-negative CamKII+ against Penk+ on the above, over cells
+            (cell_level.group_difference_test) and with one value per mouse (permutation of the
+            cell type over mice, mouse_level.py; fibre type is not used). celltype/compare.py
+            makes the comparison that is on the page.
 
 Writes results/main-findings/encoding/cells-summary.csv and cells-celltype.csv; prints tables.
 """
@@ -90,9 +92,9 @@ def celltype(x: pd.DataFrame, col: str, signal: str, measure: str, flag: bool) -
     q = x[x[col].notna()].copy()
     q["v"] = (q[col] < 0.05).astype(float) if flag else q[col]
     c = group_difference_test(q.v, q.animal, q.celltype, "nonpenk", n_boot=N_BOOT)
-    per = q.groupby(["unit", "celltype", "fibre"]).v.agg(["mean", "size"]).reset_index()
+    per = q.groupby(["animal", "celltype"]).v.agg(["mean", "size"]).reset_index()
     per = per[per["size"] >= MIN_UNIT]
-    m = stratified_permutation(per["mean"], per.celltype, per.fibre, "nonpenk")
+    m = stratified_permutation(per["mean"], per.celltype, np.zeros(len(per), dtype=int), "nonpenk")
     means = q.groupby("celltype").v.mean()
     ct.append(
         dict(

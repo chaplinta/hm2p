@@ -63,9 +63,9 @@ def celltype(x: pd.DataFrame, col: str, signal: str, measure: str, flag: bool) -
     q = x[x[col].notna()].copy()
     q["v"] = (q[col] < 0.05).astype(float) if flag else q[col]
     c = group_difference_test(q.v, q.animal, q.celltype, "nonpenk", n_boot=N_BOOT)
-    per = q.groupby(["unit", "celltype", "fibre"]).v.agg(["mean", "size"]).reset_index()
+    per = q.groupby(["animal", "celltype"]).v.agg(["mean", "size"]).reset_index()
     per = per[per["size"] >= MIN_UNIT]
-    m = stratified_permutation(per["mean"], per.celltype, per.fibre, "nonpenk")
+    m = stratified_permutation(per["mean"], per.celltype, np.zeros(len(per), dtype=int), "nonpenk")
     means = q.groupby("celltype").v.mean()
     ct.append(
         dict(

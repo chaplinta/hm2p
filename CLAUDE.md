@@ -19,6 +19,12 @@
 
 ## Critical Rules
 
+**SPEAK TO ME LIKE A NEUROSCIENTIST, NOT A FUCKWIT TECH BRO.** WRITE TO ME THE WAY ONE
+NEUROSCIENTIST WRITES TO ANOTHER, IN CHAT AND ON THE REPORT PAGES. USE THE TERMS OF THE
+FIELD. NEVER INVENT SHORTHAND OR LABELS FOR RESULTS (FOR EXAMPLE "A LEAN"): SAY WHAT WAS
+MEASURED, IN WHICH CELLS, HOW LARGE THE EFFECT IS AND WHICH TEST SUPPORTS IT. NO TECH,
+PRODUCT OR STARTUP JARGON.
+
 **NEVER run scripts, jobs, or commands without explicit user permission.** This
 includes Python scripts, training jobs, EC2 launches, S3 operations, and any
 command that processes data or has side effects. Write the code, then WAIT for

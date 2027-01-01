@@ -49,12 +49,49 @@ and of behaviour compare mice, with one value per mouse.
 
 `celltype/compare.py` compares the two cell types on the main measures of every analysis, those
 on the page and the first looks below, from the per-cell tables the other scripts have written.
-Each measure is tested per mouse (one value per mouse under one fibre type, permutation within
-fibre type; the primary test, because cell type is fixed per mouse) and over cells (difference
-of the means, with the mice and then the cells of each cell type resampled;
-`cell_level.group_difference_test`). The page lists every comparison in its section on the cell
-types, with p values that are not corrected, and states how many remain after the
-Benjamini-Hochberg correction over all of them. The first section of the page has a short
+Each measure has three p values (decision of 31 December 2026; before that the test per mouse
+within fibre type was the primary one):
+
+- **Over cells, the primary test**: difference of the means over cell bodies, with the mice and
+  then the cells of each cell type resampled (`cell_level.group_difference_test`).
+- **Cell types shuffled over mice**: the same cell-level difference, divided by the standard
+  deviation of its bootstrap values, against every other way of giving the cell types to the
+  mice (1,364 ways for 11 against 4 mice; `cell_level.group_shuffle_check`). This is an exact
+  permutation test of the cell-level difference in which the mice are exchanged. The same
+  function gives `false_positive`, the share of the shuffled labellings in which the
+  bootstrap gives p < 0.05, as a check that the bootstrap keeps its level with four mice in
+  one group.
+- **Per mouse**: one value per mouse (mean over its cell bodies of all its recordings, five or
+  more), exact permutation of the cell type over mice (`mouse_level.py`).
+
+The fibre type of a recording is not used when the cell types are compared (decision of
+31 December 2026), here and in `robust/summarise.py`, `tuning/groups.py`, `turning/summarise.py`
+and the summaries of `encoding/`. A mouse recorded with both fibre types is one mouse. The
+comparisons of cell bodies with control ROIs and of behaviour still take that mouse once per
+fibre type. The page lists every comparison in its section on the cell types, with p values
+that are not corrected, and states how many remain after the Benjamini-Hochberg correction
+over all of them.
+
+Result of the check on 31 December 2026, 181 measures: with the cell types shuffled over mice
+the bootstrap gives p < 0.05 in 3.9 % of cases on average (median 3.2 %; 10th to 90th
+percentile of the measures 0.9 % to 7.8 %; largest 14 %). It is above 5 % mostly in measures
+that differ strongly between mice, among them those with the smallest p values (brightness
+12 %, irregularity of the intervals 13 %, effect of movement on events 10 %); for those the p
+value against the shuffles is the safer one. Over cells 9 measures are below 0.05, against the
+shuffles 12, per mouse 5; none remains after correction. Taking the fibre type out changed one
+result: the larger effect of light in Penk-negative CamKII+ mice had p = 0.007 per mouse within
+fibre type and has p = 0.076 per mouse without it (0.52 over cells).
+
+`celltype/basic.py` (31 December 2026) gives every cell body a set of properties that need no behaviour:
+timing and shape of the calcium events, how irregular they are in time, the course of the spike
+rate over seconds, how far a cell follows the other cell bodies of its recording, its response
+at the switches of the lights, and the size and shape of the ROI (helpers in
+`celltype_stats.py`, with unit tests). `celltype/compare.py` tests each of them like every
+other measure. The script also asks whether the properties together tell the cell type of a
+mouse left out of the fit (logistic regression, area under the curve over mice, tested by
+giving the mice other cell types at random). The size of a calcium event and the spike rate
+depend on the background correction of each ROI, so those two are not comparable between cells
+in absolute terms; the properties of timing do not have this limit. The first section of the page has a short
 table of the differences with the most support and of the main measures in which none was
 found; the build stops if a measure no longer belongs in the group the table puts it in. A new analysis should add its main measure
 there.
@@ -126,13 +163,88 @@ for the control regions alone.
   half of the recording signed by the preference of the other half; lights on against off;
   and the time course around the turn. `HM2P_TURN_RESID=1` repeats it after movement of the
   image is regressed out of the traces. Helpers in `turning_stats.py`, with unit tests.
-  `summarise.py` also compares the two cell types, per mouse and over cells
-  (`cell_level.group_difference_test`).
+  `summarise.py` also compares the two cell types, per mouse (fibre type not used) and over
+  cells (`cell_level.group_difference_test`).
 
 - `tuning/preferred_direction.py` (31 December 2026): whether the preferred head directions of
   the tuned ROIs are spread evenly or drawn to the two axes of the maze, against what the
   sampling of head direction alone produces (activity shifted in time).
 
+- `decoding/` (1 January 2027): head direction decoded from all ROIs of a recording at once:
+  counted cell bodies, counted dendrites and the rejected ROIs with cell-like calcium events
+  together, 18 to 155 per recording. The functions are in `decoding_stats.py` (37 unit tests on
+  a simulated ring population); `decoding/decode.py 8` runs them on the 23 recordings (about
+  6 minutes) and `decoding/summarise.py` tests the results (about 30 seconds). It is on the
+  page since 1 January 2027, as the section "Population decoding" and one key finding marked
+  as a first look: `decoding/page_data.py` writes `data/decoding.json`, which `build.py`
+  reads. The page stops with a message if a sentence of that section no longer agrees with
+  the numbers.
+  - **Decoders.** Each is fitted on training folds and applied to held-out folds (the folds of
+    the encoding model). Bayesian: independent Poisson likelihoods from the tuning curve of
+    each ROI (Zhang et al. 1998), 36 bins, spike rate summed over about 1 s; this is the
+    headline decoder. Ridge regression onto the cosine and sine of the heading, the penalty
+    chosen within the training folds. `cv_decode` takes separate masks for training and test
+    frames, so that a decoder fitted with the lights on is tested in darkness on the same
+    held-out frames as one fitted in darkness. The decoded minus the actual heading is the
+    measure of drift (Ajabi et al. 2023).
+  - **References.** The heading shifted in time against the activity (100 shifts); the ROIs of
+    a recording of another mouse, frame for frame; the most frequent heading of the training
+    frames given to every frame; and the heading decoded from the quarter of the maze square
+    the head is in, without activity. For what the activity adds to position, the likelihood
+    is combined with that distribution as its prior, with a weight on the likelihood chosen
+    within the training folds (`nested_gain_decode`). At full weight the likelihood made the
+    decoding worse than the prior alone, because it takes the ROIs as independent.
+  - **Accuracy.** Median absolute error 78 degrees (33 to 86 over recordings), against 90
+    degrees with the heading shifted and 89 with the ROIs of another mouse: 10.5 degrees better
+    than shifted (interval 7.0 to 15.6; 23 of 23 recordings). Per recording it is below the
+    shifted values at p <= 0.05 in 15 of 23 and below both references in 11.
+  - **Immobility.** A mouse at rest faces one way, and activity is lower at rest. In three
+    recordings of mice that were still for 48 to 72 % of the time, the most frequent heading
+    alone gives 28 to 54 degrees, as good as the decoder. With the decoders fitted and tested
+    only on frames in which the mouse moves, the error is 79 degrees against 90 shifted: 10.8
+    degrees better (4.6 to 14.2; 20 of 23 recordings; p <= 0.05 in 12 of 23).
+  - **Position.** The quarter of the maze square alone gives 33 degrees, 44 degrees better than
+    the activity. The activity adds 0.8 degrees to it (0.1 to 2.5; 18 of 23 recordings), and
+    1.4 degrees on moving frames (0.5 to 2.8), which is 2.2 degrees more than with the heading
+    shifted (21 of 23). A decoder fitted in the west or east part of the maze gives 71 degrees
+    in the same part and 92 degrees in the other (cost 18.8 degrees, 10.4 to 30.3; 22 of 22):
+    it does not carry over between parts of the maze.
+  - **Which ROIs.** Ten control ROIs (rejected, without cell-like events) decode as well as ten
+    of the ROIs used (difference 0.2 degrees, -0.9 to 2.5). Ten cell bodies are 4.2 degrees
+    better than ten dendrites (0.4 to 6.8). The error falls from 87 degrees with 5 ROIs to 81
+    with 40 and 72 with 120 (7 recordings), and from 80 degrees with a window of 0.1 s to 76
+    with 4 s. Removing the tenth of the ROIs that contribute most costs 2.6 degrees more than
+    removing a tenth at random; that tenth holds 27 % of the summed contribution.
+  - **Light against dark.** With equal training data, a decoder fitted and tested in the dark
+    is as accurate as one in the light (difference 0.1 degrees, -4.0 to 6.1; moving frames 4.3,
+    -1.0 to 9.0). A decoder fitted in the light and tested in the dark is 1.6 degrees worse
+    than one fitted in the dark (-5.3 to 8.0; moving frames 0.0, -1.9 to 4.2); the reverse is
+    1.0 degrees (-3.1 to 7.0; moving frames 4.3, -1.2 to 7.9). The error is 5.2 degrees larger
+    40 to 60 s after the lights go off than in the first 20 s (1.2 to 8.2), and 4.9 degrees
+    after they go on (-2.3 to 6.4): the difference between dark and light is 0.2 degrees (-7.1
+    to 12.7). An offset of the error specific to a light cycle (`drift_coherence`) is as large
+    in lit cycles (0.39) as in dark ones (0.45; difference 0.03, -0.08 to 0.16), so it follows
+    the behaviour within a cycle and is not drift in darkness. With errors near 80 degrees a
+    drift of a few tens of degrees would not be seen.
+  - **Cell types.** Over all frames the error is lower in Penk+ recordings (71 against 82
+    degrees; p = 0.001 over recordings with mice resampled, 0.015 against shuffles of the cell
+    types over mice, 0.056 per mouse), also at 18 ROIs. This follows from immobility: the Penk+
+    mice were still for 40 % of the time against 23 %. On moving frames the error is 79.4
+    against 80.7 degrees (p = 0.66) and the gain over shifted is 3.9 against 4.4 degrees at 18
+    ROIs and 6.0 against 7.4 at 40. Of 40 comparisons, the two that remain after
+    Benjamini-Hochberg correction are the all-frame error and its value at 18 ROIs. Among the
+    measures on moving frames the smallest uncorrected p values are for the gain of the ridge
+    decoder (-3.3 against 11.8 degrees; p = 0.022, 0.089, 0.34 in the three tests) and for the
+    cost of a decoder fitted in the dark and tested in the light (5.9 against -0.2 degrees;
+    p = 0.046, 0.12, 0.14).
+  - On the simulation the Bayesian decoder gives 9 degrees for 40 sharply tuned ROIs and 33
+    for 100 weakly tuned ones, against 83 shifted; the population-vector decoder of
+    `hm2p.analysis.decoder`, which was there before, gives 11 and 29 degrees on the same data.
+  Zhang et al. 1998. "Interpreting neuronal population activity by reconstruction: unified
+  framework with application to hippocampal place cells." Journal of Neurophysiology
+  79(2):1017-1044. doi:10.1152/jn.1998.79.2.1017. Ajabi et al. 2023. "Population dynamics of
+  head-direction neurons during drift and reorientation." Nature 615(7954):892-899.
+  doi:10.1038/s41586-023-05813-2.
 - `encoding/` (31 December 2026): one Poisson model per cell body predicts its activity in
   every frame from turning speed, heading, place, place by heading, the distance to the walls
   around the head, speed and movement state, and the lights, all at once. Models with and
@@ -165,6 +277,11 @@ for the control regions alone.
     patterns they have most in common (fitted without the fold that is then predicted), and
     every cell is fitted again with K weights on those patterns. `shared_summary.py`
     summarises both.
+  - `peeks.py` (31 December 2026) asks whether cell bodies respond to peeks: bumps over the time from
+    the start of each peek are added to the full model and tested in the same way. Peeks add
+    to the prediction in about 10 % of cell bodies, and in 9 to 12 % of the cell bodies of
+    another mouse, so no response to peeks is shown; for this sparse regressor the check
+    itself is above 5 %.
   - `pilot.py` and `pilot_summary.py` are the first version, which also fitted control ROIs
     and set chance by one shift of the activity per ROI. `cells.py` takes the regressors and
     the ridge strength per recording from it (`pilot.py 7 all` first).
@@ -329,6 +446,11 @@ Medial Entorhinal Cortex." Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03
 | 2027-01-01 | soma and dendrite ROIs of one neuron: `somadend/pairs.py 6` (25 s), `somadend/events.py 6` (20 s), `somadend/qc_page.py`, then `build_qc_reports_html.py --reports somadend --data-dir <HM2P_ROOT>/results/qc/data` and `build.py` without `--from-results` (the new block read from `data/somadend.json`, every other block from the page); run on the Mac from a worktree with `HM2P_ROOT` set to the checkout that holds the data; outputs in `results/main-findings/somadend/` (`pairs.csv` 12,123 rows, `events.csv` 20,445, `pair-events.csv` 148, `soma-events.csv` 68, `summary.json`), `results/main-findings/data/somadend.json`, `results/qc/data/somadend.json` and `results/qc/assets/somadend/` | branch `feat/soma-dendrite-pairs` (on `ede29c2`) | 23 unit tests of `somadend_stats.py`, 5 of `hm2p.qc.somadend`; the first two scripts run first on two simulated recordings, where the simulated pair was found; the rule for a pair changed after the first run of `pairs.py` (`events.py` was run six times while the tests of tuning were added; the last run is the one recorded); the other 14 data blocks and the text of every other section of the main findings page compared before and after the build and found unchanged; both pages opened in a browser, no script errors |
 | 2026-12-31 | four signals, control group, first looks; tuning to turning speed; cell types on every analysis; model of each cell with its section on the page | pull requests 114 to 117, 121, 122 | unit tests of the helper modules; the page opened in a browser after each build |
 | 2026-12-31 | model of each cell again with the test over blocks of held-out time: `encoding/cells.py 8` (about 6 min), `cells_summary.py`, `shared.py 8` (about 3 min), `shared_summary.py`, `page_data.py`, `celltype/compare.py`, `build.py --from-results`, all run on the Mac | branch `fix/model-chance-test` | 0.5 to 5.8 % of the cells of another mouse pass; 26 unit tests of `encoding_stats.py`; page opened in a browser, no script errors |
+| 2026-12-31 | properties of the cell bodies that need no behaviour (`celltype/basic.py`), peeks in the model (`encoding/peeks.py 8`), then `celltype/compare.py` and `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 8 unit tests of `celltype_stats.py`; the seven earlier rows of the calcium signal reproduced exactly from the new table; page opened in a browser, no script errors |
+| 2026-12-31 | cell types compared without fibre type and with the cell-level test checked by shuffling the cell types over mice: `celltype/compare.py` (about 75 s), `tuning/groups.py`, `robust/summarise.py` (2 min), `encoding/cells_summary.py`, `shared_summary.py`, `page_data.py`, `turning/summarise.py`, `build.py --from-results`, all run on the Mac | branch `feat/celltype-basic` | 6 new unit tests of `cell_level.group_shuffle_check`; the page opened in a browser, no script errors, 189 rows in the table of every comparison; no mention of a comparison within fibre type left on the page except the note that it was used before |
+| 2027-01-01 | head direction decoded from all ROIs of a recording: `decoding/decode.py 8` (about 6 min), `decoding/summarise.py` (about 30 s), run on the Mac; not on the page | branch `feat/hd-decoding` | 37 unit tests of `decoding_stats.py` on a simulated ring population; a first run of one recording; the first full run was repeated after frames in which the mouse moves and the reference of the most frequent heading were added |
+| 2027-01-01 | section on population decoding added to the page: `decoding/summarise.py`, `decoding/page_data.py`, `build.py --from-results`, run on the Mac | branch `feat/hd-decoding` | page opened in a browser: no script errors, the section, its four tables, the key finding, the entry in the contents, the methods and the limits are there; a negative zero and two wordings corrected after reading it |
+| 2027-01-01 | page built again after `main` with pull requests 124 and 125 (cell types over cells, population decoding) was merged into the branch of the soma and dendrite ROIs: `build.py` without `--from-results`, on the page of `main`, with the block `somadend` read from `data/somadend.json` | branch `feat/soma-dendrite-pairs`, merge of `main` at `afad1a4` | the 15 data blocks of the page of `main` unchanged; the text of every section unchanged but the executive summary (one more key finding, 17) and the limits and methods (one more item); page opened in a browser, no script errors |
 
 ## Changing the page
 
@@ -392,9 +514,13 @@ read from or written to S3. Run with `PYTHONPATH=src`, in this order:
    `encoding/pilot.py 7 all`, `encoding/pilot_summary.py all`, `encoding/cells.py 8`,
    `encoding/cells_summary.py`,
    `encoding/shared.py 8`, `encoding/shared_summary.py`, `encoding/page_data.py`
-6. `somadend/pairs.py`, `somadend/events.py` (which writes `data/somadend.json`)
-7. `celltype/compare.py`, then `build.py --from-results`
-8. for the page `docs/qc/qc-somadend.html`: `somadend/qc_page.py`, then
+6. `encoding/peeks.py 8`, `celltype/basic.py`, `celltype/compare.py`, then
+   `build.py --from-results`
+7. `decoding/decode.py 8`, `decoding/summarise.py`, `decoding/page_data.py`, then
+   `build.py --from-results`
+8. `somadend/pairs.py`, `somadend/events.py` (which writes `data/somadend.json`), then
+   `build.py --from-results`
+9. for the page `docs/qc/qc-somadend.html`: `somadend/qc_page.py`, then
    `scripts/build_qc_reports_html.py --reports somadend`
 
 The commands as they are typed, what each step reads that is easy to miss, and which results

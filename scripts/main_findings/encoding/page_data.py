@@ -171,21 +171,6 @@ if first.exists():
         if r.group in ("soma", "control")
     }
 
-# ---- cell types
-ct = pd.concat([pd.read_csv(ENC / "cells-celltype.csv"), pd.read_csv(ENC / "shared-celltype.csv")])
-lean = ct[(ct.signal == "events") & (ct.measure == "ev_both_5")].iloc[0]
-out["celltype"] = dict(
-    n=int(len(ct)),
-    mouse=int((ct.p_mouse < 0.05).sum()),
-    cell=int((ct.p_cell < 0.05).sum()),
-    both=int(((ct.p_mouse < 0.05) & (ct.p_cell < 0.05)).sum()),
-    variance_5=dict(
-        penk=num(lean.penk),
-        nonpenk=num(lean.nonpenk),
-        p_cell=num(lean.p_cell),
-        p_mouse=num(lean.p_mouse),
-    ),
-)
 with open(F / "data" / "encoding.json", "w") as fh:
     json.dump(out, fh, allow_nan=False)
 e = out["signals"]["events"]
