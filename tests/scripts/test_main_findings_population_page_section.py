@@ -269,6 +269,14 @@ def test_section_is_built_from_the_dict_alone():
     )
 
 
+def test_counts_may_be_held_as_text_or_floats():
+    data = made_up()
+    for r in data["results"]:
+        if isinstance(r["mice"], int):
+            r["mice"], r["mice_positive"] = str(r["mice"]), float(r["mice_positive"])
+    assert ps.section(data)["html"] == ps.section(made_up())["html"]
+
+
 def test_numbers_use_a_true_minus_and_no_negative_zero():
     assert ps.num(-0.0123) == "−0.012"
     assert ps.num(-0.0001) == "0.000"

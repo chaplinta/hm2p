@@ -47,10 +47,15 @@ def rng(r: dict, d: int = 3, scale: float = 1.0, unit: str = "") -> str:
     return span(r["lo"], r["hi"], d, scale, unit)
 
 
+def whole(v) -> int:
+    """A count, which the file may hold as 13, 13.0 or "13"."""
+    return int(float(v))
+
+
 def of(r: dict, positive: bool = True) -> str:
     """In how many mice the value is above (or below) zero."""
-    k = r["mice_positive"] if positive else r["mice"] - r["mice_positive"]
-    return f"{int(k)} of {int(r['mice'])}"
+    mice, above = whole(r["mice"]), whole(r["mice_positive"])
+    return f"{above if positive else mice - above} of {mice}"
 
 
 def pick(J: dict, section: str, measure: str, signal: str = "", contrast: str = "", group="soma"):
@@ -202,8 +207,8 @@ def section(J: dict) -> dict:
                 rng(a[s]),
                 num(b[s]["est"]),
                 of(c[s]),
-                int(a[s]["recordings"]),
-                int(a[s]["mice"]),
+                whole(a[s]["recordings"]),
+                whole(a[s]["mice"]),
             ]
             for name, a, b, c in (
                 ("Cell bodies", r, r0, above),
@@ -223,7 +228,7 @@ def section(J: dict) -> dict:
         out = [label]
         for q in cells:
             out += [num(q.get("r_mean")), num(q.get("null_mean"))]
-        return [*out, int(cells[0].get("pairs", 0))]
+        return [*out, whole(cells[0].get("pairs", 0))]
 
     dist_table = html_table(
         [
@@ -275,7 +280,7 @@ def section(J: dict) -> dict:
     count_table = html_table(
         [f"Cell bodies of {k} with an event onset in the bin", "Share of bins", "Shifted cells"],
         [
-            [int(q["active_cells"]), pc(q["share_of_bins"], 3), pc(q["share_shifted"], 3)]
+            [whole(q["active_cells"]), pc(q["share_of_bins"], 3), pc(q["share_shifted"], 3)]
             for q in J["event_counts"]["mean"]
             if q["active_cells"] <= x["most_active_cells"]
         ],
@@ -291,7 +296,7 @@ def section(J: dict) -> dict:
                 num(scale * pick(J, lev, measure, s, b)["est"], d),
                 f"{num(scale * diff['est'], d)} ({rng(diff, d, scale)})",
                 pt(diff["p"]),
-                int(diff["recordings"]),
+                whole(diff["recordings"]),
             ]
         return out
 
@@ -378,7 +383,7 @@ def section(J: dict) -> dict:
 <p>{k} cell bodies are thus close to independent. Three or more of them have the onset of a calcium event in the same bin {num(ev["est"], 2)} times per minute ({rng(ev, 2)}), against {num(ev0["est"], 2)} ({rng(ev0, 2)}) for shifted cells: {pc(x["event_share"], 2)} of the bins against {pc(x["event_share_shifted"], 2)}, more than shifted in {of(ev_d)} mice. Such an event has {num(size["est"], 1)} active cells on average and never more than {x["most_active_cells"]}.</p>
 <div class="grid">{card(7, f"Sets of {k} cell bodies", f"Mean over {n['recordings_sets']} recordings. Held-out variance: a factor model fitted to three quarters of the recording predicts each cell from the other {k - 1} in the remaining quarter. Within a light condition the cells of a set cannot all be 60 s apart, so the smallest shift between two of them there is {x['min_shift_condition'][0]} to {x['min_shift_condition'][1]} s ({x['min_shift_all'][0]} to {x['min_shift_all'][1]} s over the whole recording).", set_table)}{card(5, "Cell bodies active in the same second", f"Share of the bins of about 1 s by the number of the {k} cell bodies with the onset of a calcium event, and the same with every cell shifted on its own.", count_table)}</div>
 <h3 style="margin-top:18px">Light against dark, still against moving</h3>
-<p>Each measure was taken again within the bins with the lights on, with the lights off, with the mouse still and with it moving, each against shifts made within the same bins, because a correlation depends on the rates and the mice are more active with the lights on. After the model, cell bodies are less correlated with the lights on than off: {num(level["light"]["residual"]["est"])} against {num(level["dark"]["residual"]["est"])} above the shifted value, a difference of {num(-light["residual"]["est"])} ({span(-light["residual"]["hi"], -light["residual"]["lo"], 3)}, {pt(light["residual"]["p"])}) seen in {of(light["residual"], False)} mice, and also in the {int(marked["recordings"])} recordings in which the periods on the tether are marked ({num(-marked["est"])}, {span(-marked["hi"], -marked["lo"], 3)}). The participation ratio after the model is correspondingly closer to that of shifted cells in the light (by {num(pr_light["est"], 2)}, {rng(pr_light, 2)}). For the total correlation the difference is {num(-light["total"]["est"])} ({span(-light["total"]["hi"], -light["total"]["lo"], 3)}, {pt(light["total"]["p"])}). Still against moving shows no difference (after the model {num(move["residual"]["est"])}, {rng(move["residual"])}, {pt(move["residual"]["p"])}; {int(move["residual"]["recordings"])} recordings of {int(move["residual"]["mice"])} mice have enough still bins). Population events are more frequent in the light ({num(ev_rate["light"]["est"], 2)} against {num(ev_rate["dark"]["est"], 2)} per minute) only as far as the rates are higher: beyond the shifted rate the difference is {num(100 * ev_light["est"], 2)} points of the bins ({rng(ev_light, 2, 100)}).</p>
+<p>Each measure was taken again within the bins with the lights on, with the lights off, with the mouse still and with it moving, each against shifts made within the same bins, because a correlation depends on the rates and the mice are more active with the lights on. After the model, cell bodies are less correlated with the lights on than off: {num(level["light"]["residual"]["est"])} against {num(level["dark"]["residual"]["est"])} above the shifted value, a difference of {num(-light["residual"]["est"])} ({span(-light["residual"]["hi"], -light["residual"]["lo"], 3)}, {pt(light["residual"]["p"])}) seen in {of(light["residual"], False)} mice, and also in the {whole(marked["recordings"])} recordings in which the periods on the tether are marked ({num(-marked["est"])}, {span(-marked["hi"], -marked["lo"], 3)}). The participation ratio after the model is correspondingly closer to that of shifted cells in the light (by {num(pr_light["est"], 2)}, {rng(pr_light, 2)}). For the total correlation the difference is {num(-light["total"]["est"])} ({span(-light["total"]["hi"], -light["total"]["lo"], 3)}, {pt(light["total"]["p"])}). Still against moving shows no difference (after the model {num(move["residual"]["est"])}, {rng(move["residual"])}, {pt(move["residual"]["p"])}; {whole(move["residual"]["recordings"])} recordings of {whole(move["residual"]["mice"])} mice have enough still bins). Population events are more frequent in the light ({num(ev_rate["light"]["est"], 2)} against {num(ev_rate["dark"]["est"], 2)} per minute) only as far as the rates are higher: beyond the shifted rate the difference is {num(100 * ev_light["est"], 2)} points of the bins ({rng(ev_light, 2, 100)}).</p>
 <div class="grid">{card(12, "Within one condition", "Mean over the recordings, each value against shifts made within the bins of that condition; differences are paired within the recording, with a bootstrap over mice and then recordings. A condition needs 200 bins.", cond_table)}</div>
 <h3 style="margin-top:18px">The two cell types</h3>
 <p>Penk+ and Penk⁻CamKII+ cell bodies do not differ. The median correlation of a cell with the other cell bodies of its recording is {num(by_cell["total"]["penk"])} in Penk+ and {num(by_cell["total"]["nonpenk"])} in Penk⁻CamKII+ cells (difference {num(by_cell["total"]["est"])}, {rng(by_cell["total"])}, {pt(by_cell["total"]["p"])}; {by_cell["total"]["cells"]} cells of {by_cell["total"]["mice"]} mice), after the model {num(by_cell["residual"]["penk"])} and {num(by_cell["residual"]["nonpenk"])} ({num(by_cell["residual"]["est"])}, {rng(by_cell["residual"])}, {pt(by_cell["residual"]["p"])}). The participation ratio of {k} cells is {num(pr_type["penk"], 2)} in Penk+ and {num(pr_type["nonpenk"], 2)} in Penk⁻CamKII+ mice ({pr_type["mice"]} mice, {pt(pr_type["p_mouse"])}).</p>
