@@ -68,6 +68,9 @@ def page_section(key):
 CHAR = {k: page_section(k) for k in CHAR_KEYS}
 for _s in CHAR.values():  # a line break after the heading, so the opening text is set in two
     _s["html"] = re.sub(r"</h2>\s*<p>", "</h2>\n<p>", _s["html"], count=1)  # columns like the rest
+    # These sections hold tables only, several of them wide: every card takes the full width,
+    # so that no column is cut off (and a width the style does not define cannot occur).
+    _s["html"] = re.sub(r'class="card w\d+"', 'class="card w12"', _s["html"])
 
 R = {c["key"]: {r["measure"]: r for r in c["rows"]} for c in B["across"]["comparisons"]}
 en = [e for e in B["entries"] if not e["exclude"]]
