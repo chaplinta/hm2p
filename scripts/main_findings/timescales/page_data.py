@@ -18,6 +18,8 @@ state that last longer than a given time. Local.
   cells        per cell body: calcium events, its own fit, autocorrelation at 2 and 10 s and
                summed over lags of 1.5 to 10 s (whole recording and each condition)
   stays        per movement state: share of the complete stays longer than each duration
+  population   (when timescales/population.py has run) per recording, kind and component: share
+               of the variance, fit, summed autocorrelation; mean curves in ``curves``
   model_cells  (when timescales/residual.py has run) per cell body: share of the variance per
                frame that the encoding model predicts, and the summed autocovariances
 """
@@ -81,8 +83,11 @@ out = dict(
     n_recordings=int(cells.exp_id.nunique()),
     recordings_without_marked_tether=int((~recs.tether_marked).sum()),
     # which parts of the analysis the file holds: part A always; of part B the residual of the
-    # encoding model once timescales/residual.py has run; the population components not yet
-    parts=dict(residual=(OUT / "curves-residual.npz").exists(), population=False),
+    # encoding model and the population components once their scripts have run
+    parts=dict(
+        residual=(OUT / "curves-residual.npz").exists(),
+        population=(OUT / "curves-population.npz").exists(),
+    ),
     limits=dict(
         first_lag_s=ts.FIRST_LAG_S,
         min_events_cell=ts.MIN_EVENTS_CELL,
@@ -175,6 +180,28 @@ if (OUT / "curves-residual.npz").exists():  # part B: what the encoding model le
     out["model_cells"] = records(
         res,
         ["exp_id", "roi", "variance_explained", "area_observed_s", "area_shared_share_s"],
+    )
+if (OUT / "curves-population.npz").exists():  # part B: the population components
+    pcs = pd.read_csv(OUT / "population-components.csv", dtype={"animal": str})
+    zc = np.load(OUT / "curves-population.npz")["curves"].astype(float)
+    for kind in ("total", "residual"):
+        for k in (1, 2, 3):
+            m = ((pcs.kind == kind) & (pcs.component == k)).to_numpy()
+            out["curves"][f"population_{kind}_{k}"] = [num(v) for v in ts.mean_curve(zc[m])[keep]]
+    out["population"] = records(
+        pcs,
+        [
+            "exp_id",
+            "animal",
+            "celltype",
+            "kind",
+            "component",
+            "n_cells",
+            "variance_share",
+            "tau_s",
+            "r2",
+            "area_s",
+        ],
     )
 # what is left at 10 s of the autocorrelation at 1.5 s, for the cell bodies and the behaviour
 out["left_at_10s"] = {

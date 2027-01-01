@@ -43,6 +43,11 @@ model          (when timescales/residual.py has run) time constant of the mean
                at single lags, as the ratio of the means over cells; and the same ratio for
                the autocovariance of the residual and of the prediction, which both hold the
                error of the model (timescales/residual.py)
+population     (when timescales/population.py has run) for each of the first three
+               components of the rate and of what the model leaves: time constant of the mean
+               autocorrelation over recordings and its value at single lags (bootstrap over
+               mice, then recordings); and the first component against the mean over the
+               single cell bodies of the same recording
 single cells   how many have ``MIN_EVENTS_CELL`` events; rank correlation of the time constant
                of a cell between the two halves of its recording; rank correlation of its
                autocorrelation at 2 and 10 s with ``ac_2s`` and ``ac_10s`` of celltype/basic.py
@@ -323,19 +328,24 @@ for name in ("speed", "heading"):
 
 
 # ---- conditions, from stretches of equal lengths
-def two_curves(name: str, ca: np.ndarray, cb: np.ndarray, last: float, label: str) -> None:
-    """Log ratio of the time constants of two sets of curves of the same cells (a over b)."""
+def two_curves(name, ca, cb, last: float, label: str, clusters=None) -> None:
+    """Log ratio of the time constants of two sets of curves of the same units (a over b).
+
+    The units are the cell bodies, or recordings when ``clusters`` gives the mouse of each.
+    """
+    of_cells = clusters is None
+    cl = animals if of_cells else np.asarray(clusters)
     w = window(last)
-    va, vb = ca.astype(float)[:, w], cb.astype(float)[:, w]
+    va, vb = np.asarray(ca, dtype=float)[:, w], np.asarray(cb, dtype=float)[:, w]
     ok = np.isfinite(va).all(axis=1) & np.isfinite(vb).all(axis=1)
-    r = cell_test(np.hstack([va[ok], vb[ok]]), animals[ok], log_ratio_of_rows(last), n_boot=N_BOOT)
+    r = tested(np.hstack([va[ok], vb[ok]]), cl[ok], log_ratio_of_rows(last))
     lag = lags[w]
     per = [
         (
-            ts.fit_exponential(lag, va[ok & (animals == m)].mean(axis=0), FIRST, last)["tau"],
-            ts.fit_exponential(lag, vb[ok & (animals == m)].mean(axis=0), FIRST, last)["tau"],
+            ts.fit_exponential(lag, va[ok & (cl == m)].mean(axis=0), FIRST, last)["tau"],
+            ts.fit_exponential(lag, vb[ok & (cl == m)].mean(axis=0), FIRST, last)["tau"],
         )
-        for m in sorted(set(animals[ok].tolist()))
+        for m in sorted(set(cl[ok].tolist()))
     ]
     per = np.array([p for p in per if np.isfinite(p).all()])
     add(
@@ -349,8 +359,12 @@ def two_curves(name: str, ca: np.ndarray, cb: np.ndarray, last: float, label: st
         mice_above=int((per[:, 0] > per[:, 1]).sum()) if per.size else 0,
         mice_with_both=int(len(per)),
         test=f"log ratio of the time constants ({label}) against 0, lags to {last:g} s; "
-        "bootstrap over mice, then cells",
-        **counts(ok),
+        f"bootstrap over mice, then {'cells' if of_cells else 'recordings'}",
+        **(
+            counts(ok)
+            if of_cells
+            else dict(n_recordings=int(ok.sum()), n_mice=len(set(cl[ok].tolist())))
+        ),
     )
 
 
@@ -604,6 +618,76 @@ if (OUT / "curves-residual.npz").exists():
         n_mice=r["n_mice"],
         test="share of the variance of the rate per frame that the held-out prediction accounts "
         "for: mean over cells; bootstrap over mice, then cells",
+    )
+
+# ---- population components (timescales/population.py)
+if (OUT / "curves-population.npz").exists():
+    pcs = pd.read_csv(OUT / "population-components.csv", dtype={"animal": str})
+    zc = np.load(OUT / "curves-population.npz")["curves"].astype(float)
+    for kind in ("total", "residual"):
+        for k in (1, 2, 3):
+            m = ((pcs.kind == kind) & (pcs.component == k)).to_numpy()
+            c, cl = zc[m], pcs.animal.to_numpy()[m]
+            for suffix, last in (("", 60.0), ("_20", 20.0)):
+                ok = np.isfinite(c[:, window(last)]).all(axis=1)
+                r = tested(c[ok][:, window(last)], cl[ok], tau_of_rows(last))
+                f = ts.fit_exponential(lags, ts.mean_curve(c[ok]), FIRST, last)
+                add(
+                    f"tau_population_{kind}_{k}{suffix}",
+                    est=r["est"],
+                    lo=r["lo"],
+                    hi=r["hi"],
+                    amp=f["amp"],
+                    offset=f["offset"],
+                    r2=f["r2"],
+                    variance_share=float(pcs.variance_share[m].median()),
+                    n_recordings=int(ok.sum()),
+                    n_mice=len(set(cl[ok].tolist())),
+                    test="bootstrap over mice, then recordings",
+                )
+            for at in (1.5, 5.0, 10.0, 60.0):
+                r = tested(c[:, lags == at][:, 0], cl, np.mean)
+                add(
+                    f"r_population_{kind}_{k}_{at:g}s",
+                    est=r["est"],
+                    lo=r["lo"],
+                    hi=r["hi"],
+                    n_recordings=r["n_cells"],
+                    n_mice=r["n_mice"],
+                    test="mean over recordings; bootstrap over mice, then recordings",
+                )
+    # the first component of the rate against the single cell bodies of the same recording
+    first = pcs[(pcs.kind == "total") & (pcs.component == 1)]
+    single = np.array(
+        [ts.mean_curve(all_cells[(cells.exp_id == e).to_numpy()]) for e in first.exp_id]
+    )
+    own = zc[first.index.to_numpy()]
+    for last in (20.0, 60.0):
+        two_curves(
+            f"tau_population_over_cells_{last:g}",
+            own,
+            single,
+            last,
+            "first component over the mean of the single cell bodies",
+            clusters=first.animal.to_numpy(),
+        )
+    step = lags[1] - lags[0]
+    d = (own - single)[:, (lags >= FIRST) & (lags <= 10.0)].sum(axis=1) * step
+    r = tested(d, first.animal.to_numpy(), np.mean)
+    add(
+        "area_population_minus_cells",
+        est=r["est"],
+        lo=r["lo"],
+        hi=r["hi"],
+        p=r["p"],
+        mean_a=float(own[:, (lags >= FIRST) & (lags <= 10.0)].sum(axis=1).mean() * step),
+        mean_b=float(single[:, (lags >= FIRST) & (lags <= 10.0)].sum(axis=1).mean() * step),
+        mice_above=int((pd.Series(d).groupby(first.animal.to_numpy()).mean() > 0).sum()),
+        n_recordings=r["n_cells"],
+        n_mice=r["n_mice"],
+        test="autocorrelation summed over lags of 1.5 to 10 s, first component minus the mean "
+        "over the single cell bodies of the recording, against 0; bootstrap over mice, then "
+        "recordings",
     )
 
 # ---- single cells
