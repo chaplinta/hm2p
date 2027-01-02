@@ -9,8 +9,10 @@ belong in a control. Rejected ROIs are therefore split by their own activity:
 ``rejected_no_event``   no calcium event detected in the recording. Left out: measures that
                         count events cannot be made in them.
 ``control``             the other rejected ROIs: some events, but too few or with a decay
-                        outside the range of cells. This is the control of every comparison
-                        of cells with ROIs that are not cells (decision of 2026-12-31).
+                        outside the range of cells. Not to be used as a control in any new
+                        analysis (rule of 1 January 2027, docs/stats-strategy.md, section
+                        "Controls"); the name stays because stored tables and the older
+                        scripts that are still to be changed use it.
 
 Counted cell bodies and dendrites keep the labels ``soma`` and ``dendrite``; ROIs of those types
 that are not counted (a second outline, a piece of a soma, a doubtful soma) get an empty label.

@@ -368,6 +368,57 @@ Code: <https://github.com/soberlab/Hierarchical-Bootstrap-Paper>
 
 ---
 
+## Controls (2027-01-01)
+
+Rule of 1 January 2027: rejected ROIs are never used as a control. Until then the main findings
+compared cells with 1,167 rejected ROIs that have calcium events but not cell-like ones. That
+comparison does not answer what it was used for. The group is chosen by its activity (few
+events, or events with an unusual decay), so part of any difference from cells is built in; its
+event numbers and noise differ from those of cells, and with them the chance to pass a test; and
+it may still hold processes of cells. Rejected ROIs with cell-like events (992) are counted with
+the cells.
+
+Every control is made from the traces of the counted cell bodies, counted dendrites and
+rejected ROIs with cell-like events, in all four signals
+(`scripts/main_findings/responses/controls.py`):
+
+| Question | Control |
+| --- | --- |
+| Does the test find a relation where there can be none? | The same traces with the behaviour of another mouse, frame for frame. Event numbers, event shape and slow changes stay as they are. The share of ROIs that pass is the false positive rate on these data |
+| Is one ROI related to the behaviour more than by chance? | Circular shifts of its own activity (20 s or more) |
+| Do more events, and not better tuning, make more ROIs pass? | Equal numbers of events (`robust/compute.py`, `responses/tuning.py`) |
+| Is it movement of the image? | The measure on what is left of each trace after regression on the registration shifts. This also takes away true activity that goes with movement |
+| Are the events fluctuations of the trace? | The event detector on dF/F0 turned upside down, in the same conditions (Dombeck et al. 2007) |
+| Is the effect of light room light on the detector? | Speed of the change: added light reaches its full size in the first whole frame after a switch, on and off; the change of the raw trace of the ROI and of its surround is measured there |
+
+The behaviour of another mouse is no control for an effect of light, because the light schedule
+is the same in all recordings.
+
+Two points found with these controls (`scripts/main_findings/junctions/`, 2 January 2027):
+
+- Regressing behaviour out of calcium events produces differences between conditions: in a trial
+  without an event what is left is the prediction itself with its sign turned. 12 % of ROIs then
+  pass at p < 0.05 with the behaviour of another mouse. Read such shares against that control and
+  not against 5 %.
+- The share of ROIs that pass a test grows with the number of trials. Compare mice, recordings or
+  cell types with the same number of trials from every recording.
+
+Where rejected ROIs were used, and what takes their place:
+
+| Analysis | Replacement | State on 1 January 2027 |
+| --- | --- | --- |
+| Activity with movement and light (`states/`, `robust/`, `robust/raw_light_step.py`) | image movement regressed out, downward events, speed of the change after a switch | run for all ROIs and signals (`responses/controls.py`); page text still to be changed |
+| Head direction and place (`tuning/`, `robust/`, `tuning/preferred_direction.py`) | behaviour of another mouse, image movement regressed out, equal events | run for all ROIs and signals; page text still to be changed |
+| Walls and junctions (`walls/`, `passes/past_summary.py`) | behaviour of another mouse | computed for the cell bodies in `walls/` (columns `mm_*`), spikes only; other ROIs and signals to be run |
+| Model of each cell (`encoding/`) | activity of another mouse | in use already; the first version (`pilot.py`) used rejected ROIs |
+| Population decoding (`decoding/`) | heading shifted in time and ROIs of another mouse (in use); decoding from the shifts of the image alone | the last one to be written |
+| Shared activity (`population/`) | image movement held constant; partner trace shifted by one light cycle | run for the pairwise correlation of all ROIs and signals (`responses/conditions.py`); the other measures of `population/` and the page text still to be changed |
+| Turning (`turning/`) | image movement regressed out (`HM2P_TURN_RESID=1`, in use); behaviour of another mouse | the last one to be written |
+| `frames/`, `egocentric/`, `neighbours/` | behaviour of another mouse, image movement regressed out | to be written |
+
+Dombeck et al. 2007. "Imaging large-scale neural activity with cellular resolution in awake,
+mobile mice." Neuron 56(1):43-57. doi:10.1016/j.neuron.2007.08.003
+
 ## Multiple Comparisons
 
 Apply Benjamini-Hochberg FDR correction across all metrics tested within

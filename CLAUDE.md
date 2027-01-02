@@ -121,6 +121,14 @@ Kruskal-Wallis (multiple groups), and permutation/bootstrap tests. LMM is accept
 as a supplementary check (for ICC reporting), never as the primary test. See
 [docs/stats-strategy.md](docs/stats-strategy.md) for the full framework.
 
+**Never use rejected ROIs as a control (rule of 1 January 2027):** ROIs that do not look or
+behave like cells ("control ROIs", `control` in `roi_groups.py`) are not compared with cells in
+any analysis, page or text. Use controls made from the recorded cells themselves: the
+behaviour of another mouse, shifts in time, movement of the image regressed out, downward-going
+events, equal numbers of events. Which control answers which question:
+[docs/stats-strategy.md](docs/stats-strategy.md), section "Controls". Code:
+`scripts/main_findings/responses/controls.py`.
+
 **Citation policy:** Any analysis method or algorithm taken from a paper **must** be cited
 in three places:
 

@@ -104,7 +104,7 @@ def fake() -> dict:
 def test_section_has_the_parts_the_page_needs():
     s = ps.section(fake())
     assert s["id"] == "hd-precision" and len(s["nav"].split()) <= 3
-    assert s["html"].startswith('<section id="hd-precision"><h2>First look')
+    assert s["html"].startswith('<section id="hd-precision"><h2>Exploratory')
     assert s["html"].rstrip().endswith("</section>")
     assert "<script" not in s["html"] and "<svg" not in s["html"]
     assert s["findings"] == [] and s["celltype"] == []

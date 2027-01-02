@@ -46,3 +46,4 @@ a{color:var(--accent)}
 .abstract{padding:18px 22px}.abstract h2{font-size:18px;margin:0 0 6px}.abstract p{font-size:16.5px;line-height:1.62;max-width:none;margin:0}
 @media (min-width:1200px){.abstract p{columns:2;column-gap:44px}}@media (max-width:700px){#summary h1{font-size:24px}.abstract{padding:14px}}@media print{#summary{break-after:page}}
 #summary{margin-top:14px}
+.st-maps{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px 16px}.st-maps figure{margin:0}.st-maps figcaption{font-size:12px;color:var(--ink2);margin-bottom:3px}
