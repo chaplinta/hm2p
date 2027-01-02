@@ -76,7 +76,7 @@ def load_config(path: Path | str | None = None) -> dict[str, Any]:
     Parameters
     ----------
     path:
-        Path to ``config/sync.yaml``. When ``None`` or non-existent, the
+        YAML file with other thresholds. When ``None`` or non-existent, the
         packaged defaults from :data:`_DEFAULT_CONFIG` are returned.
 
     Returns

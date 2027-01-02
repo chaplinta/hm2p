@@ -22,9 +22,6 @@ installed by hand for a normal run ([runbook.md](runbook.md), sections 5.6 and
 | **FISSA** >=1.0 | Pins `scikit-learn<1.2` | Python 3.10 venv with `numpy==1.23.5 scipy==1.9.3 scikit-learn==1.1.3 fissa h5py tifffile`, as in `scripts/launch_stage4_fissa_ec2.py`; used through `scripts/fissa_bridge.py` |
 | **keypoint-MoSeq** >=0.6 | Pins `numpy<=1.26` | `docker/kpms.Dockerfile`, built on the machine by `scripts/launch_kpms_ec2.py` |
 | **brainrender** | `brainglobe-atlasapi` 3 changes the atlas format | [injection-sites.md](injection-sites.md) |
-| **vame-py** >=0.12 | Requires `numpy>=2.2` (conflicts with kpms) | Not part of the pipeline. `pip install vame-py` in a dedicated env |
-| **CEBRA** >=0.6 | Pins `numpy<2.0` on some platforms | Not part of the pipeline. `pip install cebra` in a dedicated env |
-| **CaImAn** | Not on PyPI (PyPI `caiman` is unrelated v0.1) | Not part of the pipeline: the extractor code for it was removed ([testing-strategy.md](testing-strategy.md)) |
 
 ---
 
@@ -66,7 +63,6 @@ These packages are used in specific pipeline stages or analysis steps:
   of the FISSA environment (`run_stage4_fissa.py --fissa-python`, default
   `/opt/fissa/bin/python`).
 - **keypoint-MoSeq** — Stage 3b behavioural syllables, one fit over all sessions.
-- **VAME**, **CEBRA**, **CaImAn** — not part of the pipeline as it is run.
 
 Each tool reads/writes the same HDF5 files, so they interoperate via the filesystem
 even though they can't share a Python environment.

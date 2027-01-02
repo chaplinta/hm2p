@@ -464,9 +464,9 @@ are only in `results/dlc-retrain-2026-12-26/`, not in git. `score_pose.py` also 
 pose files against the labels; it matches a labelled camera frame to the pose frame made
 from it or from a frame next to it, and leaves the others out.
 
-**Do not use `scripts/compare_models.py` or `compute_bodypart_rmse.py`.** They map camera
-frames to pose frames with `i × 30 / 100`, which is wrong by about four camera frames, so
-part of the error they report is movement of the mouse.
+**Errors reported before December 2026 are too large.** The scripts of that time (removed
+since) mapped camera frames to pose frames with `i × 30 / 100`, which is wrong by about four
+camera frames, so part of the error they reported is movement of the mouse.
 
 ## Promoting a run
 
@@ -585,11 +585,10 @@ QC pages and the main findings page. Stage 4 does not depend on the pose. The or
 
 ## Scripts that are not the current path
 
-Section 9 of the [runbook](runbook.md) lists them. For this stage: `launch_dlc_ec2.py` and
-`launch_dlc_parallel.py` (runs of March and April 2026 without
-fine-tuning, which write straight into `pose/`), `promote_dlc_model.py` (writes
-`promoted.json` files that no current stage reads), `label_frames.py`,
-`select_hard_frames.py` and `render_dlc_videos.py`.
+`label_frames.py` is an earlier labelling window; `interactive_label.py` is the one in use.
+The launchers of March and April 2026, which ran without fine-tuning and wrote straight into
+`pose/`, and the promotion script that wrote `promoted.json` files are removed (section 9 of
+the [runbook](runbook.md)).
 
 ## References
 

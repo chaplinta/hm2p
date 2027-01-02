@@ -100,17 +100,6 @@ period before the stored `frame_times`:
 Stage 5 validates `kinematics.h5` and the full `sync.h5`, including the shape of `dff`. It
 does not validate `timestamps.h5`, `ca.h5` as a whole, or an attributes-only file.
 
-`src/hm2p/sync/validate.py` holds an earlier set of checks with its own fixed thresholds.
-No stage calls it.
-
-### 1.4 `src/hm2p/sync/report.py` (stage 5b)
-
-`build_report(sync_dir, output_path)` goes through `<sync_dir>/<sub>/<ses>/sync.h5`, reads
-the attributes only, writes one row per file to a parquet file (section 2.3) and returns the
-table, sorted by `exp_id`. A session without a `sync.h5` has no row. It is called by
-`workflow/rules/sync_report.smk` and by tests, and by no script. The QC page reads the
-attributes of `sync.h5` itself (`hm2p.qc.sync.stored_status`).
-
 ---
 
 ## 2. Stored keys
@@ -251,7 +240,7 @@ evaluated when a failure of section 3.1 applies.
 A session with one imaging pulse more than TIFF frames carries both
 `frame_count_off_by_one` and `s2p_off_by_one_fix_applied`.
 
-### 3.3 `config/sync.yaml`
+### 3.3 Thresholds
 
 ```yaml
 hard:                               # beyond these: FAILED_*
@@ -273,11 +262,9 @@ light:
   expected_first_state: auto        # not read by the code
 ```
 
-The same values are the defaults in `diagnostics._DEFAULT_CONFIG`. `load_config(path)` takes
-them for every key the file does not have, and for all keys without a path. Only
-`workflow/rules/sync.smk` passes the file. `scripts/run_stage5_sync.py`,
-`scripts/main_findings/build_sync.py` and `hm2p sync` pass no path, so a change to the file
-alone has no effect on them.
+These are the values of `diagnostics._DEFAULT_CONFIG`, in which a change is made.
+`load_config(path)` can read other values from a YAML file with the same keys; no script
+passes one.
 
 ---
 

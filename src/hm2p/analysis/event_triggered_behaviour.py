@@ -269,8 +269,7 @@ def behaviour_channels(arrays: Mapping[str, Any], maze: Any = None) -> dict[str,
     Parameters
     ----------
     arrays : Mapping
-        Session arrays as produced by
-        ``run_celltype_programme.read_session_arrays``. Required keys:
+        Arrays of one session at the imaging rate. Required keys:
         ``speed_cm_s``, ``ahv_deg_s``, ``active``, ``light_on``, ``fps``.
         Optional: ``dff`` (sets the frame count), ``bad_behav``, ``hd_deg``
         with ``x_head_mm``/``y_head_mm``/``x_body_mm``/``y_body_mm``

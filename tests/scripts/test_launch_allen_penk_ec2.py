@@ -40,11 +40,6 @@ def test_user_data_without_staged_script() -> None:
     assert "for part in A B C; do" in ud
 
 
-def test_user_data_creds_block_position() -> None:
-    ud = lae.build_user_data(creds_block="echo CREDS\n")
-    assert ud.index("echo CREDS") < ud.index("apt-get update")
-
-
 def test_user_data_rejects_unknown_parts() -> None:
     with pytest.raises(ValueError):
         lae.build_user_data(parts=["D"])
@@ -57,9 +52,14 @@ def test_user_data_is_valid_bash(tmp_path: Path, staged: bool) -> None:
     if shutil.which("bash") is None:
         pytest.skip("bash not available")
     script = tmp_path / "ud.sh"
-    script.write_text(lae.build_user_data(staged_script=staged, creds_block="echo x\n"))
+    script.write_text(lae.build_user_data(staged_script=staged))
     proc = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr
+
+
+def test_no_access_key_in_the_start_up_script() -> None:
+    source = Path(lae.__file__).read_text()
+    assert "get_s3_credentials" not in source and "build_creds_block" not in source
 
 
 def test_part_timeouts_fit_hard_limit() -> None:

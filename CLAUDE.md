@@ -273,7 +273,7 @@ Stage 3b output:
 The table says where a stage can run. Where each stage is run today, and with which
 command, is in [docs/runbook.md](docs/runbook.md): stages 1, 2, 3b and 4 on EC2
 machines started by launcher scripts, stages 3, 5 and 6 on EC2 or locally, the reports
-on the Mac. `config/compute.yaml` and the Snakemake profiles are not read by any run.
+on the Mac.
 
 ---
 

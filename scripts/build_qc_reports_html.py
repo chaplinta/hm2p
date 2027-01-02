@@ -5,9 +5,9 @@ Reads ``results/qc/data/{tracking,movement,behaviour,syllables,rois,spikes,event
 (written by ``scripts/make_qc_reports.py``) and ``somadend.json`` (written by
 ``scripts/main_findings/somadend/qc_page.py``) and writes
 ``reports/qc/qc-{name}.html``. Each page embeds its data, Plotly.js (copied from
-the installed ``plotly`` package), the stylesheet shared with the results
-pages and the QC helpers in ``scripts/templates/qc_common.{css,js}``, so it
-opens offline from ``file://``. The pages link to each other by relative path
+the installed ``plotly`` package), the page style ``scripts/templates/page.css``
+and the QC helpers in ``scripts/templates/qc_common.{css,js}``, so it opens
+offline from ``file://``. The pages link to each other by relative path
 and should stay in the same folder.
 
 Usage
@@ -24,20 +24,10 @@ import csv
 import json
 import math
 import re
-import sys
+import subprocess
+from datetime import date
 from pathlib import Path
 from typing import Any
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from build_penk_report_html import (  # noqa: E402
-    BUILD_MARK,
-    DATA_MARK,
-    PLOTLY_MARK,
-    build_label,
-    plotly_js,
-)
-from build_rsp_all_cells_html import CSS_MARK, STYLE_SOURCE, shared_style  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 TEMPLATES = REPO / "scripts" / "templates"
@@ -70,8 +60,35 @@ SIGNOFF_STAGE = {
 }
 # further asset folders a report loads lazily, besides the one named after it
 EXTRA_ASSETS = {"rois": ("rois_all",)}
+# placeholders in the templates
+DATA_MARK = "/*__DATA__*/null"
+BUILD_MARK = "__BUILD__"
+PLOTLY_MARK = "<!--__PLOTLY__-->"
+CSS_MARK = "<!--__CSS__-->"
 QCCSS_MARK = "<!--__QCCSS__-->"
 QCJS_MARK = "<!--__QCJS__-->"
+
+
+def plotly_js() -> str:
+    """The plotly.min.js that comes with the installed ``plotly`` package."""
+    import plotly
+
+    return (Path(plotly.__file__).parent / "package_data" / "plotly.min.js").read_text()
+
+
+def build_label() -> str:
+    """Date and short git commit, or the date alone outside a repository."""
+    try:
+        sha = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=REPO,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        sha = ""
+    return date.today().isoformat() + (f" · {sha}" if sha else "")
 
 
 def load_signoff(path: Path, stage: str) -> dict[str, dict[str, str]]:
@@ -170,8 +187,8 @@ def json_safe(o: Any) -> Any:
     """Replace non-finite floats with None, recursively.
 
     Done on the Python side rather than by text substitution on the JSON
-    string (as ``build_penk_report_html._json_for_script`` does), because the
-    reports embed base64 traces that can contain the letters "NaN".
+    string, because the reports embed base64 traces that can contain the
+    letters "NaN".
     """
     if isinstance(o, float):
         return o if math.isfinite(o) else None
@@ -187,7 +204,8 @@ def build_page(name: str, data: dict, build: str, plotly: str, templates: Path =
     text = json.dumps(json_safe(data), separators=(",", ":"), allow_nan=False).replace(
         "</", "<\\/"
     )
-    tpl = page_template(name, templates).replace(CSS_MARK, shared_style(STYLE_SOURCE.read_text()))
+    style = f"<style>{(TEMPLATES / 'page.css').read_text()}</style>"
+    tpl = page_template(name, templates).replace(CSS_MARK, style)
     if DATA_MARK not in tpl or BUILD_MARK not in tpl or PLOTLY_MARK not in tpl:
         raise ValueError(f"qc_{name}.html is missing a placeholder")
     lib = "<script>" + plotly.replace("</script", "<\\/script") + "</script>"

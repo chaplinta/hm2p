@@ -74,7 +74,6 @@ def build_user_data(
     parts: list[str] | tuple[str, ...] = PARTS,
     bucket: str = DERIVATIVES_BUCKET,
     git_branch: str = "main",
-    creds_block: str = "",
     staged_script: bool = True,
 ) -> str:
     """Cloud-init script: env, code, one process per part, uploads, marker, shutdown."""
@@ -97,7 +96,6 @@ def build_user_data(
         echo "=== hm2p Allen Penk query (parts: {part_list}) === $(date -u)"
         export AWS_DEFAULT_REGION={REGION}
         export HOME=/root
-{textwrap.indent(creds_block, "        ")}
         # hard timeout: never run longer than {MAX_HOURS} h
         ( sleep {MAX_HOURS * 3600}; echo "hard timeout"; \\
           aws s3 cp /var/log/hm2p-allen-penk.log "s3://{bucket}/{LOG_KEY}" || true; \\
@@ -176,7 +174,6 @@ def stage_script(bucket: str = DERIVATIVES_BUCKET) -> str:  # pragma: no cover -
 
 def launch(args: argparse.Namespace) -> str:  # pragma: no cover - network
     import boto3
-    from botocore.exceptions import ClientError
 
     staged = not args.no_stage_script
     if staged:
@@ -201,21 +198,11 @@ def launch(args: argparse.Namespace) -> str:  # pragma: no cover - network
             }
         ],
     )
-    try:
-        resp = ec2.run_instances(
-            UserData=build_user_data(**kwargs), IamInstanceProfile={"Name": IAM_PROFILE}, **common
-        )
-    except ClientError as exc:
-        print(f"instance profile attach failed ({exc}); embedding S3 credentials instead")
-        from ec2_utils import build_creds_block, get_s3_credentials
-
-        key_id, secret, region = get_s3_credentials()
-        resp = ec2.run_instances(
-            UserData=build_user_data(
-                creds_block=build_creds_block(key_id, secret, region), **kwargs
-            ),
-            **common,
-        )
+    # the instance profile gives the machine its access to S3; without it the
+    # launch fails, and no access key is ever written into the start-up script
+    resp = ec2.run_instances(
+        UserData=build_user_data(**kwargs), IamInstanceProfile={"Name": IAM_PROFILE}, **common
+    )
     instance_id = resp["Instances"][0]["InstanceId"]
     STATE_FILE.write_text(json.dumps({"instance_id": instance_id, "region": REGION}))
     print(f"launched {instance_id} ({args.instance_type}, self-terminating, max {MAX_HOURS} h)")

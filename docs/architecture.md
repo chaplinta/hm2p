@@ -106,7 +106,7 @@ https://github.com/MouseLand/suite2p
 
 ## Source layout
 
-Listing of 2026-12-31. The analysis, maze, QC, anatomy and patching packages are
+Listing of 2027-01-02. The analysis, maze, QC, anatomy and patching packages are
 summarised; their modules say what they do in the first line of their docstring.
 
 ```text
@@ -115,10 +115,8 @@ hm2p-v2/
 │   ├── session.py                 # Session dataclass, registry loading from the metadata sheets
 │   ├── config.py                  # Pydantic settings loaded from config/pipeline.yaml
 │   ├── constants.py               # colour constants for plots
-│   ├── cli.py                     # `hm2p` command; not used by any run (docs/runbook.md, section 9)
 │   ├── ingest/                    # Stage 0
-│   │   ├── daq.py                 #   TDMS → timestamps.h5
-│   │   └── validate.py            #   raw file completeness per session
+│   │   └── daq.py                 #   TDMS → timestamps.h5
 │   ├── extraction/                # Stage 1
 │   │   ├── run_suite2p.py         #   Suite2p run with the legacy settings; calls the two below
 │   │   ├── scan_lines.py          #   alternate scan lines brought into line (optional step)
@@ -127,7 +125,6 @@ hm2p-v2/
 │   │   ├── roi_classifier_fit.py  #   fit of the classifier from its training tables
 │   │   ├── roi_training_data.py   #   training table from the legacy Suite2p folders
 │   │   ├── soma_features.py       #   per-ROI features (shape and activity)
-│   │   ├── soma_classifier.py, curation.py   # earlier classifier and curation sheet; not in use
 │   │   ├── zdrift.py              #   z-drift from the z-stacks (12 sessions; no page reads it)
 │   │   └── denoise_trial.py       #   denoiser trial on one session; not a stage
 │   ├── pose/                      # Stage 2
@@ -136,9 +133,8 @@ hm2p-v2/
 │   │   ├── video_frames.py        #   which camera frame each frame of the 30 fps video shows
 │   │   ├── label_checks.py        #   checks on the training labels
 │   │   ├── quality.py             #   tracking diagnostics (jumps, ear swaps, posture)
-│   │   ├── retrain.py, dedup.py   #   frame extraction and duplicate detection for labelling
-│   │   ├── finetune.py            #   comparison helpers of the first fine-tuning plan
-│   │   └── preprocess.py, run.py  #   meta.txt reader; dispatch for the Snakemake rule (not the path used)
+│   │   ├── dedup.py               #   duplicate detection for labelling
+│   │   └── preprocess.py          #   meta.txt reader
 │   ├── kinematics/                # Stages 3 and 3b
 │   │   ├── compute.py             #   pose → HD, position, speed, AHV, light, bad_behav → kinematics.h5
 │   │   ├── maze_frame.py          #   maze outline, orientation and camera centre in the video frame
@@ -158,22 +154,19 @@ hm2p-v2/
 │   │   └── qc.py                  #   per-ROI quality measures
 │   ├── sync/                      # Stage 5
 │   │   ├── align.py               #   behaviour resampled to imaging frames → sync.h5
-│   │   ├── diagnostics.py         #   sync status and diagnostics
-│   │   └── report.py, validate.py #   aggregator and shim used by the Snakemake rules only
+│   │   └── diagnostics.py         #   sync status and diagnostics
 │   ├── analysis/                  # Stage 6 and the functions behind the analysis scripts
 │   │   ├── run.py, save.py        #   Stage 6: analysis of one cell for every signal → analysis.h5
 │   │   ├── cells.py               #   which ROIs count as cells (counted_cells)
 │   │   ├── tuning.py, significance.py, information.py, comparison.py   # HD and place tuning, shift tests
 │   │   ├── mixed_stats.py         #   tests that respect the nesting in mice; hierarchical bootstrap
-│   │   ├── egocentric.py, encoding.py, maze_geometry.py, …   # further analyses; see module docstrings
-│   │   └── cache.py               #   DuckDB cache; no importer and no tests
+│   │   └── egocentric.py, encoding.py, maze_geometry.py, …   # further analyses; see module docstrings
 │   ├── maze/                      # maze graph, discretisation, route, junctions, route measures
 │   ├── qc/                        # per-session summaries behind each QC page (one module per page)
 │   ├── anatomy/                   # injection sites in the atlas, registration checks, 3D figures
 │   ├── patching/                  # slice recordings and morphology
 │   └── io/
 │       ├── hdf5.py                #   HDF5 read/write and pandera schemas of every stage file
-│       ├── s3.py                  #   S3 helpers
 │       └── aws_cost.py            #   cost estimate and confirmation prompt
 ├── scripts/                       # entry points; the ones in use are listed in docs/runbook.md
 │   ├── run_stage0_daq.py, run_stage3_kinematics.py, run_stage5_sync.py, run_stage6_analysis.py
@@ -190,7 +183,7 @@ hm2p-v2/
 │   ├── make_injection_report.py, render_injection_sites.py, patching_review_*.py   # static inputs of that page
 │   ├── upload_to_s3.py, verify_s3_upload.sh                # raw data upload and check
 │   ├── setup_*.py, ec2_utils.py, ec2_constants.py          # AWS one-time setup and shared launcher parts
-│   └── …                          # earlier runners and the analysis scripts of autumn 2026 (runbook, section 9)
+│   └── …                          # the others are in sections 1 and 9 of the runbook
 ├── tests/                         # mirrors src/hm2p/; tests/scripts/ for functions of the scripts
 ├── metadata/                      # animals.csv, experiments.csv, qc_signoff.csv, injection tables
 ├── sourcedata/
@@ -199,11 +192,8 @@ hm2p-v2/
 │   └── calibration/               # lens calibration files
 ├── config/
 │   ├── pipeline.yaml              # stage 3 settings are read from here; other keys are not read by the runs
-│   ├── sync.yaml                  # read by the Snakemake rule only; the same values are code defaults
-│   ├── patching.yaml              # scripts/run_patching.py
-│   └── compute.yaml               # not read by any code
-├── workflow/                      # Snakemake rules for stages 0 to 5; used by the CI dry-run only
-├── docker/                        # kpms.Dockerfile is built by launch_kpms_ec2.py; the others are not used
+│   └── patching.yaml              # scripts/run_patching.py
+├── docker/                        # kpms.Dockerfile, built by launch_kpms_ec2.py
 ├── docs/                          # docs/README.md is the index
 ├── reports/                       # report pages (HTML); reports/README.md lists them
 └── results/, data/                # local working folders and copies of S3 data; not in git
@@ -457,5 +447,5 @@ them for the reports are described in section 4.4 of
 | Pose files and kinematics | movement | One reading layer for all major trackers |
 | Syllables | keypoint-MoSeq | No labels needed; runs in its own Docker image because of its numpy pins ([manual-installs.md](manual-installs.md)) |
 | Files between stages | HDF5 | Random access, attributes stored with the data |
-| Running the stages | One script per stage | Snakemake with AWS Batch was the first plan and was never used for a run |
+| Running the stages | One script per stage | Several stages need an environment of their own; the output is checked before the next stage is started |
 | Packages | uv | Also on the EC2 machines |

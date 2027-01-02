@@ -3,7 +3,7 @@
 Builds a single :class:`pandas.DataFrame` with one row per ROI containing
 both Suite2p shape statistics and activity features derived from the
 neuropil-corrected fluorescence traces.  The resulting feature table is
-consumed by :mod:`hm2p.extraction.soma_classifier`.
+used by :mod:`hm2p.extraction.roi_classify`.
 
 Feature set
 -----------

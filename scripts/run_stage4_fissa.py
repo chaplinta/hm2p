@@ -500,7 +500,7 @@ def run_session_fissa(  # pragma: no cover - EC2 I/O + subprocess orchestration
 
     # 8. Ensure roi_class.npy exists (run() requires it, no fallback). Existing
     # Stage 1 output normally carries it; classify inline if a session predates
-    # the classifier, mirroring run_stage4_calcium.py.
+    # the classifier.
     # timestamps.h5 lives under movement/ (Stage 0/3 output); it gives the
     # imaging rate for the classifier and is required by run().
     _s3_cp(
