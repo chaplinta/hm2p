@@ -195,9 +195,8 @@ fail (section 8).
 | Environment | For | How it is made |
 | --- | --- | --- |
 | `results/venv-qc/` | everything on the Mac except the rows below | the command above |
-| script environments | DeepLabCut labelling scripts | `uv run --script scripts/<name>.py`; each script names its packages |
+| script environments | DeepLabCut labelling scripts | `uv run --script scripts/labelling/<name>.py`; each script names its packages |
 | `results/venv-brainrender/` | 3D injection-site figures | [injection-sites.md](injection-sites.md) |
-| `results/venv-dlc/`, `results/venv-kpms/` | local trials of DeepLabCut 3.0.3 and keypoint-MoSeq 0.6 | no recipe was recorded; no step of this runbook needs them |
 | CASCADE | spike inference on a local machine | [manual-installs.md](manual-installs.md) |
 | built on the EC2 machine | every launched stage | written in the launcher's start-up script (`--dry-run` prints it) |
 
@@ -637,8 +636,8 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/reports/build_qc_reports_html.
   `--sessions <exp_id> --refresh` and then collect again without `--sessions`.
 - **Build where the collected data are.** The build takes every page from
   `results/qc/data/` of the checkout it runs in. A checkout with old data files
-  writes old pages. On 2026-12-28 the collection was made in the worktree
-  `results/wt-app`; the main checkout holds only a `sync.json` of 2026-12-18.
+  writes old pages. The collection of 2026-12-28, from which the built pages come, was
+  made in a worktree and is in `results/qc/` of the main checkout since 2027-01-02.
   For a page without a data file, `--from-pages` takes the data from the built page.
 - `--offline` never contacts S3. `--no-tracking-frames` leaves out the frame viewer;
   on a refresh that removes it from the page.

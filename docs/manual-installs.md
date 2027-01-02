@@ -51,8 +51,10 @@ These packages are used in specific pipeline stages or analysis steps:
   session (111 ROIs, 18 000 frames) takes a few minutes on 4 cores. ``--chunk``
   sets the number of ROIs; until 2026-12-31 the option was ignored and every run
   used 24. ``--all`` has no effect, all sessions being the default.
-  The `.venv-cascade/` in the repository folder was made in the former Linux dev
-  container and does not run on the Mac.
+  Neither folder is on the Mac at present: the earlier `.venv-cascade/`, made in the
+  former Linux dev container, and `.cascade-src/` were removed on 2027-01-02.
+  `scripts/aws/fetch_cascade_model_ec2.py` reads the list of models from
+  `.cascade-src/Pretrained_models/`, so it needs the clone first.
 
   `TF_USE_LEGACY_KERAS=1` is required: the saved models are Keras-2 `.h5`
   files and Keras 3 rejects their optimizer config. `cascade2p/config.py`
