@@ -102,4 +102,12 @@ several were never carried out.
 | [architecture-slides.md](architecture-slides.md), `architecture-presentation.pptx` | Slides; mostly the state of May 2026 |
 | [aws-credit-proposal.md](aws-credit-proposal.md), `.txt` | Application for AWS credits |
 | `data-provenance/` | Tables behind data-provenance.md |
-| `../papers/` | PDFs, per-paper summaries and the literature scans |
+| [../papers/recent-papers.md](../papers/recent-papers.md) | Papers of 2024 to 2026 that bear on the project, by question |
+| `../papers/reviews/` | Summaries of single papers. The PDFs are not in git; local copies are in `data/papers/` |
+
+The daily literature scans (`papers/biorxiv-scans/`) were replaced by `recent-papers.md`.
+
+Older documents name files under `old-pipeline/` and `old-penk-patching/`. Those were copies
+of the repositories `hm2p-analysis` and `penk-patching` and were removed in January 2027; the
+paths are the same in the originals (`/Users/tristan/Neuro/hm2p-analysis`,
+`/Users/tristan/Neuro/penk-patching`).

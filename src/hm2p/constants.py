@@ -1,6 +1,6 @@
 """Shared colour constants for plots.
 
-Consistent with the legacy pipeline colour scheme (old-pipeline/utils/plot.py).
+Consistent with the legacy pipeline colour scheme (hm2p-analysis/utils/plot.py).
 All RGBA tuples use 0–1 floats. Named colours use matplotlib CSS4 names.
 """
 

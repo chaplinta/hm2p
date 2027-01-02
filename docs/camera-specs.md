@@ -80,7 +80,7 @@ higher with the f6mm lens.
 | Mounting | Overhead, pointing straight down |
 | Camera height | ~514 mm (f4mm) and ~907 mm (f6mm) above the maze floor, from the scale and the focal length (`hm2p.kinematics.perspective.camera_height_from_scale`); not measured |
 | Camera position | Off-center (varies per session) |
-| Lens distortion correction | Applied after recording (`old-pipeline/scripts/mov/mov_undistort.py`), which shrinks the image to about 0.76 (f4mm) and 0.88 (f6mm) |
+| Lens distortion correction | Applied after recording (`scripts/mov/mov_undistort.py` in the legacy repository `hm2p-analysis`), which shrinks the image to about 0.76 (f4mm) and 0.88 (f6mm) |
 | Video format | Basler .camera → cropped .mp4 |
 | Crop region | Per-session, stored in `meta.txt` |
 

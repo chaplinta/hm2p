@@ -71,7 +71,7 @@ hm2p-v2/
 ├── config/            ← pipeline parameters (pipeline.yaml)
 ├── workflow/          ← Snakemake rules; used only by the CI dry-run
 ├── docker/            ← kpms.Dockerfile is used; the others are not
-├── old-pipeline/      ← legacy pipeline code (read-only reference — never modify)
+├── papers/            ← summaries of papers, and recent papers relevant to the project
 ├── results/, data/    ← local working folders and copies of S3 data (not in git)
 ```
 
@@ -280,7 +280,7 @@ covers the one-time AWS setup (account, IAM role, buckets).
 
 ### Quick rules
 
-- **Never modify** `old-pipeline/`, `/Users/tristan/Neuro/hm2p-analysis/`, or Dropbox data
+- **Never modify** `/Users/tristan/Neuro/hm2p-analysis/` (legacy code) or Dropbox data
 - All new code goes in `src/hm2p/`; all tests in `tests/`
 - Tests use **synthetic data only** — never read real data files in tests
 - Use `hypothesis` for numerical functions, `pandera` for schema validation

@@ -3,7 +3,7 @@
 Stage 3 computes head direction, position and maze coordinates from keypoints
 in the pixel frame of the video the tracker ran on. The maze outline and the
 camera centre come from the session ``meta.txt`` written by the legacy video
-pre-processing (``old-pipeline/utils/behave.py``, ``scripts/mov/mov_crop.py``).
+pre-processing (``utils/behave.py`` and ``scripts/mov/mov_crop.py`` in ``hm2p-analysis``).
 This module puts them into the same frame as the keypoints.
 
 What the legacy pre-processing did, and what the files hold (all 26 sessions

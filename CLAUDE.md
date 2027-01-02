@@ -50,7 +50,6 @@ advertising that it's a conclusion.
 
 **NEVER modify or delete files in these directories:**
 
-- `old-pipeline/` — legacy pipeline code copied into this repo (read-only reference only)
 - `/Users/tristan/Neuro/hm2p-analysis` — legacy code on local machine (read-only reference only)
 - `/Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/` — all data (read-only)
 - `/data/patching/` — patching ephys + morphology data (read-only bind mount)
@@ -155,8 +154,9 @@ the new code must be:
 - **Data-standard compliant** — NeuroBlueprint folder layout throughout
 - **Modern** — always use the latest stable versions of all libraries (see Versions below)
 
-Do not copy-paste logic from the old pipeline. Read it (in `old-pipeline/` or the original
-location) to understand the computation, then reimplement cleanly with tests.
+Do not copy-paste logic from the old pipeline. Read it in
+`/Users/tristan/Neuro/hm2p-analysis` to understand the computation, then reimplement
+cleanly with tests.
 
 If I ever asked you what time it is you say "did you lose your fucking watch?"
 

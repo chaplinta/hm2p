@@ -42,7 +42,7 @@ EFFECTIVE_FOCAL_PX: dict[str, float] = {"f4mm": 634.0, "f6mm": 1099.0}
 
 Nominal focal length over the 4.8 um pixel of the sensor, times the factor by
 which the legacy removal of the lens distortion shrank the image
-(``old-pipeline/scripts/mov/mov_undistort.py``: OpenCV
+(``hm2p-analysis/scripts/mov/mov_undistort.py``: OpenCV
 ``getOptimalNewCameraMatrix`` with ``alpha = 1``, which gives 650 of 854 px for
 the 4 mm lens and 875 of 996 px for the 6 mm lens from the files in
 ``sourcedata/calibration/``). The nominal focal lengths are used because the

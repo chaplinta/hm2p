@@ -9,7 +9,7 @@ Settings
 --------
 The settings are those of the legacy pipeline: the file
 ``sourcedata/trackers/suite2p/ops_default.npy`` plus the values that the
-legacy code set on top of it (``old-pipeline/utils/s2p.py``,
+legacy code set on top of it (``hm2p-analysis/utils/s2p.py``,
 ``create_ops_std``; :data:`LEGACY_CODE_OVERRIDES`). The legacy pipeline ran
 Suite2p 0.12.0 with a flat ``ops`` dictionary; :func:`legacy_settings` maps
 each value to the nested settings of Suite2p 1.1 according to what the value
@@ -56,7 +56,7 @@ SETTINGS_PROFILES: tuple[str, ...] = ("legacy", "2026-10")
 DEFAULT_PROFILE = "legacy"
 
 # Values the legacy code set on top of ops_default.npy for the soma run
-# (old-pipeline/utils/s2p.py:create_ops_std and old-pipeline/proc/proc_s2p.py).
+# (hm2p-analysis/utils/s2p.py:create_ops_std and hm2p-analysis/proc/proc_s2p.py).
 # ``fs`` was set per session there and is set per session here as well.
 LEGACY_CODE_OVERRIDES: dict[str, Any] = {
     "tau": 0.7,  # "GCaMP7f tau is 0.7"
