@@ -263,7 +263,7 @@ const QC = (() => {
   }
 
   /* Lazily loaded per-session / per-item data (video frames, clips, traces).
-     The builder writes docs/qc/assets/<report>/<key>.js, each of which sets
+     The builder writes reports/qc/assets/<report>/<key>.js, each of which sets
      window.QC_ASSETS["<report>/<key>"]; a <script> tag works from file://,
      unlike fetch(). Resolves to the payload, rejects if the file is missing. */
   const assetPending = {};

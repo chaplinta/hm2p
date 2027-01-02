@@ -1,6 +1,6 @@
 """Image crops and ROI outlines for the page on soma and dendrite ROIs of one neuron.
 
-``docs/qc/qc-somadend.html`` shows, for every soma that was given one or more dendrite ROIs
+``reports/qc/qc-somadend.html`` shows, for every soma that was given one or more dendrite ROIs
 from the timing of their calcium transients (``scripts/main_findings/somadend/``), the part of
 the Suite2p summary images that holds those ROIs, with their outlines, so that a process
 between soma and dendrite can be looked for by eye. The functions here cut that part out of an

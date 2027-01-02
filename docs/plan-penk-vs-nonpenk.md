@@ -79,7 +79,7 @@ pseudoreplicates across six mice. PCA was never run and the morphology is
 unused.
 
 **Corrected 2026-12-25** after the patching review
-([ephys](patching-review/ephys.html), [morphology](patching-review/morphology.html)):
+([ephys](../reports/patching/ephys.html), [morphology](../reports/patching/morphology.html)):
 
 - The mixed models are not evidence of no difference. Their random-effect
   variance was exactly zero in 43 of 49 fits.
@@ -558,7 +558,7 @@ Conclusion: the ex vivo phenotype differs from Penk⁻ in the LR direction
 identity; the existing recordings cannot test either at the animal level; the decisive
 experiment is paired recording of both cell types in the same slices.
 
-**Corrected 2026-12-25** (patching review, [ephys](patching-review/ephys.html)):
+**Corrected 2026-12-25** (patching review, [ephys](../reports/patching/ephys.html)):
 
 - The effect sizes for input resistance and capacitance above come from the
   overlapping baseline window; corrected values are δ +0.19 (p = 0.36) and −0.54.

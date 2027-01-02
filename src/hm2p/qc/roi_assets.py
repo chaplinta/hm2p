@@ -1,6 +1,6 @@
 """Per-session Suite2p inspection data for the ROI quality page.
 
-Builds the lazily loaded session asset of ``docs/qc/qc-rois.html``
+Builds the lazily loaded session asset of ``reports/qc/qc-rois.html``
 (``results/qc/assets/rois/<exp_id>.json``): the Suite2p summary images
 registered to the full frame, every ROI's pixel weights (``lam``), the traces
 of the soma and dendrite ROIs and the registration offsets. Also the small

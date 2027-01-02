@@ -1,4 +1,4 @@
-"""Build docs/main-findings/main-findings.html. All numbers in the text come from the data.
+"""Build reports/main-findings/main-findings.html. All numbers in the text come from the data.
 
 By default the data are read from the page itself, which carries them as JSON blocks, so the
 text, style and charts can be changed without the result files. ``--from-results`` reads the
@@ -21,7 +21,7 @@ from scipy.stats import wilcoxon
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get("HM2P_ROOT", str(HERE.parents[1])))
-PAGE = HERE.parents[1] / "docs/main-findings/main-findings.html"
+PAGE = HERE.parents[1] / "reports/main-findings/main-findings.html"
 FILES = {
     "behaviour": "behaviour/behaviour.json",
     "cells": "data/cells.json",

@@ -59,9 +59,11 @@ hm2p-v2/
 │   ├── runbook.md     ← how every step is run, from raw data to the reports — start here
 │   ├── README.md      ← index of the documents: which are current, which are history
 │   ├── qc-reports.md  ← the QC pages: building them, what they check, record of the runs
-│   ├── qc/            ← the eight QC pages (HTML)
-│   ├── main-findings/ ← the main findings page (HTML) and its README
 │   └── …              ← methods, reference, plans, reviews (see docs/README.md)
+├── reports/           ← the report pages (HTML); reports/README.md lists them
+│   ├── main-findings/ ← the main findings page and its README
+│   ├── qc/            ← the nine QC pages
+│   └── patching/      ← slice recordings and cell shape
 ├── src/hm2p/          ← library code of every stage, the QC measures, anatomy, patching
 ├── scripts/           ← one script per stage, EC2 launchers, report builders, analyses
 │   └── main_findings/ ← analysis scripts and build of the main findings page
@@ -115,7 +117,7 @@ Stage 1 — 2P Extraction          Stage 2a — DLC Training (GPU, 24h max)
                  │
                  ▼
             Reports
-              QC pages (docs/qc/) · main findings page (docs/main-findings/)
+              QC pages (reports/qc/) · main findings page (reports/main-findings/)
 ```
 
 Stage 3b (keypoint-MoSeq syllables) runs beside Stage 3 and feeds Stage 5. The
@@ -316,10 +318,10 @@ which run made the files that are stored now. The dated record of each run is in
 | Stage 4 — FISSA traces and CASCADE spikes | 26/26, 2026-12-26/27 |
 | Stage 5 — Sync | 26/26, 2026-12-28 (25 `OK`, one `OK_WITH_WARNINGS`) |
 | Stage 6 — Analysis | 26/26, 2026-12-27 |
-| QC pages (`docs/qc/`, eight HTML pages) | collected and built 2026-12-28 |
-| Main findings page ([docs/main-findings/](docs/main-findings/README.md)) | results of 2026-12-28, tests over cells added 2026-12-30 |
+| QC pages (`reports/qc/`, nine HTML pages) | collected and built 2026-12-28 |
+| Main findings page ([reports/main-findings/](reports/main-findings/README.md)) | results of 2026-12-28, tests over cells added 2026-12-30 |
 | Sign-off sheet (`metadata/qc_signoff.csv`) | every row `not_checked` |
-| Slice recordings and cell shape (`docs/patching-review/`) | reviews of 2026-12-25 and 26 |
+| Slice recordings and cell shape (`reports/patching/`) | reviews of 2026-12-25 and 26 |
 | Unit tests | about 5,250 test functions; CI requires 90 % coverage of `src/hm2p` |
 | Not done | NWB export; AWS Batch and the Snakemake workflow as a way to run the stages |
 

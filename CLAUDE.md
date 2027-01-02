@@ -12,10 +12,10 @@
 - **Which document is current:** [docs/README.md](docs/README.md). Many files under
   `docs/` are plans or records of earlier states. Do not follow one as an
   instruction without checking it there.
-- **The two final products:** `docs/qc/qc-*.html`
+- **The two final products:** `reports/qc/qc-*.html`
   ([docs/qc-reports.md](docs/qc-reports.md)) and
-  `docs/main-findings/main-findings.html`
-  ([docs/main-findings/README.md](docs/main-findings/README.md)).
+  `reports/main-findings/main-findings.html`
+  ([reports/main-findings/README.md](reports/main-findings/README.md)).
 
 ## Critical Rules
 
@@ -134,7 +134,7 @@ in three places:
 1. **Code** — module/function docstring with: first author, year, title, journal, DOI,
    and GitHub URL if available.
 2. **Docs** — relevant markdown files under `docs/`.
-3. **Report pages** — the methods text of any page under `docs/qc/` that uses the method.
+3. **Report pages** — the methods text of any page under `reports/qc/` that uses the method.
 
 Citation format: `Author et al. YEAR. "Title." Journal. doi:XX.XXXX/XXXXX`
 Plus GitHub/code URL if the method has a public implementation.

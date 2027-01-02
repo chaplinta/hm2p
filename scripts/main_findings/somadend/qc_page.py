@@ -1,4 +1,4 @@
-"""Collect the data of the page docs/qc/qc-somadend.html: soma and dendrite ROIs of one neuron.
+"""Collect the data of the page reports/qc/qc-somadend.html: soma and dendrite ROIs of one neuron.
 
 Reads the tables of pairs.py and events.py (``pairs.csv``, ``pair-events.csv``, ``events.csv``,
 ``summary.json`` in results/main-findings/somadend), and for every soma that was given one or

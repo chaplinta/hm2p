@@ -337,6 +337,7 @@ hm2p-v2/
 ├── workflow/                      # Snakemake rules for stages 0 to 5; used by the CI dry-run only
 ├── docker/                        # kpms.Dockerfile is built by launch_kpms_ec2.py; the others are not used
 ├── docs/                          # docs/README.md is the index
+├── reports/                       # report pages (HTML); reports/README.md lists them
 └── results/, data/                # local working folders and copies of S3 data; not in git
 ```
 
@@ -774,7 +775,7 @@ s3://hm2p-derivatives/
 ### Workflow
 
 ```text
-1. Tracking QC page (docs/qc/qc-tracking.html) → note the recordings and frames
+1. Tracking QC page (reports/qc/qc-tracking.html) → note the recordings and frames
    with poor tracking
                                            ↓
 2. Mac: uv run --script scripts/select_labelling_frames.py --extra 10

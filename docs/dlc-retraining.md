@@ -107,7 +107,7 @@ of each body part, not its edge.
 - At least 50 frames from 3 to 5 recordings for a first retraining; 100 to 200
   from 5 to 10 recordings is better.
 - Take most of them from the recordings with the worst tracking:
-  `docs/qc/qc-tracking.html` lists the recordings worst first and shows frames.
+  `reports/qc/qc-tracking.html` lists the recordings worst first and shows frames.
 - Mix the conditions: lights on and off, near walls and in open corridor,
   turning, running and still.
 - After retraining, look at the tracking page again and add frames where it is

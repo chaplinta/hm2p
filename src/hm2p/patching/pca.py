@@ -109,7 +109,7 @@ def run_pca(
 
 #: Morphology columns that depend on how much of the cell was in the imaged slab.
 #: The 2022 analysis left out all of these but the number of basal dendrites,
-#: which follows the imaged z range as well (docs/patching-review/morphology.html).
+#: which follows the imaged z range as well (reports/patching/morphology.html).
 DEFAULT_EXCLUDE = (
     *(
         f"morph_{part}_{name}"

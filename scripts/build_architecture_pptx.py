@@ -1013,7 +1013,7 @@ def _build_maze_slide(prs: Presentation, slide_data: dict):
         "  3. Path familiarity: activity change with repeated corridor traversals",
         "  4. Junction choice prediction: cross-validated logistic decoding of turn choice",
         "Citation: Koren Iton A et al. 2025. NaviGraph. bioRxiv. doi:10.1101/2025.05.18.654725",
-        "Page: docs/qc/qc-behaviour.html (route, junction choices, measures)",
+        "Page: reports/qc/qc-behaviour.html (route, junction choices, measures)",
     ]
     _add_bullet_box(slide, bullets, font_size=14)
     _add_notes(slide, slide_data["notes"])
@@ -1023,7 +1023,7 @@ def _build_qc_pages_slide(prs: Presentation, slide_data: dict):
     """Slide 15: Quality-Control Pages -- table of pages."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _add_title_bar(slide, "Quality-Control Pages")
-    _add_subtitle(slide, "Eight standalone HTML pages in docs/qc/, all 26 sessions, open offline")
+    _add_subtitle(slide, "Eight standalone HTML pages in reports/qc/, all 26 sessions, open offline")
 
     rows = [
         ["qc-tracking.html", "Stage 2b pose tracking"],
@@ -1064,7 +1064,7 @@ def _build_results_pages_slide(prs: Presentation, slide_data: dict):
         "  Slice recordings and Allen atlas data",
         "  In vivo part left out until made again from the ROIs of 2026-12-13",
         "  Built by scripts/build_penk_report_html.py",
-        "Patching review: docs/patching-review/ephys.html and morphology.html",
+        "Patching review: reports/patching/ephys.html and morphology.html",
         "  Built by scripts/patching_review_{ephys,morph,stats,report}.py",
         "Written summary: docs/results-penk-vs-nonpenk.md",
         "  Full log: docs/plan-penk-vs-nonpenk.md",
@@ -1409,7 +1409,7 @@ def _build_patching_slide(prs: Presentation, slide_data: dict):
         "  ephys, protocols, spike_features, adaptation -- traces and spikes",
         "  morphology, metrics, pca -- tree measures, table of metrics, PCA",
         "  statistics, lr_classify -- comparisons, low-rheobase classification",
-        "Review 2026-12-25: docs/patching-review/ephys.html, morphology.html",
+        "Review 2026-12-25: reports/patching/ephys.html, morphology.html",
         "  Penk+ cells probably fire faster; not established (one mouse)",
         "  No evidence of a difference in morphology",
         "Modules corrected 2026-12-26: ephys equals the review in 37 of 37 cells,",
@@ -1538,7 +1538,7 @@ def _build_reference_slide(prs: Presentation, slide_data: dict):
     rows = [
         ["Pipeline source code", "src/hm2p/"],
         ["Tests", "tests/"],
-        ["QC and results pages", "docs/qc/, docs/patching-review/"],
+        ["QC and results pages", "reports/qc/, reports/patching/"],
         ["Pipeline runners", "scripts/run_stage{0,3,4,5,6}_*.py"],
         ["DLC workflow scripts", "scripts/*dlc*.py, scripts/launch_dlc_*.py"],
         ["Config files", "config/pipeline.yaml, compute.yaml, sync.yaml"],
