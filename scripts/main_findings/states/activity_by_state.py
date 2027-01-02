@@ -2,16 +2,20 @@
 
 Exploratory (2026-12-19). Inputs: sync.h5 of the run of 2026-12-19 (CASCADE spikes, V&H events,
 move_state at imaging rate), metadata/experiments.csv, metadata/animals.csv.
-Sessions with exclude = 1 are left out. Cells = ROIs with roi_keep (soma: roi_types 0, dendrite: 1).
+Sessions with exclude = 1 are left out. Cells = groups soma and dendrite of roi_groups.py (one ROI per cell).
 Frames: not bad_frames, state known.
 """
 
 import os
+import sys
 from pathlib import Path
 
 import h5py
 import numpy as np
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from roi_groups import read_groups  # noqa: E402
 
 M = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])))
 OUT = M / "results/main-findings/states"
@@ -50,9 +54,8 @@ for _, e in exps.iterrows():
     f = SYNC / f"sub-{q[-1]}" / f"ses-{q[0]}T{q[1]}{q[2]}{q[3]}" / "sync.h5"
     with h5py.File(f) as h:
         t = h["frame_times"][:]
-        keep = h["roi_keep"][:].astype(bool)
         typ = h["roi_types"][:]
-        sel = keep & (typ <= 1)
+        sel = np.isin(read_groups(h), ("soma", "dendrite"))
         spk = h["spikes"][:][sel].astype(np.float64)
         evt = (h["transient_masks"][:][sel] > 0).astype(np.float64)
         dff = h["dff"][:][sel].astype(np.float64)

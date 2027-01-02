@@ -73,12 +73,12 @@ CANDIDATES = ("dendrite",) + (
 )
 
 
-def recordings() -> list[dict]:
-    """The recordings in the analysis, with the cell type of the mouse."""
+def recordings(excluded: bool = False) -> list[dict]:
+    """The recordings in the analysis, or all 26 with ``excluded``; with the cell type."""
     with open(ROOT / "metadata" / "animals.csv", newline="") as f:
         celltype = {r["animal_id"]: r["celltype"] for r in csv.DictReader(f)}
     with open(ROOT / "metadata" / "experiments.csv", newline="") as f:
-        rows = [r for r in csv.DictReader(f) if r["exclude"] != "1"]
+        rows = [r for r in csv.DictReader(f) if excluded or r["exclude"] != "1"]
     for r in rows:
         q = r["exp_id"].split("_")
         r["animal"] = q[-1]
@@ -116,7 +116,7 @@ def suite2p_stat(rec: dict, raw_head: np.ndarray) -> tuple[np.ndarray, Path]:
 def one(args: tuple[int, dict]) -> pd.DataFrame | None:
     number, rec = args
     with h5py.File(F / "sync" / rec["rel"] / "sync.h5") as h:
-        groups = read_groups(h)
+        groups = read_groups(h, one_per_cell=False)  # all of them: this is the question
         ev = read_events(h)
         raw_head = h["F_raw"][:3, :2000]
     soma = np.flatnonzero(groups == "soma")

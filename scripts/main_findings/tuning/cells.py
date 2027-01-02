@@ -3,6 +3,7 @@
 import csv
 import json
 import os
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -10,6 +11,9 @@ import h5py
 import numpy as np
 
 from hm2p.analysis.tuning import compute_place_rate_map
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from roi_groups import read_groups  # noqa: E402
 
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
 F = R + "results/main-findings/"
@@ -45,7 +49,7 @@ def one(r):
         assert np.array_equal(t, h["roi_types"][:]) and np.array_equal(
             k, h["roi_keep"][:].astype(bool)
         )
-        sel = np.flatnonzero((t == 0) & k)
+        sel = np.flatnonzero(read_groups(s) == "soma")
         fps = float(s.attrs["fps_imaging"])
         ft = s["frame_times"][:]
         bad = s["bad_frames"][:].astype(bool)

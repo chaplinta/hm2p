@@ -12,11 +12,15 @@ Unit = animal under one fibre; exact Wilcoxon over units. Exploratory.
 """
 
 import os
+import sys
 from pathlib import Path
 
 import h5py
 import numpy as np
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from roi_groups import read_groups  # noqa: E402
 
 M = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])))
 OUT = M / "results/main-findings/tuning"
@@ -71,7 +75,7 @@ for _, e in exps.iterrows():
     q = e.exp_id.split("_")
     with h5py.File(SYNC / f"sub-{q[-1]}" / f"ses-{q[0]}T{q[1]}{q[2]}{q[3]}" / "sync.h5") as h:
         typ = h["roi_types"][:]
-        sel = np.flatnonzero(h["roi_keep"][:].astype(bool) & (typ <= 1))
+        sel = np.flatnonzero(np.isin(read_groups(h), ("soma", "dendrite")))
         t = h["frame_times"][:]
         hd, xm, ym, st, bad, light = (
             h[k][:] for k in ("hd_deg", "x_maze", "y_maze", "move_state", "bad_frames", "light_on")

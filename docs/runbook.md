@@ -712,8 +712,10 @@ PY=results/venv-qc/bin/python
 S=scripts/main_findings
 mkdir -p results/main-findings/{behaviour,data,states,tuning,walls,passes}
 
-# 1. synchronised files, behaviour, syllables, static inputs
+# 1. synchronised files, one ROI per cell, behaviour, syllables, static inputs
 $PY $S/build_sync.py
+$PY $S/roi_set/compute.py 6
+$PY $S/roi_set/soma_pairs.py
 $PY $S/behaviour/compute.py
 $PY $S/syll/compute.py
 $PY $S/prep_static.py
@@ -824,6 +826,12 @@ $PY $S/build.py --from-results
 
 - **Build once, at the end.** `build.py --from-results` stops if any file of its list is
   missing, so it cannot run before steps 1 to 12 are complete.
+- **`roi_set/compute.py` decides which ROIs are analysed** (one per cell;
+  [main-findings/README.md](main-findings/README.md), "Unit of analysis"). Every script that takes
+  ROIs stops without `roi-set/rois.csv`. After a change to its criteria run everything that counts
+  ROIs again (steps 2 to 8, 10 and 12, without the behaviour-only folders `exposure/`,
+  `hd_precision/`, `darkness/` and `sampling/`), with the stored parts of the next section
+  removed first. `soma_pairs.py` only makes pictures. `somadend/` (step 9) does not use the set.
 - **Read the output for `FAILED`.** `encoding/pilot.py`, `cells.py`, `shared.py` and
   `peeks.py`, `population/residuals.py` and `structure.py` and `decoding/decode.py` print
   `FAILED` for a recording that stops, go on with the others and end with exit code 0.
@@ -1058,7 +1066,8 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
 - Sessions: `exclude == 1` in `metadata/experiments.csv` removes 3 of the 26
   recordings from the results. `primary_exp` does not filter anything.
 - ROIs: cell bodies and dendrites are the ROIs with `roi_keep`
-  (`hm2p.analysis.cells.counted_cells`); the control is defined in
+  (`hm2p.analysis.cells.counted_cells`), reduced to one ROI per cell by
+  `roi_set/compute.py`; the groups, the control included, are defined in
   `scripts/main_findings/roi_groups.py`.
 
 **Building the page.**

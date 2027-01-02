@@ -54,6 +54,7 @@ from compute import (  # noqa: E402
     facing_quadrant,
     squares,
 )
+from roi_groups import read_groups  # noqa: E402
 from signals import load_signals  # noqa: E402
 
 N_SHIFT = 50
@@ -121,6 +122,7 @@ def run(row: dict) -> pd.DataFrame:
         hx = f["bp_head_midpoint_x_maze"][:].astype(float)
         hy = f["bp_head_midpoint_y_maze"][:].astype(float)
         types, keep = f["roi_types"][:], f["roi_keep"][:].astype(bool)
+        same_cell = read_groups(f) == "same_cell"
         sig = load_signals(f, ROOT, e)
         onset = np.zeros(sig["spikes"].shape)
         of = np.floor(f["transients/onset_frame"][:]).astype(int)
@@ -131,6 +133,7 @@ def run(row: dict) -> pd.DataFrame:
     kind = np.where(
         types == 2, "control", np.where(~keep, "dropped", np.where(types == 0, "soma", "dendrite"))
     )
+    kind[same_cell] = "dropped"  # one ROI per cell (roi_groups.py)
     _, quad = facing_quadrant(hd)
     sq = squares(hx, hy)
     moving = ~bad & np.isin(state, (1, 2))

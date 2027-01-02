@@ -44,12 +44,10 @@ def one(r):
     e = r["exp_id"]
     q = e.split("_")
     with h5py.File(F + f"sync/sub-{q[4]}/ses-{q[0]}T{q[1]}{q[2]}{q[3]}/sync.h5") as h:
-        t, li, bad, ty, k, st = (
+        t, li, bad, st = (
             h["frame_times"][:],
             h["light_on"][:].astype(bool),
             h["bad_frames"][:].astype(bool),
-            h["roi_types"][:],
-            h["roi_keep"][:].astype(bool),
             h["move_state"][:],
         )
         S = h["spikes"][:]
@@ -68,7 +66,7 @@ def one(r):
         light_move=li & moving,
         dark_move=~li & moving,
     )
-    for nm, sel in (("soma", (ty == 0) & k), ("artefact", group == "control")):
+    for nm, sel in (("soma", group == "soma"), ("artefact", group == "control")):
         for sg, X in (("rate", S), ("events", M)):
             X = X[sel].astype(float)
             m = X[:, ~bad].mean(1) if len(X) else np.zeros(0)

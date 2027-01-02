@@ -54,15 +54,41 @@ Rules of 1 January 2027 for every analysis of activity:
 
 - **Unit:** the ROI, with mice and then ROIs resampled. Comparisons of Penk+ and
   Penk⁻CamKII+ included. Behaviour has no ROIs: recordings within mice are resampled.
-- **Which ROIs:** all counted cell bodies (393), counted dendrites (616) and rejected ROIs with
-  cell-like calcium events (992) together, 2,001 in the 23 recordings, then each kind, unless the
-  question is about one kind (for example the coupling of soma and dendrite).
+- **Which ROIs:** counted cell bodies, counted dendrites and rejected ROIs with cell-like calcium
+  events together, one ROI per cell (below), then each kind, unless the question is about one
+  kind (for example the coupling of soma and dendrite).
 - **Which signals:** calcium events, dF/F0, deconvolved dF/F0 and spikes, always all four. A
   result need not hold in all four; where they disagree, that is stated.
 - **No rejected ROIs as a control.** The controls are made from the recorded cells themselves:
   [stats-strategy.md](../stats-strategy.md), section "Controls".
 
-The analyses made before that day do not all meet these rules; what each lacks is in the table
+Rule of 2 January 2027, **one ROI per cell**: of all ROIs that may be one cell exactly one stays,
+a soma before a dendrite and a dendrite before a rejected ROI with cell-like events. This holds
+for two outlines of one soma, for a soma with its dendrites and processes, and for several
+dendrites or processes of a neuron whose soma is not in the image. Until that day all 393 somata,
+616 dendrites and 992 cell-like ROIs (2,001) were counted.
+
+- The criteria are in `roi_set_stats.py`: transients that start together (half or more of those
+  of the ROI with fewer, more than in any of 1,000 surrogates with jittered onsets), dF/F0
+  that correlates at 0.7 or more in bins of 1 s, or half of the pixels of the smaller ROI shared.
+  They are wider than those of `somadend/`, because here an ROI is left out when in doubt. Two
+  somata are taken for one only with their centres 15 µm or less apart.
+- `roi_set/compute.py` compares every pair of ROIs of each of the 26 recordings and writes
+  `roi-set/rois.csv`. `roi_groups.read_groups` reads that table and labels the ROIs that do not
+  stay `same_cell`; every script takes its ROIs from there. It stops without the table, or when
+  the table is not of the `sync.h5` at hand. `somadend/` asks for the ROIs before the reduction
+  (`one_per_cell=False`), because which ROIs belong together is its question.
+- Pairs of somata more than 30 µm apart cannot be one cell. How many of them meet the criteria
+  is the false positive rate (`roi-set/sweep.csv`, for five values of the share of transients).
+- `roi_set/soma_pairs.py` draws the pairs of somata that may be one soma, to be judged by eye.
+- `build.py` stops when a section that counts all kinds of ROI was computed on another set.
+- Recordings of one mouse on different days can hold the same cells. This is not looked at; the
+  bootstrap over mice takes the ROIs of a mouse as dependent.
+
+The numbers in the entries below and in the record were computed before this rule, on all 2,001
+ROIs, unless they say otherwise.
+
+The analyses made before 1 January do not all meet these rules; what each lacks is in the table
 of the section "Exploratory analyses" and in "Review of 1 January 2027" below it. Until they are
 computed again, their comparisons of cell bodies with control regions, and of behaviour, have one
 value per mouse.
@@ -158,7 +184,7 @@ once, on the 23 recordings, with its question, settings and the measure that is 
 on the same data. Its p values do not count the alternatives that were tried. Three steps take
 an analysis from there to a result:
 
-1. **Same rules for all.** ROI-level tests on all 2,001 ROIs in the four signals, with controls
+1. **Same rules for all.** ROI-level tests on all ROIs, one per cell, in the four signals, with controls
    made from the recorded cells ("Unit of analysis" above).
 2. **Repeat with everything fixed.** One measure and one set of settings written down first, then
    tested in data that did not serve to choose them. Within the present data: five mice (3 Penk+,

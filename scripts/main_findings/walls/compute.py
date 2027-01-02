@@ -47,9 +47,12 @@ import numpy as np
 from scipy import sparse
 
 from hm2p.analysis import egocentric as ego
-from hm2p.analysis.cells import SOMA, counted_cells
+from hm2p.analysis.cells import SOMA
 from hm2p.maze.route import fit_maze_affine, frame_squares
 from hm2p.maze.topology import build_rose_maze
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from roi_groups import read_groups  # noqa: E402
 
 ROOT = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
 OUT = f"{ROOT}/results/main-findings/walls"
@@ -143,10 +146,11 @@ def load_recording(e, with_cells):
         ft = f["frame_times"][:].astype(float)
         out["fps"] = float(f.attrs["fps_imaging"])
         bad = f["bad_frames"][:].astype(bool)
-        rt, keep = f["roi_types"][:], f["roi_keep"][:]
+        rt = f["roi_types"][:]
         if with_cells:
-            rois = np.flatnonzero(counted_cells(rt, keep, types=(SOMA,)))
-            art = np.flatnonzero(rt == 2)
+            group = read_groups(f)
+            rois = np.flatnonzero(group == "soma")
+            art = np.flatnonzero((rt == 2) & (group != "same_cell"))
             art = art[f["spikes"][:][art].sum(axis=1) > 0] if art.size else art
             pick = np.random.default_rng(int(e[:8])).permutation(art)[: min(25, rois.size)]
             rois = np.sort(np.concatenate([rois, pick]))

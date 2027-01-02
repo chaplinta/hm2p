@@ -87,6 +87,7 @@ from hm2p.maze.topology import build_rose_maze  # noqa: E402
 
 ROOT = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])))
 sys.path.insert(0, str(ROOT / "scripts" / "main_findings"))
+from roi_groups import read_groups  # noqa: E402
 from signals import SIGNALS, deconv_path, load_signals  # noqa: E402
 
 OUT = ROOT / "results" / "main-findings" / "egocentric"
@@ -543,6 +544,7 @@ def run(task):
     with h5py.File(sync_path(exp_id)) as f:
         rt, keep = f["roi_types"][:], f["roi_keep"][:]
         sel = counted_cells(rt, keep, types=(SOMA, DEND)) | (rt == ARTEFACT)
+        sel &= read_groups(f) != "same_cell"  # one ROI per cell (roi_groups.py)
         rois = np.flatnonzero(sel)
         sigs = load_signals(f, ROOT, exp_id, rois)
         tr_roi = f["transients/roi"][:].astype(np.int64)

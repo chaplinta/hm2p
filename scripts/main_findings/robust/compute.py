@@ -133,7 +133,7 @@ def one(r):
             "soma",
             np.where((ty == 1) & keep, "dendrite", np.where(ty == 2, "artefact", "")),
         )
-        rois = np.flatnonzero(kind != "")
+        rois = np.flatnonzero((kind != "") & (group != "same_cell"))  # one ROI per cell
         sig = load_signals(h, R, e, rois)
     n = len(light)
     base = dict(

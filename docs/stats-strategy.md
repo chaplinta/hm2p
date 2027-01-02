@@ -368,6 +368,22 @@ Code: <https://github.com/soberlab/Hierarchical-Bootstrap-Paper>
 
 ---
 
+## One ROI per cell (2027-01-02)
+
+ROIs of one cell are not independent samples, and a bootstrap over mice and then ROIs does not
+know that two ROIs of a mouse are one cell. Of all ROIs of a recording that may be one cell
+exactly one is analysed: a soma before a dendrite before a rejected ROI with cell-like events.
+Two ROIs may be one cell when their transients coincide more than jittered ones do (Amarasingham
+et al. 2012. "Conditional modeling and the jitter method of spike resampling." Journal of
+Neurophysiology 107(2):517-531. doi:10.1152/jn.00633.2011), when their dF/F0 correlates at 0.7 or
+more, or when their outlines overlap by half. Criteria and code:
+`scripts/main_findings/roi_set_stats.py`; the set is made by `roi_set/compute.py` and read by
+`roi_groups.read_groups`, so a new script gets it without further steps. The choice looks at the
+timing of transients and at the image, not at behaviour or tuning. Only the analysis of
+soma-dendrite pairs (`somadend/`) uses the ROIs before this reduction.
+
+---
+
 ## Controls (2027-01-01)
 
 Rule of 1 January 2027: rejected ROIs are never used as a control. Until then the main findings

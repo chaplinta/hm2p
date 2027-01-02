@@ -59,7 +59,7 @@ CHAR_KEYS = (
 )
 # placed after the decoding; the others after the syllables
 NEURAL = ("responses", "junctions", "population", "timescales")
-FILES.update({k: f"data/{k}.json" for k in CHAR_KEYS})
+FILES.update({k: f"data/{k}.json" for k in (*CHAR_KEYS, "roi_set")})
 if "--from-results" in sys.argv[1:]:
     data = {k: json.loads((folder / n).read_text()) for k, n in FILES.items()}
 else:
@@ -69,7 +69,7 @@ else:
             data[k] = json.loads((folder / n).read_text())
             print(f"{k}: not in the page yet, read from {folder / n}")
 B, C, I, P, M, G, L, S, W, LD, X, RB, CT, EN, DC, SD = (
-    data[k] for k in FILES if k not in CHAR_KEYS
+    data[k] for k in FILES if k not in (*CHAR_KEYS, "roi_set")
 )
 
 
@@ -86,6 +86,13 @@ def page_section(key):
     spec.loader.exec_module(module)
     return module.section(data[key])
 
+
+# One ROI per cell (roi_set/): the sections that count all kinds of ROI have to be of that set.
+ROI_SET = data["roi_set"]
+for _k in ("responses", "junctions"):
+    _n = {g: data[_k]["n"][g] for g in ROI_SET["stays"]}
+    if _n != ROI_SET["stays"]:
+        raise SystemExit(f"{_k}: computed on {_n}, the ROI set has {ROI_SET['stays']}: run it again.")
 
 CHAR = {k: page_section(k) for k in CHAR_KEYS}
 for _k, _s in CHAR.items():  # a line break after the heading, so the opening text is set in two
@@ -377,6 +384,7 @@ thin_h, thin_p, ld_h, ld_p = (
     RM["ld"]["hd"],
     RM["ld"]["place"],
 )
+rs_before, rs_stays, rs_crit = (ROI_SET[k] for k in ("before", "stays", "criteria"))
 NG = X["n_group"]  # rejected ROIs: the control, and the two groups that are left out
 n_control, n_cell_like, n_no_event = (
     NG["control"],
@@ -1485,6 +1493,7 @@ secs = f"""
 <p>Where a cell is its own control (lights on against off, moving against still, a map from the same against the other light, activity against what the movement gives, a share of cells against chance), the result is given over cells, with a 95 % interval and a p value from a bootstrap that draws mice and then cells within each mouse. Cells of one mouse therefore do not count as independent. The number of mice that show the effect is given beside it.</p>
 <p>The two cell types are compared over cells, with a hierarchical bootstrap that resamples the mice of each type and then the cells of each drawn mouse. Because cell type is fixed per mouse, each such comparison is also tested against every other way of giving the cell types to the mice, and with one value per mouse (<a href="#types">section on the cell types</a>). The fibre type of a recording is not used in these comparisons. Comparisons between cell bodies and control ROIs, and of behaviour, compare mice: each mouse gives one value. One mouse (1117646) was recorded with both fibre types and counts once for each in those comparisons and in their charts, so there are {len(B["across"]["units"])} data points from {len({r["animal"] for r in rec})} mice, called “mice” in the charts; the bootstrap takes it as one mouse. Comparisons that need at least five cell bodies per mouse have {len(eh["units"])}.</p>
 <p>Many results are shown beside a control. The classifier rejected {n_rejected:,} ROIs because they look like neither a cell body nor a dendrite. {n_cell_like} of them have calcium events like those of cells (clear against the noise, with the decay of a cell, five or more in the recording); they are probably cells or their processes and are left out, as are the {n_no_event} without any event. The control is the remaining {n_control:,}: rejected ROIs with some calcium events that are not like those of cells. They share the image, its movement and the background signal with the cells.</p>
+<p>Each cell counts once. A soma, its dendrites and its other processes can be separate ROIs, and a cell counted several times is not several independent samples. Of all ROIs that may be one cell one is kept: the cell body if it is in the image, otherwise one dendrite, otherwise one rejected ROI with cell-like events. Of {rs_before["soma"]} cell bodies {rs_stays["soma"]} are kept, of {rs_before["dendrite"]} dendrites {rs_stays["dendrite"]} and of {rs_before["rejected_cell_like"]} cell-like ROIs {rs_stays["rejected_cell_like"]}, {sum(rs_stays.values()):,} in all. Every analysis of activity uses this set, except <a href="#somadend">the one on the soma and dendrite ROIs of one neuron</a>.</p>
 {tbl("rec-table", "Table of the recordings")}</section>
 
 <section id="injections"><h2>Both groups were injected in dorsal retrosplenial cortex</h2>
@@ -1576,6 +1585,7 @@ secs = f"""
 <li><b>Signals:</b> spike rate from CASCADE; dF/F0 after the FISSA correction; calcium events; and dF/F0 deconvolved with a non-negative first-order decay model without sparsity penalty, time constant 0.4 s (Friedrich et al. 2017. “Fast online deconvolution of calcium imaging data.” PLoS Computational Biology 13(3): e1005423. doi:10.1371/journal.pcbi.1005423). Suite2p’s own deconvolution is switched off in this pipeline.</li>
 <li><b>Tuning:</b> frames with speed of 2.5 cm/s or more; 2,000 time shifts of the activity within those frames give the p value.</li>
 <li><b>Control ROIs:</b> rejected by the classifier, with at least one calcium event, and not cell-like. Cell-like = event signal-to-noise of 3 or more, decay between 0.2 and 4 s, and five or more events in the recording; rejected ROIs of that kind, and those with no event, are left out.</li>
+<li><b>One ROI per cell:</b> two ROIs of a recording may be one cell if {100 * rs_crit["min_share"]:.0f} % or more of the calcium transients of the one with fewer start within {rs_crit["window_s"]} s of one of the other, in {rs_crit["min_joint"]} transients or more and in more than in any of 1,000 surrogates with the onsets redrawn inside windows of 5 s (interval jitter, Amarasingham et al. 2012, below); or if their dF/F0 in bins of 1 s correlates at {rs_crit["min_corr"]} or more; or if the smaller shares {100 * rs_crit["min_overlap"]:.0f} % or more of its pixels with the other. Two cell bodies are taken for one only if their centres are {rs_crit["soma_um"]:.0f} µm or less apart. An ROI is kept if no such ROI of higher rank exists; rank: cell bodies by the probability of the classifier, then dendrites and then cell-like ROIs, each by the signal-to-noise of their events.</li>
 <li><b>Model of each cell:</b> one ridge-penalised Poisson regression per cell body, with each variable entered through overlapping bumps; four folds made of blocks of two light cycles, with five seconds dropped at each block boundary; models with and without a group of regressors are compared on the held-out fold; the gain in log-likelihood is summed within each block and tested across the blocks of a recording with a one-sided Wilcoxon signed-rank test (Hardcastle et al. 2017. “A Multiplexed, Heterogeneous, and Adaptive Code for Navigation in Medial Entorhinal Cortex.” Neuron 94(2):375-387.e7. doi:10.1016/j.neuron.2017.03.025).</li>
 <li><b>Soma and dendrite:</b> onsets of the calcium transients of a dendrite ROI and a cell body are paired one to one within 0.3 s, and the coincidences compared with 1,000 surrogates in which every dendrite onset is redrawn inside its own window of 5 s (interval jitter; Amarasingham et al. 2012. “Conditional modeling and the jitter method of spike resampling.” Journal of Neurophysiology 107(2):517-531. doi:10.1152/jn.00633.2011). A dendrite is given to the cell body with which at least half of its transients are paired. Classes of transients after Francioni et al. 2019 (“High and asymmetric somato-dendritic coupling of V1 layer 5 neurons independent of visual stimulation and locomotion.” eLife 8:e49145. doi:10.7554/eLife.49145) and Beaulieu-Laroche et al. 2019 (“Widespread and Highly Correlated Somato-dendritic Activity in Cortical Layer 5 Neurons.” Neuron 103(2):235-241.e4. doi:10.1016/j.neuron.2019.05.014); an unpaired transient at which the other ROI rises by 3 noise SDs or more counts as below threshold there.</li>
 <li><b>Population decoding:</b> Bayesian decoder with independent Poisson likelihoods from the tuning curve of each ROI to head direction (36 bins of 10°, smoothed over one bin), on the spike rate summed over ten frames; four folds made of blocks of two light cycles, with five seconds dropped at each block boundary; median absolute error on the held-out frames. References: the heading shifted in time (100 shifts of a minute or more), the ROIs of the recordings of other mice, the most frequent heading of the training frames, and the distribution of headings in each quarter of a maze square. For what the activity adds to position, the log-likelihood is multiplied by a weight chosen within the training folds before it meets that distribution as a prior. Over recordings: the mean, with a bootstrap over mice and then recordings. Zhang et al. 1998. “Interpreting neuronal population activity by reconstruction: unified framework with application to hippocampal place cells.” Journal of Neurophysiology. doi:10.1152/jn.1998.79.2.1017. Decoded minus actual head direction as the measure of drift: Ajabi et al. 2023. “Population dynamics of head-direction neurons during drift and reorientation.” Nature. doi:10.1038/s41586-023-05813-2</li>
