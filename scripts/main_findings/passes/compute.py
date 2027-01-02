@@ -38,7 +38,6 @@ import h5py
 import numpy as np
 import pandas as pd
 
-from hm2p.analysis.cells import counted_cells
 from hm2p.maze.route_measures import analyse_session
 from hm2p.maze.topology import build_rose_maze
 
@@ -265,7 +264,8 @@ for r in sheet:
     with h5py.File(f"{ROOT}/results/main-findings/sync/sub-{animal}/{ses}/sync.h5") as f:
         ft = f["frame_times"][:].astype(float)
         fps = float(f.attrs["fps_imaging"])
-        cells = np.flatnonzero(counted_cells(f["roi_types"][:], f["roi_keep"][:]))
+        group = read_groups(f)
+        cells = np.flatnonzero(group == "soma")
         bad = f["bad_frames"][:].astype(bool)
         state = f["move_state"][:]
         speed = f["speed_head_smooth_cm_s"][:].astype(float)
@@ -277,7 +277,7 @@ for r in sheet:
             else np.zeros((0, ft.size))
         )
         ahv = f["ahv_deg_s"][:].astype(float)
-        control = np.flatnonzero(read_groups(f) == "control")
+        control = np.flatnonzero(group == "control")
         control_x = (
             load_signals(f, ROOT, e, control, onsets=use_onsets)[SIGNAL]
             if control.size

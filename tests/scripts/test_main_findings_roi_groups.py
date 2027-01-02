@@ -7,6 +7,7 @@ from pathlib import Path
 
 import h5py
 import numpy as np
+import pandas as pd
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -74,17 +75,63 @@ def test_roi_groups_uses_type_and_keep() -> None:
     assert set(got) - {""} <= set(g.GROUPS)
 
 
-def test_read_groups(tmp_path: Path) -> None:
-    path = tmp_path / "sync.h5"
+def _sync(tmp_path: Path) -> Path:
+    """A small sync.h5 where the analysis keeps it: a soma, a dendrite, four rejected ROIs."""
+    path = tmp_path / "sync" / "sub-1" / "ses-2" / "sync.h5"
+    path.parent.mkdir(parents=True)
     with h5py.File(path, "w") as h:
-        h["roi_types"] = np.array([0, 2, 2, 2], dtype=np.uint8)
-        h["roi_keep"] = np.array([True, False, False, False])
-        h["roi_qc/snr_event"] = np.array([10.0, 6.0, 6.0, np.nan], dtype=np.float32)
-        h["roi_qc/decay_tau_s"] = np.array([0.4, 0.4, 0.05, np.nan], dtype=np.float32)
-        h["transients_roi/count"] = np.array([40, 12, 12, 0], dtype=np.int32)
+        h["roi_types"] = np.array([0, 1, 2, 2, 2, 2], dtype=np.uint8)
+        h["roi_keep"] = np.array([True, True, False, False, False, False])
+        h["roi_qc/snr_event"] = np.array([10.0, 8.0, 6.0, 6.0, 6.0, np.nan], dtype=np.float32)
+        h["roi_qc/decay_tau_s"] = np.array([0.4, 0.4, 0.4, 0.4, 0.05, np.nan], dtype=np.float32)
+        h["transients_roi/count"] = np.array([40, 30, 12, 12, 12, 0], dtype=np.int32)
+    return path
+
+
+BEFORE = [
+    "soma",
+    "dendrite",
+    "rejected_cell_like",
+    "rejected_cell_like",
+    "control",
+    "rejected_no_event",
+]
+
+
+def _table(stays, kind=BEFORE[:4], rel="sub-1/ses-2") -> pd.DataFrame:
+    return pd.DataFrame({"rel": rel, "roi": range(len(kind)), "kind": kind, "stays": stays})
+
+
+def test_read_groups_before_the_reduction(tmp_path: Path) -> None:
+    with h5py.File(_sync(tmp_path)) as h:
+        assert g.read_groups(h, one_per_cell=False).tolist() == BEFORE
+
+
+def test_read_groups_leaves_out_the_rois_of_a_cell_that_stays(tmp_path: Path) -> None:
+    path = _sync(tmp_path)
+    (tmp_path / "roi-set").mkdir()
+    other = _table([False] * 4, rel="sub-1/ses-3")  # another recording of the same mouse
+    pd.concat([other, _table([True, False, False, True])]).to_csv(
+        g.roi_set_path(path), index=False
+    )
     with h5py.File(path) as h:
         got = g.read_groups(h)
-    assert got.tolist() == ["soma", "rejected_cell_like", "control", "rejected_no_event"]
+    assert got.tolist() == ["soma", "same_cell", "same_cell", *BEFORE[3:]]
+    assert g.SAME_CELL not in (*g.GROUPS, *g.CELLS)
+
+
+def test_read_groups_stops_without_a_table_or_with_one_of_other_files(tmp_path: Path) -> None:
+    path = _sync(tmp_path)
+    with h5py.File(path) as h:
+        with pytest.raises(FileNotFoundError, match="roi_set/compute.py"):
+            g.read_groups(h)
+        (tmp_path / "roi-set").mkdir()
+        _table([True] * 3, kind=BEFORE[:3]).to_csv(g.roi_set_path(path), index=False)
+        with pytest.raises(ValueError, match="roi_set/compute.py"):
+            g.read_groups(h)
+        _table([True] * 4, kind=["soma"] * 4).to_csv(g.roi_set_path(path), index=False)
+        with pytest.raises(ValueError, match="roi_set/compute.py"):
+            g.read_groups(h)
 
 
 def test_constants() -> None:

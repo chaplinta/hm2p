@@ -101,8 +101,10 @@ def section(J: dict) -> dict:
     hd_ld, place_ld = (four("tuning", f"share tuned, {v}", "light") for v in ("hd", "place"))
     hd_eq = t("tuning", "mvl_x, equal events", "events", "light")
     place_eq = t("tuning", "info_x, equal events", "events", "light")
-    if not (all(r["lo"] > 0 for r in hd_ld) and hd_eq["lo"] > 0):
+    if not all(r["lo"] > 0 for r in hd_ld):
         stop("that fewer ROIs are tuned to head direction in the dark")
+    if not hd_eq["lo"] < 0 < hd_eq["hi"]:
+        stop("that weaker tuning to head direction in the dark is not shown at equal events")
     if not place_eq["lo"] < 0 < place_eq["hi"] or sum(r["lo"] > 0 for r in place_ld) > 1:
         stop("that tuning to place does not differ consistently between light and darkness")
     both = four("tuning", "share tuned to both", "level")
@@ -250,11 +252,11 @@ def section(J: dict) -> dict:
     if min(turn) < 0.05:
         stop("that angular head velocity does not differ between light and darkness")
 
-    html = f"""<section id="responses"><h2>Light and movement change how often calcium events occur, not their shape; tuning to head direction is weaker in the dark</h2>
-<p>All counted ROIs are taken together here: {n["soma"]} cell bodies, {n["dendrite"]} dendrites and {n["rejected_cell_like"]} ROIs that the classifier rejected but that have calcium events like those of cells, {total:,} in {J["recordings"]} recordings of {J["mice"]} mice. Every measure is tested over ROIs and in all four signals. Rejected ROIs are not used as a control; the controls are made from these same ROIs.</p>
+    html = f"""<section id="responses"><h2>Light and movement change how often calcium events occur, not their shape; fewer ROIs are tuned to head direction in the dark</h2>
+<p>All counted ROIs are taken together here, one per cell: {n["soma"]} cell bodies, {n["dendrite"]} dendrites and {n["rejected_cell_like"]} ROIs that the classifier rejected but that have calcium events like those of cells, {total:,} in {J["recordings"]} recordings of {J["mice"]} mice. Every measure is tested over ROIs and in all four signals. Rejected ROIs are not used as a control; the controls are made from these same ROIs.</p>
 <p><b>Events.</b> Calcium events are {est(freq)} times as frequent with the lights on. The rise is similar while the mouse is still ({num(still["est"])}) and while it moves ({num(moving["est"])}), and movement itself raises the frequency {est(move, 1)} times. Their peak is only {num(100 * (amp["est"] - 1), 0)} % larger with the lights on, {num(100 * (soma_amp["est"] - 1), 0)} % in cell bodies ({pt(soma_amp["p"])}), and rise time, half-decay time and width do not change.</p>
 <p><b>Speed.</b> Most of the effect of movement is the step from rest to movement: activity rises around the start of movement, falls when the mouse stops, and is {between([q for q, k in zip(matched, SIGNALS, strict=True) if k != "dff"], 1, 1, "")} times as high during movement as in the first seconds of rest (events, deconvolved and spike rate; dF/F0 {num(matched[1]["est"])} standard deviations higher). During movement {between(up)} of ROIs rise further with speed (2.5 % expected by chance). When the lights come on while the mouse is moving, activity rises in all four signals; when it is still at the switch no rise was found, but only {on_still[0]["mice"]} mice have such switches and the intervals are wide.</p>
-<p><b>Tuning.</b> {between(share["hd", "own"])} of ROIs are tuned to head direction and {between(share["place", "own"])} to place. Paired with the behaviour of another mouse, {between(share["hd", "other"])} and {between(share["place", "other"])} pass, as expected by chance at p &lt; 0.05. In the dark, {between(hd_ld, 0, 100, "")} percentage points fewer ROIs are tuned to head direction, in all four signals, and the tuning is weaker also when light and dark hold the same number of events (mean vector length above chance {num(hd_eq["est"], 3)} higher with the lights on; {pt(hd_eq["p"])}). Tuning to place shows no consistent difference (equal events: {pt(place_eq["p"])}).</p>
+<p><b>Tuning.</b> {between(share["hd", "own"])} of ROIs are tuned to head direction and {between(share["place", "own"])} to place. Paired with the behaviour of another mouse, {between(share["hd", "other"])} and {between(share["place", "other"])} pass, as expected by chance at p &lt; 0.05. In the dark, {between(hd_ld, 0, 100, "")} percentage points fewer ROIs are tuned to head direction, in all four signals. That the tuning itself is weaker is not shown: with the same number of events in light and dark the mean vector length above chance is {num(hd_eq["est"], 3)} higher with the lights on ({span(hd_eq["lo"], hd_eq["hi"], 3)}; {pt(hd_eq["p"])}; {hd_eq["n"]} ROIs with enough events), so the smaller number of events in the dark may account for part of the difference. Tuning to place shows no consistent difference (equal events: {pt(place_eq["p"])}).</p>
 <p><b>Cell types.</b> Of {len(typed)} comparisons of Penk+ with Penk⁻CamKII+ ROIs, {len(cross)} of them on the effect of light or movement, {below} have p &lt; 0.05 and none is left after correction (smallest q {num(q_min)}). The effect of light on event frequency is alike ({pt(freq_t["p"])}). The most consistent difference: activity rises with angular head velocity in fewer Penk+ ROIs, in three of the four signals (spike rate {pc(ahv[3]["a"])} against {pc(ahv[3]["b"])}; {pt(ahv[3]["p"])}, cell types shuffled over mice {pt(ahv[3]["p_shuffle"])}). Tuning to left against right turns points the same way. Both rest on {ahv[3]["mice"][1:-1].split(", ")[1]} Penk⁻CamKII+ mice and need more of them.</p>
 <div class="grid">
 <div class="card w6"><h3>Events with the lights on against off</h3><p class="cap">Mean over ROIs, each divided by its own mean; line: 95 % interval. Dashed: no difference. Kinetics without the mouse with GCaMP8f.</p><div class="ctl" id="rs-size-ctl"></div><div id="rs-size"></div></div>
@@ -300,12 +302,13 @@ def section(J: dict) -> dict:
             "responses",
         ),
         (
-            "Tuning to head direction is weaker in the dark",
+            "Fewer ROIs are tuned to head direction in the dark",
             f"{between(hd_ld, 0, 100, '')} percentage points fewer ROIs are tuned in the dark, in "
             f"all four signals ({min(r['mice_above'] for r in hd_ld):.0f} to "
-            f"{max(r['mice_above'] for r in hd_ld):.0f} of {J['mice']} mice), and the tuning is "
-            f"weaker with equal numbers of events ({pt(hd_eq['p'])}). Tuning to place does not "
-            "change consistently.",
+            f"{max(r['mice_above'] for r in hd_ld):.0f} of {J['mice']} mice). With equal numbers of "
+            f"events in light and dark the difference is not shown ({pt(hd_eq['p'])}), so fewer "
+            "events in the dark may account for part of it. Tuning to place does not change "
+            "consistently.",
             "expl",
             "responses",
         ),

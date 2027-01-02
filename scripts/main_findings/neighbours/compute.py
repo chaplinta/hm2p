@@ -70,6 +70,7 @@ from scipy import sparse, stats  # noqa: E402
 ROOT = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])))
 sys.path.insert(0, str(ROOT / "scripts" / "main_findings"))
 
+from roi_groups import read_groups  # noqa: E402
 from signals import SIGNALS, load_signals  # noqa: E402
 
 from hm2p.analysis import maze_geometry as mg  # noqa: E402
@@ -194,6 +195,7 @@ def run_recording(args: tuple[str, str, int, tuple[str, ...]]) -> str:
         grp = np.where(
             typ == 2, 2, np.where(keep_roi & (typ == 0), 0, np.where(keep_roi & (typ == 1), 1, -1))
         )
+        grp[read_groups(h) == "same_cell"] = -1  # one ROI per cell (roi_groups.py)
         rois = np.flatnonzero(grp >= 0)
         grp = grp[rois]
         beh = {

@@ -23,7 +23,8 @@ exp_id = C.SHEET[i]["exp_id"]
 beh = C.load_behaviour(exp_id)
 with h5py.File(C.sync_path(exp_id)) as f:
     rt, keep = f["roi_types"][:], f["roi_keep"][:]
-    rois = np.flatnonzero(C.counted_cells(rt, keep, types=(C.SOMA, C.DEND)) | (rt == C.ARTEFACT))
+    sel = C.counted_cells(rt, keep, types=(C.SOMA, C.DEND)) | (rt == C.ARTEFACT)
+    rois = np.flatnonzero(sel & (C.read_groups(f) != "same_cell"))  # as in compute.py
     sig_all = C.load_signals(f, C.ROOT, exp_id, rois)[signal]
 n = beh["t"].size
 d = C.build_design(beh, n, np.isfinite(sig_all).all(axis=0))

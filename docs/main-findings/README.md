@@ -54,15 +54,98 @@ Rules of 1 January 2027 for every analysis of activity:
 
 - **Unit:** the ROI, with mice and then ROIs resampled. Comparisons of Penk+ and
   Penk⁻CamKII+ included. Behaviour has no ROIs: recordings within mice are resampled.
-- **Which ROIs:** all counted cell bodies (393), counted dendrites (616) and rejected ROIs with
-  cell-like calcium events (992) together, 2,001 in the 23 recordings, then each kind, unless the
-  question is about one kind (for example the coupling of soma and dendrite).
+- **Which ROIs:** counted cell bodies, counted dendrites and rejected ROIs with cell-like calcium
+  events together, one ROI per cell (below), then each kind, unless the question is about one
+  kind (for example the coupling of soma and dendrite).
 - **Which signals:** calcium events, dF/F0, deconvolved dF/F0 and spikes, always all four. A
   result need not hold in all four; where they disagree, that is stated.
 - **No rejected ROIs as a control.** The controls are made from the recorded cells themselves:
   [stats-strategy.md](../stats-strategy.md), section "Controls".
 
-The analyses made before that day do not all meet these rules; what each lacks is in the table
+Rule of 2 January 2027, **one ROI per cell**: of all ROIs that may be one cell exactly one stays,
+a soma before a dendrite and a dendrite before a rejected ROI with cell-like events. This holds
+for two outlines of one soma, for a soma with its dendrites and processes, and for several
+dendrites or processes of a neuron whose soma is not in the image. Until that day all 393 somata,
+616 dendrites and 992 cell-like ROIs (2,001) were counted.
+
+- The criteria are in `roi_set_stats.py`: transients that start together (half or more of those
+  of the ROI with fewer, more than in any of 1,000 surrogates with jittered onsets), or half of
+  the pixels of the smaller ROI shared. They are wider than those of `somadend/`, because here an
+  ROI is left out when in doubt. Two somata are taken for one only if they also share a quarter of
+  the pixels of the smaller one.
+- `roi_set/compute.py` compares every pair of ROIs of each of the 26 recordings and writes
+  `roi-set/rois.csv`. `roi_groups.read_groups` reads that table and labels the ROIs that do not
+  stay `same_cell`; every script takes its ROIs from there. It stops without the table, or when
+  the table is not of the `sync.h5` at hand. `somadend/` asks for the ROIs before the reduction
+  (`one_per_cell=False`), because which ROIs belong together is its question.
+- **Run of 2 January 2027** (26 recordings, 11 s). In the 23 recordings of the analysis 1,368 of
+  2,001 ROIs stay: 391 of 393 somata, 366 of 616 dendrites, 611 of 992 cell-like ROIs. Of the
+  250 dendrites that go, 164 go for a soma and 86 for another dendrite; of the 381 cell-like
+  ROIs 203 go for a soma, 116 for a dendrite and 62 for another cell-like ROI.
+- **How often the criteria err.** Somata more than 30 µm apart cannot be one cell: 2 of 2,923
+  such pairs meet the criteria, 1 % of the somata. Pieces of somata that stage 1 leaves out are
+  one cell: 14 of 17 meet them. The limit of half of the transients was kept: with 0.4 the two
+  figures are 2.3 % and 16 of 17, with 0.6 they are 0 % and 13 of 17 (`roi-set/sweep.csv`).
+- **Correlated traces are not a criterion** (decision of 2 January 2027). In the first run a
+  correlation of the dF/F0 of 0.7 or more in bins of 1 s was enough as well. 492 linked pairs met
+  that criterion alone. Where both ROIs of such a pair had ten or more transients a median of
+  24 % coincided, and in the four recordings with most of these pairs the correlation was as high
+  outside the transients (0.73 to 0.88): a slow signal shared by ROIs, not the activity of one
+  cell. With it 1,255 ROIs would stay (391, 360 and 504). ROIs that share this signal are still
+  not independent of each other in dF/F0.
+- **Somata that may be one soma.** 271 pairs of somata have their centres within 15 µm; all with
+  outlines no more than 3 pixels apart (195 of them) were looked at.
+  Nine further pairs meet the criteria but hardly overlap: six are neighbours that touch, each
+  with transients that the other does not have, whose signals leak into each other, and three are
+  23 to 75 µm apart. Two pairs overlap by 36 % and are linked (ROIs 7 and 22 of
+  20211102_15_11_34_1115465, 7 and 29 of 20220601_13_53_18_1117217). The limit of a quarter was
+  set after this inspection; the known pieces share 27 % or more. FISSA does not hide
+  duplicates: at transients that only one of two touching somata has after FISSA, the raw
+  fluorescence of the other (less 0.7 times its surround) does not rise (99th percentile over
+  pairs: 1 to 7 % of its rise at its own transients).
+- In the excluded recording 20221117_13_20_31_1118317 ROIs 28 and 52 are two outlines of one
+  soma that neither stage 1 nor this set finds (4 % of the pixels shared, 0 and 2 transients).
+- **Duplicate somata in the pipeline.** The place for them is `pieces_of_soma` in
+  `hm2p.extraction.roi_flags` (stage 1), which leaves out 17 pieces in these recordings. It
+  misses ROI 22 of 20211102_15_11_34_1115465 because the traces correlate at 0.496 and
+  `PIECE_MIN_CORR` is 0.5. With 0.45 the rule gives ROI 22 as well and is otherwise unchanged in
+  all 26 recordings (worked out with the functions of stage 1, nothing written). Not changed:
+  it would mean writing `roi_keep` again in `ca.h5` and `sync.h5` for one ROI that this set
+  already leaves out.
+- `roi_set/soma_pairs.py` draws the pairs of somata that may be one soma, to be judged by eye.
+- `build.py` stops when a section that counts all kinds of ROI was computed on another set.
+- Recordings of one mouse on different days can hold the same cells. This is not looked at; the
+  bootstrap over mice takes the ROIs of a mouse as dependent.
+
+The numbers in the entries below and in the record were computed before this rule, on all 2,001
+ROIs, unless they say otherwise. The page has the numbers of the run with one ROI per cell
+(2 January 2027, record below).
+
+**What that run changed.** Cell bodies are 391 instead of 393, so results on cell bodies alone
+hardly move. With all kinds of ROI together no result with p < 0.05 changed its sign in
+`responses/`; of its 979 tests with p < 0.001 one is no longer below 0.05 (a test on dendrites).
+Statements of the page that were revised:
+
+- *Head direction in the dark.* Fewer ROIs are still tuned with the lights off in all four
+  signals (5 to 7 points, p = 0.006 to 0.015). With equal numbers of events the difference in mean
+  vector length is no longer shown (0.018, −0.006 to 0.046, p = 0.14, 400 ROIs; before 0.023,
+  p = 0.021, 633 ROIs). The finding "Tuning to head direction is weaker in the dark" is now "Fewer
+  ROIs are tuned to head direction in the dark".
+- *Place maps in light and darkness.* That a map from the other light predicts events less well
+  is no longer shown (0.027 bits per event, −0.004 to 0.067, p = 0.088; before p = 0.019).
+- *Peeks.* The agreement of peeks with entries of the same arm holds in dF/F0 (0.15, 0.08 to 0.25;
+  13 of 13 mice), deconvolved signal and spike rate. With the movement of the image regressed out
+  it remains in dF/F0 only (the other two p = 0.056 and 0.061), and it is not shown in dendrites
+  (0.06, p = 0.32; before 0.12, p = 0.034).
+- *Decoding of head direction.* The gain over shifted heading is as before (11.3°, 23 of 23
+  recordings) with a median of 57 ROIs instead of 77. That ten cell bodies decode better than ten
+  dendrites is no longer shown (2.9°, −1.1 to 6.5°). A decoder fitted in the dark and tested in the
+  light is 2.7° worse on moving frames (0.6 to 8.3°, p = 0.006; before 4.3°, −1.2 to 7.9°); the
+  other three comparisons between the lights show no cost.
+- *Cell types.* Nothing is left after correction, as before. The difference in `m_cross_light`
+  (p = 0.046 before) is gone (p = 0.18).
+
+The analyses made before 1 January do not all meet these rules; what each lacks is in the table
 of the section "Exploratory analyses" and in "Review of 1 January 2027" below it. Until they are
 computed again, their comparisons of cell bodies with control regions, and of behaviour, have one
 value per mouse.
@@ -158,7 +241,7 @@ once, on the 23 recordings, with its question, settings and the measure that is 
 on the same data. Its p values do not count the alternatives that were tried. Three steps take
 an analysis from there to a result:
 
-1. **Same rules for all.** ROI-level tests on all 2,001 ROIs in the four signals, with controls
+1. **Same rules for all.** ROI-level tests on all ROIs, one per cell, in the four signals, with controls
    made from the recorded cells ("Unit of analysis" above).
 2. **Repeat with everything fixed.** One measure and one set of settings written down first, then
    tested in data that did not serve to choose them. Within the present data: five mice (3 Penk+,
@@ -2201,6 +2284,7 @@ Natl Acad Sci USA 111(38):E4053-E4061. doi:10.1073/pnas.1406077111
 | 2027-01-02 | strategy of exploration in the maze on 25 recordings: `strategy/routes.py`, then `choices.py`, `homebase.py`, `sequences.py` and `deliberation.py` at the same time (about 1 min), `tests.py` (45 s), `page_data.py`, then `build.py`, run on the Mac; outputs in `results/main-findings/strategy/` and `data/strategy.json`; the key finding of `darkness/`, the abstract, the heading of the behaviour section and one sentence of `responses/` reworded, because the choices at the right side of the maze differ throughout the lit minute | branch `docs/regenerate-main-findings`, not committed at the time of the run | route and junction passes identical to `behaviour.json` in all 25 recordings; the whole chain run a second time, every table and `strategy.json` identical byte for byte; 28 unit tests of `strategy_stats.py` and 19 of `strategy/page_section.py`; page opened in a browser: charts drawn, no console errors |
 | 2027-01-02 | activity at the junctions of the maze, 2,001 ROIs in 23 recordings: `junctions/activity.py` (85 s), `junctions/tests.py` (75 to 100 s), `junctions/page_data.py`, then `build.py --from-results`, run on the Mac; `strategy/routes.py` run again before, to write the times of every peek (`t_in`, `t_out`); outputs in `results/main-findings/junctions/` and `data/junctions.json` | branch `docs/regenerate-main-findings`, not committed at the time of the run | the other columns of `peeks.csv` unchanged (860 peeks); every contrast repeated with the trials and behaviour of another mouse, with the movement of the image regressed out, and on the behaviour itself (`behaviour.csv`); head direction regressed out with two and then four harmonics, same results; unit tests: 13 of `junction_stats.py`, 16 of the scripts and 21 of `junctions/page_section.py`; all 449 unit tests of the main findings pass; the 24 data blocks that were on the page before are unchanged; page opened in a browser at 1,280 px and 375 px: charts drawn, no console errors |
 | 2027-01-02 | key findings with order, category, confidence and interest, in a table that can be sorted: `build.py --from-results`, run on the Mac; no analysis run again | branch `docs/regenerate-main-findings`, not committed at the time of the run | the 25 data blocks, the text outside the table and the title, result and label of each of the 28 findings identical to the page before; 35 unit tests of `finding_scores.py`; page opened in a browser at 1,280 px and 375 px: every column sorts in both directions, equal values keep the order, reasons shown at the scores, no console errors |
+| 2027-01-02 | **one ROI per cell**: every analysis that counts ROIs run again on 1,368 of 2,001 ROIs, on the Mac in a worktree: `roi_set/compute.py 6`, then the scripts of runbook 7.2, steps 2 to 8, 10 and 12, without `deconv/` and the behaviour-only folders, up to seven processes at a time (52 min), then `build.py --from-results`; `tuning/cells.py` and `extra.py` run once more after the number of dendrites per recording was corrected; outputs in `results/main-findings/` of the worktree, those of the main checkout untouched | branch `feat/one-roi-per-neuron`, analyses at `2617f01`, page with the changes of the commit that adds this row | every output of the folders that were run is newer than the start of the run; 23 recordings in each analysis, no `FAILED`. The fits of the model of each cell (`encoding/`) were kept for the recordings whose cell bodies did not change and made again for 20211102_15_11_34_1115465 and 20220601_13_53_18_1117217; those of a third recording, 20210823_16_59_50_1114353, were made again as a check and equal the stored ones (largest difference 2e-15). The 10 data files that do not depend on the set are unchanged. Every changed sentence of the page read against the page before; the checks of `build.py` stopped at six statements, four more were found by reading. 511 unit tests of the main findings pass; page opened in a browser: charts drawn, no console errors |
 
 ## Changing the page
 
