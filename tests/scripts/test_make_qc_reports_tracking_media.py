@@ -1,4 +1,4 @@
-"""Tests for the tracking / movement media helpers in scripts/make_qc_reports.py.
+"""Tests for the tracking / movement media helpers in scripts/reports/make_qc_reports.py.
 
 S3 is replaced by in-memory synthetic files; videos are small synthetic mp4s.
 """
@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(REPO / "scripts" / "reports"))
 
 import make_qc_reports as mqr  # noqa: E402
 

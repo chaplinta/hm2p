@@ -1,4 +1,4 @@
-"""Tests for scripts/run_transients.py (synthetic ca.h5 files in a temp folder)."""
+"""Tests for scripts/pipeline/run_transients.py (synthetic ca.h5 files in a temp folder)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import h5py
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "pipeline"))
 
 import run_transients as rt  # noqa: E402
 

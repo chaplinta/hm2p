@@ -1,0 +1,657 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracking quality</title>
+<meta name="description" content="Pose-tracking quality per session: keypoint likelihoods, jumps, anatomical consistency and light vs dark confidence.">
+<!--__CSS__-->
+<!--__QCCSS__-->
+<style>
+.fv { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 980px) { .fv { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.fv-stage { position: relative; background: #111; border-radius: 8px; overflow: hidden; min-height: 120px; }
+.fv-stage svg { display: block; width: 100%; height: auto; }
+.fv-stage .empty { color: #bbb; border-color: #444; }
+#trk-video { width: 100%; max-width: 1250px; aspect-ratio: 832 / 704; background: #000; border-radius: 6px; }
+.fv-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.fv-thumbs button { font: inherit; font-size: 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--muted); padding: 3px 8px; cursor: pointer; }
+.fv-thumbs button[aria-pressed="true"] { color: var(--ink); background: var(--soft); font-weight: 600; }
+.fv-thumbs .r { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.fv-opts { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted); align-items: center; margin-top: 8px; }
+.fv-opts label { display: inline-flex; gap: 6px; align-items: center; }
+.kp-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; box-sizing: border-box; }
+tr.has-frame { cursor: pointer; }
+tr.has-frame td:last-child { text-decoration: underline dotted; }
+</style>
+</head>
+<body>
+<div class="page">
+  <nav class="toc" aria-label="Contents">
+    <div class="toc-label">Contents</div>
+    <ol>
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#sessions">All sessions</a></li>
+      <li><a href="#session">One session</a></li>
+      <li><a href="#timeline">Over time</a></li>
+      <li><a href="#frames">Frames</a></li>
+      <li><a href="#anatomy">Anatomical checks</a></li>
+      <li><a href="#illum">Video brightness</a></li>
+      <li><a href="#model">DLC model</a></li>
+      <li><a href="#reading">How to read this</a></li>
+      <li><a href="#signoff">Sign-off criteria</a></li>
+      <li><a href="#methods">Methods</a></li>
+    </ol>
+  </nav>
+  <main>
+    <header class="top">
+      <nav class="qc-nav" id="qc-nav" aria-label="Quality reports"></nav>
+      <div class="eyebrow">hm2p · data quality · stage 2b pose tracking</div>
+      <h1>Tracking quality</h1>
+      <p class="meta">Raw DeepLabCut output of the model in use (<span class="path" id="champion"></span>), before any filtering or interpolation. Sessions with data: <span id="n-ok"></span>. Data collected <span id="generated"></span>; page built __BUILD__.</p>
+    </header>
+
+    <section id="summary">
+      <h2>Summary and assessment</h2>
+      <p class="caption">Written 2026-12-28 from this page, after DeepLabCut was retrained and run again on all 26 sessions. It replaces the text of 2026-12-11. It is an assessment, not a sign-off; the per-session status is in the first table.</p>
+      <div class="prose">
+        <p><strong>Question: does the DeepLabCut model need more training?</strong></p>
+        <p><strong>Assessment: no.</strong> No session has a check at problem level (seven had one with the previous model). Ten have a check at warning level, and in those the check mostly marks how the mouse holds itself, not wrong points.</p>
+        <ul class="plain">
+          <li><strong>What was changed.</strong> The model was trained with location refinement on, using 985 labelled frames in all. The previous model had it off, so its positions lay on a grid of 4 pixels. The new positions do not.</li>
+          <li><strong>Accuracy on labelled frames.</strong> On the 157 labelled frames of four recordings left out of the training, the median distance from the labelled place is 2.7 px (about 2 mm); 95 % of points are within 8 px and 0.3 % are further than 20 px. The nose tip and the tail base have the most large errors (1.3 % each).</li>
+          <li><strong>Points off the mouse.</strong> A keypoint above the likelihood cut-off is more than 100 mm from the body centre in at most 0.19 % of frames in any session (20220411_16_45_08), and in under 0.1 % in all others. With the previous model it was up to 26 %.</li>
+          <li><strong>Jumps.</strong> The worst keypoint of any session jumps in 0.37 % of frames (nose tip, 20220531_11_06_13), below the warning level of 0.5 %. It was up to 5.3 %.</li>
+          <li><strong>What the warnings mark.</strong> Ear distance, body length and nose-to-tail order. Eight of these frames were looked at in each of the ten sessions: the mouse is stretched out, curled up, rearing or has its head turned back, and the points are on the right body parts in 77 of the 80. In one the nose is on the back for a single frame (20220531_11_06_13); two are not clear. The checks compare each frame with the session's median posture.</li>
+          <li><strong>20220531_11_06_13.</strong> Its video runs 6.4 min past the end of the imaging and is black at the end, where nothing can be tracked. Its three checks at warning level come mainly from that stretch. During the imaging head direction is missing in 0.5 % of frames.</li>
+          <li><strong>What reaches stage 3.</strong> Head direction is missing in a median of 0.16 % of camera frames (3.2 % with the previous model), and in at most 0.8 % in every session but 20220531_11_06_13.</li>
+        </ul>
+        <p><strong>Read by eye.</strong> Eight random frames of every annotated video (208 in all): the points, the head position and the head direction are on the mouse in every frame in which it can be seen. All still frames of the frame viewer, which are picked for low likelihood, jumps and ear swaps: the random ones among them are right. Where points are wrong the mouse mostly rears, or its head is under the cable or behind a wall; the points then crowd together or fall below the cut-off. In 20211028_10_22_38 the head is lost in the last seconds, and 11 of the 15 frames of 20220531_11_06_13 lie after the end of the imaging.</p>
+        <p><strong>Not covered.</strong> The labelled frames left out of the training come from four recordings, so the error in the other 22 is not measured separately. Whether a nose hidden under the cable is placed correctly cannot be told from the video.</p>
+      </div>
+    </section>
+
+    <section id="sessions">
+      <h2>All sessions</h2>
+      <p class="caption">Sessions are listed worst first: by the number of checks at problem level, then at warning level. Click a row to open that session below; click a column header to sort, and "Session" to return to this order. Shaded cells pass a warning (▲) or problem (●) level; the levels and the sign-off criteria are under "How to read this". The sign-off column is the row for this stage in <span class="path">metadata/qc_signoff.csv</span> when the page was built. ✕ markers in the strip plot are sessions flagged <em>exclude</em> in experiments.csv (still processed).</p>
+      <div class="table-wrap scroll" id="tbl"></div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title">Jumps per keypoint</span></div>
+        <div class="table-wrap scroll" id="tbl-jumps"></div>
+        <p class="caption">Fraction of frames in which the keypoint moves faster than 150 cm/s. Each keypoint is scored on its own (warning above 0.5 %, problem above 2 %), because all eight enter stage 3: head direction is a confidence-weighted circular mean of five estimates built from the nose tip, both ears, the head midpoint and the neck; position is the mean of mid back, mouse centre and tail base. "Any keypoint" is the fraction of frames in which at least one of the eight jumps; it is shown for reference and not scored.</p>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title">Keypoints above the likelihood cut-off but off the mouse</span></div>
+        <div class="table-wrap scroll" id="tbl-off"></div>
+        <p class="caption">Fraction of all frames in which the keypoint has a likelihood at or above the stage 3 cut-off (<span id="off-cut"></span>), so stage 3 keeps it, and lies more than <span id="off-dist"></span> from the body-centre keypoint, so it is not on the mouse (a confident nose is within about 90 mm of the body centre in 99.9 % of frames of the sessions without flags). These are the wrong placements that the likelihood cut-off does not remove. "Head direction": at least one of nose tip, ears, head midpoint and neck; "Body position": mid back or tail base; the body centre is the reference and is not scored, and when it is the misplaced keypoint the other keypoints are counted instead. "Frames scored": frames in which the body centre is itself at or above the cut-off. No warning or problem level has been agreed for this check, so it is not counted in the first table.</p>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title">Files that go with the pose file</span></div>
+        <div class="table-wrap scroll" id="tbl-cons"></div>
+        <p class="caption">Frame counts of the pose file, of <span class="path">kinematics.h5</span> and of DeepLabCut's own record should be equal. "Current model" columns: the model id stored in <span class="path">kinematics.h5</span>, and beside the annotated video this page plays, equals the model in use. Input video: size in pixels of the video DeepLabCut ran on; pose coordinates are in these pixels. — means the value was not collected.</p>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title">Compare sessions on one measure</span><label class="controls"><select id="strip-metric" aria-label="Measure"></select></label></div>
+        <div id="plot-strip" class="plot short" role="img" aria-label="Chosen measure for each session, by cell type"></div>
+      </div>
+    </section>
+
+    <section id="session">
+      <div class="picker"><label>Session <select id="sel-session"></select></label><span class="stat" id="sess-stat"></span></div>
+      <h2>One session</h2>
+      <div id="sess-callout"></div>
+      <div class="two">
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title" id="lk-title">Likelihood distribution per keypoint</span></div>
+          <div id="plot-lik" class="plot tall" role="img" aria-labelledby="lk-title"></div>
+          <p class="caption">Each row is one keypoint's likelihood histogram (row-normalised; darker = more frames). The tick marks the keypoint's 25th percentile, a within-session reference (it was the stage 3 cut-off until 2026-10). Stage 3 now uses a fixed cut-off, given in the table below and in the frame viewer; frames below it are interpolated (gaps up to 5 frames) or left as NaN.</p>
+        </div>
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title" id="ld-title">Median likelihood, lights on vs off</span></div>
+          <div id="plot-ld" class="plot tall" role="img" aria-labelledby="ld-title"></div>
+          <p class="caption">The camera is infrared, so the room lights should not change tracking confidence. Points below the diagonal mean lower confidence in the dark.</p>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="compact" id="bp-table"><thead><tr><th>Keypoint</th><th>Median likelihood</th><th>25th percentile</th><th>Below 0.1</th><th title="Frames in which stage 3 discards this keypoint: likelihood below the stage 3 cut-off" id="bp-th-cut">Below cut-off</th><th>NaN</th><th>Jumps</th><th title="Likelihood at or above the stage 3 cut-off and more than 100 mm from the body-centre keypoint">Above cut-off, off the mouse</th><th title="Keypoint within 0.5 px for 1 s while the body centre moved more than 5 mm">Frozen while body moves</th><th>Median light</th><th>Median dark</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <section id="timeline">
+      <h2>Over time</h2>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="tl-title">Median likelihood per keypoint in 10 s bins</span></div>
+        <div id="plot-tl" class="plot tall" role="img" aria-labelledby="tl-title"></div>
+        <p class="caption">Shaded columns: lights off. Look for stretches where several keypoints drop together (occlusion by the fibre or wires, mouse out of view, lighting or focus changes).</p>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="tj-title">Frames with a jump, with a keypoint above the cut-off but off the mouse, and with ≥ 2 head keypoints below their 25th percentile</span></div>
+        <div id="plot-tj" class="plot short" role="img" aria-labelledby="tj-title"></div>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title">Lowest-confidence stretches: check these in the video</span></div>
+        <div class="table-wrap"><table class="compact" id="worst-table"><thead><tr><th>Start (min:s)</th><th>Mean likelihood rank (0 = worst)</th><th>Frame</th></tr></thead><tbody></tbody></table></div>
+        <p class="caption">The eight 10 s bins with the lowest mean per-keypoint likelihood rank (each keypoint's likelihood converted to its within-session percentile, so keypoints on different scales count equally). Click a row to open the bin's lowest-ranked frame in the frame viewer below.</p>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="dp-title">Largest frame-to-frame displacement in 2 s bins</span>
+          <label class="controls">Keypoint <select id="dp-kp" aria-label="Keypoint"></select></label></div>
+        <div id="plot-dp" class="plot" role="img" aria-labelledby="dp-title"></div>
+        <p class="caption" id="dp-cap">Raw DeepLabCut output, log scale. Each point is the largest single-frame move of the keypoint within a 2 s bin; the dashed line is the jump threshold (150 cm/s at the 30 frames per second of the pose file) and points above it contain at least one counted jump. Walking moves a keypoint a few mm per frame; isolated spikes far above the line are keypoints that moved to a wrong location for one or more frames. Shaded: lights off.</p>
+      </div>
+    </section>
+
+    <section id="frames">
+      <h2>Frames</h2>
+      <p class="caption">Still frames from this session: the lowest-ranked frame in each low-confidence bin, the middle of the longest ear-swap runs, the largest jumps and three random reference frames. Keypoints are the raw DeepLabCut output: filled = likelihood at or above the pipeline cut-off, open = below it (the kinematics stage discards those and interpolates gaps up to 5 frames). The white rings and arrow are the stage 3 outputs for the same frame (head position, body position, head direction), mapped from kinematics coordinates back into the video by undoing the stage 3 rotation, scale and correction for perspective; they include the confidence filtering, interpolation and smoothing.</p>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="vid-title">Annotated video of the whole session</span></div>
+        <video id="trk-video" controls preload="metadata" aria-labelledby="vid-title"></video>
+        <p class="caption" id="trk-video-note"></p>
+        <p class="caption">Every frame at the tracking rate. Filled dot: keypoint at or above the likelihood cut-off; ring: below it; red dot with a line from the body centre and a red border: at or above the cut-off but more than 100 mm from the body centre; white ring and arrow: stage 3 head position and head direction. The strip under the picture is the whole session: red where keypoints are off the mouse, darker where the lights are off, coloured along the bottom where <span class="path">bad_behav</span> is set. Choosing a still frame below moves the video to that moment. The videos are rendered locally by <span class="path">scripts/reports/render_tracking_qc_videos.py</span> into <span class="path">results/qc/videos/</span>, which is not in git, so the player is empty where they have not been rendered.</p>
+      </div>
+      <div class="fv-thumbs" id="fv-thumbs" role="group" aria-label="Frames"></div>
+      <div class="fv">
+        <div>
+          <div class="fv-stage" id="fv-stage"><div class="empty">Choose a session.</div></div>
+          <div class="fv-opts">
+            <label><input type="checkbox" id="fv-overlay" checked> keypoints</label>
+            <label><input type="checkbox" id="fv-pipeline" checked> stage 3 position and head direction</label>
+            <label><input type="checkbox" id="fv-zoom" checked> zoom to the mouse</label>
+          </div>
+          <p class="caption" id="fv-src"></p>
+        </div>
+        <div>
+          <dl class="kv" id="fv-info"></dl>
+          <div class="table-wrap"><table class="compact" id="fv-kp"><thead><tr><th>Keypoint</th><th>Likelihood</th><th>x, y (px)</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="anatomy">
+      <h2>Anatomical checks</h2>
+      <div class="three">
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title" id="ear-title">Distance between the ears</span></div>
+          <div id="plot-ear" class="plot short" role="img" aria-labelledby="ear-title"></div>
+          <p class="caption" id="ear-cap"></p>
+        </div>
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title" id="bl-title">Body length</span></div>
+          <div id="plot-bl" class="plot short" role="img" aria-labelledby="bl-title"></div>
+          <p class="caption" id="bl-cap"></p>
+        </div>
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title" id="ap-title">Keypoints out of nose-to-tail order</span></div>
+          <div id="plot-ap" class="plot short" role="img" aria-labelledby="ap-title"></div>
+          <p class="caption" id="ap-cap"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="illum">
+      <h2>Video brightness and room lights</h2>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title" id="il-title">Mean frame brightness over the session</span></div>
+        <div id="plot-il" class="plot short" role="img" aria-labelledby="il-title"></div>
+        <p class="caption" id="il-cap"></p>
+      </div>
+      <p class="caption">Mean grey level of one video frame per second, from the stage 6 illumination check (<span class="path">analysis/…/illumination.h5</span>); shaded: lights off according to the DAQ. The overhead camera records in infrared, so the room lights should leave the image unchanged. A step at each light switch would mean visible light reaches the sensor, so that tracking quality could differ between conditions. A slow decline over the session is not a light effect.</p>
+    </section>
+
+    <section id="model">
+      <h2>DeepLabCut model</h2>
+      <div id="model-callout"></div>
+      <div class="two">
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title">Model in use (dlc-champion.json)</span></div>
+          <dl class="kv" id="kv-champ"></dl>
+        </div>
+        <div class="chart-block">
+          <div class="chart-head"><span class="chart-title">Error on labelled frames left out of the training</span></div>
+          <div class="table-wrap"><table class="compact" id="eval-table"><thead><tr><th>Keypoint</th><th>Labelled points</th><th>Median error (px)</th><th>95th percentile (px)</th><th id="eval-far"></th></tr></thead><tbody></tbody></table></div>
+          <p class="caption" id="eval-cap"></p>
+        </div>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><span class="chart-title">Models used so far (dlc-champion-history/promotions.log)</span></div>
+        <div class="table-wrap"><table class="compact" id="hist-table"><thead><tr><th>In use from</th><th>Model id</th><th>EC2 instance</th><th>Commit</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+
+    <section id="reading">
+      <h2>How to read this</h2>
+      <ul class="plain">
+        <li><strong>Likelihood values are not probabilities.</strong> DeepLabCut 3 (PyTorch) likelihoods typically sit around 0.1–0.5 for a correct detection, so a fixed 0.9 threshold rejects most good frames. Compare keypoints and sessions with each other instead, and use the jump and anatomy checks as the evidence of errors.</li>
+        <li><strong>Jumps</strong>: frame-to-frame displacement faster than 150 cm/s (converted to pixels with the session's video scale). Scored per keypoint: warning above 0.5 % of frames, problem above 2 %, for each of the eight keypoints. The fraction of frames in which any keypoint jumps is the union over the eight and is not scored.</li>
+        <li><strong>Ear swaps</strong>: frames where the left ear is on the opposite side of the nose-to-neck axis from where it is in most of the session. Warning above 1 %, problem above 5 %. Swaps flip the ear-based head direction by up to 180°. Because this is relative to the session's own majority, a session labelled left/right the wrong way throughout shows 0 % here; the <strong>left ear side</strong> column catches that case (fraction of frames with the left ear on the positive side of the axis; flagged when a session falls on the other side of 50 % from most sessions).</li>
+        <li><strong>Ear distance and body length outliers</strong>: more than 3 robust SD (3 × 1.4826 median absolute deviations) from the session median; NaN frames count as outliers. About 0.3 % of frames exceed this by chance. Warning above 2 %, problem above 10 %.</li>
+        <li><strong>Nose-to-tail order</strong>: projected onto the nose→tail-base axis, keypoints should fall in anatomical order. Warning above 5 %, problem above 15 %.</li>
+        <li><strong>Above the cut-off but off the mouse</strong>: frames in which a keypoint passes the stage 3 likelihood cut-off and is more than 100 mm from the body-centre keypoint. Stage 3 removes a keypoint more than 100 mm from the median of the frame's keypoints, so most of these frames count as missing. With the DeepLabCut model used until 2026-12-26 these were single keypoints placed on a few fixed spots at the edge of the arena. No level agreed yet.</li>
+        <li><strong>Head keypoints low</strong>: frames with at least two of nose, ears and head-midpoint below their own 25th percentile. This is relative to the session, so it is near 25 % in every session; it is not the fraction stage 3 discards (that is "Below cut-off" in the per-keypoint table).</li>
+        <li><strong>Dark − light</strong>: median over keypoints of (median likelihood in dark − in light). Warning below −0.03, problem below −0.08.</li>
+        <li><strong>Brightness step</strong>: median, over light switches, of the change in mean frame brightness between the 20 s after and the 20 s before the switch, signed so that positive = brighter with the lights on, relative to the session's median brightness. Comparing just either side of each switch removes the slow decline over the session. Warning above 2 %, problem above 5 % in either direction.</li>
+        <li><strong>Frame viewer</strong>: the question for each frame is whether the filled points sit on the right body parts. Open points are expected where a part is hidden (for example under the headstage cable); a filled point off the mouse is a confident error, which the likelihood cut-off does not remove.</li>
+      </ul>
+    </section>
+
+    <section id="signoff">
+      <h2>Sign-off criteria</h2>
+      <p>Agreed 2026-11-29. The status of a session is set by the person who looked at it; the levels on this page say where to look and are not a verdict.</p>
+      <div class="table-wrap"><table class="compact"><thead><tr><th>Status</th><th>Condition</th></tr></thead><tbody>
+        <tr><td><span class="chip so-pass">pass</span></td><td>No check at problem level, and in the frames shown in the frame viewer the filled keypoints are on the right body parts.</td></tr>
+        <tr><td><span class="chip so-pass_with_caveat">pass with caveat</span></td><td>A check at warning level, or a problem-level check confined to stretches that are masked downstream (for example <span class="path">bad_behav</span>). The check and the stretch go in the notes.</td></tr>
+        <tr><td><span class="chip so-fail">fail</span></td><td>A problem-level check across the session (jumps on any single keypoint, ear swaps, ear distance, body length, nose-to-tail order, left-ear side, dark − light likelihood, brightness step, or a file that does not match), or a wrong crop or scale.</td></tr>
+        <tr><td><span class="chip so-exclude">exclude</span></td><td>The video is not usable.</td></tr>
+      </tbody></table></div>
+      <p class="caption">All checks are computed on the raw DeepLabCut output. Stage 3 removes low-likelihood points, interpolates gaps of up to 5 frames and applies a median filter before it computes head direction and position, so fewer errors reach <span class="path">kinematics.h5</span> than are counted here; what remains is checked on the movement page. Keypoints above the cut-off but off the mouse pass the likelihood cut-off; stage 3 removes them with a separate distance filter. That check was added on 2026-11-29 after the criteria were agreed and has no level yet.</p>
+    </section>
+
+    <section id="methods">
+      <h2>Methods</h2>
+      <details>
+        <summary>Code and references</summary>
+        <div class="prose">
+          <p>Per-session summaries: <span class="path">hm2p.qc.tracking.summarise_tracking</span>, using the checks in <span class="path">hm2p.pose.quality</span> (jumps, ear distance and swaps, body length, anterior-posterior order). Pose files are loaded with the pipeline loader <span class="path">hm2p.kinematics.compute.load_pose_dataset</span> (movement); the pose file of the model in use is chosen with <span class="path">hm2p.pose.select.select_champion_h5</span>. Light epochs come from the session's kinematics.h5. Data collection: <span class="path">scripts/reports/make_qc_reports.py</span>; page: <span class="path">scripts/reports/build_qc_reports_html.py</span>.</p>
+          <p>Mathis A, Mamidanna P, Cury KM, et al. 2018. "DeepLabCut: markerless pose estimation of user-defined body parts with deep learning." Nature Neuroscience 21:1281–1289. doi:10.1038/s41593-018-0209-y. https://github.com/DeepLabCut/DeepLabCut</p>
+          <p>Sirmpilatze N, Lo CC, Minano S, et al. movement: Python tools for analysing animal body movements. doi:10.5281/zenodo.12755724. https://github.com/neuroinformatics-unit/movement</p>
+        </div>
+      </details>
+    </section>
+    <footer>Generated from the hm2p repository. All data are loaded from the pipeline outputs on S3; nothing on this page is simulated.</footer>
+  </main>
+</div>
+<!--__PLOTLY__-->
+<!--__QCJS__-->
+<script>
+const DATA = /*__DATA__*/null;
+const S = DATA.sessions;
+const BPN = { nose_tip: "nose tip", left_ear: "left ear", right_ear: "right ear", head_midpoint: "head midpoint", neck: "neck", mid_back: "mid back", mouse_center: "mouse centre", tail_base: "tail base" };
+const lvl = (w, b) => v => v > b ? "bad" : v > w ? "warn" : null;
+// majority side of the left ear across sessions (true = mostly > 50 %)
+const EAR_MAJ = (() => {
+  const v = S.filter(s => s.overview && QC.isNum(s.overview.ear_left_pos_frac)).map(s => s.overview.ear_left_pos_frac > 0.5);
+  return v.length ? v.filter(Boolean).length * 2 >= v.length : null;
+})();
+const BP = ["nose_tip", "left_ear", "right_ear", "head_midpoint", "neck", "mid_back", "mouse_center", "tail_base"];
+const JUMP = lvl(0.005, 0.02);
+const jumpOf = (s, b) => (s.summary && s.summary.per_bp && s.summary.per_bp[b] ? s.summary.per_bp[b].jump_frac : null);
+const worstJump = s => BP.reduce((best, b) => { const v = jumpOf(s, b); return QC.isNum(v) && (!best || v > best.v) ? { v, b } : best; }, null);
+const cons = s => (s.summary && s.summary.consistency) || null;
+const offA = s => (s.summary && s.summary.off_animal) || null;
+const offOf = (s, b) => { const o = offA(s); return o && o.per_bp && QC.isNum(o.per_bp[b]) ? o.per_bp[b] : null; };
+const OFF_BP = BP.filter(b => b !== "mouse_center");
+const offCol = (label, key, title) => ({ label, title, get: s => { const o = offA(s); return o ? o[key] : null; }, fmt: v => QC.pct(v, 2) });
+const OFF_COLS = OFF_BP.map(b => ({ label: BPN[b], get: s => offOf(s, b), fmt: v => QC.pct(v, 2) })).concat([
+  offCol("Head direction, any", "hd_frac", "At least one of nose tip, ears, head midpoint and neck"),
+  offCol("Body position, any", "pos_frac", "Mid back or tail base"),
+  offCol("Any keypoint", "any_frac"),
+  { label: "Frames scored", get: s => { const o = offA(s); return o ? o.scored_frac : null; }, fmt: v => QC.pct(v, 1), noStrip: true,
+    title: "Frames in which the body-centre keypoint is at or above the cut-off" },
+]);
+const CONS_CHECKS = [
+  ["frames_match", "pose file and kinematics.h5 have different frame counts"],
+  ["dlc_nframes_match", "pose file and DeepLabCut's own record have different frame counts"],
+  ["kin_champion_ok", "kinematics.h5 was not made from the current DeepLabCut model"],
+  ["video_champion_ok", "annotated video was not rendered from the current DeepLabCut model"],
+];
+const COLS = [
+  { key: "median_lik", label: "Median likelihood", fmt: v => QC.fmt(v, 3), title: "Median over keypoints of each keypoint's median likelihood" },
+  { label: "Jumps, worst keypoint", jump: true, get: s => { const w = worstJump(s); return w ? w.v : null; }, flag: JUMP,
+    fmt: (v, s) => { const w = worstJump(s); return w ? `${QC.pct(v, 2)} <span class="sub">${QC.esc(BPN[w.b] || w.b)}</span>` : "—"; },
+    title: "Largest per-keypoint jump fraction among the eight keypoints; all eight are in the table below" },
+  { key: "off_hd_frac", label: "Above cut-off, off the mouse, head", fmt: v => QC.pct(v, 2),
+    title: "Frames with a head-direction keypoint at or above the stage 3 cut-off and more than 100 mm from the body centre; no level agreed" },
+  { key: "off_pos_frac", label: "Above cut-off, off the mouse, body", fmt: v => QC.pct(v, 2),
+    title: "Frames with mid back or tail base at or above the stage 3 cut-off and more than 100 mm from the body centre; no level agreed" },
+  { key: "head_low2_frac", label: "Head keypoints low", fmt: v => QC.pct(v, 1), title: "At least two head keypoints below their own 25th percentile; near 25 % by construction" },
+  { key: "ear_swap_frac", label: "Ear swaps", fmt: v => QC.pct(v, 2), flag: lvl(0.01, 0.05) },
+  { key: "ear_left_pos_frac", label: "Left ear side", fmt: v => QC.pct(v, 0), flag: v => (EAR_MAJ === null ? null : (v > 0.5) !== EAR_MAJ ? "bad" : null),
+    title: "Fraction of frames with the left ear on the positive side of the nose→neck axis; should be on the same side of 50 % in every session" },
+  { key: "ear_outlier_frac", label: "Ear-distance outliers", fmt: v => QC.pct(v, 1), flag: lvl(0.02, 0.10) },
+  { key: "body_outlier_frac", label: "Body-length outliers", fmt: v => QC.pct(v, 1), flag: lvl(0.02, 0.10) },
+  { key: "ap_frac", label: "Out of order", fmt: v => QC.pct(v, 1), flag: lvl(0.05, 0.15) },
+  { key: "dark_minus_light_lik", label: "Dark − light likelihood", fmt: v => QC.fmt(v, 3), flag: v => v < -0.08 ? "bad" : v < -0.03 ? "warn" : null },
+  { key: "illum_step_rel", label: "Brightness step at light switch", fmt: v => QC.pct(v, 2), flag: v => Math.abs(v) > 0.05 ? "bad" : Math.abs(v) > 0.02 ? "warn" : null,
+    title: "Median change in mean frame brightness across light switches (lights on minus off), relative to the session median brightness" },
+  { label: "Frames", get: s => s.summary ? s.summary.n_frames : null, fmt: v => QC.isNum(v) ? v.toLocaleString() : "—", noStrip: true },
+  { label: "fps", get: s => s.summary ? s.summary.fps : null, fmt: v => QC.fmt(v, 0), noStrip: true },
+];
+// every check of one session that is at warning or problem level
+function flagsOf(s) {
+  const out = [];
+  if (!s.summary) return out;
+  BP.forEach(b => { const v = jumpOf(s, b), f = QC.isNum(v) ? JUMP(Number(v)) : null; if (f) out.push({ level: f, text: `jumps on ${BPN[b] || b} (${QC.pct(v, 2)})` }); });
+  COLS.forEach(c => {
+    if (!c.flag || c.jump) return;
+    const v = c.get ? c.get(s) : (s.overview ? s.overview[c.key] : null), f = QC.isNum(v) ? c.flag(Number(v)) : null;
+    if (f) out.push({ level: f, text: `${c.label.toLowerCase()} (${String(c.fmt(v, s)).replace(/<[^>]+>/g, "")})` });
+  });
+  const k = cons(s);
+  if (k) CONS_CHECKS.forEach(([key, text]) => { if (k[key] === false) out.push({ level: "bad", text }); });
+  return out;
+}
+const nLevel = (s, level) => flagsOf(s).filter(f => f.level === level).length;
+const HEAD_COLS = [
+  { label: "Sign-off", noStrip: true, get: s => QC.signoffRank(QC.signoff(DATA, s.exp_id)), fmt: (v, s) => QC.signoffChip(QC.signoff(DATA, s.exp_id)),
+    title: "Status of this session for this stage in metadata/qc_signoff.csv; hover for the date and note" },
+  { label: "Checks at problem level", get: s => nLevel(s, "bad"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "bad" : null) },
+  { label: "Checks at warning level", get: s => nLevel(s, "warn"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "warn" : null) },
+  QC.excludeCol(s => nLevel(s, "bad")),
+];
+const JUMP_COLS = BP.map(b => ({ label: BPN[b], get: s => jumpOf(s, b), fmt: v => QC.pct(v, 2), flag: JUMP }))
+  .concat([{ key: "any_jump_frac", label: "Any keypoint (not scored)", fmt: v => QC.pct(v, 2) }]);
+const okCol = (label, key) => ({ label, get: s => { const k = cons(s); return k && k[key] !== null && k[key] !== undefined ? (k[key] ? 1 : 0) : null; },
+  fmt: v => (v === 1 ? "✓" : v === 0 ? "✕" : "—"), flag: v => (v === 0 ? "bad" : null) });
+const numCol = (label, key) => ({ label, get: s => { const k = cons(s); return k ? k[key] : null; }, fmt: v => (QC.isNum(v) ? Number(v).toLocaleString() : "—") });
+const CONS_COLS = [
+  numCol("Pose file frames", "n_pose"), numCol("kinematics.h5 frames", "n_kin"), numCol("DeepLabCut's record, frames", "dlc_nframes"),
+  okCol("Pose = kinematics.h5", "frames_match"), okCol("Pose = DeepLabCut's record", "dlc_nframes_match"),
+  okCol("Current model in kinematics.h5", "kin_champion_ok"), okCol("Current model in annotated video", "video_champion_ok"),
+  { label: "Input video (px)", get: s => { const k = cons(s); return k && k.dlc_frame_size ? k.dlc_frame_size[0] : null; },
+    fmt: (v, s) => { const k = cons(s); return k && k.dlc_frame_size ? `${k.dlc_frame_size[0]} × ${k.dlc_frame_size[1]}` : "—"; } },
+];
+// worst first: problem-level checks, then warning-level checks, then the largest per-keypoint jump fraction
+const ORDER = S.slice().sort((a, b) => (nLevel(b, "bad") - nLevel(a, "bad")) || (nLevel(b, "warn") - nLevel(a, "warn"))
+  || (((worstJump(b) || { v: 0 }).v) - ((worstJump(a) || { v: 0 }).v)));
+const mmss = m => { const s = Math.round(m * 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const get = id => S.find(s => s.exp_id === id);
+
+function drawSession(id) {
+  const s = get(id);
+  if (!s || !s.summary) return;
+  const d = s.summary, parts = d.bodyparts, unit = d.unit;
+  document.getElementById("sess-stat").textContent = `${(d.n_frames || 0).toLocaleString()} frames · ${QC.fmt(d.fps, 0)} fps · ${QC.fmt(d.duration_min, 1)} min · ${d.pose_file || ""}`;
+  const warn = [];
+  if (!d.light_from_kinematics) warn.push("Light epochs could not be matched from kinematics.h5 (missing or different frame count), so light vs dark comparisons are not shown.");
+  if (d.unit === "px") warn.push("No video scale (mm per pixel) found for this session; distances are in pixels.");
+  if (d.extra_keypoints && d.extra_keypoints.length) warn.push(`The pose file also has ${d.extra_keypoints.length} keypoints that the pipeline does not use (${d.extra_keypoints.join(", ")}); they are not scored here.`);
+  const so = QC.signoff(DATA, id), fl = flagsOf(s);
+  const bad = fl.filter(f => f.level === "bad").map(f => QC.esc(f.text)), wrn = fl.filter(f => f.level === "warn").map(f => QC.esc(f.text));
+  const verdict = `<p class="callout ${bad.length ? "bad" : wrn.length ? "" : "ok"}"><strong>Sign-off:</strong> ${QC.signoffChip(so)}${so && so.date_checked ? " " + QC.esc(so.date_checked) : ""}${so && so.notes ? " · " + QC.esc(so.notes) : ""}`
+    + `<br><strong>At problem level (${bad.length}):</strong> ${bad.length ? bad.join("; ") : "none"}`
+    + `<br><strong>At warning level (${wrn.length}):</strong> ${wrn.length ? wrn.join("; ") : "none"}`
+    + (() => {
+      const o = offA(s);
+      if (!o) return "";
+      const kps = OFF_BP.filter(b => QC.isNum(o.per_bp[b]) && o.per_bp[b] >= 0.0005).sort((a, b) => o.per_bp[b] - o.per_bp[a])
+        .map(b => `${QC.esc(BPN[b] || b)} ${QC.pct(o.per_bp[b], 2)}`);
+      return `<br><strong>Above the likelihood cut-off but off the mouse (removed by stage 3; no level agreed):</strong> head-direction keypoints in ${QC.pct(o.hd_frac, 2)} of frames, body-position keypoints in ${QC.pct(o.pos_frac, 2)}`
+        + (kps.length ? ` (${kps.join("; ")})` : "");
+    })() + "</p>";
+  document.getElementById("sess-callout").innerHTML = verdict + warn.map(w => `<p class="callout">${QC.esc(w)}</p>`).join("");
+
+  // likelihood heatmap: rows = keypoints
+  const h0 = d.per_bp[parts[0]].lik_hist, nb = h0.counts.length, w = (h0.hi - h0.lo) / nb;
+  const xs = h0.counts.map((_, i) => h0.lo + (i + 0.5) * w);
+  const z = parts.map(b => { const c = d.per_bp[b].lik_hist.counts, t = Math.max(1, c.reduce((a, x) => a + x, 0)); return c.map(x => x / t); });
+  const names = parts.map(b => BPN[b] || b);
+  const lay = QC.layout({ margin: { l: 104, r: 14, t: 10, b: 44 } });
+  lay.xaxis.title = QC.axTitle("likelihood");
+  lay.yaxis.autorange = "reversed";
+  QC.plot("plot-lik", [
+    { type: "heatmap", x: xs, y: names, z, colorscale: [[0, QC.css("--seq-lo")], [0.5, QC.css("--seq-mid")], [1, QC.css("--seq-hi")]], showscale: false,
+      hovertemplate: "%{y}: likelihood %{x:.2f} → %{z:.1%} of frames<extra></extra>" },
+    { type: "scatter", mode: "markers", x: parts.map(b => d.per_bp[b].cut_q25), y: names, marker: { symbol: "line-ns-open", size: 18, line: { width: 3, color: QC.css("--nonpenk") } },
+      hovertemplate: "%{y}: 25th percentile %{x:.3f}<extra></extra>" },
+  ], lay);
+
+  // light vs dark medians
+  const has = parts.filter(b => QC.isNum(d.per_bp[b].lik_median_light));
+  if (has.length) {
+    const L = has.map(b => d.per_bp[b].lik_median_light), D = has.map(b => d.per_bp[b].lik_median_dark);
+    const lo = Math.min(...L, ...D) - 0.02, hi = Math.max(...L, ...D) + 0.02;
+    const l2 = QC.layout({ shapes: [{ type: "line", x0: lo, x1: hi, y0: lo, y1: hi, line: { dash: "dot", width: 1, color: QC.css("--muted") } }] });
+    l2.xaxis.title = QC.axTitle("median likelihood, lights on"); l2.yaxis.title = QC.axTitle("median likelihood, lights off");
+    l2.xaxis.range = [lo, hi]; l2.yaxis.range = [lo, hi];
+    QC.plot("plot-ld", [{ type: "scatter", mode: "markers+text", x: L, y: D, text: has.map(b => BPN[b] || b), textposition: "top center", textfont: { size: 11, color: QC.css("--muted") },
+      marker: { size: 10, color: QC.css("--s1"), line: { width: 2, color: QC.css("--surface") } }, hovertemplate: "%{text}<br>light %{x:.3f}, dark %{y:.3f}<extra></extra>" }], l2);
+  } else QC.empty(document.getElementById("plot-ld"), "No light-epoch information for this session.");
+
+  // per-keypoint table
+  document.querySelector("#bp-table tbody").innerHTML = parts.map(b => {
+    const p = d.per_bp[b], h = p.lik_hist, below = h.counts.slice(0, Math.round(0.1 / ((h.hi - h.lo) / h.counts.length))).reduce((a, x) => a + x, 0) / Math.max(1, h.n);
+    return `<tr><td>${QC.esc(BPN[b] || b)}</td><td class="num">${QC.fmt(p.lik_q.q50, 3)}</td><td class="num">${QC.fmt(p.cut_q25, 3)}</td><td class="num">${QC.pct(below)}</td><td class="num">${QC.pct(p.below_cut_frac, 1)}</td><td class="num">${QC.pct(p.frac_nan, 2)}</td><td class="num${QC.isNum(p.jump_frac) && JUMP(Number(p.jump_frac)) ? " flag-" + JUMP(Number(p.jump_frac)) : ""}">${QC.pct(p.jump_frac, 2)}</td><td class="num">${b === "mouse_center" ? "reference" : QC.pct(offOf(s, b), 2)}</td><td class="num">${QC.pct(p.frozen_moving_frac, 2)}</td><td class="num">${QC.fmt(p.lik_median_light, 3)}</td><td class="num">${QC.fmt(p.lik_median_dark, 3)}</td></tr>`;
+  }).join("");
+
+  // timeline heatmap
+  const tl = d.timeline, t = tl.t_min;
+  const lay3 = QC.layout({ margin: { l: 104, r: 14, t: 10, b: 44 }, shapes: QC.darkShapes(t, tl.light) });
+  lay3.xaxis.title = QC.axTitle("time (min)"); lay3.yaxis.autorange = "reversed";
+  QC.plot("plot-tl", [{ type: "heatmap", x: t, y: names, z: parts.map(b => tl.lik[b]), colorscale: [[0, QC.css("--seq-lo")], [0.5, QC.css("--seq-mid")], [1, QC.css("--seq-hi")]],
+    colorbar: { thickness: 10, title: { text: "median", side: "right", font: { size: 11 } } }, hovertemplate: "%{y} at %{x:.2f} min: %{z:.3f}<extra></extra>" }], lay3);
+  const lay4 = QC.layout({ showlegend: true, shapes: QC.darkShapes(t, tl.light) });
+  lay4.xaxis.title = QC.axTitle("time (min)"); lay4.yaxis.title = QC.axTitle("fraction of frames"); lay4.yaxis.tickformat = ".0%";
+  QC.plot("plot-tj", [
+    { type: "scatter", mode: "lines", name: "any keypoint jump", x: t, y: tl.jump_frac, line: { width: 2, color: QC.css("--s1") }, hovertemplate: "%{x:.2f} min: %{y:.2%}<extra>jumps</extra>" },
+    { type: "scatter", mode: "lines", name: "≥ 2 head keypoints below 25th percentile", x: t, y: tl.head_low2_frac, line: { width: 1.5, color: QC.css("--s2") }, opacity: 0.55, hovertemplate: "%{x:.2f} min: %{y:.1%}<extra>head low</extra>" },
+  ].concat(offA(s) && offA(s).timeline ? [
+    { type: "scatter", mode: "lines", name: "keypoint above cut-off, off the mouse", x: t, y: offA(s).timeline, line: { width: 2.5, color: QC.css("--s3") }, hovertemplate: "%{x:.2f} min: %{y:.1%}<extra>above cut-off, off the mouse</extra>" },
+  ] : []), lay4);
+  const fa = d.frames_asset;
+  const binFrame = b => fa ? fa.frames.find(f => QC.isNum(f.bin_t_min) && Math.abs(f.bin_t_min - b.t_min) < 1e-6) : null;
+  const wt = document.querySelector("#worst-table tbody");
+  wt.innerHTML = d.worst_bins.map((b, i) => {
+    const f = binFrame(b);
+    return `<tr data-i="${i}"${f ? ` class="has-frame" tabindex="0" data-frame="${f.frame}"` : ""}><td class="num">${mmss(b.t_min)}</td><td class="num">${QC.fmt(b.rank, 3)}</td><td class="num">${f ? `view frame ${f.frame.toLocaleString()}` : '<span class="na">—</span>'}</td></tr>`;
+  }).join("");
+  wt.querySelectorAll("tr.has-frame").forEach(tr => {
+    const go = () => { FV.show(Number(tr.dataset.frame)); document.getElementById("frames").scrollIntoView({ behavior: "smooth", block: "start" }); };
+    tr.addEventListener("click", go);
+    tr.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+  });
+  FV.load(s);
+  loadVideo(id);
+  drawDisp(d);
+  drawIllum(d);
+
+  // anatomy
+  const anat = (div, cap, obj, label, extraCap) => {
+    const el = document.getElementById(div);
+    if (!obj) { QC.empty(el, "Keypoints for this check are not in the pose file."); document.getElementById(cap).textContent = ""; return; }
+    const l = QC.layout({ shapes: QC.isNum(obj.median) ? [{ type: "line", x0: obj.median, x1: obj.median, yref: "paper", y0: 0, y1: 1, line: { dash: "dot", width: 1, color: QC.css("--muted") } }] : [] });
+    l.xaxis.title = QC.axTitle(`${label} (${unit})`); l.yaxis.tickformat = ".0%";
+    QC.plot(el, [QC.histBar(obj.hist, label, QC.css("--s1"))], l);
+    const off = obj.hist.below + obj.hist.above;
+    document.getElementById(cap).textContent = `Median ${QC.fmt(obj.median, 2)} ${unit}, MAD ${QC.fmt(obj.mad, 2)}; outliers (> 3 robust SD or NaN) ${QC.pct(obj.outlier_frac)}${off ? `; ${off.toLocaleString()} frames off the plotted range` : ""}.${extraCap || ""}`;
+  };
+  anat("plot-ear", "ear-cap", d.ear, "ear distance", d.ear && d.ear.swap_frac !== undefined ? ` Ears on the minority side of ${d.ear.swap_axis}: ${QC.pct(d.ear.swap_frac, 2)} of frames; left ear on the positive side in ${QC.pct(d.ear.left_pos_frac, 0)}.` : "");
+  anat("plot-bl", "bl-cap", d.body_len, "body length", d.body_len ? ` Measured ${BPN[d.body_len.from] || d.body_len.from} → tail base.` : "");
+  const ap = d.ap_order;
+  if (ap) {
+    const pairs = Object.keys(ap.per_pair);
+    if (pairs.length) {
+      const l = QC.layout({ margin: { l: 150, r: 14, t: 10, b: 44 } });
+      l.xaxis.title = QC.axTitle("frames"); l.yaxis.automargin = true;
+      QC.plot("plot-ap", [{ type: "bar", orientation: "h", y: pairs.map(p => p.split(">").map(b => BPN[b] || b).join(" behind ")), x: pairs.map(p => ap.per_pair[p]), marker: { color: QC.css("--s1") }, hovertemplate: "%{y}: %{x:,} frames<extra></extra>" }], l);
+    } else QC.empty(document.getElementById("plot-ap"), "No frames out of order.");
+    document.getElementById("ap-cap").textContent = `${QC.pct(ap.frac)} of frames have at least one keypoint out of the order ${ap.order.map(b => BPN[b] || b).join(" → ")}.`;
+  } else QC.empty(document.getElementById("plot-ap"), "Not enough midline keypoints.");
+}
+
+// keypoint colours on the (grey) video frame; fixed so they read the same in both themes
+const KPC = { nose_tip: "#ff5a5a", left_ear: "#3ddc84", right_ear: "#d36cf0", head_midpoint: "#ffd23f", neck: "#ff9f1c", mid_back: "#3ec1d3", mouse_center: "#6aa8ff", tail_base: "#f2f2f2" };
+const REASON_C = { "low likelihood": "--s2", "ear swap": "--s3", "jump": "--bad", "reference": "--muted" };
+/* annotated video of the session (local file, not in git) */
+const VIDEO_DIR = "../../results/qc/videos/";
+function loadVideo(id) {
+  const v = document.getElementById("trk-video"), note = document.getElementById("trk-video-note");
+  const src = `${VIDEO_DIR}tracking-${id}.mp4`;
+  note.textContent = `File: results/qc/videos/tracking-${id}.mp4`;
+  v.onerror = () => { note.textContent = `No video at results/qc/videos/tracking-${id}.mp4 (open this page from the repository folder, and render the video with scripts/reports/render_tracking_qc_videos.py --session ${id}).`; };
+  v.src = src;
+}
+function seekVideo(t) {
+  const v = document.getElementById("trk-video");
+  if (v && v.readyState >= 1 && QC.isNum(t)) v.currentTime = Math.min(Number(t), Math.max(0, (v.duration || 0) - 0.05));
+}
+const FV = {
+  asset: null, idx: 0, session: null,
+  load(s) {
+    this.session = s.exp_id; this.asset = null;
+    const fa = s.summary.frames_asset, stage = document.getElementById("fv-stage");
+    document.getElementById("fv-thumbs").innerHTML = "";
+    document.getElementById("fv-info").innerHTML = "";
+    document.querySelector("#fv-kp tbody").innerHTML = "";
+    document.getElementById("fv-src").textContent = "";
+    if (!fa) { stage.innerHTML = '<div class="empty">No frames were extracted for this session (collector run with --no-tracking-frames, or the video was unavailable).</div>'; return; }
+    stage.innerHTML = '<div class="empty">Loading frames…</div>';
+    QC.loadAsset("tracking", fa.key).then(a => {
+      if (this.session !== s.exp_id) return;
+      this.asset = a; this.idx = 0; this.thumbs(); this.draw();
+    }).catch(e => { stage.innerHTML = `<div class="empty">${QC.esc(e.message)}</div>`; });
+  },
+  show(frame) {
+    if (!this.asset) return;
+    const i = this.asset.frames.findIndex(f => f.frame === frame);
+    if (i >= 0) { this.idx = i; this.thumbs(); this.draw(); }
+  },
+  thumbs() {
+    const el = document.getElementById("fv-thumbs");
+    el.innerHTML = this.asset.frames.map((f, i) => `<button type="button" data-i="${i}" aria-pressed="${i === this.idx}"><span class="r" style="background:${QC.css(REASON_C[f.reason] || "--muted")}"></span>${mmss(f.t_s / 60)} · ${QC.esc(f.reason)}</button>`).join("");
+    el.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { this.idx = Number(b.dataset.i); this.thumbs(); this.draw(); }));
+  },
+  viewBox(f, W, H) {
+    if (!document.getElementById("fv-zoom").checked) return [0, 0, W, H];
+    // zoom on keypoints above the cut-off (low-likelihood points are often parked at the image corner)
+    const all = Object.values(f.kp).filter(p => QC.isNum(p[0]) && QC.isNum(p[1]));
+    const conf = all.filter(p => QC.isNum(p[2]) && p[2] >= this.asset.cutoff);
+    const pts = (conf.length >= 2 ? conf : all).map(p => [p[0], p[1]]);
+    ["head", "body"].forEach(k => { if (f[k] && QC.isNum(f[k][0])) pts.push(f[k]); });
+    if (!pts.length) return [0, 0, W, H];
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    let x0 = Math.min(...xs) - 70, x1 = Math.max(...xs) + 70, y0 = Math.min(...ys) - 70, y1 = Math.max(...ys) + 70;
+    let w = Math.max(x1 - x0, 240), h = Math.max(y1 - y0, 240 * H / W);
+    if (w / h < W / H) w = h * W / H; else h = w * H / W;  // keep the image aspect ratio
+    w = Math.min(w, W); h = Math.min(h, H);
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    return [Math.min(Math.max(cx - w / 2, 0), W - w), Math.min(Math.max(cy - h / 2, 0), H - h), w, h];
+  },
+  draw() {
+    const a = this.asset, f = a && a.frames[this.idx];
+    if (!f) return;
+    seekVideo(f.t_s);
+    const W = a.width, H = a.height, vb = this.viewBox(f, W, H), r = vb[2] / 110;
+    const showKp = document.getElementById("fv-overlay").checked, showPipe = document.getElementById("fv-pipeline").checked;
+    let g = "";
+    if (showKp) {
+      for (const [p, q] of a.skeleton) {
+        const A = f.kp[p], B = f.kp[q];
+        if (A && B && QC.isNum(A[0]) && QC.isNum(B[0])) g += `<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="#fff" stroke-opacity="0.55" stroke-width="${r * 0.35}"/>`;
+      }
+      for (const [b, p] of Object.entries(f.kp)) {
+        if (!QC.isNum(p[0]) || !QC.isNum(p[1])) continue;
+        const c = KPC[b] || "#fff", hi = QC.isNum(p[2]) && p[2] >= a.cutoff;
+        const t = `<title>${QC.esc(BPN[b] || b)}: likelihood ${QC.fmt(p[2], 3)}</title>`;
+        g += hi ? `<circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="${c}" stroke="#000" stroke-width="${r * 0.3}">${t}</circle>`
+          : `<circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="none" stroke="#000" stroke-width="${r * 0.8}"/><circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="none" stroke="${c}" stroke-width="${r * 0.45}">${t}</circle>`;
+      }
+    }
+    if (showPipe) {
+      const ring = (p, dash, label) => p && QC.isNum(p[0]) ? `<circle cx="${p[0]}" cy="${p[1]}" r="${r * 2.2}" fill="none" stroke="#000" stroke-width="${r * 0.7}"/><circle cx="${p[0]}" cy="${p[1]}" r="${r * 2.2}" fill="none" stroke="#fff" stroke-width="${r * 0.35}"${dash ? ` stroke-dasharray="${r} ${r * 0.7}"` : ""}><title>${label}</title></circle>` : "";
+      g += ring(f.body, true, "stage 3 body position") + ring(f.head, false, "stage 3 head position");
+      if (f.hd && f.head && QC.isNum(f.head[0])) {
+        const L = r * 9, x2 = f.head[0] + L * f.hd[0], y2 = f.head[1] + L * f.hd[1];
+        const ln = (c, w) => `<line x1="${f.head[0]}" y1="${f.head[1]}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}" marker-end="url(#fv-arr)"/>`;
+        g += ln("#000", r * 0.8) + ln("#fff", r * 0.4);
+      }
+    }
+    const img = `data:image/jpeg;base64,${f.jpeg}`;
+    document.getElementById("fv-stage").innerHTML = `<svg viewBox="${vb.join(" ")}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Video frame ${f.frame} with keypoints">
+      <defs><marker id="fv-arr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3" markerHeight="3" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#fff"/></marker></defs>
+      <image href="${img}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="none"/>${g}</svg>`;
+    this.info(f);
+  },
+  info(f) {
+    const a = this.asset;
+    QC.kv(document.getElementById("fv-info"), [
+      ["frame", `${f.frame.toLocaleString()} (${mmss(f.t_s / 60)})`], ["why shown", f.reason], ["detail", f.detail],
+      ["room lights", f.light === undefined || f.light === null ? null : f.light ? "on" : "off"],
+      ["bad_behav", f.bad === undefined || f.bad === null ? null : f.bad ? "yes (excluded from analysis)" : "no"],
+      ["stage 3 head direction", QC.isNum(f.hd_deg) ? `${QC.fmt(f.hd_deg, 0)}°` : null],
+      ["likelihood cut-off", QC.fmt(a.cutoff, 2)],
+    ]);
+    document.querySelector("#fv-kp tbody").innerHTML = Object.entries(f.kp).map(([b, p]) => {
+      const c = KPC[b] || "#888", hi = QC.isNum(p[2]) && p[2] >= a.cutoff;
+      return `<tr><td><span class="kp-dot" style="border-color:${c};background:${hi ? c : "transparent"}"></span> ${QC.esc(BPN[b] || b)}</td><td class="num${hi ? "" : " na"}">${QC.fmt(p[2], 3)}</td><td class="num">${QC.fmt(p[0], 0)}, ${QC.fmt(p[1], 0)}</td></tr>`;
+    }).join("");
+    document.getElementById("fv-src").textContent = (a.note || "") + (a.kinematics_aligned ? "" : " kinematics.h5 does not match this pose file frame for frame, so stage 3 positions are not shown.");
+  },
+};
+["fv-overlay", "fv-pipeline", "fv-zoom"].forEach(id => document.getElementById(id).addEventListener("change", () => FV.draw()));
+
+function drawDisp(d) {
+  const el = document.getElementById("plot-dp"), sel = document.getElementById("dp-kp");
+  const dp = d.disp;
+  if (!dp) { QC.empty(el, "No displacement trace (collected before this check was added)."); return; }
+  const keys = ["any", ...d.bodyparts.filter(b => dp.max[b])];
+  const prev = sel.value;
+  sel.innerHTML = keys.map(k => `<option value="${k}">${k === "any" ? "any keypoint" : QC.esc(BPN[k] || k)}</option>`).join("");
+  sel.value = keys.includes(prev) ? prev : "any";
+  sel.onchange = () => drawDisp(d);
+  const enc = sel.value === "any" ? dp.any : dp.max[sel.value];
+  const y = QC.decode(enc).map(v => (v !== null && v > 0 ? v : null));
+  const x = y.map((_, i) => (i * dp.bin_s) / 60);
+  const tl = d.timeline;
+  const shapes = QC.darkShapes(tl.t_min, tl.light);
+  if (QC.isNum(d.jump_threshold)) shapes.push({ type: "line", xref: "paper", x0: 0, x1: 1, y0: d.jump_threshold, y1: d.jump_threshold, line: { dash: "dash", width: 1.5, color: QC.css("--bad") } });
+  const l = QC.layout({ shapes });
+  l.xaxis.title = QC.axTitle("time (min)");
+  l.yaxis.type = "log"; l.yaxis.title = QC.axTitle(`largest move per frame (${d.unit})`);
+  QC.plot(el, [{ type: "scatter", mode: "markers", x, y, marker: { size: 3, color: QC.css("--s1") },
+    hovertemplate: `%{x:.2f} min: %{y:.3g} ${d.unit}<extra></extra>` }], l);
+}
+
+function drawIllum(d) {
+  const el = document.getElementById("plot-il"), cap = document.getElementById("il-cap");
+  const il = d.illumination;
+  if (!il) { QC.empty(el, "No illumination.h5 for this session."); cap.textContent = ""; return; }
+  const t = QC.decode(il.t_s).map(v => v / 60), y = QC.decode(il.intensity);
+  const light = il.light ? QC.decode(il.light) : null;
+  const l = QC.layout({ shapes: light ? QC.darkShapes(t, light) : [] });
+  l.xaxis.title = QC.axTitle("time (min)"); l.yaxis.title = QC.axTitle("mean grey level");
+  QC.plot(el, [{ type: "scatter", mode: "lines", x: t, y, line: { width: 1.5, color: QC.css("--s1") }, hovertemplate: "%{x:.2f} min: %{y:.1f}<extra></extra>" }], l);
+  const a = il.attrs || {};
+  cap.textContent = `Median brightness ${QC.fmt(il.intensity_median, 1)}. Median step at lights on ${QC.fmt(il.on_step_median, 2)} (${il.n_on_switches} switches), at lights off ${QC.fmt(il.off_step_median, 2)} (${il.n_off_switches}); combined step ${QC.pct(il.step_rel, 2)} of the median.` +
+    (QC.isNum(a.decay_pct) ? ` Brightness declines by ${QC.fmt(a.decay_pct, 1)} % over the session` + (QC.isNum(a.tau_min) ? ` (exponential time constant ${QC.fmt(a.tau_min, 1)} min).` : ".") : "");
+}
+
+QC.nav("qc-tracking.html");
+QC.header(DATA);
+QC.state.session = QC.initialSession(S);
+const redrawTable = QC.sessionTable(document.getElementById("tbl"), ORDER, HEAD_COLS.concat(COLS));
+QC.sessionTable(document.getElementById("tbl-jumps"), ORDER, JUMP_COLS);
+QC.sessionTable(document.getElementById("tbl-off"), ORDER, OFF_COLS);
+(() => {
+  const o = S.map(offA).find(Boolean);
+  document.getElementById("off-cut").textContent = o ? QC.fmt(o.cutoff, 2) : "0.5";
+  document.getElementById("off-dist").textContent = o ? `${QC.fmt(o.max_dist, 0)} ${o.unit}` : "100 mm";
+})();
+QC.sessionTable(document.getElementById("tbl-cons"), ORDER, CONS_COLS);
+const redrawStrip = QC.metricStrip(document.getElementById("strip-metric"), document.getElementById("plot-strip"), S, COLS);
+QC.sessionSelect(document.getElementById("sel-session"), S);
+QC.onSession(drawSession);
+if (QC.state.session) QC.setSession(QC.state.session);
+QC.onTheme(() => { redrawStrip(); if (QC.state.session) drawSession(QC.state.session); });
+
+(function drawModel() {
+  const c = DATA.champion || {}, m = DATA.model || {}, ho = m.heldout;
+  QC.kv(document.getElementById("kv-champ"), [
+    ["model id", c.champion_id], ["model", c.model_name], ["architecture", c.architecture], ["snapshot", c.snapshot],
+    ["training date", c.training_date], ["in use from", c.promoted_at], ["commit", c.promoted_by_git_sha], ["notes", c.notes || c.note],
+  ]);
+  const notes = [];
+  if (!DATA.champion) notes.push(["bad", "No dlc-champion.json on S3: the pose files were chosen by name, not by a declared model."]);
+  if (!ho) notes.push(["", "No test errors are stored for the training run of this model."]);
+  document.getElementById("eval-far").textContent = `Further than ${ho ? QC.fmt(ho.far_px, 0) : 20} px`;
+  document.querySelector("#eval-table tbody").innerHTML = ((ho || {}).rows || []).map(r =>
+    `<tr><td>${r.bodypart === "all" ? "<strong>all</strong>" : QC.esc(BPN[r.bodypart] || r.bodypart)}</td><td>${r.n}</td><td>${QC.fmt(r.median, 1)}</td><td>${QC.fmt(r.p95, 1)}</td><td>${QC.pct(r.far_frac, 1)}</td></tr>`).join("")
+    || '<tr><td colspan="5" class="na">Not stored.</td></tr>';
+  document.getElementById("eval-cap").textContent = (ho ? `Distance between the predicted and the hand-labelled place, on ${ho.n_frames} labelled frames of ${ho.n_sessions} label folders that were left out of the training (${ho.n_train_frames} frames were used in it). ` : "")
+    + "These come from the labelled frames only; the session checks above look at every frame of every session.";
+  document.getElementById("model-callout").innerHTML = notes.map(([k, t]) => `<p class="callout ${k}">${QC.esc(t)}</p>`).join("");
+  document.querySelector("#hist-table tbody").innerHTML = (m.history || []).slice().reverse().map(h =>
+    `<tr${h.champion_id === c.champion_id ? ' aria-selected="true"' : ""}><td>${QC.esc(h.promoted_at)}</td><td>${QC.esc(h.champion_id)}${h.champion_id === c.champion_id ? ' <span class="chip prim">current</span>' : ""}</td><td>${QC.esc(h.instance || "")}</td><td>${QC.esc(h.git_sha || "")}</td></tr>`).join("") ||
+    '<tr><td colspan="4" class="na">No promotion log on S3.</td></tr>';
+})();
+</script>
+</body>
+</html>

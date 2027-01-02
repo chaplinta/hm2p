@@ -1,4 +1,4 @@
-"""Tests for the syllable-media collectors in scripts/make_qc_reports.py (no S3)."""
+"""Tests for the syllable-media collectors in scripts/reports/make_qc_reports.py (no S3)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(REPO / "scripts" / "reports"))
 
 import make_qc_reports as mqr  # noqa: E402
 

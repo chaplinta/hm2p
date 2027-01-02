@@ -2,7 +2,7 @@
 
 These are measurements made from the serial-2P volumes, not metadata, so they are
 kept out of ``animals.csv``. Two files hold one row per animal, keyed by
-``animal_id``. Both are written by ``scripts/make_injection_report.py --save-sites``;
+``animal_id``. Both are written by ``scripts/anatomy/make_injection_report.py --save-sites``;
 only their ``notes`` column is edited by hand.
 
 ``injection_ap.csv``:
@@ -162,7 +162,7 @@ def write_site_files(table: pd.DataFrame, folder: Path) -> tuple[Path, Path]:
     Notes in existing files are kept.
 
     Args:
-        table: Table of ``scripts/make_injection_report.py``, one row per animal.
+        table: Table of ``scripts/anatomy/make_injection_report.py``, one row per animal.
         folder: Folder of the two files.
 
     Returns:

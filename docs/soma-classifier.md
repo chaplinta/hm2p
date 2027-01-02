@@ -43,7 +43,7 @@ mask (`ypix`, `xpix`, `lam`, `med`) and the traces
 the mask, not read from `stat.npy`, because Suite2p 0.12 and 1.1 define several of them
 differently. Frames marked in `hm2p_frame_mask.npy` are left out of the trace features.
 
-`scripts/fit_roi_classifier.py` fits the model from three tables in
+`scripts/pipeline/fit_roi_classifier.py` fits the model from three tables in
 `sourcedata/trackers/suite2p/`, 12,670 ROIs in all (1,133 soma, 1,289 dendrite, 10,248
 artefact):
 

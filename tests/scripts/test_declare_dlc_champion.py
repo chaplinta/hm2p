@@ -1,4 +1,4 @@
-"""Tests for scripts/declare_dlc_champion.py — champion-manifest writer."""
+"""Tests for scripts/pipeline/declare_dlc_champion.py — champion-manifest writer."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "pipeline"))
 
 import declare_dlc_champion as ddc  # noqa: E402
 

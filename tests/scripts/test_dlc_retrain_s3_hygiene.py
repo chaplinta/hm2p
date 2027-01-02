@@ -1,7 +1,7 @@
 """Regression tests for DLC retrain S3 hygiene fixes.
 
 These tests verify that the fixes for S3 contamination bugs in
-``scripts/run_dlc_retrain.py`` work correctly. The bugs caused training
+``scripts/pipeline/run_dlc_retrain.py`` work correctly. The bugs caused training
 to silently reuse stale artifacts (old model weights, cached
 training-datasets, nested ``models/models/`` keys, and
 double-counted labeled frames).
@@ -26,7 +26,7 @@ import yaml
 # Import the module under test, pre-stubbing heavy dependencies
 # ---------------------------------------------------------------------------
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "pipeline"))
 sys.modules.setdefault("deeplabcut", MagicMock())
 sys.modules.setdefault("deeplabcut.modelzoo", MagicMock())
 sys.modules.setdefault("deeplabcut.modelzoo.weight_initialization", MagicMock())

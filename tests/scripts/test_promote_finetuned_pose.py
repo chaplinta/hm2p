@@ -1,4 +1,4 @@
-"""Tests for ``scripts/promote_finetuned_pose.py`` (S3 is a stand-in)."""
+"""Tests for ``scripts/pipeline/promote_finetuned_pose.py`` (S3 is a stand-in)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "pipeline"))
 
 import promote_finetuned_pose as pfp  # noqa: E402
 

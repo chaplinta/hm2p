@@ -1,4 +1,4 @@
-"""Tests for the pure helpers in ``scripts/allen_penk_query.py`` (synthetic data, no network)."""
+"""Tests for the helpers in ``scripts/anatomy/allen_penk_query.py`` (synthetic data)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "anatomy"))
 
 import allen_penk_query as apq
 

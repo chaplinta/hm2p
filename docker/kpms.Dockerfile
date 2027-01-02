@@ -8,12 +8,12 @@
 #   docker build -f docker/kpms.Dockerfile -t hm2p-kpms .
 #
 # Run:
-#   docker run -v /data:/data hm2p-kpms python scripts/run_kpms.py \
+#   docker run -v /data:/data hm2p-kpms python scripts/pipeline/run_kpms.py \
 #       --project-dir /data/kpms --output-dir /data/syllables \
 #       --dlc-dir /data/pose
 #
 # On EC2 with S3:
-#   docker run hm2p-kpms python scripts/run_kpms.py \
+#   docker run hm2p-kpms python scripts/pipeline/run_kpms.py \
 #       --s3-bucket hm2p-derivatives --all-sessions
 
 FROM python:3.11-slim
@@ -56,10 +56,10 @@ RUN pip install --no-cache-dir \
 RUN pip uninstall -y jax-cuda12-plugin jax-cuda12-pjrt 2>/dev/null || true
 
 # ── Pipeline code (only what kpms needs) ──────────────────────────────────
-COPY scripts/run_kpms.py scripts/run_kpms.py
+COPY scripts/pipeline/run_kpms.py scripts/pipeline/run_kpms.py
 COPY src/hm2p/__init__.py src/hm2p/__init__.py
 COPY src/hm2p/pose/__init__.py src/hm2p/pose/select.py src/hm2p/pose/
 ENV PYTHONPATH=/app/src
 COPY metadata/ metadata/
 
-ENTRYPOINT ["python", "scripts/run_kpms.py"]
+ENTRYPOINT ["python", "scripts/pipeline/run_kpms.py"]

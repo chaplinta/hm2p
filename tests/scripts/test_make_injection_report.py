@@ -1,4 +1,4 @@
-"""Tests for scripts/make_injection_report.py on a small synthetic atlas."""
+"""Tests for scripts/anatomy/make_injection_report.py on a small synthetic atlas."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 import tifffile
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "anatomy"))
 
 import make_injection_report as mir
 

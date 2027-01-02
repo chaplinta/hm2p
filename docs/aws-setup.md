@@ -147,12 +147,12 @@ instance profile and do not launch without it.
 **Option A — Python script** (from a machine with admin IAM access):
 
 ```bash
-python3 scripts/setup_ec2_iam.py
+python3 scripts/aws/setup_ec2_iam.py
 ```
 
 **Option B — AWS Console** (as root or admin user):
 
-1. IAM → Policies → Create policy → JSON → paste the policy from `scripts/setup_ec2_iam.py`
+1. IAM → Policies → Create policy → JSON → paste the policy from `scripts/aws/setup_ec2_iam.py`
    → name it `hm2p-ec2-policy`
 2. IAM → Roles → Create role → AWS service → EC2 → attach `hm2p-ec2-policy`
    → name it `hm2p-ec2-role` (this also creates an instance profile with the same name)
@@ -161,7 +161,7 @@ python3 scripts/setup_ec2_iam.py
 **Option C — AWS CLI / CloudShell:**
 
 ```bash
-python3 scripts/setup_ec2_iam.py --dry-run
+python3 scripts/aws/setup_ec2_iam.py --dry-run
 # Prints all 6 aws CLI commands to copy-paste
 ```
 
@@ -187,8 +187,8 @@ The instance copies its log to `<out-prefix>/_suite2p[_<tag>].log` and a progres
 `<out-prefix>/_progress[_<tag>].json` in the derivatives bucket:
 
 ```bash
-python scripts/launch_suite2p_ec2.py --progress
-python scripts/launch_suite2p_ec2.py --status
+python scripts/aws/launch_suite2p_ec2.py --progress
+python scripts/aws/launch_suite2p_ec2.py --status
 ```
 
 ### Stage 4 (FISSA traces, then CASCADE)
@@ -208,15 +208,15 @@ outside a limit is rejected and the reason is in the log.
 
 ```bash
 # make the movie again and compare it; writes no ca.h5
-python scripts/launch_stage4_fissa_ec2.py --sessions <exp_id> --validate-only
+python scripts/aws/launch_stage4_fissa_ec2.py --sessions <exp_id> --validate-only
 # trial beside the real outputs (stops if the prefix is in use)
-python scripts/launch_stage4_fissa_ec2.py --sessions <exp_id> <exp_id> --out-prefix calcium_trial/<name> --tag trial
+python scripts/aws/launch_stage4_fissa_ec2.py --sessions <exp_id> <exp_id> --out-prefix calcium_trial/<name> --tag trial
 # every session without a FISSA ca.h5 (sessions that have one are skipped)
-python scripts/launch_stage4_fissa_ec2.py --all-fixed
+python scripts/aws/launch_stage4_fissa_ec2.py --all-fixed
 # every session again, whatever is stored: name all 26
-python scripts/launch_stage4_fissa_ec2.py --sessions <exp_id> <exp_id> ...
+python scripts/aws/launch_stage4_fissa_ec2.py --sessions <exp_id> <exp_id> ...
 # spikes, after the traces
-python scripts/launch_cascade_ec2.py
+python scripts/aws/launch_cascade_ec2.py
 ```
 
 The order of all stages and what follows stage 4 are in [runbook.md](runbook.md).
@@ -284,10 +284,10 @@ Run with an identity that has IAM permissions:
 
 ```bash
 # Attach SSM policy to the existing hm2p-ec2-role
-uv run scripts/setup_ssm.py
+uv run scripts/aws/setup_ssm.py
 
 # Or dry-run to see the AWS CLI commands first
-uv run scripts/setup_ssm.py --dry-run
+uv run scripts/aws/setup_ssm.py --dry-run
 ```
 
 ### Connecting
@@ -309,7 +309,7 @@ brew install --cask session-manager-plugin
 ### Teardown
 
 ```bash
-uv run scripts/setup_ssm.py --teardown
+uv run scripts/aws/setup_ssm.py --teardown
 ```
 
 ---
@@ -342,19 +342,19 @@ Run with an identity that has IAM permissions:
 
 ```bash
 # Create everything with default hours
-uv run scripts/setup_auto_shutdown.py
+uv run scripts/aws/setup_auto_shutdown.py
 
 # Dry-run to see what would be created
-uv run scripts/setup_auto_shutdown.py --dry-run
+uv run scripts/aws/setup_auto_shutdown.py --dry-run
 
 # Custom hours (AWST)
-uv run scripts/setup_auto_shutdown.py --stop-hour 23 --start-hour 9
+uv run scripts/aws/setup_auto_shutdown.py --stop-hour 23 --start-hour 9
 ```
 
 ### Teardown
 
 ```bash
-uv run scripts/setup_auto_shutdown.py --teardown
+uv run scripts/aws/setup_auto_shutdown.py --teardown
 ```
 
 ### How it works
@@ -380,19 +380,19 @@ Run with an identity that has EC2 permissions:
 
 ```bash
 # Apply lockdown (default IP: 2001:4860:7:801::e1)
-uv run scripts/setup_sg_lockdown.py
+uv run scripts/aws/setup_sg_lockdown.py
 
 # Use a different IP
-uv run scripts/setup_sg_lockdown.py --ip 2001:db8::1
+uv run scripts/aws/setup_sg_lockdown.py --ip 2001:db8::1
 
 # Use a different security group
-uv run scripts/setup_sg_lockdown.py --sg-id sg-0123456789abcdef0
+uv run scripts/aws/setup_sg_lockdown.py --sg-id sg-0123456789abcdef0
 
 # Dry-run -- show what would change without doing anything
-uv run scripts/setup_sg_lockdown.py --dry-run
+uv run scripts/aws/setup_sg_lockdown.py --dry-run
 
 # Remove the rules added by this script
-uv run scripts/setup_sg_lockdown.py --teardown
+uv run scripts/aws/setup_sg_lockdown.py --teardown
 ```
 
 ### What it does
@@ -413,16 +413,16 @@ Run from **macOS**:
 
 ```bash
 # Enable logging
-uv run scripts/setup_s3_logging.py
+uv run scripts/aws/setup_s3_logging.py
 
 # Dry-run
-uv run scripts/setup_s3_logging.py --dry-run
+uv run scripts/aws/setup_s3_logging.py --dry-run
 
 # Disable logging (keep the logging bucket)
-uv run scripts/setup_s3_logging.py --teardown
+uv run scripts/aws/setup_s3_logging.py --teardown
 
 # Disable logging and delete the logging bucket
-uv run scripts/setup_s3_logging.py --teardown --delete-logging-bucket
+uv run scripts/aws/setup_s3_logging.py --teardown --delete-logging-bucket
 ```
 
 ### What it creates
@@ -457,7 +457,7 @@ Also enable **AWS Cost Explorer** to see spending by service.
 After uploading data to S3, verify integrity with:
 
 ```bash
-./scripts/verify_s3_upload.sh
+./scripts/pipeline/verify_s3_upload.sh
 ```
 
 This runs five checks against the live S3 bucket (single API call, ~10 seconds):
@@ -471,7 +471,7 @@ This runs five checks against the live S3 bucket (single API call, ~10 seconds):
 Override defaults with `--profile` or `--bucket`:
 
 ```bash
-./scripts/verify_s3_upload.sh --profile my-profile --bucket my-bucket
+./scripts/pipeline/verify_s3_upload.sh --profile my-profile --bucket my-bucket
 ```
 
 ---
@@ -504,7 +504,7 @@ Override defaults with `--profile` or `--bucket`:
 | List S3 buckets | `aws s3 ls` |
 | Upload a file | `aws s3 cp file.tif s3://hm2p-rawdata/path/` |
 | Sync a folder | `aws s3 sync ./local/ s3://hm2p-rawdata/remote/` |
-| Verify upload | `./scripts/verify_s3_upload.sh` |
+| Verify upload | `./scripts/pipeline/verify_s3_upload.sh` |
 | Launch EC2 spot | `aws ec2 run-instances --instance-type g4dn.xlarge --instance-market-options MarketType=spot ...` |
 | Check current IAM identity | `aws sts get-caller-identity` |
 

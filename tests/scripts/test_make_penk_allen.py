@@ -1,4 +1,4 @@
-"""Tests for ``scripts/make_penk_allen.py`` (synthetic tables only)."""
+"""Tests for ``scripts/anatomy/make_penk_allen.py`` (synthetic tables only)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "anatomy"))
 
 import make_penk_allen as ma  # noqa: E402
 

@@ -28,7 +28,7 @@ still exist, and whether the copy on S3 is the same as the source.
 
 Source root: `Dropbox/Neuro/Margrie/` (local path
 `~/Library/CloudStorage/Dropbox/Neuro/Margrie/`). The mapping is defined in
-`scripts/upload_to_s3.py`.
+`scripts/pipeline/upload_to_s3.py`.
 
 | Source folder (under `Margrie/`) | S3 prefix in `hm2p-rawdata` | Files skipped by the upload rule |
 | --- | --- | --- |
@@ -196,5 +196,5 @@ In `docs/data-provenance/`:
    and compare it with the listed ETag. Reading an online-only Dropbox file
    downloads it; the full upload set is 99.48 GB.
 
-`scripts/verify_s3_upload.sh` covers a subset of this: session presence, object
+`scripts/pipeline/verify_s3_upload.sh` covers a subset of this: session presence, object
 counts, the MD5 of `behav/meta.txt` and the size of the TDMS files.

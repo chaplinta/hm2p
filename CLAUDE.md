@@ -228,7 +228,7 @@ and the ROI classifier belong to it), movement 0.18 (`pyproject.toml`).
 | Kinematics | **movement** (neuroinformatics.dev) |
 | Behavioural syllables | **keypoint-MoSeq** (AR-HMM) |
 | Data organisation | NeuroBlueprint (neuroblueprint.neuroinformatics.dev) |
-| Transfer to S3 | `scripts/upload_to_s3.py` |
+| Transfer to S3 | `scripts/pipeline/upload_to_s3.py` |
 | Running the stages | One script per stage under `scripts/`, started by an EC2 launcher script or run directly ([docs/runbook.md](docs/runbook.md)) |
 | Storage | AWS S3 |
 | GPU | AWS EC2 g5, on demand (DeepLabCut only) |
@@ -249,7 +249,7 @@ Primary (required for all sessions):
 Stage 3b output:
 
 - **Behavioural syllables**: **keypoint-MoSeq**, one fit over all 26 sessions
-  (`scripts/launch_kpms_ec2.py`). Output: `syllables.npz` beside `kinematics.h5`; Stage 5
+  (`scripts/aws/launch_kpms_ec2.py`). Output: `syllables.npz` beside `kinematics.h5`; Stage 5
   puts `syllable_id` into `sync.h5`.
 
 ---
@@ -303,7 +303,7 @@ sync.h5 and analysis.h5 — they may be useful for QC or later re-evaluation.
 invalidated. Every file derived from pose data (kinematics.h5, sync.h5, analysis.h5,
 rendered videos) records a `dlc_champion_id`. The current model is declared in
 `s3://hm2p-derivatives/dlc-champion.json`, written by
-`scripts/promote_finetuned_pose.py`. A file whose id differs is stale. Use
+`scripts/pipeline/promote_finetuned_pose.py`. A file whose id differs is stale. Use
 `hm2p.pose.select.is_session_current()` to compare them; do not reimplement it. The
 tracking, movement and behaviour QC pages show the result per session. Stage 5 refuses
 a `kinematics.h5` of another model; nothing checks `analysis.h5` automatically.

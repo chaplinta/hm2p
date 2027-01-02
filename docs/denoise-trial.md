@@ -77,14 +77,14 @@ comparison between arms across ROIs uses the Wilcoxon signed-rank test.
 
 ## Running it
 
-`scripts/launch_denoise_trial_ec2.py` starts one `g5.xlarge` instance that
-runs `scripts/run_denoise_trial.py` and terminates itself. Results go to
+`scripts/aws/launch_denoise_trial_ec2.py` starts one `g5.xlarge` instance that
+runs `scripts/pipeline/run_denoise_trial.py` and terminates itself. Results go to
 `s3://hm2p-derivatives/denoise-trial/<tag>/<exp_id>/`; both scripts refuse a
 prefix that already holds an object. S3 access is through the instance
 profile only.
 
 ```bash
-python scripts/launch_denoise_trial_ec2.py --tag smoke-1 --smoke --dry-run
+python scripts/aws/launch_denoise_trial_ec2.py --tag smoke-1 --smoke --dry-run
 ```
 
 `--smoke` uses the first 2,000 frames and ten minutes of training per tool.

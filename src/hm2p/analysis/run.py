@@ -2,7 +2,7 @@
 
 Splits the frames of a sync.h5 by condition, computes HD and place tuning with
 significance for each cell and compares light with dark. The runner is
-``scripts/run_stage6_analysis.py``. Supports multiple signal types and parameter
+``scripts/pipeline/run_stage6_analysis.py``. Supports multiple signal types and parameter
 grids for robustness checking.
 """
 
@@ -84,7 +84,7 @@ def event_inputs(
     """
     tm = data.get("transient_masks")
     table = data.get("transients")
-    if isinstance(table, dict):  # groups read as nested dicts (scripts/run_stage6_analysis.py)
+    if isinstance(table, dict):  # groups read as nested dicts (run_stage6_analysis.py)
         roi, onset = table.get("roi"), table.get("onset_frame")
     else:  # groups read as "group/name" keys (hm2p.io.hdf5.read_h5)
         roi, onset = data.get("transients/roi"), data.get("transients/onset_frame")

@@ -12,7 +12,7 @@ post-hoc optional step that appends syllable_id / syllable_prob to kinematics.h5
 keypoint-MoSeq runs in an **isolated Docker container** (docker/kpms.Dockerfile)
 because it pins numpy<=1.26 and JAX versions that conflict with the main
 hm2p environment. The `run_keypoint_moseq()` function orchestrates this
-via `docker run` or a subprocess call to scripts/run_kpms.py.
+via `docker run` or a subprocess call to scripts/pipeline/run_kpms.py.
 
 References:
     Weinreb et al. 2024. "Keypoint-MoSeq: parsing behavior by linking point
@@ -55,7 +55,7 @@ def run_keypoint_moseq(
 
     When ``use_docker=True`` (default), runs via Docker container
     (hm2p-kpms image). When ``use_docker=False``, calls
-    scripts/run_kpms.py directly (requires kpms in current env).
+    scripts/pipeline/run_kpms.py directly (requires kpms in current env).
 
     Args:
         dlc_files: List of DLC .h5 pose files, one per session.
@@ -127,7 +127,7 @@ def run_keypoint_moseq(
         ]
     else:
         # Direct subprocess — requires kpms installed in current env
-        script = Path(__file__).resolve().parent.parent.parent.parent / "scripts" / "run_kpms.py"
+        script = Path(__file__).resolve().parents[3] / "scripts" / "pipeline" / "run_kpms.py"
         if not script.exists():
             raise FileNotFoundError(f"run_kpms.py not found at {script}")
 

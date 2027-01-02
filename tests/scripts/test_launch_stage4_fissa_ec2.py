@@ -1,4 +1,4 @@
-"""Tests for scripts/launch_stage4_fissa_ec2.py (no AWS calls)."""
+"""Tests for scripts/aws/launch_stage4_fissa_ec2.py (no AWS calls)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "aws"))
 
 import launch_stage4_fissa_ec2 as lf  # noqa: E402
 

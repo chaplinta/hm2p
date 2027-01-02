@@ -781,7 +781,7 @@ sites = load_injection_sites(Path("metadata/injection_sites.csv"))
 injection_site_for_session("20220804_13_52_02_1117646", sites)["painted_volume_mm3"]
 ```
 
-Both injection files are written by `scripts/make_injection_report.py --save-sites metadata`
+Both injection files are written by `scripts/anatomy/make_injection_report.py --save-sites metadata`
 from the table of the injection report. Only `notes` is edited by hand; it is kept when the
 files are written again. No code writes to `animals.csv`.
 

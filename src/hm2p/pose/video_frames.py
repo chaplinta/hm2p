@@ -1,7 +1,7 @@
 """Which camera frame each frame of the tracked video shows.
 
 DeepLabCut ran on 30 fps copies of the 100 fps camera videos, made with
-``ffmpeg -i <video> -r 30`` (``scripts/run_dlc_retrain.py``). ffmpeg does not
+``ffmpeg -i <video> -r 30`` (``scripts/pipeline/run_dlc_retrain.py``). ffmpeg does not
 spread the kept frames evenly over the recording. It passes the first frames on
 until the output is more than 1.1 output frames ahead of the input, and then keeps
 only the input frames needed to stay there. From 100 to 30 fps the output frames

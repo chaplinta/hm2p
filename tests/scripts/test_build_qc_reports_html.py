@@ -1,4 +1,4 @@
-"""Tests for scripts/build_qc_reports_html.py (synthetic report data only)."""
+"""Tests for scripts/reports/build_qc_reports_html.py (synthetic report data only)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(REPO / "scripts" / "reports"))
 
 from build_qc_reports_html import (  # noqa: E402
     QCCSS_MARK,
@@ -326,5 +326,5 @@ def test_build_label_starts_with_the_date() -> None:
 
 
 def test_page_style_is_plain_css() -> None:
-    css = (REPO / "scripts" / "templates" / "page.css").read_text()
+    css = (REPO / "scripts" / "reports" / "templates" / "page.css").read_text()
     assert ":root" in css and "<" not in css

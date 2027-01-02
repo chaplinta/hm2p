@@ -1,4 +1,4 @@
-"""Tests for scripts/fit_roi_classifier.py (synthetic tables only)."""
+"""Tests for scripts/pipeline/fit_roi_classifier.py (synthetic tables only)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "pipeline"))
 
 import fit_roi_classifier as script  # noqa: E402
 

@@ -1,6 +1,6 @@
 """Per-syllable visualisations: grid movies, average pose trajectories, occupancy.
 
-Pure functions used by ``scripts/make_qc_reports.py`` to show what each
+Pure functions used by ``scripts/reports/make_qc_reports.py`` to show what each
 keypoint-MoSeq syllable looks like:
 
 * **grid movie** - up to nine example bouts of one syllable, each cropped
@@ -527,7 +527,7 @@ def syllables_covering(usage: dict[int, float], frac: float = 0.95, cap: int = 3
 def pool_media(sessions: dict[str, dict], frac: float = 0.95, cap: int = 30) -> dict:
     """Pool per-session syllable media summaries into the per-syllable page data.
 
-    Each session dict (from ``scripts/make_qc_reports.py``) holds, per
+    Each session dict (from ``scripts/reports/make_qc_reports.py``) holds, per
     syllable id (string key) under ``"syllables"``: ``lengths`` (all bout
     lengths, frames), ``n_frames``, ``traj_sum`` (T, K, 2) and
     ``traj_count`` (T, K), ``occ`` (Ny, Nx) counts, ``speed_hist`` counts,

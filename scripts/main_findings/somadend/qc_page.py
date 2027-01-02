@@ -12,7 +12,7 @@ dF/F traces of ``sync.h5``. Writes
                                            of the soma and its dendrites in units of their
                                            noise SD, and the onset and class of every transient
 
-``scripts/build_qc_reports_html.py --reports somadend --data-dir <that data folder>`` then
+``scripts/reports/build_qc_reports_html.py --reports somadend --data-dir <that data folder>`` then
 builds the page. Local files only.
 
 Usage: PYTHONPATH=src python scripts/main_findings/somadend/qc_page.py

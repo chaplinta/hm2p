@@ -17,7 +17,7 @@ what stage 3 made of it, so that errors can be seen in context:
   ``bad_behav`` intervals.
 
 This module holds the parts that do not need a video library (states, the
-timeline strip, the status text). ``scripts/render_tracking_qc_videos.py``
+timeline strip, the status text). ``scripts/reports/render_tracking_qc_videos.py``
 draws them with OpenCV and encodes with ffmpeg.
 """
 

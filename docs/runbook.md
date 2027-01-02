@@ -47,7 +47,22 @@ timestamps.h5           Suite2p + ROI labels               DeepLabCut: label, tr
                  QC pages (reports/qc/)          Main findings (reports/main-findings/)
 ```
 
-Every stage is a script under `scripts/`. A stage runs either on a short-lived EC2
+Every stage is a script under `scripts/`:
+
+| Folder | Holds |
+| --- | --- |
+| `pipeline/` | the script of each stage (`run_*`), raw upload, promotion, ROI classifier fit |
+| `aws/` | EC2 launchers (`launch_*`), one-time AWS setup (`setup_*`) |
+| `labelling/` | tools for the DeepLabCut labels |
+| `reports/` | build of the QC pages, with their templates |
+| `main_findings/` | analysis scripts and build of the main findings page |
+| `anatomy/` | injection sites, Penk expression in the Allen atlas data |
+| `patching/` | slice recordings and cell shape |
+
+Tables in this document give the file name alone. Until 2 January 2027 all of them except
+`main_findings/` were directly in `scripts/`, so a commit of before then has them there.
+
+A stage runs either on a short-lived EC2
 machine started by a launcher script, or directly on a machine that has AWS
 credentials. Stage outputs live in `s3://hm2p-derivatives/`; the reports are built on
 the Mac from local copies.
@@ -238,13 +253,13 @@ Commands are run on the Mac, from the repository root.
 ### 5.0 Raw data to S3 (done once, March 2026)
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/upload_to_s3.py --dry-run
+PYTHONPATH=src results/venv-qc/bin/python scripts/pipeline/upload_to_s3.py --dry-run
 ```
 
 - Mac only: the Dropbox paths are written in the script. `--session EXP_ID` limits
   it to one recording; `--yes` skips the cost prompt. It also copies
   `metadata/*.csv` and `sourcedata/calibration/*.npz`.
-- Check: `./scripts/verify_s3_upload.sh` (Mac; compares with Dropbox). The full
+- Check: `./scripts/pipeline/verify_s3_upload.sh` (Mac; compares with Dropbox). The full
   audit and how to repeat it are in [data-provenance.md](data-provenance.md).
 - 44 files of the source folders were left out on purpose and exist only on Dropbox
   (same document).
@@ -254,8 +269,8 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/upload_to_s3.py --dry-run
 ### 5.1 Stage 0: DAQ times
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/run_stage0_daq.py --dry-run
-PYTHONPATH=src results/venv-qc/bin/python scripts/run_stage0_daq.py
+PYTHONPATH=src results/venv-qc/bin/python scripts/pipeline/run_stage0_daq.py --dry-run
+PYTHONPATH=src results/venv-qc/bin/python scripts/pipeline/run_stage0_daq.py
 ```
 
 - Reads `*-di.tdms`, the maze `*.meta.txt` and `*_XYT.ini` of each session from
@@ -268,9 +283,9 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/run_stage0_daq.py
 ### 5.2 Stage 1: Suite2p, ROI labels, flags
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_suite2p_ec2.py --align-scan-lines --dry-run
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_suite2p_ec2.py --align-scan-lines
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_suite2p_ec2.py --progress
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_suite2p_ec2.py --align-scan-lines --dry-run
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_suite2p_ec2.py --align-scan-lines
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_suite2p_ec2.py --progress
 ```
 
 - **`--align-scan-lines` is required.** It is off by default, and the stored outputs
@@ -302,8 +317,8 @@ The classifier (XGBoost) is fitted from three tables of features and reviewed la
 in `sourcedata/trackers/suite2p/` (12,670 rows; each table has a `.sha256`).
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/fit_roi_classifier.py --check
-PYTHONPATH=src results/venv-qc/bin/python scripts/fit_roi_classifier.py
+PYTHONPATH=src results/venv-qc/bin/python scripts/pipeline/fit_roi_classifier.py --check
+PYTHONPATH=src results/venv-qc/bin/python scripts/pipeline/fit_roi_classifier.py
 ```
 
 - `--check` fits again and compares with the stored model without writing. Without
@@ -325,17 +340,17 @@ The full procedure, with the labelling rules, is in
 1. **Label on the Mac**, on a branch (the labeller commits the label files itself).
 
    ```bash
-   uv run --script scripts/interactive_label.py
-   uv run --script scripts/check_training_labels.py
-   uv run --script scripts/upload_dlc_labels.py --dry-run
-   uv run --script scripts/upload_dlc_labels.py
+   uv run --script scripts/labelling/interactive_label.py
+   uv run --script scripts/labelling/check_training_labels.py
+   uv run --script scripts/labelling/upload_dlc_labels.py --dry-run
+   uv run --script scripts/labelling/upload_dlc_labels.py
    ```
 
 2. **Train** on one GPU machine, with whole recordings held out for the test. A run
    id can be trained once.
 
    ```bash
-   PYTHONPATH=src results/venv-qc/bin/python scripts/launch_dlc_finetune_ec2.py --train-only \
+   PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_dlc_finetune_ec2.py --train-only \
        --run-id <run-id> --test-sessions <exp_id> <exp_id> <exp_id> <exp_id> --dry-run
    ```
 
@@ -347,7 +362,7 @@ The full procedure, with the labelling rules, is in
    `--part infer-1 --sessions …`; a session already in the run prefix is skipped.
 
    ```bash
-   PYTHONPATH=src results/venv-qc/bin/python scripts/launch_dlc_finetune_ec2.py --infer-only \
+   PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_dlc_finetune_ec2.py --infer-only \
        --run-id <run-id> --dry-run
    ```
 
@@ -357,8 +372,8 @@ The full procedure, with the labelling rules, is in
 4. **Compare with the model in use, then promote.**
 
    ```bash
-   PYTHONPATH=src results/venv-qc/bin/python scripts/promote_finetuned_pose.py --run-id <run-id> --dry-run
-   PYTHONPATH=src results/venv-qc/bin/python scripts/promote_finetuned_pose.py --run-id <run-id>
+   PYTHONPATH=src results/venv-qc/bin/python scripts/pipeline/promote_finetuned_pose.py --run-id <run-id> --dry-run
+   PYTHONPATH=src results/venv-qc/bin/python scripts/pipeline/promote_finetuned_pose.py --run-id <run-id>
    ```
 
    Promotion copies the pose files of the run to `pose/{sub}/{ses}/` and writes
@@ -386,15 +401,15 @@ Points that are easy to miss:
 ### 5.5 Stage 3: kinematics
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_downstream_cpu.py --tag <tag> --stages 3 --dry-run
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_downstream_cpu.py --tag <tag> --stages 3
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_downstream_cpu.py --tag <tag> --status
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_downstream_cpu.py --tag <tag> --stages 3 --dry-run
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_downstream_cpu.py --tag <tag> --stages 3
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_downstream_cpu.py --tag <tag> --status
 ```
 
 - One c5.4xlarge with the package versions of `uv.lock`, eight sessions at a time.
   A tag can be used once. Logs: `_downstream_logs/<tag>/` in the bucket.
 - The same stage can be run where there are credentials:
-  `scripts/run_stage3_kinematics.py --force` (all sessions) or with
+  `scripts/pipeline/run_stage3_kinematics.py --force` (all sessions) or with
   `--session <exp_id>`.
 - Reads per session: the pose file of the model in use, `timestamps.h5`,
   `rawdata/{sub}/{ses}/behav/meta.txt` (maze corners, crop, camera centre), and the
@@ -416,12 +431,12 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_downstream_cpu.py --tag
 ### 5.6 Stage 3b: syllables (keypoint-MoSeq)
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_kpms_ec2.py --dry-run
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_kpms_ec2.py
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_kpms_ec2.py --dry-run
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_kpms_ec2.py
 ```
 
 - One fit over all 26 sessions; there is no run for a single session. The machine
-  builds `docker/kpms.Dockerfile` and runs `scripts/run_kpms.py` in it. The fit of
+  builds `docker/kpms.Dockerfile` and runs `scripts/pipeline/run_kpms.py` in it. The fit of
   December took about 10 h (from the times of the files; not logged).
 - The launcher's default `--kappa` is 1e5, the value of the stored fit. Until
   2026-12-31 the default was 1e6, the value of the fit that failed the bout-length
@@ -444,16 +459,16 @@ Two jobs, in this order.
 **Traces** (registration again, FISSA, dark level, dF/F, events, transients):
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_stage4_fissa_ec2.py --sessions <all 26 exp_ids> --dry-run
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_stage4_fissa_ec2.py --sessions <all 26 exp_ids>
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_stage4_fissa_ec2.py --progress
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_stage4_fissa_ec2.py --sessions <all 26 exp_ids> --dry-run
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_stage4_fissa_ec2.py --sessions <all 26 exp_ids>
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_stage4_fissa_ec2.py --progress
 ```
 
 - **A re-run of every session needs `--sessions` with all 26 ids.** `--all-fixed`
   processes only the sessions that have no FISSA `ca.h5` yet.
 - One c5.2xlarge, about 6 h for 26 sessions. The machine builds two environments:
   one for the pipeline with Suite2p 1.1.0, and one for FISSA (which needs
-  scikit-learn below 1.2), used through `scripts/fissa_bridge.py`.
+  scikit-learn below 1.2), used through `scripts/pipeline/fissa_bridge.py`.
 - Stage 1 does not keep the registered movie, so the job registers the raw movie
   again with the stored settings, repeating the scan-line correction recorded in
   `hm2p_stage1.json`. It must use the Suite2p version and the instance type of
@@ -468,8 +483,8 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_stage4_fissa_ec2.py --p
 **Spikes** (CASCADE), after the traces:
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_cascade_ec2.py --dry-run
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_cascade_ec2.py
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_cascade_ec2.py --dry-run
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_cascade_ec2.py
 ```
 
 - One c5.4xlarge, 27 min. It adds `spikes` (expected spikes per frame) to each
@@ -490,11 +505,11 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_cascade_ec2.py
 
 Other points:
 
-- `scripts/rerun_stage4_precomputed.py --sessions …` makes everything after the
+- `scripts/pipeline/rerun_stage4_precomputed.py --sessions …` makes everything after the
   neuropil step again from the FISSA traces already in `ca.h5`, without
   registration. It uploads over the stored file (`--no-upload` keeps it local). Its
   output has no `spikes`; CASCADE must follow.
-- `scripts/run_transients.py` was a one-off of 2026-12-22; stage 4 now writes the
+- `scripts/pipeline/run_transients.py` was a one-off of 2026-12-22; stage 4 now writes the
   transient tables itself ([calcium-transients.md](calcium-transients.md)).
 - `config/pipeline.yaml` holds stage 4 keys that these scripts do not read.
 - After the run of 2026-12-18 the files were downloaded and compared with stage 1
@@ -504,8 +519,8 @@ Other points:
 ### 5.8 Stage 5: synchronisation
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_downstream_cpu.py --tag <tag> --stages 5 6 --dry-run
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_downstream_cpu.py --tag <tag> --stages 5 6
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_downstream_cpu.py --tag <tag> --stages 5 6 --dry-run
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_downstream_cpu.py --tag <tag> --stages 5 6
 ```
 
 - Run it only when stage 3, stage 3b **and CASCADE** are finished. The script does
@@ -530,7 +545,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_downstream_cpu.py --tag
 ### 5.9 Stage 6: analysis
 
 - Launched with stage 5 above, or alone with `--stages 6`. On a machine with
-  credentials: `scripts/run_stage6_analysis.py --force`.
+  credentials: `scripts/pipeline/run_stage6_analysis.py --force`.
 - Reads `sync.h5`; writes `analysis/{sub}/{ses}/analysis.h5` for the signals `dff`,
   `events` and `spikes`, 2,000 shuffles. About one minute per session.
 - A session with a `FAILED_*` sync gets a file that holds the reason.
@@ -538,7 +553,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_downstream_cpu.py --tag
   id from `sync.h5`.
 - Check used in December: `results/rerun-2026-12-26/verify_analysis.py` (not in
   git): every file complete, same ROIs as `sync.h5`, model id as expected.
-- `scripts/launch_stage6_ec2.py` is the earlier launcher for stage 6 alone. It does
+- `scripts/aws/launch_stage6_ec2.py` is the earlier launcher for stage 6 alone. It does
   not install the locked package versions. `launch_downstream_cpu.py` imports
   constants from it.
 
@@ -592,7 +607,7 @@ session for the tracking page.
 compares the model id beside each video with the model in use):
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/render_tracking_qc_videos.py --all --skip-existing \
+PYTHONPATH=src results/venv-qc/bin/python scripts/reports/render_tracking_qc_videos.py --all --skip-existing \
     --mirror results/qc/root-2026-12-28 --raw-root data/s3/hm2p-rawdata
 ```
 
@@ -603,9 +618,9 @@ About 2.5 h for 26 sessions (from the times of the files). The default `--mirror
 **3. Collect, then build.**
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/make_qc_reports.py --refresh \
+PYTHONPATH=src results/venv-qc/bin/python scripts/reports/make_qc_reports.py --refresh \
     --local-root results/qc/root-2026-12-28 --raw-root data/s3/hm2p-rawdata
-PYTHONPATH=src results/venv-qc/bin/python scripts/build_qc_reports_html.py
+PYTHONPATH=src results/venv-qc/bin/python scripts/reports/build_qc_reports_html.py
 ```
 
 - The collection writes `results/qc/data/<page>.json` and `results/qc/assets/`; the
@@ -632,7 +647,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/build_qc_reports_html.py
   when that page is next built; on 2027-01-01 only this page was built.
 
 **4. Rewrite the summaries.** The "Summary and assessment" at the top of each page is
-text in `scripts/templates/qc_<page>.html` with its date. It is not computed. After
+text in `scripts/reports/templates/qc_<page>.html` with its date. It is not computed. After
 a new collection, read the page and rewrite it, then build again.
 
 **5. Read, sign off, commit.** The pages are opened as files (`reports/qc/qc-*.html`).
@@ -646,8 +661,8 @@ Where things are defined:
 | What | Where |
 | --- | --- |
 | The measures of a page | `src/hm2p/qc/<page>.py` (unit-tested); a change needs a new collection |
-| Warning and problem levels | the `flag:` functions in `scripts/templates/qc_<page>.html`; a change needs a build only |
-| "Exclude flag vs checks" column | `QC.excludeCol` in `scripts/templates/qc_common.js` |
+| Warning and problem levels | the `flag:` functions in `scripts/reports/templates/qc_<page>.html`; a change needs a build only |
+| "Exclude flag vs checks" column | `QC.excludeCol` in `scripts/reports/templates/qc_common.js` |
 | Session flags and notes | read from `metadata/experiments.csv` at build time |
 
 ## 7. Main findings page
@@ -980,7 +995,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/somadend/pairs.py 6
   PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/somadend/events.py 6
   PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/somadend/qc_page.py
-  PYTHONPATH=src results/venv-qc/bin/python scripts/build_qc_reports_html.py --reports somadend
+  PYTHONPATH=src results/venv-qc/bin/python scripts/reports/build_qc_reports_html.py --reports somadend
   ```
 
   - `pairs.py` reads `sync.h5` of `build_sync.py`, `analysis.h5`, and `stat.npy`,
@@ -1111,15 +1126,15 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/build.py --from-
   `prep_static.py` reads):
 
   ```bash
-  PYTHONPATH=src results/venv-qc/bin/python scripts/patching_review_ephys.py
-  PYTHONPATH=src results/venv-qc/bin/python scripts/patching_review_morph.py
-  PYTHONPATH=src results/venv-qc/bin/python scripts/patching_review_stats.py
-  PYTHONPATH=src results/venv-qc/bin/python scripts/patching_review_report.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/patching/patching_review_ephys.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/patching/patching_review_morph.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/patching/patching_review_stats.py
+  PYTHONPATH=src results/venv-qc/bin/python scripts/patching/patching_review_report.py
   ```
 
   The first three read the recordings from Dropbox (default `--data-root`, read
   only) and write `results/patching_review/`; the last writes
-  `reports/patching/*.html`. `scripts/run_patching*.py` and
+  `reports/patching/*.html`. `scripts/patching/run_patching*.py` and
   `config/patching.yaml` are an earlier path and are not used for the page.
 
 ## 8. Tests and continuous integration
@@ -1152,12 +1167,12 @@ See [testing-strategy.md](testing-strategy.md) and [contributing.md](contributin
 
 | Do not use for a run | Why | Use |
 | --- | --- | --- |
-| `scripts/label_frames.py` | earlier labelling window | `interactive_label.py` ([dlc-retraining.md](dlc-retraining.md)) |
-| `scripts/select_labelling_frames.py` | extracts other frames than the ones it scores (section 10, point 10) | `select_frames_image_clustering.py` |
-| `scripts/run_transients.py` | one-off of 2026-12-22 | stage 4 writes the transient tables itself |
-| `scripts/launch_stage6_ec2.py` | see section 5.8 | `launch_downstream_cpu.py` |
-| `scripts/run_patching*.py`, `config/patching.yaml` | earlier path of the slice recordings | `patching_review_*.py` (section 7) |
-| `scripts/launch_denoise_trial_ec2.py`, `run_denoise_trial.py` | trial on one session, not a stage ([denoise-trial.md](denoise-trial.md)) | nothing |
+| `scripts/labelling/label_frames.py` | earlier labelling window | `interactive_label.py` ([dlc-retraining.md](dlc-retraining.md)) |
+| `scripts/labelling/select_labelling_frames.py` | extracts other frames than the ones it scores (section 10, point 10) | `select_frames_image_clustering.py` |
+| `scripts/pipeline/run_transients.py` | one-off of 2026-12-22 | stage 4 writes the transient tables itself |
+| `scripts/aws/launch_stage6_ec2.py` | see section 5.8 | `launch_downstream_cpu.py` |
+| `scripts/patching/run_patching*.py`, `config/patching.yaml` | earlier path of the slice recordings | `patching_review_*.py` (section 7) |
+| `scripts/aws/launch_denoise_trial_ec2.py`, `run_denoise_trial.py` | trial on one session, not a stage ([denoise-trial.md](denoise-trial.md)) | nothing |
 
 `fetch_cascade_model_ec2.py` is the one launcher that still writes the operator's access
 key into the start-up script of the machine when the instance profile is not found.

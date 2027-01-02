@@ -1,4 +1,4 @@
-"""Tests for scripts/s3_utils.py (no AWS calls)."""
+"""Tests for scripts/pipeline/s3_utils.py (no AWS calls)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "pipeline"))
 
 from s3_utils import s3_upload_with_verify  # noqa: E402
 

@@ -1,4 +1,4 @@
-"""Tests for ``scripts/launch_allen_penk_ec2.py`` (no AWS calls)."""
+"""Tests for ``scripts/aws/launch_allen_penk_ec2.py`` (no AWS calls)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "aws"))
 
 import launch_allen_penk_ec2 as lae
 

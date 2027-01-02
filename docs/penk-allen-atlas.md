@@ -4,8 +4,8 @@ Where Penk is expressed among layer 2/3 intratelencephalic (L2/3 IT) neurons of 
 public data of the Allen Institute. Analysis of October 2026, exploratory. It does not use
 any recording of this project.
 
-Made with `scripts/allen_penk_query.py` (run on EC2 by `scripts/launch_allen_penk_ec2.py`;
-output in `results/allen_penk/`, not in git) and `scripts/make_penk_allen.py`, which
+Made with `scripts/anatomy/allen_penk_query.py` (run on EC2 by `scripts/aws/launch_allen_penk_ec2.py`;
+output in `results/allen_penk/`, not in git) and `scripts/anatomy/make_penk_allen.py`, which
 computes the summary below (`results/allen_penk/allen.json`).
 
 ## Findings

@@ -29,11 +29,11 @@ the order of the steps and the things that go wrong, is in section 6 of
 
 ```bash
 # 1. annotated tracking videos (before the tracking page is collected)
-PYTHONPATH=src results/venv-qc/bin/python scripts/render_tracking_qc_videos.py --all --skip-existing --mirror <mirror>
+PYTHONPATH=src results/venv-qc/bin/python scripts/reports/render_tracking_qc_videos.py --all --skip-existing --mirror <mirror>
 # 2. read the stage outputs, summarise, cache
-PYTHONPATH=src results/venv-qc/bin/python scripts/make_qc_reports.py --refresh --local-root <mirror> --raw-root data/s3/hm2p-rawdata
+PYTHONPATH=src results/venv-qc/bin/python scripts/reports/make_qc_reports.py --refresh --local-root <mirror> --raw-root data/s3/hm2p-rawdata
 # 3. write reports/qc/*.html
-PYTHONPATH=src results/venv-qc/bin/python scripts/build_qc_reports_html.py
+PYTHONPATH=src results/venv-qc/bin/python scripts/reports/build_qc_reports_html.py
 ```
 
 `--reports rois --classifier-reference` adds the leave-one-session-out reference of
@@ -77,7 +77,7 @@ rebuilt this way on 2026-12-19 after the flag changes of sessions
 sessions once noted as camera sync problems.
 
 Code: per-session summaries in `src/hm2p/qc/` (pure functions, unit-tested);
-templates in `scripts/templates/qc_*.html` with shared helpers in
+templates in `scripts/reports/templates/qc_*.html` with shared helpers in
 `qc_common.css` / `qc_common.js`.
 
 ## What each page checks
@@ -89,7 +89,7 @@ needs (whether the DLC model needs more training, what the Suite2p stage
 needs, whether the synchronisation is sound, whether stage 3 needs changing,
 whether stage 4 needs re-running, whether the syllable fit needs redoing),
 with the evidence on the page that it rests on. It is prose in the page
-template (`scripts/templates/qc_<page>.html`), not computed, and must be
+template (`scripts/reports/templates/qc_<page>.html`), not computed, and must be
 revised when the data change. Every page has the sign-off column. Every page
 except the behaviour page also has the "Exclude flag vs checks" column, a
 worst-first session order, a per-session box of the checks at problem and
@@ -140,7 +140,7 @@ Also on the page:
   where the keypoint is displaced) and three random reference frames, at least
   1 s apart (`hm2p.qc.frames.select_review_frames`). The frames are taken from
   the raw overhead video resampled with `ffmpeg -i … -r 30` (constant frame
-  rate), which is how `scripts/run_dlc_retrain.py` made the DLC input; they are
+  rate), which is how `scripts/pipeline/run_dlc_retrain.py` made the DLC input; they are
   used only when the resampled frame count equals the pose file's; otherwise the
   session has no still frames and the page says so. The page draws the
   raw keypoints over the frame (filled at likelihood ≥ the pipeline cut-off,
@@ -168,7 +168,7 @@ Also on the page:
 
 #### Annotated tracking videos
 
-Added 2026-12-02. `scripts/render_tracking_qc_videos.py` renders one H.264
+Added 2026-12-02. `scripts/reports/render_tracking_qc_videos.py` renders one H.264
 video per session (832 x 704, tracking frame rate, about 50 to 200 MB) into
 `results/qc/videos/tracking-<exp_id>.mp4`. The folder is not in git. The
 tracking page plays the video of the selected session from that folder when
@@ -343,7 +343,7 @@ The limits are the fields of `PlausibilityLimits`, set under
 off) and recorded in `kinematics.h5` as `plausibility` and
 `plausibility_<limit>`, with the fraction of frames per reason as
 `hd_reason_frac_<reason>`, `head_reason_frac_<reason>` and
-`body_reason_frac_<reason>`. `scripts/run_stage3_kinematics.py` takes
+`body_reason_frac_<reason>`. `scripts/pipeline/run_stage3_kinematics.py` takes
 `--no-plausibility` and `--limit NAME=VALUE` for comparisons.
 
 **Trial** (2026-12-04, stage 3 run locally for all 26 sessions, nothing
@@ -504,10 +504,10 @@ result. Functions that use head direction without binning it
 not examined; there a NaN propagates into the result and is not counted in
 a bin.
 
-For a trial that writes nothing to S3, `scripts/run_stage5_sync.py` takes
+For a trial that writes nothing to S3, `scripts/pipeline/run_stage5_sync.py` takes
 `--local-out <dir>` (saves `<exp_id>.sync.h5` there) and
 `--kinematics-dir <dir>` (reads the files of
-`run_stage3_kinematics.py --local-out`), and `scripts/run_stage6_analysis.py`
+`run_stage3_kinematics.py --local-out`), and `scripts/pipeline/run_stage6_analysis.py`
 takes `--local-out <dir>` and `--sync-dir <dir>`. The input options are
 refused without `--local-out`, so a file made from local inputs is never
 uploaded.
@@ -516,7 +516,7 @@ The movement page shows the reasons as columns ("HD: no usable estimate",
 "HD: estimates disagree", "HD: jump and back", "HD: over the AHV limit",
 "Head position not reported", "Body position not reported"; no level set)
 and the limits in the per-session box. The annotated tracking videos
-(`scripts/render_tracking_qc_videos.py --kinematics`) mark the frames that
+(`scripts/reports/render_tracking_qc_videos.py --kinematics`) mark the frames that
 are not reported in grey on the timeline and name the reason under the
 picture.
 
@@ -624,7 +624,7 @@ Suite2p inspection (`hm2p.qc.roi_assets`), loaded per session from
   registration offsets (`xoff`, `yoff`) and `corrXY` per frame.
 
 Cached summaries from before the asset existed have no `asset` key; re-collect
-with `python scripts/make_qc_reports.py --reports rois --refresh` (the page
+with `python scripts/reports/make_qc_reports.py --reports rois --refresh` (the page
 then shows the downscaled inline mean image only).
 
 #### ROI browser
@@ -673,7 +673,7 @@ Per ROI: robust noise SD (MAD of frame differences), SNR (99th percentile /
 noise), V&H and SD-threshold event rates and their frame-level Jaccard overlap,
 CASCADE mean rate (Hz: CASCADE outputs expected spikes per frame, multiplied
 here by the frame rate; existing ca.h5 files carry a `spikes_units`
-attribute "spikes/s", which is incorrect, and `scripts/run_cascade.py` now
+attribute "spikes/s", which is incorrect, and `scripts/pipeline/run_cascade.py` now
 writes "expected spikes per frame"), Spearman correlation of spikes
 with dF/F, fraction of V&H
 events containing CASCADE spikes, fraction of spike mass inside events, F0 drift
@@ -755,6 +755,9 @@ rebuild with `--from-pages` keeps them as they were.
 
 ## Findings, first full run (2026-10-06, all 26 sessions)
 
+The dated sections from here on give scripts by their present path. Until 2 January 2027
+they were directly in `scripts/`, without the subfolder.
+
 Code fixes for 1–3 are on branch `feat/qc-reports`; the stored data still
 need re-running.
 
@@ -821,7 +824,7 @@ What was re-run:
   passed the registration alignment gate only at 0.85 (median Spearman 0.898
   and 0.888), the same threshold used for sub-1118317 ses-20221117T132031 in
   2026-06. The 17 bridge sessions were re-derived from their stored FISSA
-  traces (`scripts/rerun_stage4_precomputed.py`). All 26: ROIs classified at
+  traces (`scripts/pipeline/rerun_stage4_precomputed.py`). All 26: ROIs classified at
   the imaging frame rate; dF/F = (F_corr − F0(F_corr)) / F0(F_raw);
   `dff_denominator` attribute set.
 - **CASCADE** on the new dF/F (stored array: expected spikes per frame).
@@ -945,7 +948,7 @@ at least 0.3 after removing the displacement between the two runs' mean
 images), 16 are dendrite, 43 artefact and 28 have no counterpart.
 
 The Suite2p page was rebuilt from the stage 1 outputs alone
-(`scripts/make_qc_reports.py --reports rois --rois-stage1-only`). In that
+(`scripts/reports/make_qc_reports.py --reports rois --rois-stage1-only`). In that
 mode `ca.h5` is not read: the traces are a preview (`F - 0.7 Fneu` with the
 rolling baseline of stage 4, `hm2p.qc.suite2p.preview_traces`), the frame
 times come from `timestamps.h5`, and the stage 4 signal checks are absent.
@@ -980,9 +983,9 @@ ROIs by a script that read the legacy Suite2p folder, and neither the
 features nor the library versions were kept. The features and labels are now
 a table in the repository
 (`sourcedata/trackers/suite2p/roi_classifier_training.csv`, rebuilt from the
-legacy folder with `scripts/fit_roi_classifier.py --build-table`; its column
+legacy folder with `scripts/pipeline/fit_roi_classifier.py --build-table`; its column
 medians equal those stored with the June model), and
-`scripts/fit_roi_classifier.py` fits the model from it: every row, class
+`scripts/pipeline/fit_roi_classifier.py` fits the model from it: every row, class
 weights, the hyperparameters of the June search, seed 42, one thread. The
 model is stored in XGBoost's own format with the table's checksum and the
 library versions. `--check` refits and compares with the stored model (0 of
@@ -1372,7 +1375,7 @@ to 2.26).
 `reports/qc/qc-events.html` checks the calcium events of stage 4 (`event_masks`:
 the percentile noise model of Voigts & Harnett 2020, onset at noise probability
 0.2, kept if one frame reaches 0.05) on every soma and dendrite ROI. The
-measures are in `hm2p.qc.events`; `scripts/make_qc_reports.py --reports events`
+measures are in `hm2p.qc.events`; `scripts/reports/make_qc_reports.py --reports events`
 collects them and writes two 60 s example stretches per ROI to
 `results/qc/assets/events/`.
 
@@ -1598,7 +1601,7 @@ the Mac from a worktree with `HM2P_ROOT` set to the checkout that holds the data
 PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/somadend/pairs.py 6
 PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/somadend/events.py 6
 PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/somadend/qc_page.py
-PYTHONPATH=src results/venv-qc/bin/python scripts/build_qc_reports_html.py --reports somadend --data-dir <HM2P_ROOT>/results/qc/data
+PYTHONPATH=src results/venv-qc/bin/python scripts/reports/build_qc_reports_html.py --reports somadend --data-dir <HM2P_ROOT>/results/qc/data
 ```
 
 Checks made: 5 unit tests of `hm2p.qc.somadend` and one of the page in

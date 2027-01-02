@@ -19,7 +19,7 @@ records which was used in the root attribute `event_source`.
 ## Stored data
 
 On 2026-12-22 the table was added to the 26 `ca.h5` files of the stage 4 run of
-2026-12-18 with `scripts/run_transients.py` (code of commit `2251119`; 99,791
+2026-12-18 with `scripts/pipeline/run_transients.py` (code of commit `2251119`; 99,791
 transients; every dataset and attribute that was in the files before is
 unchanged) and the files were uploaded as new versions. Stage 5 was then run
 again for all 26 sessions: the `sync.h5` files hold the same table, and every
@@ -159,11 +159,11 @@ All 26 recordings were read on sheets of example traces (up to eight ROIs, two
 ## Adding the table to existing files
 
 Stage 4 writes the table when it runs. For `ca.h5` files that exist already,
-`scripts/run_transients.py` computes it from the stored dF/F without repeating
+`scripts/pipeline/run_transients.py` computes it from the stored dF/F without repeating
 neuropil correction or spike inference:
 
 ```bash
-python scripts/run_transients.py --ca-root <dir with sub-*/ses-*/ca.h5> --out-root <new dir>
+python scripts/pipeline/run_transients.py --ca-root <dir with sub-*/ses-*/ca.h5> --out-root <new dir>
 ```
 
 `--in-place` changes the files under `--ca-root`; `--upload` puts each changed

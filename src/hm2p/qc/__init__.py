@@ -2,8 +2,8 @@
 
 Each submodule turns one session's arrays into a small JSON-ready dict
 (histograms, rates, downsampled traces). The S3 loop that feeds them is
-``scripts/make_qc_reports.py``; the HTML pages are built by
-``scripts/build_qc_reports_html.py``.
+``scripts/reports/make_qc_reports.py``; the HTML pages are built by
+``scripts/reports/build_qc_reports_html.py``.
 
 Submodules
 ----------

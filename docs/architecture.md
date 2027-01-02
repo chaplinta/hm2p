@@ -25,8 +25,8 @@ The output column gives the key in `s3://hm2p-derivatives/` (`…` is `{sub}/{se
 
 Stage 4b is separated from Stage 4 because CASCADE can be re-run independently
 (e.g. with a different model) without repeating neuropil subtraction or dF/F computation.
-The traces job writes a `ca.h5` without `spikes`; `scripts/launch_cascade_ec2.py`
-(which runs `scripts/run_cascade.py`) adds them.
+The traces job writes a `ca.h5` without `spikes`; `scripts/aws/launch_cascade_ec2.py`
+(which runs `scripts/pipeline/run_cascade.py`) adds them.
 
 **Dependency chain:** Stage 2a (DLC Training) → Stage 2b (DLC Inference) → promotion → Stage 3 and Stage 3b → Stage 5 → Stage 6. Stage 4 / 4b
 are independent of pose data and do not need re-running when pose is updated. Stage 5
@@ -169,21 +169,16 @@ hm2p-v2/
 │       ├── hdf5.py                #   HDF5 read/write and pandera schemas of every stage file
 │       └── aws_cost.py            #   cost estimate and confirmation prompt
 ├── scripts/                       # entry points; the ones in use are listed in docs/runbook.md
-│   ├── run_stage0_daq.py, run_stage3_kinematics.py, run_stage5_sync.py, run_stage6_analysis.py
-│   ├── run_stage4_fissa.py, fissa_bridge.py, run_cascade.py, rerun_stage4_precomputed.py
-│   ├── run_dlc_retrain.py, run_kpms.py                     # run on the EC2 machine
-│   ├── launch_suite2p_ec2.py, launch_dlc_finetune_ec2.py, launch_stage4_fissa_ec2.py,
-│   │   launch_cascade_ec2.py, launch_kpms_ec2.py, launch_downstream_cpu.py   # EC2 launchers
-│   ├── promote_finetuned_pose.py, declare_dlc_champion.py  # make a DeepLabCut run the one in use
-│   ├── fit_roi_classifier.py                               # ROI classifier
-│   ├── interactive_label.py, select_*.py, check_training_labels.py, upload_dlc_labels.py, …   # labelling (Mac)
-│   ├── make_qc_reports.py, render_tracking_qc_videos.py, build_qc_reports_html.py   # QC pages
-│   ├── templates/                 # HTML, CSS and JavaScript of the QC pages
+│   ├── pipeline/                  # upload_to_s3.py, run_stage*.py, run_dlc_retrain.py, run_kpms.py,
+│   │                              #   run_cascade.py, promote_finetuned_pose.py, fit_roi_classifier.py, …
+│   ├── aws/                       # launch_*.py (EC2), setup_*.py (once per account), ec2_constants.py, ec2_utils.py
+│   ├── labelling/                 # DeepLabCut labels, on the Mac: interactive_label.py, select_*.py,
+│   │                              #   check_training_labels.py, upload_dlc_labels.py, …
+│   ├── reports/                   # make_qc_reports.py, render_tracking_qc_videos.py, build_qc_reports_html.py
+│   │   └── templates/             # HTML, CSS and JavaScript of the QC pages
 │   ├── main_findings/             # analysis scripts and build of the main findings page
-│   ├── make_injection_report.py, render_injection_sites.py, patching_review_*.py   # static inputs of that page
-│   ├── upload_to_s3.py, verify_s3_upload.sh                # raw data upload and check
-│   ├── setup_*.py, ec2_utils.py, ec2_constants.py          # AWS one-time setup and shared launcher parts
-│   └── …                          # the others are in sections 1 and 9 of the runbook
+│   ├── anatomy/                   # make_injection_report.py, render_injection_sites.py, Allen atlas query
+│   └── patching/                  # patching_review_*.py and the earlier run_patching*.py
 ├── tests/                         # mirrors src/hm2p/; tests/scripts/ for functions of the scripts
 ├── metadata/                      # animals.csv, experiments.csv, qc_signoff.csv, injection tables
 ├── sourcedata/
@@ -192,7 +187,7 @@ hm2p-v2/
 │   └── calibration/               # lens calibration files
 ├── config/
 │   ├── pipeline.yaml              # stage 3 settings are read from here; other keys are not read by the runs
-│   └── patching.yaml              # scripts/run_patching.py
+│   └── patching.yaml              # scripts/patching/run_patching.py
 ├── docker/                        # kpms.Dockerfile, built by launch_kpms_ec2.py
 ├── docs/                          # docs/README.md is the index
 ├── reports/                       # report pages (HTML); reports/README.md lists them

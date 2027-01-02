@@ -11,7 +11,7 @@ themselves: reading the registered binary, intensity scaling, the command
 lines and configuration files of the three tools, and the choice of
 checkpoint. The tools are run as external programs from clones of their
 repositories at fixed commits; none of their code is part of this package.
-``scripts/run_denoise_trial.py`` calls these helpers on the GPU machine.
+``scripts/pipeline/run_denoise_trial.py`` calls these helpers on the GPU machine.
 
 The denoisers are not part of the pipeline. Nothing here is used by Stages
 0 to 6.

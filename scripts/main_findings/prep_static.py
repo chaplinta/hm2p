@@ -19,7 +19,7 @@ ROOT = Path(os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[2])
 OUT = ROOT / "results/main-findings/data"
 V = 0.025
 MID = 5.6875
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "scripts" / "anatomy"))
 sys.path.insert(0, str(ROOT / "src"))
 import make_injection_report as mir
 
