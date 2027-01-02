@@ -180,7 +180,7 @@ def test_section_takes_its_numbers_from_the_data():
     assert html.startswith('<section id="timescales"><h2>') or html.startswith(
         '<section id="timescales">\n<h2>'
     )
-    assert html.rstrip().endswith("</section>") and "first look" in html
+    assert html.rstrip().endswith("</section>") and "xploratory" in html
     assert "2.0 s (95 % interval 1.6 to 2.4 s)" in html  # time constant of the cell bodies
     assert "longer with the lights off in 11 of 14" in html
     assert "<td>1117788</td><td>Penk⁻CamKII+</td>" in html and "too few events" in html

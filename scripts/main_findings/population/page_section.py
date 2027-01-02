@@ -98,7 +98,9 @@ def section(J: dict) -> dict:
     }
     ctrl_above = {s: pick(J, corr, shifted_name, s, group="control") for s, _ in SERIES}
     removed = pick(J, corr, "median over pairs, total minus residual")
-    plain = pick(J, corr, "median over pairs, ranks of rate minus prediction (not used)", "residual")
+    plain = pick(
+        J, corr, "median over pairs, ranks of rate minus prediction (not used)", "residual"
+    )
     less = {
         s: pick(J, corr, "cell bodies minus control ROIs at the same distances", s)
         for s, _ in SERIES
@@ -131,8 +133,7 @@ def section(J: dict) -> dict:
     }
     held0 = {s: dim("the same through 1 dimension for shifted cells", s) for s, _ in SERIES}
     stops = {
-        s: dim("dimensions at which the held-out prediction stops improving", s)
-        for s, _ in SERIES
+        s: dim("dimensions at which the held-out prediction stops improving", s) for s, _ in SERIES
     }
     stops0 = {s: dim("the same for shifted cells", s) for s, _ in SERIES}
     if not all(v["hi"] < 0 for v in pr_d.values()):
@@ -278,7 +279,9 @@ def section(J: dict) -> dict:
         ],
         ["the same, shifted cells", *[num(stops0[s]["est"], 1) for s, _ in SERIES]],
     ]
-    set_table = html_table([f"Sets of {k} cell bodies", *[label for _, label in SERIES]], set_rows, 1)
+    set_table = html_table(
+        [f"Sets of {k} cell bodies", *[label for _, label in SERIES]], set_rows, 1
+    )
     shares = ("share_of_bins", "share_shifted")
     count_table = html_table(
         [f"Cell bodies of {k} with an event onset in the bin", "Share of bins", "Shifted cells"],
@@ -375,7 +378,7 @@ def section(J: dict) -> dict:
     # ------------------------------------------------------------------ text
     near = x["near_pairs"]
     html = f"""<section id="population"><h2>Cell bodies imaged together share little activity, no more than control ROIs at the same distance, and less with the lights on</h2>
-<p>This is a first look at how activity is shared between the cell bodies of one recording. The spike rate of every counted cell body (CASCADE, bins of about 1 s) was correlated with that of every other cell body whose centre is at least 30 pixels (15 to 21 µm) away, as a Spearman correlation. {n["recordings_used"]} recordings of {n["mice_used"]} mice have {n["min_pairs"]} or more such pairs ({n["cells_used"]:,} cell bodies, {n["pairs_used"]:,} pairs; {n["mice_used_penk"]} Penk+ and {n["mice_used_nonpenk"]} Penk⁻CamKII+ mice). The control ROIs ({n["control_rois"]:,}) were analysed in the same way. The reference for every value is the same measure after the cells are shifted against each other in time, by at least 60 s and never by a shift that keeps the phase of the lights. Dendrites are left out, because a dendrite and the cell body of one neuron are correlated at any distance.</p>
+<p>This exploratory analysis asks how activity is shared between the cell bodies of one recording. The spike rate of every counted cell body (CASCADE, bins of about 1 s) was correlated with that of every other cell body whose centre is at least 30 pixels (15 to 21 µm) away, as a Spearman correlation. {n["recordings_used"]} recordings of {n["mice_used"]} mice have {n["min_pairs"]} or more such pairs ({n["cells_used"]:,} cell bodies, {n["pairs_used"]:,} pairs; {n["mice_used_penk"]} Penk+ and {n["mice_used_nonpenk"]} Penk⁻CamKII+ mice). The control ROIs ({n["control_rois"]:,}) were analysed in the same way. The reference for every value is the same measure after the cells are shifted against each other in time, by at least 60 s and never by a shift that keeps the phase of the lights. Dendrites are left out, because a dendrite and the cell body of one neuron are correlated at any distance.</p>
 <p>The median correlation over the pairs of a recording is {num(r["total"]["est"])} ({iv(r["total"]["lo"], r["total"]["hi"], 3)}), against {num(r0["total"]["est"])} for shifted cells, and is above the shifted value in {of(above["total"])} mice. With the held-out prediction of the <a href="#model">model of each cell</a> taken out it is {num(r["residual"]["est"])} ({rng(r["residual"])}; above shifted in {of(above["residual"])} mice): the model, which contains the lights and a slow drift, removes {num(removed["est"])} ({rng(removed)}). This residual correlation is not a noise correlation; what the model lacks, such as movement of the image in depth, stays in it. It is taken on ranks: the ranks of the prediction are regressed out of the ranks of the rate, because the rate is exactly zero in {pc(n["zero_share"])} of the bins, where the ranks of rate minus prediction are those of the prediction and give a correlation of {num(plain["est"], 2)} through the model alone.</p>
 <div class="grid">{card(7, "How correlated are two ROIs of a recording?", "Mean over the recordings of the median Spearman correlation over pairs at least 30 pixels apart; interval from a bootstrap over mice and then recordings. “Shifted in time”: the same after one ROI of each pair is shifted, 200 shifts.", pair_table)}</div>
 <p>Control ROIs are at least as correlated: {num(ctrl["total"]["est"])} ({rng(ctrl["total"])}) in total and {num(ctrl["residual"]["est"])} ({rng(ctrl["residual"])}) after the model. At the same distances cell bodies are {num(-less["total"]["est"])} below them in total ({rng(less["total"])}, {pt(less["total"]["p"])}) and {num(-less["residual"]["est"])} below after the model ({rng(less["residual"])}, {pt(less["residual"]["p"])}), and above them in {of(less["residual"])} mice. The correlation between cell bodies can therefore not be told apart from signal shared across the field of view: neuropil, out-of-focus fluorescence and movement of the image.</p>
@@ -430,7 +433,7 @@ def section(J: dict) -> dict:
         )
     ]
     limits = [
-        f"<li>The shared activity of cell bodies is a first look on one data set. Sets of {k} "
+        f"<li>The shared activity of cell bodies is an exploratory analysis of one data set. Sets of {k} "
         f"cell bodies do not give the dimensionality of the population, and control ROIs are at "
         f"least as correlated as cell bodies, so what is shared is not shown to be specific to "
         f"cells. The periods on the tether are not marked in "

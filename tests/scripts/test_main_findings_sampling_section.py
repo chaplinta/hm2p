@@ -174,7 +174,7 @@ def test_section_takes_its_numbers_from_the_json():
     html = out["html"]
     assert html.startswith('<section id="sampling"><h2>') and html.rstrip().endswith("</section>")
     assert "<script" not in html and "<svg" not in html
-    assert "first look" in html and "were not simulated" in html
+    assert "xploratory" in html and "were not simulated" in html
     assert "The maze square accounts for 9.0 % of it (6.0 to 12.0 % over recordings)" in html
     assert "a quarter of a square for 16.1 %" in html
     # light against dark is given as off minus on

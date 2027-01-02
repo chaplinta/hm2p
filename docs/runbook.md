@@ -89,7 +89,7 @@ is under `kinematics/`.
 | `syllables.npz` | keypoint-MoSeq fit of 2026-12-27/28: kappa 1e5, 10 components, 200 + 50 iterations, confidence 0.7 | `kinematics/kpms_summary.json` on S3 |
 | `sync/`, `analysis/` | stages 5 and 6 of 2026-12-27 (tag `20261227-stage56`); stage 5 again on 2026-12-28 (tag `20261228-stage5b`) once the syllables were there | same section |
 | QC pages | collected and built 2026-12-28 | same section |
-| Main findings | results of 2026-12-28; tests over cells added 2026-12-30; tuning to turning speed, the comparison of the cell types on every analysis and the model of each cell added 2026-12-31; its test replaced and properties of the cells without behaviour added 2026-12-31 | [main-findings/README.md](main-findings/README.md), "Record of the results" |
+| Main findings | results of 2026-12-28; tests over cells added 2026-12-30; tuning to turning speed, the comparison of the cell types on every analysis and the model of each cell added 2026-12-31; its test replaced and properties of the cells without behaviour added 2026-12-31; population decoding, six further analyses and the soma and dendrite ROIs of one neuron added 2027-01-01 | [main-findings/README.md](main-findings/README.md), "Record of the results" |
 
 ## 3. Before running anything
 
@@ -653,7 +653,214 @@ Where things are defined:
 ## 7. Main findings page
 
 [main-findings/README.md](main-findings/README.md) describes the page, the unit of
-analysis and the order of the scripts. What that order assumes:
+analysis and the results. The order of the scripts and the commands are here only.
+
+Three ways to make the page again:
+
+| What changed | What to run |
+| --- | --- |
+| text, style or charts | `build.py` ("Building the page" below) |
+| title of a key finding, or a finding added or taken out | its entry in `finding_scores.py` (order, category, confidence, interest), then `build.py`; the build stops until they agree |
+| one analysis | its scripts, then the later scripts that read its tables (7.2), then `build.py --from-results` |
+| a stage output, or everything is to be computed again | 7.1 if in a worktree, then all of 7.2 |
+
+### 7.1 Preparing a git worktree
+
+A new worktree has no interpreter, stage outputs or stored results, because `data/` and
+most of `results/` are not in git. Link the inputs into it, from the root of the worktree.
+`D` is the checkout that holds the data:
+
+```bash
+D=/Users/tristan/Neuro/hm2p-v2
+mkdir -p results/stage1 results/qc data/s3/hm2p-derivatives
+for p in results/venv-qc results/rerun-2026-12-26 results/stage1/full-2026-12-18 \
+  results/anatomy results/patching_review results/qc/root-2026-12-28 \
+  results/dlc-retrain-2026-12-26 data/s3/hm2p-derivatives/movement; do
+  ln -s "$D/$p" "$p"
+done
+```
+
+Run on 2027-01-01: every input of the table below was reached through the links, with 26
+files per stage, and the interpreter took `hm2p` from the worktree.
+
+- Leave `HM2P_ROOT` unset. Code, session sheet and outputs are then those of the worktree,
+  and the results stored in the other checkout stay as they are.
+- Do not link `results/main-findings/`: the scripts would write over the stored results.
+  To build the page from the stored results without computing anything, run
+  `HM2P_ROOT=$D` with `build.py --from-results`; it only reads from there and writes the
+  page of the worktree.
+- **`HM2P_ROOT` with the scripts that compute** reads the session sheet from that checkout
+  and writes the results into it. Most scripts also put `$HM2P_ROOT/scripts/main_findings`
+  first on the module path, so the helper modules (`cell_level.py`, `signals.py`,
+  `roi_groups.py`, the `*_stats.py` files) come from that checkout and not from the
+  worktree; `prep_static.py` takes `hm2p` from there too. The scripts of `somadend/` take
+  their helpers from the worktree. Use it only when both checkouts hold the same code.
+- `git worktree remove` deletes files that git ignores without a warning, the new
+  `results/main-findings/` included. Copy what is to be kept first. The links go; what they
+  point to stays.
+
+### 7.2 Computing everything again, in order
+
+The order was read from the files each script reads and writes (2027-01-01). Each script
+has been run, but the whole list has not been run from an empty folder in one go. Start
+with an empty `results/main-findings/` (a worktree has none; in the main checkout move the
+folder aside first), because several scripts reuse files they find there.
+
+```bash
+export PYTHONPATH=src
+PY=results/venv-qc/bin/python
+S=scripts/main_findings
+mkdir -p results/main-findings/{behaviour,data,states,tuning,walls,passes}
+
+# 1. synchronised files, behaviour, syllables, static inputs
+$PY $S/build_sync.py
+$PY $S/behaviour/compute.py
+$PY $S/syll/compute.py
+$PY $S/prep_static.py
+
+# 2. activity and tuning per cell
+$PY $S/deconv/compute.py
+$PY $S/states/activity_by_state.py
+$PY $S/states/light_switch.py
+$PY $S/tuning/cells.py
+$PY $S/tuning/controls.py
+$PY $S/tuning/light_dark_events.py
+$PY $S/walls/compute.py
+$PY $S/passes/compute.py
+HM2P_SIGNAL=dff $PY $S/passes/compute.py
+HM2P_SIGNAL=deconv $PY $S/passes/compute.py
+HM2P_SIGNAL=events $PY $S/passes/compute.py
+$PY $S/robust/compute.py
+$PY $S/robust/raw_light_step.py
+
+# 3. summaries of step 2
+$PY $S/states/summarise.py
+$PY $S/tuning/groups.py
+$PY $S/tuning/ld_summary.py
+$PY $S/walls/summarise.py
+$PY $S/passes/summary.py
+$PY $S/robust/summarise.py
+$PY $S/extra.py
+
+# 4. tables that the comparison of the cell types reads
+$PY $S/neighbours/compute.py
+$PY $S/neighbours/summarise.py
+$PY $S/neighbours/brain_movement.py
+$PY $S/frames/compute.py
+$PY $S/frames/cross_half.py
+$PY $S/egocentric/compute.py
+$PY $S/turning/compute.py
+$PY $S/turning/summarise.py
+
+# 5. model of each cell
+$PY $S/encoding/pilot.py 7 all
+$PY $S/encoding/pilot_summary.py all
+$PY $S/encoding/cells.py 8
+$PY $S/encoding/cells_summary.py
+$PY $S/encoding/shared.py 8
+$PY $S/encoding/shared_summary.py
+$PY $S/encoding/page_data.py
+$PY $S/encoding/peeks.py 8
+
+# 6. comparison of the cell types
+$PY $S/celltype/basic.py
+$PY $S/celltype/compare.py
+
+# 7. head direction decoded from the population
+$PY $S/decoding/decode.py 8
+$PY $S/decoding/summarise.py
+$PY $S/decoding/page_data.py
+
+# 8. the six analyses of 2027-01-01
+$PY $S/exposure/compute.py
+$PY $S/exposure/page_data.py
+$PY $S/hd_precision/compute.py
+$PY $S/hd_precision/page_data.py
+$PY $S/darkness/measures.py
+$PY $S/darkness/page_data.py
+$PY $S/sampling/measures.py
+$PY $S/sampling/page_data.py
+$PY $S/population/residuals.py 8
+$PY $S/population/structure.py 8
+$PY $S/population/summary.py
+$PY $S/population/page_data.py
+$PY $S/timescales/autocorrelation.py
+$PY $S/timescales/residual.py
+$PY $S/timescales/population.py
+$PY $S/timescales/summarise.py
+$PY $S/timescales/page_data.py
+
+# 9. soma and dendrite ROIs of one neuron
+$PY $S/somadend/pairs.py 6
+$PY $S/somadend/events.py 6
+
+# 10. calcium events, speed, tuning strength, light effect by cell type, and the controls
+$PY $S/responses/events.py
+$PY $S/responses/speed.py
+$PY $S/responses/tuning.py
+$PY $S/responses/conditions.py
+$PY $S/responses/behaviour.py
+$PY $S/responses/controls.py
+$PY $S/responses/roi_tests.py
+$PY $S/responses/page_data.py
+
+# 11. strategy of exploration; the four scripts after routes.py can run at the same time
+$PY $S/strategy/routes.py
+$PY $S/strategy/choices.py
+$PY $S/strategy/homebase.py
+$PY $S/strategy/sequences.py
+$PY $S/strategy/deliberation.py
+$PY $S/strategy/tests.py
+$PY $S/strategy/page_data.py
+
+# 12. activity at the junctions of the maze
+$PY $S/junctions/activity.py
+$PY $S/junctions/tests.py
+$PY $S/junctions/page_data.py
+
+# 13. the page
+$PY $S/build.py --from-results
+```
+
+- **Build once, at the end.** `build.py --from-results` stops if any file of its list is
+  missing, so it cannot run before steps 1 to 12 are complete.
+- **Read the output for `FAILED`.** `encoding/pilot.py`, `cells.py`, `shared.py` and
+  `peeks.py`, `population/residuals.py` and `structure.py` and `decoding/decode.py` print
+  `FAILED` for a recording that stops, go on with the others and end with exit code 0.
+  `build_sync.py` must report 26 files made; the analyses of the cells use 23 recordings,
+  and `exposure/`, `hd_precision/`, `darkness/` and `strategy/` 25.
+- **A missing table is not always an error.** `signals.py` leaves out the deconvolved
+  signal without `deconv/`; `encoding/page_data.py`, `celltype/compare.py` and
+  `timescales/summarise.py` leave out parts without a message when a table of an earlier
+  step is missing. Keep to the order.
+- **`responses/` needs the tables of steps 2 and 4** (`robust/`, `tuning/pvalues.csv`,
+  `turning/per-roi.csv`) and the syllables of the December fit. On the Mac `events.py` takes
+  11 s, `speed.py` 17 s, `conditions.py` 30 s, `behaviour.py` 3 s and the others 2 to 4 minutes
+  each, with 5 or 6 processes.
+- **`strategy/` needs `behaviour/behaviour.json`** and the links in `kin-flat/`; `routes.py` stops
+  if the route it derives is not the one in that file. `choices.py` takes 50 s, `sequences.py` 30 s
+  and `tests.py` 45 s, with 5 processes each; the others take a few seconds.
+- **`junctions/` needs the tables of `strategy/routes.py`** (`passes.csv`, `peeks.csv`,
+  `stays.csv`), the links in `kin-flat/` and `ops.npy` of Suite2p. `activity.py` takes 85 s and
+  `tests.py` 75 to 100 s, with 5 and 6 processes. `activity.py <number>` runs one recording and
+  writes nothing.
+- **Time.** The steps whose time was recorded add up to about 65 minutes on the Mac, of
+  which `encoding/pilot.py` is 26. No time was recorded for `build_sync.py`, `behaviour/`,
+  `syll/`, `prep_static.py`, `deconv/`, `states/`, `tuning/`, `passes/`, `egocentric/`,
+  `turning/`, `population/`, `robust/compute.py` and some summaries. The results take about
+  4.5 GB.
+- **Compare with the earlier results.** Nothing tests the numbers. With the earlier folder
+  still in place, `diff -rq results/main-findings/data $D/results/main-findings/data` (and
+  the same for `behaviour/behaviour.json`) lists the data files of the page that changed.
+  Look up in the record of the README whether the change is expected.
+- Scripts of the folder that are not in the list do not supply the page:
+  `egocentric/{summarise,map_structure,population_maps,preferred_allbins,check}.py`,
+  `frames/{summarise,signed}.py`, `neighbours/table.py`, `passes/past_summary.py`,
+  `robust/first_looks_by_group.py`, `tuning/preferred_direction.py`, and
+  `somadend/qc_page.py`, which supplies `docs/qc/qc-somadend.html`. `turning/compute.py`
+  with `HM2P_TURN_RESID=1` is not needed for the page either.
+
+### 7.3 Inputs and notes on single steps
 
 **Inputs on disk.** Nothing is read from S3. All paths are under the repository root,
 or under `HM2P_ROOT` if that is set.
@@ -661,12 +868,12 @@ or under `HM2P_ROOT` if that is set.
 | Path | Content | Used by |
 | --- | --- | --- |
 | `results/rerun-2026-12-26/kinematics/sub-*/ses-*/kinematics.h5` | stage 3 | `build_sync.py` |
-| `results/rerun-2026-12-26/kin-flat/<exp_id>.kinematics.h5` | links to the same 26 files | behaviour, syllables, walls, passes, frames |
+| `results/rerun-2026-12-26/kin-flat/<exp_id>.kinematics.h5` | links to the same 26 files | behaviour, syllables, walls, passes, frames, `strategy/routes.py`, `junctions/activity.py` |
 | `results/rerun-2026-12-26/calcium/sub-*/ses-*/ca.h5` | stage 4 with spikes | `build_sync.py` |
 | `results/rerun-2026-12-26/analysis/sub-*/ses-*/analysis.h5` | stage 6 | `tuning/`, `somadend/pairs.py` |
-| `results/rerun-2026-12-26/syllables/sub-*/ses-*/syllables.npz` | stage 3b, the fit of December | `syll/compute.py` |
+| `results/rerun-2026-12-26/syllables/sub-*/ses-*/syllables.npz` | stage 3b, the fit of December | `syll/compute.py`, `responses/conditions.py`, `responses/behaviour.py` |
 | `data/s3/hm2p-derivatives/movement/sub-*/ses-*/timestamps.h5` | stage 0 | `build_sync.py` |
-| `results/stage1/full-2026-12-18/sub-*/ses-*/suite2p/plane0/` | `ops.npy`, `stat.npy`, `F.npy`, `hm2p_roi_flags.npz` | `neighbours/brain_movement.py`, `turning/compute.py` with `HM2P_TURN_RESID=1`, `encoding/shared.py`, `celltype/basic.py`, `somadend/pairs.py` (`stat.npy`, `F.npy` and the flags), `somadend/qc_page.py` (`ops.npy`, `stat.npy`) |
+| `results/stage1/full-2026-12-18/sub-*/ses-*/suite2p/plane0/` | `ops.npy`, `stat.npy`, `F.npy`, `hm2p_roi_flags.npz` | `neighbours/brain_movement.py`, `turning/compute.py` with `HM2P_TURN_RESID=1`, `encoding/shared.py`, `celltype/basic.py`, `responses/conditions.py` and `controls.py`, `junctions/activity.py` (`ops.npy`), `somadend/pairs.py` (`stat.npy`, `F.npy` and the flags), `somadend/qc_page.py` (`ops.npy`, `stat.npy`) |
 | `results/anatomy/`, `results/patching_review/`, `~/.brainglobe/allen_mouse_25um_v1.2` | injection sites, slice recordings, atlas | `prep_static.py` |
 | `results/qc/root-2026-12-28/pose/sub-*/ses-*/*.h5`, `results/qc/root-2026-12-28/dlc-champion.json` | DeepLabCut output of the model in use (the copy made for the QC pages) and the declaration of that model | `hd_precision/compute.py` |
 | `results/dlc-retrain-2026-12-26/lr5e-5/models/_per_bodypart_eval.json` | predicted and labelled keypoint positions on the labelled frames, written by the training run of the model in use | `hd_precision/compute.py` |
@@ -693,7 +900,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   and so does the first script of each of the six analyses of 2027-01-01 (below; read from
   the scripts); `celltype/compare.py` and every `page_data.py` also write into `data/`.
 - `robust/summarise.py` reads two things that are easy to leave out (read from the
-  script; both are in the order of the README since 2026-12-31):
+  script; both are in the order of 7.2):
   - `robust/raw-step.csv`, made by `robust/raw_light_step.py`;
   - `passes/cells-dff.csv`, `cells-deconv.csv` and `cells-events.csv`, made by
     `passes/compute.py` with `HM2P_SIGNAL=dff`, `HM2P_SIGNAL=deconv` and
@@ -703,9 +910,12 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   exists, and `egocentric/compute.py` skips finished parts. The scripts of the model
   of each cell read finished jobs back: `encoding/pilot.py` from `encoding/parts/`,
   `encoding/cells.py` from `encoding/cells-parts/`, `encoding/shared.py` from
-  `encoding/shared-parts/`. After a stage has been run again, or after a change to
-  the code of the model, remove `results/main-findings/sync/` and the `parts/`
-  folders (to the Trash) before computing.
+  `encoding/shared-parts/`. `decoding/decode.py` reads `decoding/parts/`, and
+  `population/residuals.py` skips a recording whose `population/residuals-{exp_id}.npz`
+  exists. After a stage has been run again, or after a change to the code of the model,
+  start from an empty `results/main-findings/`, or move `sync/`, the `parts/`,
+  `cells-parts/` and `shared-parts/` folders, `decoding/frames-*.npz` and
+  `population/residuals-*.npz` to the Trash before computing.
 - **The model of each cell** (`encoding/`, added 2026-12-31) runs in this order, as
   run on the Mac on that day; the first argument is the number of worker processes:
 
@@ -748,7 +958,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
     `cells-summary.csv`, `shared-summary.csv` and the per-cell tables beside them.
 - **Soma and dendrite ROIs of one neuron** (`somadend/`, added 2027-01-01; a first
   look with its own section on the page and its own QC page). Run on the Mac on that
-  day, from a worktree (last point below): `pairs.py 6` took 25 s and `events.py 6`
+  day, from a worktree: `pairs.py 6` took 25 s and `events.py 6`
   20 s. The argument is the number of worker processes (6 without it):
 
   ```bash
@@ -773,11 +983,11 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
     `docs/qc/assets/somadend/`. `make_qc_reports.py` does not collect this page.
   - `HM2P_SOMADEND_REJECTED=1` before `pairs.py` adds the rejected ROIs with
     cell-like calcium events as candidate dendrites.
-  - From a git worktree, which has no `results/`, set `HM2P_ROOT` to the checkout
-    that holds the data and call the interpreter by its full path. The helper
-    modules are then taken from the worktree and the data, the session sheet and
-    the outputs from `HM2P_ROOT`. The QC build takes its data from the checkout it
-    runs in, so there it needs `--data-dir <HM2P_ROOT>/results/qc/data`.
+  - The run of 2027-01-01 was made from a worktree with `HM2P_ROOT` set to the checkout
+    that holds the data. For the scripts of `somadend/` the helper modules then come from
+    the worktree; for most other folders they do not (7.1). The QC build takes its data
+    from the checkout it runs in, so with `HM2P_ROOT` it needs
+    `--data-dir <HM2P_ROOT>/results/qc/data`; with the links of 7.1 it does not.
 - **The comparison of the cell types** (`celltype/compare.py`, about 75 s) reads the
   per-cell tables of the other folders and writes `data/celltype.json`. For every
   measure over cells it also runs the bootstrap with the cell types given to the mice
@@ -830,7 +1040,8 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   - `population/residuals.py` fits the model of each cell again to keep its held-out
     prediction, with the ridge strength from `encoding/all-recordings.csv`
     (`encoding/pilot.py 7 all`), and writes one `population/residuals-{exp_id}.npz` per
-    recording. It also reads the positions of the ROIs from the Suite2p `stat.npy` (table
+    recording. It compares its held-out variance with `encoding/cells-rois.csv`, so
+    `encoding/cells.py` has to have run. It also reads the positions of the ROIs from the Suite2p `stat.npy` (table
     above; it stops if the stored run is not that of `sync.h5`) and the size of a pixel of
     each recording from `population/pixel-size.csv` beside the script.
     `population/structure.py` reads the `residuals-{exp_id}.npz` files and writes one

@@ -128,7 +128,7 @@ def test_section_has_every_part_and_takes_its_numbers_from_the_data():
     assert out["id"] == "darkness" and len(out["nav"].split()) <= 3
     html = out["html"]
     assert html.startswith('<section id="darkness"><h2>') and html.endswith("</section>")
-    assert "first look" in html and "<script" not in html and "<svg" not in html
+    assert "xploratory" in html and "<script" not in html and "<svg" not in html
     # time still: 40.0 % against 30.0 %, 5 points less with the lights on, 12 of 15 mice
     assert "(−5.0 points, 95 % interval −10.0 to −1.0; 12 of 15 mice)" in html
     assert "0.6 mm further from the midline (0.1 to 1.2 mm" in html

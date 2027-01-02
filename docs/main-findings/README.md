@@ -8,13 +8,14 @@ tracking and the population, and the soma and dendrite ROIs of one neuron added 
 1 January 2027 ("Record of the results" below). It is one self-contained file: open it in a
 browser.
 
-It starts with an executive summary (title, abstract, key findings with how firm each one is,
-and a summary table of the differences between the two cell types) and has sections on the
+It starts with an executive summary (title, abstract, key findings in a table that can be sorted
+by order, category, confidence, interest and how firm each one is, and a summary table of the differences between the two cell types) and has sections on the
 injection sites, behaviour in the maze, movement syllables, exploration over the recordings of
 a mouse, behaviour with the lights on and off, the sampling of heading and place, the
 measurement error of head direction, activity with movement and light, tuning to head
 direction and place, walls and junctions, a model of each cell, the decoding of head direction
-from the population, the activity shared between cell bodies, its timescales, the soma and
+from the population, calcium events, speed and tuning strength over all ROIs, the activity
+shared between cell bodies, its timescales, the soma and
 dendrite ROIs of one neuron, Penk+ against Penk⁻CamKII+ neurons, slice recordings and cell
 shape. The last section lists limits and
 methods. The abstract is a summary of this page, not of a paper.
@@ -49,11 +50,25 @@ come from a hierarchical bootstrap that draws mice and then cells within each mo
 `scripts/main_findings/cell_level.py`; see [stats-strategy.md](../stats-strategy.md)). The
 number of mice that show an effect is given beside each result.
 
-Comparisons between Penk+ and Penk⁻CamKII+ neurons, between cell bodies and control regions,
-and of behaviour compare mice, with one value per mouse.
+Rules of 1 January 2027 for every analysis of activity:
+
+- **Unit:** the ROI, with mice and then ROIs resampled. Comparisons of Penk+ and
+  Penk⁻CamKII+ included. Behaviour has no ROIs: recordings within mice are resampled.
+- **Which ROIs:** all counted cell bodies (393), counted dendrites (616) and rejected ROIs with
+  cell-like calcium events (992) together, 2,001 in the 23 recordings, then each kind, unless the
+  question is about one kind (for example the coupling of soma and dendrite).
+- **Which signals:** calcium events, dF/F0, deconvolved dF/F0 and spikes, always all four. A
+  result need not hold in all four; where they disagree, that is stated.
+- **No rejected ROIs as a control.** The controls are made from the recorded cells themselves:
+  [stats-strategy.md](../stats-strategy.md), section "Controls".
+
+The analyses made before that day do not all meet these rules; what each lacks is in the table
+of the section "Exploratory analyses" and in "Review of 1 January 2027" below it. Until they are
+computed again, their comparisons of cell bodies with control regions, and of behaviour, have one
+value per mouse.
 
 `celltype/compare.py` compares the two cell types on the main measures of every analysis, those
-on the page and the first looks below, from the per-cell tables the other scripts have written.
+on the page and the exploratory analyses below, from the per-cell tables the other scripts have written.
 Each measure has three p values (decision of 31 December 2026; before that the test per mouse
 within fibre type was the primary one):
 
@@ -136,24 +151,159 @@ the dead end visited before leaving by the stem (`passes/stem-cells.csv`).
 `passes/past_summary.py` summarises both for every signal that has been run, including
 event onsets (`HM2P_SIGNAL=onsets`). These tests are not on the page.
 
-## First looks that are not on the page
+## Exploratory analyses
 
-Three exploratory analyses of 30 December 2026 have their scripts under
-`scripts/main_findings/` and write to `results/main-findings/` (not in git). Each is run for
-the four signals and for cell bodies, dendrites and rejected regions, and reads only the
-local files. They are first looks: none has been repeated on independent data. Of the
-analyses listed here, the model of each cell (`encoding/`), the decoding of head direction
-(`decoding/`) and, since 1 January 2027, the six analyses from `exposure/` to `population/`
-and the soma and dendrite ROIs of one neuron (`somadend/`) are shown on the page, each in its
-own section and marked as a first look; the others are not. For each, a `page_data.py` (for
-`somadend/`, `events.py`) gathers its numbers into a file under `data/`, and the build stops
-if they no longer support the text of the section. The entries of the six analyses were
-written on their own branches before the page was assembled: where one says that its section
-is not on the page yet, that describes its branch at the time, and "Changing the page" below
-says how the sections are built. The summaries of `neighbours/`, `frames/` and `egocentric/` still compare
-cells with all rejected regions; `robust/first_looks_by_group.py` gives their main measures
-for the control regions alone.
+An analysis is called exploratory here (until 1 January 2027: "first look") when it has been made
+once, on the 23 recordings, with its question, settings and the measure that is reported chosen
+on the same data. Its p values do not count the alternatives that were tried. Three steps take
+an analysis from there to a result:
 
+1. **Same rules for all.** ROI-level tests on all 2,001 ROIs in the four signals, with controls
+   made from the recorded cells ("Unit of analysis" above).
+2. **Repeat with everything fixed.** One measure and one set of settings written down first, then
+   tested in data that did not serve to choose them. Within the present data: five mice (3 Penk+,
+   2 Penk⁻CamKII+) have two or three recordings, 13 in all. The first recording of each of the
+   15 mice can serve for the choice and the 8 later recordings for the repeat; or odd and even
+   light cycles of every recording.
+3. **New recordings**, for anything that is to be stated as confirmed, and for every
+   comparison of the cell types, which rests on 4 Penk⁻CamKII+ mice.
+
+| Analysis | On the page | What step 1 still needs |
+| --- | --- | --- |
+| `encoding/` model of each cell | yes | cell bodies only, spikes and events: fit dendrites and cell-like ROIs, and deconvolved dF/F0; dF/F0 needs another error model, because the Poisson model takes no negative values |
+| `decoding/` head direction from the population | yes | all ROIs are in; the references (heading shifted in time, other mouse, light, still frames) exist for spikes only; the test is over recordings, because the error belongs to a population |
+| `population/` shared activity | yes | cell bodies and spikes only, compared with rejected ROIs; first numbers for all ROIs and signals are in `responses/` (pairwise correlation) |
+| `timescales/` | yes | cell bodies only, spikes and event onsets |
+| `exposure/`, `darkness/`, `sampling/`, `hd_precision/`, `strategy/` | yes | nothing: behaviour only |
+| `junctions/` activity at the junctions of the maze | yes | nothing: all ROIs, all four signals, control with the behaviour of another mouse; a code spread over many neurons was not tested |
+| `somadend/` soma and dendrite of one neuron | yes | events only; the coincidence test needs an equivalent for the continuous signals |
+| `turning/` tuning to turning speed | no | a value for all ROIs together is in `responses/`; control with the behaviour of another mouse |
+| `neighbours/`, `frames/`, `egocentric/` | no | all ROIs and signals are computed, but compared with all rejected ROIs, the cell-like ones included: group again, replace the control |
+| `passes/past_summary.py` activity by the arm the mouse came from | no | cell bodies only |
+| `tuning/preferred_direction.py` | no | cell-like ROIs, dF/F0 and deconvolved dF/F0; `responses/tuning.py` has a version for all |
+
+Each analysis reads only the local files. For those on the page, a `page_data.py` (for
+`somadend/`, `events.py`) gathers the numbers into a file under `data/`, and the build stops if
+they no longer support the text of the section. The entries of the six analyses from
+`exposure/` to `population/` were written on their own branches before the page was assembled:
+where one says that its section is not on the page yet, that describes its branch at the time,
+and "Changing the page" below says how the sections are built.
+
+### Review of 1 January 2027
+
+Every analysis was read for its unit, the ROIs it counts and the signals it tests. No neural
+section of the page as it stood met all three rules in what it quotes.
+
+| Section of the page | Unit | ROIs | Signals | To meet the rules |
+| --- | --- | --- | --- | --- |
+| Movement and light | ROI within cells; per mouse against rejected ROIs | cell bodies | all four | summary only: `robust/activity.csv` holds all ROIs |
+| Head direction and place | shares per mouse against rejected ROIs | cell bodies, dendrites in part | events first, others in the checks | summary only; bits per event in the other light: cell-like ROIs to be computed |
+| Walls and junctions | per mouse | cell bodies | spikes | compute again |
+| Model of each cell | ROI | cell bodies | events, spikes | compute again |
+| Population decoding | recording | all three kinds | spikes; others in part | references in the other signals to be computed |
+| Shared activity | recording | cell bodies | spikes | compute again |
+| Timescales | ROI | cell bodies | spikes, event onsets | compute again |
+| Soma and dendrite | pairs of ROIs | as the question asks | events | see above |
+| Penk+ against the rest | ROI | cell bodies | all four for activity, tuning and turning; one or two for the others | partly summary, partly compute again |
+
+`responses/` (entry after the next) gives movement, light, tuning, maps and turning for all ROIs in all
+four signals, from the stored tables where they hold them.
+
+- `strategy/` (2 January 2027): how do the mice explore the maze: are choices at junctions random
+  or biased, do they return to a home base, retrace their steps, search systematically, hesitate?
+  Behaviour only: 6,552 junction passes and 13,437 moves in 25 recordings of 15 mice (11 Penk+, 4
+  Penk⁻CamKII+). One value per recording, bootstrap over mice and then recordings; 413 tests in 5
+  families, exploratory. Helpers in `strategy_stats.py`. `routes.py` derives the route from
+  `kinematics.h5` and stops if it differs from `behaviour.json`; `choices.py` fits conditional
+  logit models of the next arm, scored on mice or light cycles left out; `homebase.py` compares
+  the square with most time in one half of a recording with the other half, other mice and other
+  recordings; `sequences.py` compares the route with simulated walks without memory (random; the
+  rates of each kind of step; the recording's own step probabilities, 100 walks each);
+  `deliberation.py` takes pauses, head movement and peeks; `tests.py` tests all of it.
+  Results, difference and 95 % interval:
+  - Choices are close to a random walk that rarely turns back: 1.585 bits per choice for a random
+    walk, 1.275 with the rate of turning back, 1.194 with the rate of each kind of step. Turn,
+    place, time since the last visit and the previous turn add 0.0035 bits (−0.0011 to 0.0075).
+    The left-right bias of a recording in odd light cycles does not predict that in even ones
+    (rank correlation 0.29, p = 0.18). Turns do not alternate (50 %).
+  - Light: coming along the right side of the maze mice turn in towards the centre in 57 % of
+    passes with the lights on and 36 % in the dark (+22 points, 15 to 29, 14 of 14 mice, q =
+    0.004), without the first light cycle +20, over the whole lit minute and in all three
+    orientations of the maze in the image; on the left side +9 (−2 to 20). It fits the extra
+    time on the right in the dark (`responses/behaviour.py`); how much of it was not measured. At a corner they turn back
+    without entering a dead end in 21 against 12 % (+9, 5 to 13, 14 of 15 mice).
+  - Retracing: after a dead end the way back is taken 7 points (5 to 10) less often than in the
+    own walk at the first junction, 5 points less at the second, no less from the third on. Dead
+    ends entered 4 to 10 entries ago are not avoided, and triplets of dead ends do not repeat.
+  - Home base: the square with most time in the first half holds 43 % of the time of its kind of
+    square in the second half (30 % by chance, p = 0.014; recordings with tether periods marked
+    p = 0.056). Excursions from it do not grow and the way back is not faster.
+  - After a peek into an arm ahead that arm is taken in 19 % of cases (28 % of the passes that go
+    ahead, 50 % without a peek, 14 of 15 mice). Pauses rise by 13 points from the first to the
+    last third of a recording.
+  - Cell types: 2 of 112 measures with p < 0.05, smallest q 0.99.
+  - Not settled: what the mice see on the right side of the maze; whether the tether sets the
+    preferred place in the 10 recordings without marked tether periods.
+- `junctions/` (2 January 2027): do the neurons show what `strategy/` found in the behaviour: the
+  effect of light at the right side junction, peeks, and the avoidance of the way the mouse came?
+  2,001 ROIs in 23 recordings of 15 mice, all four signals, hierarchical bootstrap over ROIs;
+  exploratory. Helpers in `junction_stats.py`. `activity.py` measures activity before, at and
+  after every pass and every crossing of the head into an arm, compares two kinds of trial within
+  the same junction, arm of origin and light condition, and repeats it with the behaviour
+  regressed out (speed, turning, head direction with four harmonics, movement state, at 0, 0.5, 1
+  and 2 s), with the movement of the image regressed out as well, and with the behaviour of
+  another mouse; `tests.py` tests it over ROIs. Results, estimate and 95 % interval, behaviour
+  regressed out:
+  - Peeks: the difference in activity between the two arms ahead is alike in entries and in peeks.
+    Product of the two differences in units of the variance between trials: dF/F0 0.17 (0.10 to
+    0.25; 13 of 13 mice), deconvolved 0.14, spike rate 0.16, calcium events 0.05 (p = 0.13);
+    between two halves of the entries 0.11 to 0.17; with the behaviour of another mouse −0.04 to
+    −0.03. In the
+    peeks after which the mouse left by another arm 0.24, 0.20 and 0.15 (spike rate there not above
+    the control, p = 0.20). Once the head is back 0.16 in dF/F0 (0.03 to 0.36), 0.07
+    and 0.04 in the other two, above the control in none. Mean activity does not differ between
+    peeks and entries.
+  - The way the mouse had come: two passes with the same movement at the first junction after a
+    dead end, entered before by the one or the other arm. 5 to 8 % of ROIs tell them apart, 4 to
+    6 % with the behaviour of another mouse: no trace found in single ROIs.
+  - The arm taken: 0.5 to 1.5 s after the junction 13 % of ROIs differ in dF/F0, 11 % in the
+    deconvolved signal and 9 % in spike rate, against 4 to 5 % with the behaviour of another
+    mouse, with the lights on and off alike. In the second before the junction 5 to 6 %, no more
+    than the control.
+  - Light: activity is higher with the lights on at every junction, no more and no less at the
+    right side junction than at the left. Over all squares the rise is smaller on the right half
+    (dF/F0 −0.030 SD, p < 0.001), but not demonstrably without the first 20 s after each switch
+    (−0.019 SD, p = 0.28).
+  - Cell types: in dF/F0 21 % of Penk⁻CamKII+ and 10 % of Penk+ ROIs differ by the arm taken
+    (p < 0.001), but the recordings hold 278 and 152 passes (medians). With 60 passes from every
+    recording 8 and 7 % (p = 0.17). Of 536
+    measures 47 have p < 0.05, smallest q 0.08.
+  - Two traps. Regressing behaviour out of calcium events leaves the prediction, with its sign
+    turned, in the many trials without an event, and with it differences between arms: 12 % of
+    ROIs pass with the behaviour of another mouse. And the share of ROIs that pass grows with the
+    number of trials, so cell types are to be compared with equal numbers.
+- `responses/`: how do calcium events, activity and tuning change with light and movement, in
+  which ROIs, and do the cell types differ? 2,001 ROIs (393 cell bodies, 616 dendrites, 992
+  cell-like rejected ROIs) in 23 recordings of 15 mice, all four signals, hierarchical bootstrap
+  over ROIs. Settings and code: `events.py`, `speed.py`, `tuning.py`, `conditions.py`,
+  `behaviour.py`, `controls.py`; tests in `roi_tests.py` (447 measures, 3,210 tests). Results,
+  estimate and 95 % interval:
+  - Events are 1.56 (1.39 to 1.69) times as frequent with the lights on and 3.4 (2.6 to 4.1)
+    times during movement. Peak 3 % larger with the lights on; rise time, half-decay time and
+    width unchanged.
+  - Activity rises at the start of movement and falls at its stop in all four signals. During
+    movement 15 to 24 % of ROIs rise further with speed (2.5 % by chance).
+  - 15 to 22 % of ROIs are tuned to head direction and 20 to 27 % to place; 5 to 6 % pass with
+    the behaviour of another mouse. In the dark 5 to 8 percentage points fewer are tuned to head
+    direction, in all four signals; no consistent change for place.
+  - Penk+ against Penk⁻CamKII+: 32 of 312 tests have p < 0.05, smallest q 0.17. Fewer Penk+
+    ROIs rise with angular head velocity in three of four signals (spike rate 19 % against 29 %).
+  - Behaviour, 25 recordings: in the dark the mice are still for 42 % of the time against 36 %,
+    rest longer, and spend 46 % against 40 % of the time on the right of the maze (not
+    explained).
+  - Controls in place of rejected ROIs: movement of the image regressed out, behaviour of another
+    mouse, downward events, raw trace at the switch of the lights
+    ([docs/stats-strategy.md](../stats-strategy.md), "Controls").
 - `neighbours/`: is activity in two maze squares alike by straight-line distance or by path
   distance (`hm2p.analysis.maze_geometry`)? Maps come from alternating blocks of time, so
   that two squares of a pair never share a block. `brain_movement.py` tests whether the
@@ -2036,6 +2186,7 @@ Natl Acad Sci USA 111(38):E4053-E4061. doi:10.1073/pnas.1406077111
 | 2027-01-01 | head direction decoded from all ROIs of a recording: `decoding/decode.py 8` (about 6 min), `decoding/summarise.py` (about 30 s), run on the Mac; not on the page | branch `feat/hd-decoding` | 37 unit tests of `decoding_stats.py` on a simulated ring population; a first run of one recording; the first full run was repeated after frames in which the mouse moves and the reference of the most frequent heading were added |
 | 2027-01-01 | section on population decoding added to the page: `decoding/summarise.py`, `decoding/page_data.py`, `build.py --from-results`, run on the Mac | branch `feat/hd-decoding` | page opened in a browser: no script errors, the section, its four tables, the key finding, the entry in the contents, the methods and the limits are there; a negative zero and two wordings corrected after reading it |
 | 2027-01-01 | page built again after `main` with pull requests 124 and 125 (cell types over cells, population decoding) was merged into the branch of the soma and dendrite ROIs: `build.py` without `--from-results`, on the page of `main`, with the block `somadend` read from `data/somadend.json` | branch `feat/soma-dendrite-pairs`, merge of `main` at `afad1a4` | the 15 data blocks of the page of `main` unchanged; the text of every section unchanged but the executive summary (one more key finding, 17) and the limits and methods (one more item); page opened in a browser, no script errors |
+| 2027-01-01 | events, speed, tuning strength, conditions, behaviour and controls for all counted ROIs in four signals: the scripts of `responses/`, `roi_tests.py` (4 min), `page_data.py` (1 min), then `build.py`, run on the Mac | branch `docs/regenerate-main-findings`, not committed at the time of the run | unit tests of `responses_stats.py` and `responses/page_section.py`; page opened in a browser: charts drawn, no console errors |
 | 2027-01-01 | exploration of the maze over the recordings of a mouse, within a recording and in the two cell types at the first recording (first look, not yet on the page): `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/exposure/compute.py` (16 s; its printed tables are kept as `exposure/compute.log`), then `scripts/main_findings/exposure/page_data.py` with the same interpreter, which writes `data/exposure.json` for the page; both run on the Mac | branch `feat/exploration-exposures`, commit `f0dc112` (results first computed at `67b2af7`; the later commits add three constants to `summary.json` and the second script) | 15 unit tests of `exposure_stats.py`; the measures of the first and last third recomputed from `behaviour.json` agree with its block measures (junction passes identical in all 50 thirds, minutes of route within 0.001, dead-end entries within 0.001 per min, moves within 0.005 per min, going back within 0.0001); 25 recordings of 15 mice, 11 and 4 by cell type, as expected; `courses.png` looked at; `recordings.csv`, `courses.csv` and `junctions.csv` identical byte for byte between the run at `67b2af7` and the run at `f0dc112`; every number of the part "For the page" compared with `data/exposure.json` |
 | 2027-01-01 | joint sampling of heading, place, speed and angular head velocity in the 23 recordings (behaviour only; not on the page): `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/sampling/measures.py`, run on the Mac (73 s), writes `results/main-findings/sampling/` | branch `feat/behaviour-sampling`, commit `81b8808` | 11 unit tests of `sampling_stats.py`; run twice (commits `1ebaa5a` and `81b8808`, the second with the statement per recording and the time per heading quadrant added): every value the two runs share is identical; frames of the per-square table of one recording add up to the frames of its summary row; corrected mutual information of heading and square agrees with the share of the entropy of heading times that entropy to 0.007 bits (the two use shifts in opposite directions); heading in the corridor squares of one recording has its two modes on the axis of the corridor. The step with simulated activity of known tuning was not run |
 | 2027-01-01 | numbers of the behaviour sampling for the page: `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/sampling/page_data.py`, run on the Mac (3 s), reads the tables of `measures.py` and writes `results/main-findings/data/sampling.json` (258 kB). The section is not on the page yet | branch `feat/behaviour-sampling`, commit `3481250` | `sampling.json` is the only new file in `data/`; every number of the part "For the page" read back from the file at the key given there and found the same; run twice, the second time with five decimals in place of four, so that a share in per cent with one decimal rounds as the full value |
@@ -2046,6 +2197,10 @@ Natl Acad Sci USA 111(38):E4053-E4061. doi:10.1073/pnas.1406077111
 | 2027-01-01 | timescales: `timescales/autocorrelation.py` (8 s), `residual.py` (3 s) and `population.py` (4 s), both from the files of task 5 in `results/main-findings/population/`, `summarise.py` (about 1 min), `page_data.py`, run on the Mac; page not rebuilt | branch `feat/timescales`, commit `68c86e0` | 21 unit tests of `timescales_stats.py`, which hold the simulation that fixes what the fit recovers, and 15 of `timescales/page_section.py`; 393 cell bodies, 15 mice and 23 recordings as in `celltype/basic-cells.csv`, and the same cell bodies by ROI index in the files of the model and of the components (20 recordings); the autocorrelation on the frames of the model agrees with that on all good frames (0.104 at 1.5 s in both); the fit repeated from 1.0, 2.0 and 3.0 s and on the event onsets; `cells.csv` and `recordings.csv` identical after the preprocessing was moved into a function; every script first run on made-up signals |
 | 2027-01-01 | the six analyses of that day put on the page: their branches merged into one, then `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/build.py --from-results`, run on the Mac; the key finding on peeks in the dark replaced by that of `darkness/` | branch `feat/page-characterisation`, built at the merge `777c863` from the page-data files as the six analyses left them that day | `section(J)` of each of the six called on its data file: each returns a complete section and none of their checks stops; the page opened in a browser at 1,280 px: no script errors, 21 sections, every link target present, 5 key findings added, 7 rows in the new group of the summary of the cell types, 12 entries added to the limits and 11 sentences to five earlier sections; two wide tables and three folded per-recording tables scroll sideways inside their cards. the data blocks of the page are identical to the six final page-data files; the result paragraphs of the six entries above were compared with their sections by number: each main result is on the page, and some ranges and secondary contrasts are in the README only; the unit tests of the main findings (292) pass together. Not done: the numbers of the six sections were not compared again with the tables of the analyses (each was checked on its own branch), and the sections have no charts |
 | 2027-01-01 | page built again after `main` with pull request 127 (the six analyses) was merged into the branch of the soma and dendrite ROIs: `build.py` without `--from-results`, on the page of `main`, with the block `somadend` read from `data/somadend.json`; `qc-somadend.html` built again with the pixel size and the number of somata read in the viewer (two, not three) corrected in its text | branch `feat/soma-dendrite-pairs`, merge of `main` at `7b925e1` | the 21 data blocks of the page of `main` unchanged; the text of every section unchanged but the executive summary (one more key finding) and the limits and methods (one more item); the data of the QC page unchanged; page opened in a browser, no script errors |
+| 2027-01-01 | page built again from the stored results, nothing computed again: `HM2P_ROOT=/Users/tristan/Neuro/hm2p-v2 PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/build.py --from-results`, run on the Mac from a worktree prepared as in section 7.1 of the runbook (2 s) | branch `docs/regenerate-main-findings` (on `f55cca1`) | compared with the page of `f55cca1`: all values of the 22 data blocks identical and the text outside the blocks identical; only the order of the blocks in the file differs, because the earlier build had added `somadend` to the blocks of the page; opened in a browser at 1,280 px: no script errors, 22 sections, no broken link, no empty chart |
+| 2027-01-02 | strategy of exploration in the maze on 25 recordings: `strategy/routes.py`, then `choices.py`, `homebase.py`, `sequences.py` and `deliberation.py` at the same time (about 1 min), `tests.py` (45 s), `page_data.py`, then `build.py`, run on the Mac; outputs in `results/main-findings/strategy/` and `data/strategy.json`; the key finding of `darkness/`, the abstract, the heading of the behaviour section and one sentence of `responses/` reworded, because the choices at the right side of the maze differ throughout the lit minute | branch `docs/regenerate-main-findings`, not committed at the time of the run | route and junction passes identical to `behaviour.json` in all 25 recordings; the whole chain run a second time, every table and `strategy.json` identical byte for byte; 28 unit tests of `strategy_stats.py` and 19 of `strategy/page_section.py`; page opened in a browser: charts drawn, no console errors |
+| 2027-01-02 | activity at the junctions of the maze, 2,001 ROIs in 23 recordings: `junctions/activity.py` (85 s), `junctions/tests.py` (75 to 100 s), `junctions/page_data.py`, then `build.py --from-results`, run on the Mac; `strategy/routes.py` run again before, to write the times of every peek (`t_in`, `t_out`); outputs in `results/main-findings/junctions/` and `data/junctions.json` | branch `docs/regenerate-main-findings`, not committed at the time of the run | the other columns of `peeks.csv` unchanged (860 peeks); every contrast repeated with the trials and behaviour of another mouse, with the movement of the image regressed out, and on the behaviour itself (`behaviour.csv`); head direction regressed out with two and then four harmonics, same results; unit tests: 13 of `junction_stats.py`, 16 of the scripts and 21 of `junctions/page_section.py`; all 449 unit tests of the main findings pass; the 24 data blocks that were on the page before are unchanged; page opened in a browser at 1,280 px and 375 px: charts drawn, no console errors |
+| 2027-01-02 | key findings with order, category, confidence and interest, in a table that can be sorted: `build.py --from-results`, run on the Mac; no analysis run again | branch `docs/regenerate-main-findings`, not committed at the time of the run | the 25 data blocks, the text outside the table and the title, result and label of each of the 28 findings identical to the page before; 35 unit tests of `finding_scores.py`; page opened in a browser at 1,280 px and 375 px: every column sorts in both directions, equal values keep the order, reasons shown at the scores, no console errors |
 
 ## Changing the page
 
@@ -2071,91 +2226,58 @@ file is added in its `page_data.py`, which then has to be run again before a bui
 `--from-results`. These sections have tables only: the charts that each entry above lists for
 its section are not on the page.
 
+`responses/`, `strategy/` and `junctions/` are built in the same way, but have charts: their code
+is at the end of `scripts/main_findings/page/sections.js`, and their cards keep the width they are given.
+
+**Order, category and scores of the key findings.** They are in
+`scripts/main_findings/finding_scores.py`, one entry per finding, in the order of the page. The
+category is behaviour (the mice alone), neural (activity alone, or with the lights), both
+(activity together with behaviour) or misc (injection sites, slice recordings, cell shape).
+Confidence (0 to 10) is how sure it is that the finding, as its title states it, is right and would
+be found again in new recordings. Interest (0 to 10) is how much it would tell about retrosplenial
+cortex or the two cell types if it is right, whatever the confidence. Both are judgements given by
+Claude on 2 January 2027 from the evidence on the page, not statistics; each has a reason, which
+the page shows beside the score. An entry is recognised by the title of its finding: `build.py`
+stops when a finding has no entry, when an entry has no finding, and so also when a title
+changes. Read the scores again then, and whenever an analysis behind a finding is run again.
+
 The key finding "In the dark, mice peek less into side arms but keep moving" was taken out
 on 1 January 2027 (decision of that day). `darkness/` found the difference in peeks confined
 to about 20 s after the lights come on, and the comparison the finding rested on counts the
 first, dark minute of each recording, in which the mouse is rarely still. The finding of
 `darkness/` stands in its place, and the abstract and the heading of the behaviour section
 were reworded to agree; `build.py` stops if that finding changes.
+On 2 January 2027 that finding was limited to movement and peeks: `strategy/` found that the way
+taken at the right side of the maze differs between light and dark throughout the minute.
 
-## What the scripts need
+## Open points on 2 January 2027
 
-Section 7 of [runbook.md](../runbook.md) lists every input folder and how the stage
-outputs get there. In short:
+Known gaps, none of them started. The first two were put off on that day.
 
-- **Interpreter.** On the Mac, from the repository root, each script as a file:
-  `PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script>.py`.
-  The scripts import their neighbours by plain name, so they are not run with `-m`.
-- **Inputs besides `results/rerun-2026-12-26/`.** `build_sync.py` reads
-  `data/s3/hm2p-derivatives/movement/` (`timestamps.h5`);
-  `neighbours/brain_movement.py` reads the Suite2p files in
-  `results/stage1/full-2026-12-18/`; `prep_static.py` reads `results/anatomy/`,
-  `results/patching_review/` and the atlas in `~/.brainglobe`. The scripts that read
-  the behaviour take it from `results/rerun-2026-12-26/kin-flat/<exp_id>.kinematics.h5`,
-  which are links to the files under `kinematics/`.
-- **Output folders.** Most scripts do not create their output folder. Create
-  `results/main-findings/` with `behaviour`, `data`, `states`, `tuning`, `walls` and
-  `passes` before the first run.
-- **Two steps the order below leaves out.** `robust/raw_light_step.py` has to run
-  before `robust/summarise.py`. `passes/compute.py` has to run four times before
-  `robust/summarise.py`: once as it is, and with `HM2P_SIGNAL=dff`,
-  `HM2P_SIGNAL=deconv` and `HM2P_SIGNAL=events`.
-- **Results of an earlier run are reused.** `build_sync.py` skips a recording whose
-  `sync.h5` exists, and `egocentric/compute.py` skips finished parts. After a stage
-  has been run again, remove `results/main-findings/sync/` and the `parts/` folders
-  before computing.
-- **Recordings.** `exclude == 1` in `metadata/experiments.csv` leaves a recording out
-  (3 of 26). `primary_exp` is not used.
+- **Older sections without rejected ROIs as a control.** The text on movement and light and on
+  head direction and place is to be rewritten on the replacement controls, which have been run.
+  For walls, the model of each cell, shared activity, timescales and parts of the decoding, other
+  ROIs, other signals or a control are still to be computed. Lists: the table of "Review of
+  1 January 2027" above, and section "Controls" of [stats-strategy.md](../stats-strategy.md). The
+  key finding "Wall tuning is not specific to cells" rests on that control and has the lowest
+  confidence on the page.
+- **Soma and dendrite.** The coupling of the pairs has not been compared between lights on and
+  off, nor between Penk+ and Penk⁻CamKII+ cells.
+- **Junctions.** Whether the population, rather than single ROIs, carries the way the mouse had
+  come has not been tested. What the mice can see at the right side of the maze is not known.
 
 ## Computing the results again
 
-The scripts in `scripts/main_findings/` read local copies of the stage outputs from
-`results/rerun-2026-12-26/` and write to `results/main-findings/`. Both folders are
-under the repository root, or under `HM2P_ROOT` if that is set, and are not in git. Nothing is
-read from or written to S3. Run with `PYTHONPATH=src`, in this order:
+The commands, in order, with the inputs, the preparation of a git worktree and the checks
+are in section 7 of [the runbook](../runbook.md). That is the only place where the order is
+kept. The list that stood here until 1 January 2027 asked for a build of the page in
+three places before its last step; such a build stops when the results of the later steps do
+not exist yet.
 
-1. `build_sync.py`, `behaviour/compute.py`, `syll/compute.py`, `prep_static.py`
-2. `deconv/compute.py`, then `states/activity_by_state.py`, `states/light_switch.py`,
-   `tuning/cells.py`, `tuning/controls.py`, `tuning/light_dark_events.py`, `walls/compute.py`,
-   `passes/compute.py` (once as it is and once each with `HM2P_SIGNAL=dff`,
-   `HM2P_SIGNAL=deconv` and `HM2P_SIGNAL=events`), `robust/compute.py`,
-   `robust/raw_light_step.py`
-3. `states/summarise.py`, `tuning/groups.py`, `tuning/ld_summary.py`, `walls/summarise.py`,
-   `passes/summary.py`, `robust/summarise.py`
-4. `extra.py`
-5. the first looks whose per-cell tables the cell-type comparison reads: `neighbours/compute.py`,
-   `neighbours/summarise.py`, `neighbours/brain_movement.py`, `frames/compute.py`,
-   `frames/cross_half.py`, `egocentric/compute.py`, `turning/compute.py`, `turning/summarise.py`,
-   `encoding/pilot.py 7 all`, `encoding/pilot_summary.py all`, `encoding/cells.py 8`,
-   `encoding/cells_summary.py`,
-   `encoding/shared.py 8`, `encoding/shared_summary.py`, `encoding/page_data.py`
-6. `encoding/peeks.py 8`, `celltype/basic.py`, `celltype/compare.py`, then
-   `build.py --from-results`
-7. `decoding/decode.py 8`, `decoding/summarise.py`, `decoding/page_data.py`, then
-   `build.py --from-results`
-8. the six analyses of 1 January 2027, each ending in its page data (`build.py
-   --from-results` stops without the six files):
-   - `exposure/compute.py`, `exposure/page_data.py` (after `behaviour/compute.py`)
-   - `hd_precision/compute.py`, `hd_precision/page_data.py`
-   - `darkness/measures.py`, `darkness/page_data.py` (after `behaviour/compute.py` and
-     `hd_precision/compute.py`, whose tables `by-light.csv` and `after-switch.csv` it reads)
-   - `sampling/measures.py`, `sampling/page_data.py`
-   - `population/residuals.py 8`, `population/structure.py 8`, `population/summary.py`,
-     `population/page_data.py` (after `encoding/pilot.py 7 all`, for the ridge strength of
-     each recording)
-   - `timescales/autocorrelation.py`, `timescales/residual.py` and
-     `timescales/population.py` (after `population/residuals.py` and
-     `population/structure.py`, whose files they read), `timescales/summarise.py`,
-     `timescales/page_data.py`
-
-   then `build.py --from-results`.
-9. `somadend/pairs.py`, `somadend/events.py` (which writes `data/somadend.json`), then
-   `build.py --from-results`
-10. for the page `docs/qc/qc-somadend.html`: `somadend/qc_page.py`, then
-    `scripts/build_qc_reports_html.py --reports somadend`
-
-The commands as they are typed, what each step reads that is easy to miss, and which results
-of an earlier run are reused are in section 7 of [the runbook](../runbook.md).
+The scripts in `scripts/main_findings/` read local copies of the stage outputs and write to
+`results/main-findings/`, which is not in git. Nothing is read from or written to S3.
+`exclude == 1` in `metadata/experiments.csv` leaves a recording out (3 of 26);
+`primary_exp` is not used.
 
 `states/light_switch.py` also writes one row per region to `states/light-move-cells.csv`, and
 `passes/compute.py` one row per cell, event and time window to `passes/cell-windows.csv`. The
