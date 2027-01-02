@@ -148,12 +148,12 @@ SCORES = (
         "The central question: whether these neurons need vision to keep their heading.",
     ),
     Score(
-        "Tuning to head direction is weaker in the dark",
+        "Fewer ROIs are tuned to head direction in the dark",
         "both",
         5,
-        "Agrees over the four signals, but cell bodies alone and the decoder show no clear loss.",
-        8,
-        "Would mean that visual cues sharpen the heading signal.",
+        "Agrees over the four signals, but is not shown with equal numbers of events, nor by the decoder.",
+        6,
+        "Could mean that visual cues sharpen the heading signal, or only that there are fewer events in the dark.",
     ),
     Score(
         "Wall tuning is not specific to cells",
@@ -198,8 +198,8 @@ SCORES = (
     Score(
         "Activity during a peek resembles that of an entry into the same arm",
         "both",
-        6,
-        "Every mouse and three of four signals, not calcium events; heading at one place is not excluded.",
+        5,
+        "Every mouse in dF/F0, little in calcium events and dendrites; heading at one place is not excluded.",
         8,
         "Activity would follow where the head is, without the body going there.",
     ),

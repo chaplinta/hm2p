@@ -27,7 +27,6 @@ TYPE = "arm|all|after|held|dff|share|cells|type"
 # contrast|subset|window, variant, measure, comparison -> result in every signal
 FOUND = {
     ("arm of a peek|peeks|at", "held", "same arms", "level"): r(0.17, 0.08, mice="13"),
-    ("arm of a peek|peeks|at", "image", "same arms", "level"): r(0.12, 0.08),
     ("arm of a peek|peeks|at", "held", "same arms", "above other"): r(0.15, 0.1),
     ("arm of a peek|peeks, arm not taken|at", "held", "same arms", "level"): r(0.16, 0.1),
     ("arm of a peek|entries|at", "held", "same arms", "level"): r(0.15, 0.08),
@@ -60,9 +59,13 @@ def J() -> dict:
         for (where, variant, measure, comparison), v in FOUND.items()
         for s in SIGNALS
     }
-    tests["arm of a peek|peeks|at|held|events|same arms|cells|level"] = r(0.05, 0.1, 0.13)
-    where = "arm of a peek|peeks, arm not taken|at|held|{}|same arms|cells|above other"
-    tests |= {where.format(s): r(0.15, 0.1) for s in ("dff", "deconv")}
+    peek = "arm of a peek|peeks|at|{}|{}|same arms|{}|{}"
+    tests[peek.format("held", "events", "cells", "level")] = r(0.08, 0.07, 0.04)
+    tests[peek.format("held", "events", "cells", "above other")] = NONE
+    tests[peek.format("image", "dff", "cells", "level")] = r(0.11, 0.06)
+    tests[peek.format("held", "dff", "soma", "level")] = r(0.12, 0.08, 0.011)
+    where = "arm of a peek|peeks, arm not taken|at|held|dff|same arms|cells|above other"
+    tests[where] = r(0.15, 0.1)
     tests[TYPE] = r(-0.11, 0.05, 0.001, a=0.10, b=0.21, q=0.08)
     tests["arm, 60 trials|all|after|held|dff|share|cells|type"] = r(
         -0.01, 0.02, 0.17, a=0.07, b=0.08, q=0.7
@@ -103,8 +106,8 @@ def test_shares_above_the_control_are_bold(J):
     assert html.count("<b>13 / 4 %</b>") == 4 and "<td class=n>0 / 0 %</td>" in html
 
 
-def key(where, measure, comparison="level", signal="dff", variant="held"):
-    return f"{where}|{variant}|{signal}|{measure}|cells|{comparison}"
+def key(where, measure, comparison="level", signal="dff", variant="held", group="cells"):
+    return f"{where}|{variant}|{signal}|{measure}|{group}|{comparison}"
 
 
 @pytest.mark.parametrize(
@@ -112,8 +115,14 @@ def key(where, measure, comparison="level", signal="dff", variant="held"):
     [
         (key("arm of a peek|peeks|at", "same arms"), NONE, "in a peek resembles"),
         (key("arm of a peek|peeks|at", "same arms", "above other", "spikes"), NONE, "in a peek"),
-        (key("arm of a peek|peeks|at", "same arms", signal="events"), r(0.2, 0.1), "events alone"),
+        (key("arm of a peek|peeks|at", "same arms", signal="events"), NONE, "calcium events"),
+        (key("arm of a peek|peeks|at", "same arms", "above other", "events"), r(0.2, 0.1),
+         "not above the control"),
+        (key("arm of a peek|peeks|at", "same arms", group="soma"), NONE, "in cell bodies"),
+        (key("arm of a peek|peeks|at", "same arms", group="dendrite"), r(0.2, 0.1), "dendrites"),
         (key("arm of a peek|peeks, arm not taken|at", "same arms"), NONE, "not taken"),
+        (key("arm of a peek|peeks, arm not taken|at", "same arms", "above other", "deconv"),
+         r(0.2, 0.1), "not taken"),
         (key("arm of a peek|peeks|after", "same arms", "above other"), r(0.2, 0.1), "is back"),
         (key("arm of a peek|light - dark|at", "same arms", "light"), r(0.2, 0.1), "darkness"),
         (key("peek|all|at", "difference"), r(0.2, 0.1), "mean activity"),
@@ -127,6 +136,9 @@ def key(where, measure, comparison="level", signal="dff", variant="held"):
         (key("arm, 60 trials|all|after", "share", "type"), r(0.2, 0.1, a=0.3, b=0.1), "equal"),
         (TYPE, r(-0.11, 0.05, a=0.10, b=0.21, q=0.01), "after correction"),
         (key("arm of a peek|peeks|at", "same arms", variant="image"), NONE, "movement of the"),
+        (key("arm of a peek|peeks|at", "same arms", signal="spikes", variant="image"),
+         r(0.2, 0.1), "dF/F0 only"),
+        (key("arm|all|after", "repeat", variant="image"), NONE, "arm taken shows"),
     ],
 )  # fmt: skip
 def test_stops_when_a_statement_no_longer_holds(J, where, value, claim):

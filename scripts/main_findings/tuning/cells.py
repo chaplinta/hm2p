@@ -49,7 +49,8 @@ def one(r):
         assert np.array_equal(t, h["roi_types"][:]) and np.array_equal(
             k, h["roi_keep"][:].astype(bool)
         )
-        sel = np.flatnonzero(read_groups(s) == "soma")
+        group = read_groups(s)
+        sel = np.flatnonzero(group == "soma")
         fps = float(s.attrs["fps_imaging"])
         ft = s["frame_times"][:]
         bad = s["bad_frames"][:].astype(bool)
@@ -78,7 +79,7 @@ def one(r):
             fibre=r["fibre"],
             primary=int(r["primary_exp"]),
             n_soma=len(sel),
-            n_dend=int(((t == 1) & k).sum()),
+            n_dend=int((group == "dendrite").sum()),
             n_art=int((t == 2).sum()),
             minutes=round(float((~bad).sum() / fps / 60), 1),
             moving_min=round(float(mv.sum() / fps / 60), 1),

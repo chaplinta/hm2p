@@ -831,7 +831,10 @@ $PY $S/build.py --from-results
   ROIs stops without `roi-set/rois.csv`. After a change to its criteria run everything that counts
   ROIs again (steps 2 to 8, 10 and 12, without the behaviour-only folders `exposure/`,
   `hd_precision/`, `darkness/` and `sampling/`), with the stored parts of the next section
-  removed first. `soma_pairs.py` only makes pictures. `somadend/` (step 9) does not use the set.
+  removed first. Only the fits of the model of each cell can be kept, for recordings whose cell
+  bodies did not change: they use cell bodies alone (checked on 2027-01-02 on one recording).
+  Then read every changed sentence of the page: `build.py` stops at the statements it has a check
+  for, and not all have one. `soma_pairs.py` only makes pictures. `somadend/` (step 9) does not use the set.
 - **Read the output for `FAILED`.** `encoding/pilot.py`, `cells.py`, `shared.py` and
   `peeks.py`, `population/residuals.py` and `structure.py` and `decoding/decode.py` print
   `FAILED` for a recording that stops, go on with the others and end with exit code 0.
@@ -852,10 +855,14 @@ $PY $S/build.py --from-results
   `stays.csv`), the links in `kin-flat/` and `ops.npy` of Suite2p. `activity.py` takes 85 s and
   `tests.py` 75 to 100 s, with 5 and 6 processes. `activity.py <number>` runs one recording and
   writes nothing.
-- **Time.** The steps whose time was recorded add up to about 65 minutes on the Mac, of
-  which `encoding/pilot.py` is 26. No time was recorded for `build_sync.py`, `behaviour/`,
-  `syll/`, `prep_static.py`, `deconv/`, `states/`, `tuning/`, `passes/`, `egocentric/`,
-  `turning/`, `population/`, `robust/compute.py` and some summaries. The results take about
+- **Time.** On 2027-01-02 steps 2 to 8, 10 and 12 without `deconv/` and the behaviour-only
+  folders took 52 minutes on the Mac with up to seven processes at a time, scripts that do not
+  read each other's tables side by side, and most fits of `encoding/` kept. The longest were
+  `egocentric/compute.py` (22 min), `neighbours/summarise.py` (13 min), `walls/compute.py` (9 min),
+  `robust/compute.py` (8 min) and `passes/compute.py` (7 to 8 min for each of the four signals),
+  measured while the others ran. In the earlier runs, one script after the other, the steps whose
+  time was recorded add up to about 65 minutes, of which `encoding/pilot.py` is 26. No time was recorded for `build_sync.py`, `behaviour/`,
+  `syll/`, `prep_static.py` and `deconv/`. The results take about
   4.5 GB.
 - **Compare with the earlier results.** Nothing tests the numbers. With the earlier folder
   still in place, `diff -rq results/main-findings/data $D/results/main-findings/data` (and

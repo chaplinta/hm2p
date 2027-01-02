@@ -92,7 +92,9 @@ ROI_SET = data["roi_set"]
 for _k in ("responses", "junctions"):
     _n = {g: data[_k]["n"][g] for g in ROI_SET["stays"]}
     if _n != ROI_SET["stays"]:
-        raise SystemExit(f"{_k}: computed on {_n}, the ROI set has {ROI_SET['stays']}: run it again.")
+        raise SystemExit(
+            f"{_k}: computed on {_n}, the ROI set has {ROI_SET['stays']}: run it again."
+        )
 
 CHAR = {k: page_section(k) for k in CHAR_KEYS}
 for _k, _s in CHAR.items():  # a line break after the heading, so the opening text is set in two
@@ -284,7 +286,7 @@ firm = {
     "field": ("no", "Not specific to cells"),
     "expl": ("maybe", "Exploratory"),
     "weak": ("holds", "Holds, but weak"),
-    "dark": ("holds", "Holds; change of maps not settled"),
+    "dark": ("holds", "Holds; change of maps not shown"),
     "mice": ("no", "Between mice, not shown for neurons"),
 }
 
@@ -391,7 +393,11 @@ n_control, n_cell_like, n_no_event = (
     NG["rejected_cell_like"],
     NG["rejected_no_event"],
 )
-n_rejected = n_control + n_cell_like + n_no_event
+# rejected ROIs taken for a part of a cell that is counted elsewhere
+n_part = ROI_SET["before"]["rejected_cell_like"] - n_cell_like
+n_rejected = n_control + n_cell_like + n_no_event + n_part
+if n_cell_like != ROI_SET["stays"]["rejected_cell_like"]:
+    raise SystemExit("extra.json and roi_set.json were made from different sets of ROIs.")
 few = RM["bins"]["hd"]["control"]  # control ROIs by their number of events while moving
 
 
@@ -645,6 +651,8 @@ arm_table = html_table(
     first=1,
 )
 wcp, wch = LD["square_all"]["wc"], LD["hd_all"]["wc"]  # map from the same against the other light
+if not all(w["lo"] < 0 < w["hi"] for w in (wcp, wch, LD["square_soma"]["wc"])):
+    raise SystemExit("The text says no difference between maps in light and darkness is shown.")
 TITLE = "Weak head-direction and place tuning of mouse retrosplenial neurons remains in darkness, with no clear difference between Penk+ and Penk⁻CamKII+ neurons"
 # ---------------------------------------------------------------- cell types: summary on the first page
 
@@ -807,7 +815,9 @@ ct_summary = (
     + ct_head("No difference found")
     + "".join(ct_row(a, r, t) for a, r, t in CT_NONE)
     + (
-        ct_head("Behaviour, population structure and timescales: exploratory analyses of 1 January 2027")
+        ct_head(
+            "Behaviour, population structure and timescales: exploratory analyses of 1 January 2027"
+        )
         + "".join(ct_row(a, r, t) for a, r, t in CHAR_CT)
         if CHAR_CT
         else ""
@@ -1029,14 +1039,32 @@ for _k in (
     "cross_dark_within",
     "cross_light_within",
     "m_cross_dark",
-    "m_cross_light",
+    "soma_minus_dendrite_10",
+    "soma_minus_cell_like_10",
     "late_minus_early_dark_minus_light",
     "coherence_dark_minus_light",
 ):
     if not (DT[_k]["lo"] < 0 < DT[_k]["hi"]):
         raise SystemExit(f"Decoding: {_k} now differs from zero: revise the text.")
-if not (DT["soma_minus_dendrite_10"]["hi"] < 0 and DT["drop10_top_minus_random"]["lo"] > 0):
+if not DT["drop10_top_minus_random"]["lo"] > 0:
     raise SystemExit("Decoding: the text on which ROIs carry the decoding no longer holds.")
+if not DT["m_cross_light"]["lo"] > 0:
+    raise SystemExit("Decoding: the cost of a decoder fitted in the dark is no longer shown.")
+DC_CROSS = [
+    DT[k]["mean"]
+    for k in ("cross_dark_within", "cross_light_within", "m_cross_dark", "m_cross_light")
+]
+# the measures, other than the error itself, that the text says do not differ between the types
+DC_ALIKE = (
+    "m_cross_dark",
+    "m_cross_light",
+    "late_minus_early_dark",
+    "top_share_10",
+    "drop10_top_minus_random",
+    "maze_cost",
+)
+if min(DCT[k]["p_boot"] for k in DC_ALIKE) < 0.05:
+    raise SystemExit("Decoding: a measure that is said to be alike in the cell types differs.")
 if DC["celltype_after_correction"] != ["error", "size18_gain"] or DCT["m_error"]["p_boot"] < 0.05:
     raise SystemExit("Decoding: the comparison of the cell types has changed: revise the text.")
 if (
@@ -1090,7 +1118,7 @@ dc_ref_table = html_table(
 )
 dc_size_table = html_table(
     ["ROIs drawn at random", "Median error", "Recordings with that many"],
-    [[str(r["rois"]), dg(r["error"]), str(r["n"])] for r in DC["size"]]
+    [[str(r["rois"]), dg(r["error"]), str(r["n"])] for r in DC["size"] if r["n"]]
     + [
         [
             "All (median " + str(round(DS["n_rois"]["median"])) + ")",
@@ -1188,13 +1216,13 @@ decoding_section = f"""<section id="decoding"><h2>Head direction decoded from th
 <p>The population decodes head direction {dg(DT["gain"]["mean"], 1)} better than with the heading shifted in time ({dg_iv(DT["gain"])}; {of(DT["gain"])} recordings) and {dg(DT["other_minus_error"]["mean"], 1)} better than the ROIs of another mouse ({dg_iv(DT["other_minus_error"])}). In single recordings the error is below the shifted values at p ≤ 0.05 in {DC["counts"]["shift"]} of {DC["n_sessions"]} and below both references in {DC["counts"]["both"]}. A ridge regression onto the cosine and sine of head direction gives {dg(DS["linear"]["median"])} against {dg(DS["linear_shift"]["median"])} shifted.</p>
 <p>Part of this is not head direction. A mouse at rest faces one way, and activity is lower at rest, so the level of activity alone points to the resting direction. In {DC["rest"]["n"]} recordings, all of Penk+ mice that were still for {pc(DC["rest"]["still"][0])} to {pc(DC["rest"]["still"][1])} of the time, the most frequent heading given to every frame has an error of {dg(DC["rest"]["occupancy"][0])} to {dg(DC["rest"]["occupancy"][1])}, as low as that of the decoder ({dg(DC["rest"]["error"][0])} to {dg(DC["rest"]["error"][1])}). With the decoders fitted and tested only on the frames in which the mouse moves, the error is {dg(DS["m_error"]["median"])} against {dg(DS["m_shift"]["median"])} shifted: {dg(DT["m_gain"]["mean"], 1)} better ({dg_iv(DT["m_gain"])}; {of(DT["m_gain"])} recordings; p ≤ 0.05 in {DC["counts"]["moving_shift"]}).</p>
 <p>Where the head is says far more about head direction than the activity does. The quarter of the maze square alone gives {dg(DS["prior"]["median"])}, because corridors one square wide leave the mouse few ways to face. With the activity added to it, the weight of the activity chosen within the training data, the error falls by {dg(DT["adds"]["mean"], 1)} ({dg_iv(DT["adds"])}; {of(DT["adds"])} recordings), and by {dg(DT["m_adds"]["mean"], 1)} on the frames in which the mouse moves ({dg_iv(DT["m_adds"])}), which is {dg(DT["m_adds_minus_shift"]["mean"], 1)} more than with the heading shifted ({of(DT["m_adds_minus_shift"])}). A decoder fitted in the west or the east part of the maze has an error of {dg(DS["maze_within"]["median"])} in the same part and {dg(DS["maze_across"]["median"])} in the other (cost {dg(DT["maze_cost"]["mean"], 1)}, {dg_iv(DT["maze_cost"])}; {of(DT["maze_cost"])} recordings), which is what a decoder without information gives. The head direction that can be read from the population is therefore tied to place; it is not a compass signal that holds across the maze.</p>
-<p>Ten control ROIs, rejected by the classifier and without cell-like calcium events, decode as well as ten of the ROIs used (difference {dg(DT["control_minus_cells_10"]["mean"], 1)}, {dg_iv(DT["control_minus_cells_10"])}), so the signal is not shown to be specific to cells. Ten cell bodies are {dg(-DT["soma_minus_dendrite_10"]["mean"], 1)} better than ten dendrites ({dg_iv({"lo": -DT["soma_minus_dendrite_10"]["hi"], "hi": -DT["soma_minus_dendrite_10"]["lo"]})}). The error falls with the length of the window over which the activity is summed, from {dg(DC["window"][0]["error"])} at {DC["window"][0]["seconds"]:.1f} s to {dg(DC["window"][-1]["error"])} at {DC["window"][-1]["seconds"]:.0f} s. Removing the tenth of the ROIs that contribute most to the decoding costs {dg(DT["drop10_top_minus_random"]["mean"], 1)} more than removing a tenth at random ({dg_iv(DT["drop10_top_minus_random"])}); that tenth holds {pc(DS["top_share_10"]["median"])} of the summed contribution, so the information is spread over many ROIs.</p>
+<p>Ten control ROIs, rejected by the classifier and without cell-like calcium events, decode as well as ten of the ROIs used (difference {dg(DT["control_minus_cells_10"]["mean"], 1)}, {dg_iv(DT["control_minus_cells_10"])}), so the signal is not shown to be specific to cells. The error of ten cell bodies is {dg(-DT["soma_minus_dendrite_10"]["mean"], 1)} lower than that of ten dendrites ({dg_iv({"lo": -DT["soma_minus_dendrite_10"]["hi"], "hi": -DT["soma_minus_dendrite_10"]["lo"]})}) and {dg(-DT["soma_minus_cell_like_10"]["mean"], 1)} lower than that of ten cell-like ROIs ({dg_iv({"lo": -DT["soma_minus_cell_like_10"]["hi"], "hi": -DT["soma_minus_cell_like_10"]["lo"]})}); neither difference is shown. The error falls with the length of the window over which the activity is summed, from {dg(DC["window"][0]["error"])} at {DC["window"][0]["seconds"]:.1f} s to {dg(DC["window"][-1]["error"])} at {DC["window"][-1]["seconds"]:.0f} s. Removing the tenth of the ROIs that contribute most to the decoding costs {dg(DT["drop10_top_minus_random"]["mean"], 1)} more than removing a tenth at random ({dg_iv(DT["drop10_top_minus_random"])}); that tenth holds {pc(DS["top_share_10"]["median"])} of the summed contribution, so the information is spread over many ROIs.</p>
 <h3 style="margin-top:18px">Light against dark</h3>
-<p>Decoders were fitted on the frames of one light condition, with the same number of training frames, and tested on the held-out frames of both. Before that, each ROI was scaled to the same mean in the two conditions, so that the rise of the fluorescence with the room lights is not part of the comparison. A decoder fitted and tested in the dark is as accurate as one fitted and tested in the light (difference {dg(DT["dark_minus_light_within"]["mean"], 1)}, {dg_iv(DT["dark_minus_light_within"])}). A decoder fitted in the light and tested in the dark is {dg(DT["cross_dark_within"]["mean"], 1)} worse than one fitted in the dark ({dg_iv(DT["cross_dark_within"])}; on the frames in which the mouse moves {dg(DT["m_cross_dark"]["mean"], 1)}, {dg_iv(DT["m_cross_dark"])}). The reverse costs {dg(DT["cross_light_within"]["mean"], 1)} ({dg_iv(DT["cross_light_within"])}; moving frames {dg(DT["m_cross_light"]["mean"], 1)}, {dg_iv(DT["m_cross_light"])}). The tuning that the decoder uses is therefore the same with and without vision, within this resolution.</p>
+<p>Decoders were fitted on the frames of one light condition, with the same number of training frames, and tested on the held-out frames of both. Before that, each ROI was scaled to the same mean in the two conditions, so that the rise of the fluorescence with the room lights is not part of the comparison. A decoder fitted and tested in the dark is as accurate as one fitted and tested in the light (difference {dg(DT["dark_minus_light_within"]["mean"], 1)}, {dg_iv(DT["dark_minus_light_within"])}). A decoder fitted in the light and tested in the dark is {dg(DT["cross_dark_within"]["mean"], 1)} worse than one fitted in the dark ({dg_iv(DT["cross_dark_within"])}; on the frames in which the mouse moves {dg(DT["m_cross_dark"]["mean"], 1)}, {dg_iv(DT["m_cross_dark"])}). The reverse costs {dg(DT["cross_light_within"]["mean"], 1)} ({dg_iv(DT["cross_light_within"])}; moving frames {dg(DT["m_cross_light"]["mean"], 1)}, {dg_iv(DT["m_cross_light"])}). Of the four comparisons only this last one shows a cost ({of(DT["m_cross_light"])} recordings, p = {n1(DT["m_cross_light"]["p_boot"], 3)}), and it is small against an error near 80°. The tuning that the decoder uses is therefore largely the same with and without vision.</p>
 <p>If the represented direction drifted without vision, the error of a decoder fitted in the light would grow through each dark minute and fall when the lights return. The error is {dg(DT["late_minus_early_dark"]["mean"], 1)} larger 40 to 60 s after the lights go off than in the first 20 s ({dg_iv(DT["late_minus_early_dark"])}), and {dg(DT["late_minus_early_light"]["mean"], 1)} larger at the same times after they go on ({dg_iv(DT["late_minus_early_light"])}); the difference between dark and light is {dg(DT["late_minus_early_dark_minus_light"]["mean"], 1)} ({dg_iv(DT["late_minus_early_dark_minus_light"])}). A rotation of the whole representation during a dark minute would give the error an offset specific to that minute. Such an offset is as large in lit cycles as in dark ones (difference {n1(DT["coherence_dark_minus_light"]["mean"], 2)}, {iv(DT["coherence_dark_minus_light"]["lo"], DT["coherence_dark_minus_light"]["hi"], 2)}), so it follows what the mouse does within a cycle. No drift in darkness is shown. With errors near 80°, a drift of a few tens of degrees would not be seen, so this does not rule one out.</p>
 <div class="grid"><div class="card w6"><h3>Decoders fitted in one light condition</h3><p class="cap">Median over the recordings of the median absolute error on held-out frames; the same number of training frames for each decoder.</p><div style="overflow-x:auto">{dc_light_table}</div></div></div>
 <h3 style="margin-top:18px">The two cell types</h3>
-<p>A recording holds one cell type, so the comparison is between recordings: {DC["sessions_by_type"]["penk"]} recordings of {DC["mice_by_type"]["penk"]} Penk+ mice and {DC["sessions_by_type"]["nonpenk"]} recordings of {DC["mice_by_type"]["nonpenk"]} Penk⁻CamKII+ mice, tested as in the <a href="#types">section on the cell types</a> with the recording in the place of the cell. Over all frames the error is lower in Penk+ recordings ({dg(DCT["error"]["penk"])} against {dg(DCT["error"]["nonpenk"])}; p = {n1(DCT["error"]["p_boot"], 3)} over recordings, {n1(DCT["error"]["p_shuffle"], 3)} against shuffles of the cell types over mice, {n1(DCT["error"]["p_mouse"], 3)} per mouse), also with 18 ROIs drawn from each recording. This follows from immobility: the Penk+ mice were still for {pc(DCT["share_still"]["penk"])} of the time against {pc(DCT["share_still"]["nonpenk"])}, and the {DC["rest"]["n"]} recordings in which the resting direction is decoded are theirs. On the frames in which the mouse moves the error is {dg(DCT["m_error"]["penk"], 1)} against {dg(DCT["m_error"]["nonpenk"], 1)} (p = {n1(DCT["m_error"]["p_boot"], 2)}). Of {DC["celltype_tested"]} comparisons, the two that remain after correction are the all-frame error and its value with 18 ROIs. The cost of decoding in the other light condition, the growth of the error in darkness, the spread of the information over the ROIs and the cost of decoding in the other part of the maze do not differ after correction. The smallest uncorrected p value among them is for a decoder fitted in the dark and tested in the light, on the frames in which the mouse moves: it costs {dg(DCT["m_cross_light"]["penk"], 1)} in Penk+ and {dg(DCT["m_cross_light"]["nonpenk"], 1)} in Penk⁻CamKII+ recordings (p = {n1(DCT["m_cross_light"]["p_boot"], 3)} over recordings, {n1(DCT["m_cross_light"]["p_shuffle"], 2)} against the shuffles, {n1(DCT["m_cross_light"]["p_mouse"], 2)} per mouse).</p>
+<p>A recording holds one cell type, so the comparison is between recordings: {DC["sessions_by_type"]["penk"]} recordings of {DC["mice_by_type"]["penk"]} Penk+ mice and {DC["sessions_by_type"]["nonpenk"]} recordings of {DC["mice_by_type"]["nonpenk"]} Penk⁻CamKII+ mice, tested as in the <a href="#types">section on the cell types</a> with the recording in the place of the cell. Over all frames the error is lower in Penk+ recordings ({dg(DCT["error"]["penk"])} against {dg(DCT["error"]["nonpenk"])}; {pt(DCT["error"]["p_boot"])} over recordings, {n1(DCT["error"]["p_shuffle"], 3)} against shuffles of the cell types over mice, {n1(DCT["error"]["p_mouse"], 3)} per mouse), also with 18 ROIs drawn from each recording. This follows from immobility: the Penk+ mice were still for {pc(DCT["share_still"]["penk"])} of the time against {pc(DCT["share_still"]["nonpenk"])}, and the {DC["rest"]["n"]} recordings in which the resting direction is decoded are theirs. On the frames in which the mouse moves the error is {dg(DCT["m_error"]["penk"], 1)} against {dg(DCT["m_error"]["nonpenk"], 1)} (p = {n1(DCT["m_error"]["p_boot"], 2)}). Of {DC["celltype_tested"]} comparisons, the two that remain after correction are the all-frame error and its value with 18 ROIs. The cost of decoding in the other light condition, the growth of the error in darkness, the spread of the information over the ROIs and the cost of decoding in the other part of the maze do not differ after correction. The smallest uncorrected p value among these is {n1(min(DCT[k]["p_boot"] for k in DC_ALIKE), 2)}.</p>
 <div class="grid"><div class="card w12"><h3>Penk+ against Penk⁻CamKII+ recordings</h3><p class="cap">Mean over the recordings of each cell type. “p over recordings”: the mice of each type and then their recordings resampled. The p values are not corrected for the {DC["celltype_tested"]} comparisons.</p><div style="overflow-x:auto">{dc_type_table}</div></div></div></section>
 
 """
@@ -1247,11 +1275,15 @@ if not (
     and sd_dist["soma_only_vs_joint", "hd"]["p"] > 0.05
     and sd_dist["soma_only_vs_joint_size_held", "place"]["p"] > 0.05
 ):
-    raise SystemExit("Soma and dendrite: the text on soma-only transients and place no longer holds.")
+    raise SystemExit(
+        "Soma and dendrite: the text on soma-only transients and place no longer holds."
+    )
 if not sd_amp["hi"] < 0:
     raise SystemExit("Soma and dendrite: soma-only transients are no longer the smaller ones.")
 if not sd_al["alignment"]["est"] > sd_al["alignment_at_random_times"]["range_est"][1]:
-    raise SystemExit("Soma and dendrite: the alignment of dendrite-only transients no longer holds.")
+    raise SystemExit(
+        "Soma and dendrite: the alignment of dendrite-only transients no longer holds."
+    )
 
 
 def sd_share(r, k):
@@ -1325,7 +1357,7 @@ Activity was higher during movement than at rest and higher in light than in dar
 {pc(eh["soma"])} of cell bodies were tuned to head direction and {pc(ep["soma"])} to place, against {pc(eh["control"])} and {pc(ep["control"])} of control regions; 5 % is expected by chance. Control regions have far fewer calcium events, and with the number of events made equal a difference could not be shown ({pc(thin_h["soma"]["est"])} against {pc(thin_h["control"]["est"])} for head direction, with only {thin_h["control"]["n_cells"]} control regions left). Apparent tuning to walls was also found in control regions, less often, and activity before a junction did not reveal the coming turn.
 Compared on {CTS["rows"]} measures from every analysis, the two populations did not differ after correction for the number of comparisons. The rise in activity with light did not differ between the two populations over cells (p = {n1(ct_light["p_cell"], 2)}). With one value per mouse it tended to be larger in Penk⁻CamKII+ mice ({times_of(ct["soma"]["nonpenk"])} against {times_of(ct["soma"]["penk"])} times, {pt(ct["soma"]["p"])}), as it did in control regions and in the raw fluorescence around the cells, so this difference between the two groups of mice cannot be assigned to the neurons.
 Tuning remained in complete darkness: with equal numbers of events, {pc(ld_h["dark"])} of cell bodies were tuned to head direction with the lights off and {pc(ld_h["light"])} with them on, and {pc(ld_p["dark"])} against {pc(ld_p["light"])} to place. No single cell passed for head direction in the dark after correction for the number of cells.
-Whether the maps change with the light is not settled: a place map from the other lighting condition predicted calcium events less well ({pt(wcp["p"])}; cell bodies alone, {pt(LD["square_soma"]["wc"]["p"])}), but maps made from separate halves of the recording were about as similar across lighting conditions as within one.
+A change of the maps with the light was not shown: a place map from the other lighting condition predicted calcium events slightly less well, but not demonstrably so ({pt(wcp["p"])}; cell bodies alone, {pt(LD["square_soma"]["wc"]["p"])}), and maps made from separate halves of the recording were about as similar across lighting conditions as within one.
 A model that predicted each cell from turning, heading, place, the walls around the head, movement and the lights at once improved the prediction of held-out activity in {pc(EV["passes"]["full"]["est"])} of cell bodies but accounted for only {en_pc(EV["variance"]["5"]["est"])} of the variance of their activity over 5 s; movement and the distance to the walls around the head contributed in the most cells, in darkness as in light.
 Retrosplenial cortex thus appears to hold weak heading and place signals that do not need continuous vision, while vision raises its activity. The difference in excitability seen in slices had no clear counterpart in the maze."""
 rows = [
@@ -1349,7 +1381,7 @@ rows = [
     ),
     (
         "Tuning remains in complete darkness",
-        f"With equal numbers of events in the two conditions (median {ld_h['events']:.0f}), {pc(ld_h['dark'])} of cell bodies are tuned to head direction with the lights off against {pc(ld_h['light'])} with them on (difference {pts(ld_h)}), and {pc(ld_p['dark'])} against {pc(ld_p['light'])} to place. Tuning therefore does not vanish without vision. Whether the maps change with the light is not settled. A place map from the other light predicts events less well by {bits(wcp)}, but not clearly with cell bodies alone ({pt(LD['square_soma']['wc']['p'])}) or for head direction ({pt(wch['p'])}), and maps from separate halves of the recording are about as similar across light conditions as within one (rank correlation lower by {n1(map_sq['est'], 3)}, {iv(map_sq['lo'], map_sq['hi'], 3)}, for place).",
+        f"With equal numbers of events in the two conditions (median {ld_h['events']:.0f}), {pc(ld_h['dark'])} of cell bodies are tuned to head direction with the lights off against {pc(ld_h['light'])} with them on (difference {pts(ld_h)}), and {pc(ld_p['dark'])} against {pc(ld_p['light'])} to place. Tuning therefore does not vanish without vision. A change of the maps with the light is not shown. A place map from the other light predicts events less well by {bits(wcp)}, an interval that includes no difference, as it does with cell bodies alone ({pt(LD['square_soma']['wc']['p'])}) and for head direction ({pt(wch['p'])}), and maps from separate halves of the recording are about as similar across light conditions as within one (rank correlation lower by {n1(map_sq['est'], 3)}, {iv(map_sq['lo'], map_sq['hi'], 3)}, for place).",
         "dark",
         "tuning",
     ),
@@ -1373,7 +1405,7 @@ rows = [
     ),
     (
         "Head direction can be decoded from the population only weakly, and what is decoded is tied to place",
-        f"From all ROIs of a recording at once, head direction is decoded with a median error of {dg(DS['error']['median'])}, against {dg(DS['shift']['median'])} with the heading shifted in time ({dg(DT['gain']['mean'], 1)} better, {dg_iv(DT['gain'])}; {of(DT['gain'])} recordings); on the frames in which the mouse moves, {dg(DS['m_error']['median'])} against {dg(DS['m_shift']['median'])}. The quarter of the maze square the head is in gives {dg(DS['prior']['median'])} on its own, and the activity adds {dg(DT['adds']['mean'], 1)} to it. A decoder fitted in one part of the maze gives {dg(DS['maze_across']['median'])} in the other. Decoding is as accurate in the dark as in the light (difference {dg(DT['dark_minus_light_within']['mean'], 1)}, {dg_iv(DT['dark_minus_light_within'])}), a decoder fitted in one light condition works in the other, and the error does not grow in darkness more than in the light. The two cell types do not differ once the frames at rest are left out ({dg(DCT['m_error']['penk'], 1)} against {dg(DCT['m_error']['nonpenk'], 1)}, p = {n1(DCT['m_error']['p_boot'], 2)}).",
+        f"From all ROIs of a recording at once, head direction is decoded with a median error of {dg(DS['error']['median'])}, against {dg(DS['shift']['median'])} with the heading shifted in time ({dg(DT['gain']['mean'], 1)} better, {dg_iv(DT['gain'])}; {of(DT['gain'])} recordings); on the frames in which the mouse moves, {dg(DS['m_error']['median'])} against {dg(DS['m_shift']['median'])}. The quarter of the maze square the head is in gives {dg(DS['prior']['median'])} on its own, and the activity adds {dg(DT['adds']['mean'], 1)} to it. A decoder fitted in one part of the maze gives {dg(DS['maze_across']['median'])} in the other. Decoding is as accurate in the dark as in the light (difference {dg(DT['dark_minus_light_within']['mean'], 1)}, {dg_iv(DT['dark_minus_light_within'])}), a decoder fitted in one light condition is at most {dg(max(DC_CROSS), 1)} worse in the other, and a larger growth of the error in darkness than in the light is not shown. The two cell types do not differ once the frames at rest are left out ({dg(DCT['m_error']['penk'], 1)} against {dg(DCT['m_error']['nonpenk'], 1)}, p = {n1(DCT['m_error']['p_boot'], 2)}).",
         "expl",
         "decoding",
     ),
@@ -1488,11 +1520,11 @@ secs = f"""
 <p class="cap"><b>How firm:</b> “Holds” = seen in nearly every mouse. “Likely, needs more mice” = the data point that way but rest on few animals or a p value near 0.05. “No difference found” = tested, with little power to see a modest effect. “Not specific to cells” = control ROIs show most of it. “Exploratory” = analysed once, on these recordings, with the question and the settings chosen on the same data; not repeated on held-out or new recordings. Where a label says more than this, the sentence beside it gives the reason.</p>{ct_summary_text}</section>
 
 <section id="data"><h2>What the data are</h2>
-<p class="lead">The maze results were computed on 28 December 2026 from the current files (retrained DeepLabCut model, corrected processing); the tests over cells were added on 30 December from the same files. The slice results and injection sites are those of the review of 25 and 26 December.</p>
-<div class="tiles"><div class="tile"><b>{len({r["animal"] for r in rec})}</b><span>mice ({an("penk")} Penk+, {an("nonpenk")} Penk⁻CamKII+)</span></div><div class="tile"><b>{len(rec)}</b><span>recordings used, of 26</span></div><div class="tile"><b>{sum(r["n_soma"] for r in rec)}</b><span>cell bodies ({ns("penk")} Penk+, {ns("nonpenk")} Penk⁻CamKII+)</span></div><div class="tile"><b>{sum(r["n_dend"] for r in rec)}</b><span>dendrite pieces</span></div><div class="tile"><b>{minutes / 60:.0f} h</b><span>of usable imaging</span></div><div class="tile"><b>{len(P["cells"])} and {len(M["cells"])}</b><span>cells recorded and reconstructed in slices (6 mice)</span></div></div>
+<p class="lead">The maze results were computed on 28 December 2026 from the current files (retrained DeepLabCut model, corrected processing); the tests over cells were added on 30 December from the same files. On 2 January 2027 every analysis of activity was computed again with one ROI per cell. The slice results and injection sites are those of the review of 25 and 26 December.</p>
+<div class="tiles"><div class="tile"><b>{len({r["animal"] for r in rec})}</b><span>mice ({an("penk")} Penk+, {an("nonpenk")} Penk⁻CamKII+)</span></div><div class="tile"><b>{len(rec)}</b><span>recordings used, of 26</span></div><div class="tile"><b>{sum(r["n_soma"] for r in rec)}</b><span>cell bodies ({ns("penk")} Penk+, {ns("nonpenk")} Penk⁻CamKII+)</span></div><div class="tile"><b>{sum(r["n_dend"] for r in rec)}</b><span>dendrites, none taken for part of a counted cell body</span></div><div class="tile"><b>{minutes / 60:.0f} h</b><span>of usable imaging</span></div><div class="tile"><b>{len(P["cells"])} and {len(M["cells"])}</b><span>cells recorded and reconstructed in slices (6 mice)</span></div></div>
 <p>Where a cell is its own control (lights on against off, moving against still, a map from the same against the other light, activity against what the movement gives, a share of cells against chance), the result is given over cells, with a 95 % interval and a p value from a bootstrap that draws mice and then cells within each mouse. Cells of one mouse therefore do not count as independent. The number of mice that show the effect is given beside it.</p>
 <p>The two cell types are compared over cells, with a hierarchical bootstrap that resamples the mice of each type and then the cells of each drawn mouse. Because cell type is fixed per mouse, each such comparison is also tested against every other way of giving the cell types to the mice, and with one value per mouse (<a href="#types">section on the cell types</a>). The fibre type of a recording is not used in these comparisons. Comparisons between cell bodies and control ROIs, and of behaviour, compare mice: each mouse gives one value. One mouse (1117646) was recorded with both fibre types and counts once for each in those comparisons and in their charts, so there are {len(B["across"]["units"])} data points from {len({r["animal"] for r in rec})} mice, called “mice” in the charts; the bootstrap takes it as one mouse. Comparisons that need at least five cell bodies per mouse have {len(eh["units"])}.</p>
-<p>Many results are shown beside a control. The classifier rejected {n_rejected:,} ROIs because they look like neither a cell body nor a dendrite. {n_cell_like} of them have calcium events like those of cells (clear against the noise, with the decay of a cell, five or more in the recording); they are probably cells or their processes and are left out, as are the {n_no_event} without any event. The control is the remaining {n_control:,}: rejected ROIs with some calcium events that are not like those of cells. They share the image, its movement and the background signal with the cells.</p>
+<p>Many results are shown beside a control. The classifier rejected {n_rejected:,} ROIs because they look like neither a cell body nor a dendrite. {n_cell_like + n_part} of them have calcium events like those of cells (clear against the noise, with the decay of a cell, five or more in the recording); they are probably cells or their processes and are left out of the control, as are the {n_no_event} without any event. The control is the remaining {n_control:,}: rejected ROIs with some calcium events that are not like those of cells. They share the image, its movement and the background signal with the cells.</p>
 <p>Each cell counts once. A soma, its dendrites and its other processes can be separate ROIs, and a cell counted several times is not several independent samples. Of all ROIs that may be one cell one is kept: the cell body if it is in the image, otherwise one dendrite, otherwise one rejected ROI with cell-like events. Of {rs_before["soma"]} cell bodies {rs_stays["soma"]} are kept, of {rs_before["dendrite"]} dendrites {rs_stays["dendrite"]} and of {rs_before["rejected_cell_like"]} cell-like ROIs {rs_stays["rejected_cell_like"]}, {sum(rs_stays.values()):,} in all. Every analysis of activity uses this set, except <a href="#somadend">the one on the soma and dendrite ROIs of one neuron</a>.</p>
 {tbl("rec-table", "Table of the recordings")}</section>
 
@@ -1609,7 +1641,9 @@ for _k in CHAR_KEYS:
             flags=re.S,
         )
         if not _n:
-            raise SystemExit(f"{_k}: a sentence is meant for section '{_sid}', which is not there.")
+            raise SystemExit(
+                f"{_k}: a sentence is meant for section '{_sid}', which is not there."
+            )
 js = embed(data)
 css, lib, sec = ((HERE / "page" / n).read_text() for n in ("style.css", "lib.js", "sections.js"))
 secs = re.sub(
