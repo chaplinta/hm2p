@@ -26,6 +26,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cell_level import cell_test  # noqa: E402
+from roi_groups import read_groups  # noqa: E402
 
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
 F = R + "results/main-findings/"
@@ -65,7 +66,7 @@ for rec in csv.DictReader(open(R + "metadata/experiments.csv", newline="")):
     e = rec["exp_id"]
     q = e.split("_")
     with h5py.File(F + f"sync/sub-{q[4]}/ses-{q[0]}T{q[1]}{q[2]}{q[3]}/sync.h5") as h:
-        cells = np.flatnonzero((h["roi_types"][:] == 0) & h["roi_keep"][:].astype(bool))
+        cells = np.flatnonzero(read_groups(h) == "soma")
         if cells.size == 0:
             continue
         bad = h["bad_frames"][:].astype(bool)

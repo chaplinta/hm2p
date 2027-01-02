@@ -3,6 +3,7 @@
 import csv
 import json
 import os
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -10,6 +11,9 @@ import h5py
 import numpy as np
 
 from hm2p.analysis.tuning import compute_place_rate_map
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from roi_groups import read_groups  # noqa: E402
 
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
 F = R + "results/main-findings/"
@@ -45,7 +49,8 @@ def one(r):
         assert np.array_equal(t, h["roi_types"][:]) and np.array_equal(
             k, h["roi_keep"][:].astype(bool)
         )
-        sel = np.flatnonzero((t == 0) & k)
+        group = read_groups(s)
+        sel = np.flatnonzero(group == "soma")
         fps = float(s.attrs["fps_imaging"])
         ft = s["frame_times"][:]
         bad = s["bad_frames"][:].astype(bool)
@@ -74,7 +79,7 @@ def one(r):
             fibre=r["fibre"],
             primary=int(r["primary_exp"]),
             n_soma=len(sel),
-            n_dend=int(((t == 1) & k).sum()),
+            n_dend=int((group == "dendrite").sum()),
             n_art=int((t == 2).sum()),
             minutes=round(float((~bad).sum() / fps / 60), 1),
             moving_min=round(float(mv.sum() / fps / 60), 1),

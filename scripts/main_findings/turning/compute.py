@@ -166,7 +166,7 @@ def one(rec: dict) -> tuple[pd.DataFrame, dict, dict]:
     q = e.split("_")
     with h5py.File(sync_path(e)) as h:
         kind = read_groups(h)
-        rois = np.flatnonzero(kind != "")
+        rois = np.flatnonzero(~np.isin(kind, ("", "same_cell")))  # one ROI per cell
         t = h["frame_times"][:].astype(float)
         light = h["light_on"][:].astype(bool)
         bad = h["bad_frames"][:].astype(bool)

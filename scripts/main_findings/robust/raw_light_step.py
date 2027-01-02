@@ -67,7 +67,7 @@ for r in csv.DictReader(open(R + "metadata/experiments.csv", newline="")):
         d[f"{name}_step"] = (x[:, on].mean(1) - x[:, off].mean(1)) / np.where(
             level > 0, level, np.nan
         )
-    rows.append(d[d.kind != ""])
+    rows.append(d[(d.kind != "") & (d.group != "same_cell")])  # one ROI per cell
 out = pd.concat(rows, ignore_index=True)
 out.to_csv(F + "robust/raw-step.csv", index=False)
 print(out.groupby(["celltype", "kind"])[["raw_step", "neuropil_step"]].median().round(4))

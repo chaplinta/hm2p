@@ -92,6 +92,7 @@ from hm2p.maze.route_measures import analyse_session
 from hm2p.maze.topology import build_rose_maze
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from roi_groups import read_groups  # noqa: E402
 from signals import load_signals  # noqa: E402
 
 ROOT = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3]))
@@ -307,6 +308,7 @@ def run(row: dict) -> dict:
         nose = np.stack([f["bp_nose_tip_x_maze"][:], f["bp_nose_tip_y_maze"][:]]).astype(float)
         neck = np.stack([f["bp_neck_x_maze"][:], f["bp_neck_y_maze"][:]]).astype(float)
         types, keep = f["roi_types"][:], f["roi_keep"][:].astype(bool)
+        same_cell = read_groups(f) == "same_cell"
         sig = load_signals(f, ROOT, e)
         onset = np.zeros(sig["spikes"].shape)
         of = np.floor(f["transients/onset_frame"][:]).astype(int)
@@ -317,6 +319,7 @@ def run(row: dict) -> dict:
     kind = np.where(
         types == 2, "control", np.where(~keep, "dropped", np.where(types == 0, "soma", "dendrite"))
     )
+    kind[same_cell] = "dropped"  # one ROI per cell (roi_groups.py)
 
     # ---- labels of every frame
     ang, quad = facing_quadrant(hd)

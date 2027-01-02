@@ -243,7 +243,7 @@ def one(rec: dict) -> tuple[dict, pd.DataFrame, pd.DataFrame] | None:
             print(e, "the stored registration is not that of sync.h5: left out", flush=True)
             return None
         kind = read_groups(h)
-        rois = np.flatnonzero(kind != "")
+        rois = np.flatnonzero(~np.isin(kind, ("", "same_cell")))  # one ROI per cell
         kind = kind[rois]
         t = h["frame_times"][:].astype(float)
         light = h["light_on"][:].astype(bool)
