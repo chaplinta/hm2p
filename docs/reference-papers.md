@@ -316,7 +316,7 @@ can compute angular head velocity.
 higher maximal rate with the LR description, but absolute values are far from it,
 and the higher input resistance, lower rheobase and smaller dendritic trees
 reported earlier did not hold up (corrected 2026-12-25, see
-[patching-review/ephys.html](patching-review/ephys.html)). Hypothesis H1 in
+[reports/patching/ephys.html](../reports/patching/ephys.html)). Hypothesis H1 in
 [plan-penk-vs-nonpenk.md](plan-penk-vs-nonpenk.md) tests whether Penk+ cells
 are LR neurons; H2-H4 test the predicted in vivo signature.
 

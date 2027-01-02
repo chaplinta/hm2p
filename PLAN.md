@@ -768,7 +768,7 @@ Notebooks
     `scripts/launch_dlc_parallel.py` (DLC parallel shards). Both support `--status`,
     `--terminate`, `--dry-run`.
 16. ✅ **Visualization script** — `scripts/viz_suite2p.py` generates multi-panel figure.
-17. ✅ **QC report pages** — eight static HTML pages under `docs/qc/`
+17. ✅ **QC report pages** — eight static HTML pages under `reports/qc/`
     ([docs/qc-reports.md](docs/qc-reports.md)). They replace the Streamlit app, which
     was removed on 2026-12-25.
 18. ✅ **keypoint-MoSeq** — Docker container + orchestration script implemented for
@@ -809,7 +809,7 @@ Notebooks
     pages that showed them were removed on 2026-12-25.
 27. ⬜ **Fluorescence drift / bleaching** — the raw ROI fluorescence falls by more
     than 40 % over the session in 7 of 26 sessions (QC 2026-10-07, "Raw F end /
-    start" on `docs/qc/qc-spikes.html`). Decide whether to correct (e.g. detrend
+    start" on `reports/qc/qc-spikes.html`). Decide whether to correct (e.g. detrend
     F_raw before the F0 estimate), exclude affected epochs, or add session time as a
     covariate in analyses that compare early vs late epochs.
 

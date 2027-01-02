@@ -7,8 +7,8 @@ Where numbers differ between this summary and the log, the log is
 authoritative. Figures are produced by `scripts/make_penk_figures.py`.
 
 **2026-12-25: the ex vivo (patching) statements were corrected** after a review of
-that data set ([patching-review/ephys.html](patching-review/ephys.html),
-[patching-review/morphology.html](patching-review/morphology.html)). Section 1,
+that data set ([reports/patching/ephys.html](../reports/patching/ephys.html),
+[reports/patching/morphology.html](../reports/patching/morphology.html)). Section 1,
 its table and the lines that relied on it are updated; the in vivo parts are not.
 
 **2026-12-13: every in vivo number on this page predates the re-run of stage 1** with the
@@ -104,7 +104,7 @@ are cell medians. Cliff's δ is computed on cells and cannot be separated from
 mouse identity.*
 
 Section corrected 2026-12-25 from the patching review
-([patching-review/ephys.html](patching-review/ephys.html)). Values are recomputed
+([reports/patching/ephys.html](../reports/patching/ephys.html)). Values are recomputed
 from the raw recordings, except the two adaptation rows, which are the original
 measures. The last three columns are the one mouse that gave both types (3 Penk+
 and 6 Penk⁻ cells); with those numbers the smallest possible p is 0.024.
@@ -137,7 +137,7 @@ suggestive, not established: it rests on three Penk+ cells in one mouse.
   overlapped the response). Capacitance differs over all cells but only weakly
   inside the mixed mouse. The smaller dendritic trees followed how much of each
   cell was imaged and which mouse it came from
-  ([patching-review/morphology.html](patching-review/morphology.html)).
+  ([reports/patching/morphology.html](../reports/patching/morphology.html)).
 - *Penk+ cells adapt more.* This is seen over all cells on the first sweep with
   at least six spikes, not inside the mixed mouse, and not 100 pA above the
   first spiking step (adaptation index 0.05 in both types).

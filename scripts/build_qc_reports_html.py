@@ -4,7 +4,7 @@
 Reads ``results/qc/data/{tracking,movement,behaviour,syllables,rois,spikes,events,sync}.json``
 (written by ``scripts/make_qc_reports.py``) and ``somadend.json`` (written by
 ``scripts/main_findings/somadend/qc_page.py``) and writes
-``docs/qc/qc-{name}.html``. Each page embeds its data, Plotly.js (copied from
+``reports/qc/qc-{name}.html``. Each page embeds its data, Plotly.js (copied from
 the installed ``plotly`` package), the stylesheet shared with the results
 pages and the QC helpers in ``scripts/templates/qc_common.{css,js}``, so it
 opens offline from ``file://``. The pages link to each other by relative path
@@ -42,7 +42,7 @@ from build_rsp_all_cells_html import CSS_MARK, STYLE_SOURCE, shared_style  # noq
 REPO = Path(__file__).resolve().parent.parent
 TEMPLATES = REPO / "scripts" / "templates"
 DATA_DIR = REPO / "results" / "qc" / "data"
-OUT_DIR = REPO / "docs" / "qc"
+OUT_DIR = REPO / "reports" / "qc"
 REPORTS = (
     "tracking",
     "movement",

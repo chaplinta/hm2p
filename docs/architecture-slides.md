@@ -187,7 +187,7 @@ The SuperAnimal TopViewMouse model provides a strong prior for common mouse body
 ## Slide 8: DLC Retraining Workflow
 
 ```text
-1. docs/qc/qc-tracking.html -> find the worst recordings and frames
+1. reports/qc/qc-tracking.html -> find the worst recordings and frames
                                               |
 2. Mac: scripts/prepare_retrain_frames.py     v
         Downloads video, extracts PNGs, creates DLC project
@@ -208,7 +208,7 @@ The SuperAnimal TopViewMouse model provides a strong prior for common mouse body
           f. Declare new DLC champion (dlc-champion.json)
           g. Self-terminate
                                               |
-6. Mac: scripts/compare_models.py; rebuild and read docs/qc/qc-tracking.html
+6. Mac: scripts/compare_models.py; rebuild and read reports/qc/qc-tracking.html
                                               |
 7. Mac: scripts/run_downstream_pipeline.py    v
         Re-runs Stages 3 -> 3b -> 5 -> 6 for all 26 sessions
@@ -308,7 +308,7 @@ The calcium processing chain follows the standard approach: neuropil subtraction
   - Session classification into 7 `sync_status` tiers (config: `config/sync.yaml`)
 - **Sync report (`sync/report.py`):**
   - Aggregates all sessions into `sync_report.parquet` (one row per session, attrs only — fast)
-  - Page: `docs/qc/qc-sync.html`
+  - Page: `reports/qc/qc-sync.html`
 - **Output:** `derivatives/sync/{sub}/{ses}/sync.h5`
   - All kinematics fields resampled to (T,) imaging rate
   - All calcium fields (R, T) copied unchanged
@@ -367,7 +367,7 @@ Every statistical test in the analysis module is non-parametric — this is a ha
   3. **Path familiarity:** activity change with repeated corridor traversals
   4. **Junction choice prediction:** cross-validated logistic decoding of turn choice from pre-junction population vectors
 - **Citation:** Koren Iton A et al. 2025. "NaviGraph: A graph-based framework for multimodal analysis of spatial decision-making." bioRxiv. doi:10.1101/2025.05.18.654725
-- **Page:** `docs/qc/qc-behaviour.html` (route through the maze, junction choices, measures per recording)
+- **Page:** `reports/qc/qc-behaviour.html` (route through the maze, junction choices, measures per recording)
 
 **Speaker notes:**
 The NaviGraph-inspired analyses go beyond standard HD tuning curves by asking how neural activity relates to maze topology. For example, does HD tuning differ at junctions (where the mouse must choose a direction) vs corridors (where the path is constrained)? Do HD cells show different activity patterns at dead-ends (where the mouse must turn around)? The junction choice prediction analysis is particularly interesting for RSP — if pre-junction population vectors predict which way the mouse will turn, this suggests RSP HD activity participates in spatial decision-making, not just passive heading representation. All functions are pure numpy with no I/O — insufficient data returns NaN rather than raising.
@@ -376,7 +376,7 @@ The NaviGraph-inspired analyses go beyond standard HD tuning curves by asking ho
 
 ## Slide 15: Quality-Control Pages
 
-- **Eight standalone HTML pages** in `docs/qc/`; each embeds its data and Plotly.js and opens offline
+- **Eight standalone HTML pages** in `reports/qc/`; each embeds its data and Plotly.js and opens offline
 - **All 26 sessions** are included; `exclude` and `primary_exp` are shown as labels
 
 | Page | What it checks |
@@ -403,7 +403,7 @@ The QC pages replaced a Streamlit app that was removed on 2026-12-25. Each page 
 - **Penk results:** `docs/results-penk-vs-nonpenk.html` — slice recordings and Allen atlas data
   - The in vivo part is left out until it has been made again from the ROIs of 2026-12-13
   - Built by `scripts/build_penk_report_html.py`
-- **Patching review:** `docs/patching-review/ephys.html` and `docs/patching-review/morphology.html`
+- **Patching review:** `reports/patching/ephys.html` and `reports/patching/morphology.html`
   - Built by `scripts/patching_review_{ephys,morph,stats,report}.py`
 - **Written summaries:** `docs/results-penk-vs-nonpenk.md`, with the full log in `docs/plan-penk-vs-nonpenk.md`
 - **No synthetic data:** pages show real data, or say that there is none
@@ -581,7 +581,7 @@ The module layout follows the pipeline stages, with each stage getting its own p
   - `morphology.py`, `metrics.py`, `pca.py` — tree measures, table of metrics, PCA
   - `statistics.py`, `lr_classify.py` — group comparisons (non-parametric), low-rheobase classification
   - `plotting/morph_plots.py` — morphology figures
-- **Review (2026-12-25):** `docs/patching-review/ephys.html`, `docs/patching-review/morphology.html`
+- **Review (2026-12-25):** `reports/patching/ephys.html`, `reports/patching/morphology.html`
   - Penk+ cells probably fire faster; not established, because it rests on one mouse
   - No evidence of a difference in morphology
 - **Checks (2026-12-26):** the modules were corrected after the review. The ephys metrics equal the review's independent measurements in all 37 cells, and the tree measures equal the 2022 MATLAB values in all 28
@@ -604,7 +604,7 @@ The patching data are complementary to the calcium imaging data but come from di
 | Stage 4 — Calcium processing (FISSA, CASCADE) | 26/26 sessions |
 | Stage 5 — Sync | 26/26 sessions |
 | Stage 6 — Analysis (19 modules) | Code complete; awaiting DLC re-run for refresh |
-| QC pages (`docs/qc/`, 8 pages) | Built for all 26 sessions |
+| QC pages (`reports/qc/`, 8 pages) | Built for all 26 sessions |
 | Patching data | Reviewed 2026-12-25; `src/hm2p/patching/` corrected 2026-12-26 |
 | DLC champion model system | Phases 1-2 substantially implemented |
 | AWS infrastructure | Operational |
@@ -648,7 +648,7 @@ The documentation gaps are a maintenance issue, not a technical one — the code
 |---|---|
 | Pipeline source code | `src/hm2p/` |
 | Tests | `tests/` |
-| QC and results pages | `docs/qc/`, `docs/patching-review/`, `docs/results-penk-vs-nonpenk.html` |
+| QC and results pages | `reports/qc/`, `reports/patching/`, `docs/results-penk-vs-nonpenk.html` |
 | Pipeline runner scripts | `scripts/run_stage{0,3,4,5,6}_*.py` |
 | DLC workflow scripts | `scripts/*dlc*.py`, `scripts/launch_dlc_*.py` |
 | Config files | `config/pipeline.yaml`, `config/compute.yaml`, `config/sync.yaml`, `config/patching.yaml` |
@@ -663,4 +663,4 @@ The documentation gaps are a maintenance issue, not a technical one — the code
 | Legacy code (read-only) | `old-pipeline/` |
 
 **Speaker notes:**
-This reference slide is for quick lookup during discussions. The key entry points are: the pages in `docs/qc/` to look at the data, the `scripts/run_stage*.py` files to run individual pipeline stages, and `CLAUDE.md` for the complete set of project rules and constraints. The `docs/` directory contains 41 topic-specific markdown files covering everything from DLC retraining procedures to statistical strategy to neuropil analysis literature review. The legacy pipeline code in `old-pipeline/` is read-only reference — it is never modified.
+This reference slide is for quick lookup during discussions. The key entry points are: the pages in `reports/qc/` to look at the data, the `scripts/run_stage*.py` files to run individual pipeline stages, and `CLAUDE.md` for the complete set of project rules and constraints. The `docs/` directory contains 41 topic-specific markdown files covering everything from DLC retraining procedures to statistical strategy to neuropil analysis literature review. The legacy pipeline code in `old-pipeline/` is read-only reference — it is never modified.

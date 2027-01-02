@@ -3,7 +3,7 @@
 Standalone HTML pages for checking the processing of every session, and one
 that describes the behaviour in the maze. Each
 page embeds its data and Plotly.js, so it opens offline from `file://`. The
-pages link to each other and must stay in the same folder (`docs/qc/`).
+pages link to each other and must stay in the same folder (`reports/qc/`).
 
 | Page | Stage checked | Input on S3 (`hm2p-derivatives`) |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ the order of the steps and the things that go wrong, is in section 6 of
 PYTHONPATH=src results/venv-qc/bin/python scripts/render_tracking_qc_videos.py --all --skip-existing --mirror <mirror>
 # 2. read the stage outputs, summarise, cache
 PYTHONPATH=src results/venv-qc/bin/python scripts/make_qc_reports.py --refresh --local-root <mirror> --raw-root data/s3/hm2p-rawdata
-# 3. write docs/qc/*.html
+# 3. write reports/qc/*.html
 PYTHONPATH=src results/venv-qc/bin/python scripts/build_qc_reports_html.py
 ```
 
@@ -69,7 +69,7 @@ The session flags a page shows (`exclude`, `primary_exp`, `Notes`) are sheet
 entries too. The build reads them from `metadata/experiments.csv` each time
 and replaces the values stored with the collected data, so a change of a flag
 needs a rebuild only. For a page whose collected data file is no longer on
-disk, `--from-pages` takes the data from the built page in `docs/qc/` and
+disk, `--from-pages` takes the data from the built page in `reports/qc/` and
 writes the page again with the current flags and sign-off rows; the measured
 values on such a page are those of its last collection. All six pages were
 rebuilt this way on 2026-12-19 after the flag changes of sessions
@@ -172,7 +172,7 @@ Added 2026-12-02. `scripts/render_tracking_qc_videos.py` renders one H.264
 video per session (832 x 704, tracking frame rate, about 50 to 200 MB) into
 `results/qc/videos/tracking-<exp_id>.mp4`. The folder is not in git. The
 tracking page plays the video of the selected session from that folder when
-the page is opened from the repository (`docs/qc/qc-tracking.html`), and moves
+the page is opened from the repository (`reports/qc/qc-tracking.html`), and moves
 it to the moment of a still frame chosen in the frame viewer.
 
 Each frame shows the eight keypoints the pipeline uses (filled: kept by
@@ -598,7 +598,7 @@ features reproduces the stored labels, ROI outlines on the mean image, and each
 of the 26 features against the manual-label distributions (domain shift).
 
 Suite2p inspection (`hm2p.qc.roi_assets`), loaded per session from
-`docs/qc/assets/rois/<sub>_<ses>.js` when a session is selected:
+`reports/qc/assets/rois/<sub>_<ses>.js` when a session is selected:
 
 - ROI map background: mean, enhanced mean (`meanImgE`), maximum projection or
   correlation image (`Vcorr`) at full resolution. `max_proj` and `Vcorr` are
@@ -634,7 +634,7 @@ and stepping past the end of a session opens the next one.
 Soma and dendrite ROIs use the full traces of the session asset. The other
 ROIs use a second lazily loaded asset per session,
 `results/qc/assets/rois_all/<sub>_<ses>.json` (built to
-`docs/qc/assets/rois_all/`): dF/F in one-second means with 8-bit precision
+`reports/qc/assets/rois_all/`): dF/F in one-second means with 8-bit precision
 (`hm2p.qc.roi_assets.lowres_traces`), about 15 MB for the 5,842 such ROIs.
 
 #### Suite2p run (session checks)
@@ -960,7 +960,7 @@ The page gained:
 No level is agreed for the new measures. The assessment written from the
 page is in its "Summary and assessment" section.
 
-The spikes page (`docs/qc/qc-spikes.html`) and the three results pages
+The spikes page (`reports/qc/qc-spikes.html`) and the three results pages
 (`docs/results-penk-vs-nonpenk.html`, `docs/results-rsp-all-cells.html`,
 `docs/results-rsp-maze-exploration.html`) described outputs of the earlier
 ROIs and were removed (the first is back since 2026-12-26 with its slice and
@@ -1365,7 +1365,7 @@ to 2.26).
 
 ## Event detection checks (2026-12-21)
 
-`docs/qc/qc-events.html` checks the calcium events of stage 4 (`event_masks`:
+`reports/qc/qc-events.html` checks the calcium events of stage 4 (`event_masks`:
 the percentile noise model of Voigts & Harnett 2020, onset at noise probability
 0.2, kept if one frame reaches 0.05) on every soma and dendrite ROI. The
 measures are in `hm2p.qc.events`; `scripts/make_qc_reports.py --reports events`
@@ -1553,13 +1553,13 @@ Points that came up while the pages were read:
 
 ## Soma and dendrite ROIs of one neuron (2027-01-01)
 
-`docs/qc/qc-somadend.html` is a page of another kind than the eight above: it does
+`reports/qc/qc-somadend.html` is a page of another kind than the eight above: it does
 not check a stage, it shows the result of an analysis so that it can be judged by
 eye. The analysis gives a dendrite ROI to a soma ROI of the same recording when at
 least half of the dendrite's calcium transients start within 0.3 s of one of the
 soma, more often than in any of 1,000 surrogates with the dendrite onsets redrawn
 inside windows of 5 s (interval jitter, Amarasingham et al. 2012). Methods, limits
-and results are in [main-findings/README.md](main-findings/README.md), entry
+and results are in [reports/main-findings/README.md](../reports/main-findings/README.md), entry
 `somadend/`; the classes of transients follow Francioni et al. 2019 and
 Beaulieu-Laroche et al. 2019.
 
@@ -1576,7 +1576,7 @@ What the page shows:
 - **One soma.** The two images larger, the table of its pairs, and the dF/F traces
   of the soma and its dendrites over the whole recording in units of their noise SD,
   with every transient marked by class. The traces are loaded when a soma is opened
-  (`docs/qc/assets/somadend/<exp_id>_s<soma>.js`).
+  (`reports/qc/assets/somadend/<exp_id>_s<soma>.js`).
 - **All pairs** (132), sortable, with the checks at warning or problem level, and
   the recordings with their counts.
 
@@ -1623,12 +1623,12 @@ stages = 156 rows). The sheet was created on 2026-11-28 with every row
 
 | Stage | Output checked | Report page |
 | --- | --- | --- |
-| `tracking` | DLC pose file (`pose/.../*.h5`) | `docs/qc/qc-tracking.html` |
-| `suite2p` | Suite2p ROIs (`ca_extraction/.../suite2p/plane0/stat.npy` and the files beside it) | `docs/qc/qc-rois.html` |
-| `sync` | `sync/.../sync.h5` | `docs/qc/qc-sync.html` |
-| `movement` | `kinematics/.../kinematics.h5` | `docs/qc/qc-movement.html`, `docs/qc/qc-behaviour.html` |
-| `spikes` | `calcium/.../ca.h5` | `docs/qc/qc-spikes.html`, `docs/qc/qc-events.html`; `docs/qc/qc-somadend.html` reads the rows of this stage but shows no sign-off |
-| `syllables` | `kinematics/.../syllables.npz` | `docs/qc/qc-syllables.html` |
+| `tracking` | DLC pose file (`pose/.../*.h5`) | `reports/qc/qc-tracking.html` |
+| `suite2p` | Suite2p ROIs (`ca_extraction/.../suite2p/plane0/stat.npy` and the files beside it) | `reports/qc/qc-rois.html` |
+| `sync` | `sync/.../sync.h5` | `reports/qc/qc-sync.html` |
+| `movement` | `kinematics/.../kinematics.h5` | `reports/qc/qc-movement.html`, `reports/qc/qc-behaviour.html` |
+| `spikes` | `calcium/.../ca.h5` | `reports/qc/qc-spikes.html`, `reports/qc/qc-events.html`; `reports/qc/qc-somadend.html` reads the rows of this stage but shows no sign-off |
+| `syllables` | `kinematics/.../syllables.npz` | `reports/qc/qc-syllables.html` |
 
 Status values:
 
@@ -1719,7 +1719,7 @@ this change have no such attribute and were not filtered. The 26 files on S3
 were written with the filter on 2026-12-05 (see "Re-run of stages 3, 5 and
 6"); stage 3b reads the pose files and was not affected.
 
-The report page is the record of these checks: `docs/qc/qc-tracking.html`
+The report page is the record of these checks: `reports/qc/qc-tracking.html`
 applies the levels above, lists the sessions worst first and shows the sign-off
 status. On the page built on 2026-11-29, 7 sessions have at least one check at
 problem level, 15 have warnings only and 4 have none; the files that go with

@@ -24,10 +24,10 @@ methods. The abstract is a summary of this page, not of a paper.
 
 The maze results come from the re-run of stages 3 to 6 with the DeepLabCut model
 `dlc-20261227-hrnetw32-snap180`. The slice recordings, reconstructions and injection sites are
-those of the reviews of 25 and 26 December ([patching-review](../patching-review/),
-[injection-sites.md](../injection-sites.md)). Methods and their sources are described in
-[qc-reports.md](../qc-reports.md), [stats-strategy.md](../stats-strategy.md),
-[maze-route.md](../maze-route.md) and [calcium-transients.md](../calcium-transients.md).
+those of the reviews of 25 and 26 December ([patching review](../patching/),
+[injection-sites.md](../../docs/injection-sites.md)). Methods and their sources are described in
+[qc-reports.md](../../docs/qc-reports.md), [stats-strategy.md](../../docs/stats-strategy.md),
+[maze-route.md](../../docs/maze-route.md) and [calcium-transients.md](../../docs/calcium-transients.md).
 
 The control is a subset of the regions of interest that the classifier rejected (neither
 cell body nor dendrite). Rejected regions whose calcium events are like those of cells
@@ -47,7 +47,7 @@ not the ratio of each cell, because a region with few calcium events often has a
 one condition, which makes its own ratio zero or infinite. The 95 % interval and the p value
 come from a hierarchical bootstrap that draws mice and then cells within each mouse
 (`hm2p.analysis.mixed_stats.hierarchical_bootstrap`, used through
-`scripts/main_findings/cell_level.py`; see [stats-strategy.md](../stats-strategy.md)). The
+`scripts/main_findings/cell_level.py`; see [stats-strategy.md](../../docs/stats-strategy.md)). The
 number of mice that show an effect is given beside each result.
 
 Rules of 1 January 2027 for every analysis of activity:
@@ -60,7 +60,7 @@ Rules of 1 January 2027 for every analysis of activity:
 - **Which signals:** calcium events, dF/F0, deconvolved dF/F0 and spikes, always all four. A
   result need not hold in all four; where they disagree, that is stated.
 - **No rejected ROIs as a control.** The controls are made from the recorded cells themselves:
-  [stats-strategy.md](../stats-strategy.md), section "Controls".
+  [stats-strategy.md](../../docs/stats-strategy.md), section "Controls".
 
 Rule of 2 January 2027, **one ROI per cell**: of all ROIs that may be one cell exactly one stays,
 a soma before a dendrite and a dendrite before a rejected ROI with cell-like events. This holds
@@ -386,7 +386,7 @@ four signals, from the stored tables where they hold them.
     explained).
   - Controls in place of rejected ROIs: movement of the image regressed out, behaviour of another
     mouse, downward events, raw trace at the switch of the lights
-    ([docs/stats-strategy.md](../stats-strategy.md), "Controls").
+    ([docs/stats-strategy.md](../../docs/stats-strategy.md), "Controls").
 - `neighbours/`: is activity in two maze squares alike by straight-line distance or by path
   distance (`hm2p.analysis.maze_geometry`)? Maps come from alternating blocks of time, so
   that two squares of a pair never share a block. `brain_movement.py` tests whether the
@@ -588,7 +588,7 @@ four signals, from the stored tables where they hold them.
     unpaired and without a rise in every one. Because soma-only transients are the small
     ones, the comparison is repeated with the labels shuffled within thirds of transient
     size.
-  - `qc_page.py` collects the data of the page `docs/qc/qc-somadend.html`: for every soma
+  - `qc_page.py` collects the data of the page `reports/qc/qc-somadend.html`: for every soma
     with a dendrite the crop of the Suite2p enhanced mean image and maximum projection with
     the ROI outlines (`hm2p.qc.somadend`), and the traces and classed transients.
     `events.py` also writes `data/somadend.json`, from which `build.py` makes the section
@@ -656,7 +656,7 @@ four signals, from the stored tables where they hold them.
       repeats. So soma-only transients are spread over the maze differently from joint
       ones, and whether that is more than a difference between small and large transients
       cannot be told.
-    - The contact sheets were read on `docs/qc/qc-somadend.html` (about 60 of the 68 cards
+    - The contact sheets were read on `reports/qc/qc-somadend.html` (about 60 of the 68 cards
       and two somata in the viewer; no score per pair). In the 45 pairs whose outlines
       touch, most dendrite ROIs are elongated and start at the edge of the soma; in the 58
       more than 10 pixels apart no process joining the two was seen in most. Eight somata
@@ -713,7 +713,7 @@ Code: <https://github.com/jvoigts/cell_labeling_bhv>
     drawn without replacement 200 times, the number of the recording with the fewest, and set
     against a random walk on the maze graph at the same passes
     (`exposure_stats.equalised_entropy`; estimator of `hm2p.maze.route_measures.entropy_bits`,
-    references in [maze-route.md](../maze-route.md)). At 58 passes both are well below their
+    references in [maze-route.md](../../docs/maze-route.md)). At 58 passes both are well below their
     values in a whole recording, so they are read against the random walk and against each
     other only.
   - **Each recording.** All 23 squares were visited in 20 of 25 recordings (20 to 22 in the
@@ -2342,7 +2342,7 @@ Known gaps, none of them started. The first two were put off on that day.
   head direction and place is to be rewritten on the replacement controls, which have been run.
   For walls, the model of each cell, shared activity, timescales and parts of the decoding, other
   ROIs, other signals or a control are still to be computed. Lists: the table of "Review of
-  1 January 2027" above, and section "Controls" of [stats-strategy.md](../stats-strategy.md). The
+  1 January 2027" above, and section "Controls" of [stats-strategy.md](../../docs/stats-strategy.md). The
   key finding "Wall tuning is not specific to cells" rests on that control and has the lowest
   confidence on the page.
 - **Soma and dendrite.** The coupling of the pairs has not been compared between lights on and
@@ -2353,7 +2353,7 @@ Known gaps, none of them started. The first two were put off on that day.
 ## Computing the results again
 
 The commands, in order, with the inputs, the preparation of a git worktree and the checks
-are in section 7 of [the runbook](../runbook.md). That is the only place where the order is
+are in section 7 of [the runbook](../../docs/runbook.md). That is the only place where the order is
 kept. The list that stood here until 1 January 2027 asked for a build of the page in
 three places before its last step; such a build stops when the results of the later steps do
 not exist yet.

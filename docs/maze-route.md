@@ -2,7 +2,7 @@
 
 Added 2026-12-23. Code: `src/hm2p/maze/route.py`, `junctions.py`,
 `route_measures.py`; page summary `src/hm2p/qc/behaviour.py`; page
-`docs/qc/qc-behaviour.html`.
+`reports/qc/qc-behaviour.html`.
 
 ## Purpose
 
@@ -203,7 +203,7 @@ The package differs from the scripts of those checks in three ways:
 ## First description (2026-12-23)
 
 For the 23 recordings not marked `exclude` (16 animals under one fibre). The
-page `docs/qc/qc-behaviour.html` has the numbers per recording and the full
+page `reports/qc/qc-behaviour.html` has the numbers per recording and the full
 tables.
 
 - 21 moves between squares per minute (7 to 39), 10 junction passes and 2

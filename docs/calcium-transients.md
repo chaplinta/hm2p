@@ -47,7 +47,7 @@ excluded):
 
 Event counts from that detector are therefore not comparable between cells, and
 its events have no usable start and end. The checks are on
-`docs/qc/qc-events.html` (`hm2p.qc.events`).
+`reports/qc/qc-events.html` (`hm2p.qc.events`).
 
 ## The rule
 

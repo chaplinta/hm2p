@@ -8,7 +8,7 @@ formats them. Where a sentence states a conclusion the function stops with ``Sys
 build.py calls it when the page is assembled.
 
 The section has tables only. The charts it should get are listed in
-docs/main-findings/README.md, entry ``timescales/``, part "For the page".
+reports/main-findings/README.md, entry ``timescales/``, part "For the page".
 """
 
 from __future__ import annotations

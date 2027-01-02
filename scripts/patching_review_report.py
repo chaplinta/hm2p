@@ -5,8 +5,8 @@ Reads the tables written by ``patching_review_ephys.py``,
 ``results/patching_review/`` and writes two self-contained pages (data and
 Plotly.js embedded, no server needed):
 
-    docs/patching-review/ephys.html
-    docs/patching-review/morphology.html
+    reports/patching/ephys.html
+    reports/patching/morphology.html
 """
 
 from __future__ import annotations
@@ -854,7 +854,7 @@ def st_label(metric: str) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dir", type=Path, default=REPO / "results" / "patching_review")
-    ap.add_argument("--out", type=Path, default=REPO / "docs" / "patching-review")
+    ap.add_argument("--out", type=Path, default=REPO / "reports" / "patching")
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     for name, build in (("ephys", build_ephys), ("morphology", build_morph)):

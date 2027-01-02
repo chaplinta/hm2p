@@ -2,8 +2,8 @@
 
 How the pipeline is run today, from the raw recordings to the two final products:
 
-- the data-quality pages, `docs/qc/qc-*.html` (nine pages);
-- the main findings page, `docs/main-findings/main-findings.html`.
+- the data-quality pages, `reports/qc/qc-*.html` (nine pages);
+- the main findings page, `reports/main-findings/main-findings.html`.
 
 For each step this document gives the command, where it runs, what it reads and
 writes, the checks that follow it, and what is easy to get wrong. Methods and
@@ -44,7 +44,7 @@ timestamps.h5           Suite2p + ROI labels               DeepLabCut: label, tr
                                            ▼
                                   Stage 6  analysis.h5  (analysis/)
                                            ▼
-                 QC pages (docs/qc/)          Main findings (docs/main-findings/)
+                 QC pages (reports/qc/)          Main findings (reports/main-findings/)
 ```
 
 Every stage is a script under `scripts/`. A stage runs either on a short-lived EC2
@@ -68,8 +68,8 @@ the Mac from local copies.
 | 4 spikes | `launch_cascade_ec2.py` | EC2 c5.4xlarge | `spikes` added to `ca.h5` | stage 4 traces |
 | 5 sync | `launch_downstream_cpu.py --stages 5` | EC2 or local | `sync/{sub}/{ses}/sync.h5` | 3, 3b, 4 with spikes |
 | 6 analysis | `launch_downstream_cpu.py --stages 6` | EC2 or local | `analysis/{sub}/{ses}/analysis.h5` | 5 |
-| QC pages | `make_qc_reports.py`, `render_tracking_qc_videos.py`, `build_qc_reports_html.py` | Mac | `docs/qc/` in git | all stages |
-| Main findings | `scripts/main_findings/` | Mac | `docs/main-findings/` in git | 3, 3b, 4, 6 |
+| QC pages | `make_qc_reports.py`, `render_tracking_qc_videos.py`, `build_qc_reports_html.py` | Mac | `reports/qc/` in git | all stages |
+| Main findings | `scripts/main_findings/` | Mac | `reports/main-findings/` in git | 3, 3b, 4, 6 |
 
 `{sub}` is `sub-<animal_id>` and `{ses}` is `ses-<YYYYMMDD>T<HHMMSS>`. A session id
 `20220804_13_52_02_1117646` is `sub-1117646/ses-20220804T135202`. The bucket has no
@@ -89,7 +89,7 @@ is under `kinematics/`.
 | `syllables.npz` | keypoint-MoSeq fit of 2026-12-27/28: kappa 1e5, 10 components, 200 + 50 iterations, confidence 0.7 | `kinematics/kpms_summary.json` on S3 |
 | `sync/`, `analysis/` | stages 5 and 6 of 2026-12-27 (tag `20261227-stage56`); stage 5 again on 2026-12-28 (tag `20261228-stage5b`) once the syllables were there | same section |
 | QC pages | collected and built 2026-12-28 | same section |
-| Main findings | results of 2026-12-28; tests over cells added 2026-12-30; tuning to turning speed, the comparison of the cell types on every analysis and the model of each cell added 2026-12-31; its test replaced and properties of the cells without behaviour added 2026-12-31; population decoding, six further analyses and the soma and dendrite ROIs of one neuron added 2027-01-01 | [main-findings/README.md](main-findings/README.md), "Record of the results" |
+| Main findings | results of 2026-12-28; tests over cells added 2026-12-30; tuning to turning speed, the comparison of the cell types on every analysis and the model of each cell added 2026-12-31; its test replaced and properties of the cells without behaviour added 2026-12-31; population decoding, six further analyses and the soma and dendrite ROIs of one neuron added 2027-01-01 | [reports/main-findings/README.md](../reports/main-findings/README.md), "Record of the results" |
 
 ## 3. Before running anything
 
@@ -609,7 +609,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/build_qc_reports_html.py
 ```
 
 - The collection writes `results/qc/data/<page>.json` and `results/qc/assets/`; the
-  build writes `docs/qc/qc-<page>.html` and `docs/qc/assets/`. `--reports` limits
+  build writes `reports/qc/qc-<page>.html` and `reports/qc/assets/`. `--reports` limits
   both to some pages.
 - **The cache is keyed by session only.** After a stage has been run again, collect
   with `--refresh`, or the old summaries are used.
@@ -627,7 +627,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/build_qc_reports_html.py
 - **The page `qc-somadend.html`** (soma and dendrite ROIs of one neuron, added
   2027-01-01) is not collected by `make_qc_reports.py`. Its data come from the
   analysis under `scripts/main_findings/somadend/`; the commands are in section 7.
-  It loads the traces of a soma from `docs/qc/assets/somadend/` when the soma is
+  It loads the traces of a soma from `reports/qc/assets/somadend/` when the soma is
   opened. The link to it in the row of pages at the top is added to another page
   when that page is next built; on 2027-01-01 only this page was built.
 
@@ -635,10 +635,10 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/build_qc_reports_html.py
 text in `scripts/templates/qc_<page>.html` with its date. It is not computed. After
 a new collection, read the page and rewrite it, then build again.
 
-**5. Read, sign off, commit.** The pages are opened as files (`docs/qc/qc-*.html`).
+**5. Read, sign off, commit.** The pages are opened as files (`reports/qc/qc-*.html`).
 The header of a page gives the collection date, the build date and commit, and the
 model in use. Sign-off rows are edited by hand in `metadata/qc_signoff.csv` and need
-a build only. The built pages and `docs/qc/assets/` are committed (174 MB in all; a
+a build only. The built pages and `reports/qc/assets/` are committed (174 MB in all; a
 full rebuild rewrites nearly all of it).
 
 Where things are defined:
@@ -652,7 +652,7 @@ Where things are defined:
 
 ## 7. Main findings page
 
-[main-findings/README.md](main-findings/README.md) describes the page, the unit of
+[reports/main-findings/README.md](../reports/main-findings/README.md) describes the page, the unit of
 analysis and the results. The order of the scripts and the commands are here only.
 
 Three ways to make the page again:
@@ -827,7 +827,7 @@ $PY $S/build.py --from-results
 - **Build once, at the end.** `build.py --from-results` stops if any file of its list is
   missing, so it cannot run before steps 1 to 12 are complete.
 - **`roi_set/compute.py` decides which ROIs are analysed** (one per cell;
-  [main-findings/README.md](main-findings/README.md), "Unit of analysis"). Every script that takes
+  [reports/main-findings/README.md](../reports/main-findings/README.md), "Unit of analysis"). Every script that takes
   ROIs stops without `roi-set/rois.csv`. After a change to its criteria run everything that counts
   ROIs again (steps 2 to 8, 10 and 12, without the behaviour-only folders `exposure/`,
   `hd_precision/`, `darkness/` and `sampling/`), with the stored parts of the next section
@@ -872,7 +872,7 @@ $PY $S/build.py --from-results
   `egocentric/{summarise,map_structure,population_maps,preferred_allbins,check}.py`,
   `frames/{summarise,signed}.py`, `neighbours/table.py`, `passes/past_summary.py`,
   `robust/first_looks_by_group.py`, `tuning/preferred_direction.py`, and
-  `somadend/qc_page.py`, which supplies `docs/qc/qc-somadend.html`. `turning/compute.py`
+  `somadend/qc_page.py`, which supplies `reports/qc/qc-somadend.html`. `turning/compute.py`
   with `HM2P_TURN_RESID=1` is not needed for the page either.
 
 ### 7.3 Inputs and notes on single steps
@@ -994,8 +994,8 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   - `qc_page.py` reads those tables, `sync.h5`, and `ops.npy` and `stat.npy` of the
     Suite2p run, and writes `results/qc/data/somadend.json` and
     `results/qc/assets/somadend/` (one file per soma; files of an earlier collection
-    there are removed first). The build then writes `docs/qc/qc-somadend.html` and
-    `docs/qc/assets/somadend/`. `make_qc_reports.py` does not collect this page.
+    there are removed first). The build then writes `reports/qc/qc-somadend.html` and
+    `reports/qc/assets/somadend/`. `make_qc_reports.py` does not collect this page.
   - `HM2P_SOMADEND_REJECTED=1` before `pairs.py` adds the rejected ROIs with
     cell-like calcium events as candidate dendrites.
   - The run of 2027-01-01 was made from a worktree with `HM2P_ROOT` set to the checkout
@@ -1096,7 +1096,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/build.py --from-
   `population.json`, `timescales.json`).
 - The sections of those six analyses are not written in `build.py`: it imports
   `section(J)` from `<folder>/page_section.py` of each and places what it returns
-  (`CHAR_KEYS` in `build.py`; [main-findings/README.md](main-findings/README.md),
+  (`CHAR_KEYS` in `build.py`; [reports/main-findings/README.md](../reports/main-findings/README.md),
   "Changing the page"). Such a function also stops the build when one of its sentences no
   longer agrees with its data file; change the sentence in that `page_section.py`.
 - The build stops (`SystemExit`) when a sentence of the page no longer agrees with
@@ -1119,7 +1119,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/build.py --from-
 
   The first three read the recordings from Dropbox (default `--data-root`, read
   only) and write `results/patching_review/`; the last writes
-  `docs/patching-review/*.html`. `scripts/run_patching*.py` and
+  `reports/patching/*.html`. `scripts/run_patching*.py` and
   `config/patching.yaml` are an earlier path and are not used for the page.
 
 ## 8. Tests and continuous integration

@@ -4,7 +4,7 @@
 sampling/page_data.py writes, and returns the section as HTML together with the rows it adds
 to other parts of the page. It reads no file and computes nothing beyond picking values out of
 ``J`` and formatting them. Where a sentence states a conclusion the build is stopped when ``J``
-no longer supports it. Tables only: the charts listed in docs/main-findings/README.md are the
+no longer supports it. Tables only: the charts listed in reports/main-findings/README.md are the
 specification for a later step.
 """
 # ruff: noqa: E501  (the text of the section is written as long lines, as in build.py)
