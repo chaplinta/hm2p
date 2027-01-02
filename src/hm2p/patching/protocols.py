@@ -13,7 +13,7 @@ trace. Each extractor reads a ``ws_data`` dict as returned by
 ``hm2p.patching.io.load_wavesurfer``.
 
 The stimulus names and header positions follow the 2022 MATLAB analysis
-(``old-penk-patching/ephys/ephys_intr.m``). Its measurement windows are not
+(``penk-patching/ephys/ephys_intr.m``). Its measurement windows are not
 used: its baseline for the input resistance included the first half of the
 response (see ``docs/patching-review/ephys.html``).
 """

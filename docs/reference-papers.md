@@ -3,7 +3,9 @@
 Papers used in or relevant to the hm2p pipeline, with summaries of how
 each contributes to the project.
 
-All papers are stored in `/workspace/papers/`.
+The PDFs are not in git: they are copyrighted and the repository is public. Local copies
+are in `data/papers/` of the main checkout (ignored by git). Summaries are in
+`papers/reviews/`.
 
 ---
 

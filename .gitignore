@@ -87,8 +87,8 @@ upload.log
 *.swp
 *.swo
 
-# Working notes (local only)
-NOTEPAD.md
+# PDFs of papers (copyrighted; local copies are in data/papers/)
+papers/**/*.pdf
 
 # Pipeline results (uploaded to S3)
 results/

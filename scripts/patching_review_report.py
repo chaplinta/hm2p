@@ -369,7 +369,7 @@ def build_ephys(d: Path) -> str:
 
     findings = [
         ("Input resistance baseline overlaps the response",
-         "<code>old-penk-patching/ephys/ephys_intr.m:172</code>, copied to <code>src/hm2p/patching/protocols.py:304</code>",
+         "<code>penk-patching/ephys/ephys_intr.m:172</code>, copied to <code>src/hm2p/patching/protocols.py:304</code>",
          "Each sweep is cut to start 125 ms before its step. The baseline is then taken as the first 250 ms of the sweep, which includes the first 125 ms of the response. "
          "The fit also runs through the depolarising steps, where the response is larger (median depolarising / hyperpolarising slope "
          f"{num(float(e.rev_rectif.median()))}) and where {int(e.qc_passive_spiked.sum())} cells fire. The two errors pull in opposite directions, so the bias differs from cell to cell.",

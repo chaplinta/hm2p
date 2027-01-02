@@ -229,7 +229,7 @@ ignore_missing_imports = true
 # --- bandit (security linter) -----------------------------------------------
 [tool.bandit]
 targets = ["src/"]
-exclude_dirs = ["tests/", "old-pipeline/"]
+exclude_dirs = ["tests/"]
 skips = [
     "B101",  # assert — used heavily in tests and validation
     "B404",  # import subprocess — needed for kpms/docker orchestration

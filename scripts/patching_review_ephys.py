@@ -4,7 +4,7 @@ For every cell in ``metadata/patching/cells.csv`` with an ``ephys_id`` this
 script reads the raw current-clamp recordings (read-only) and computes three
 sets of numbers, so they can be compared cell by cell:
 
-``leg_*``   the legacy definitions (``old-penk-patching/ephys/ephys_intr.m``),
+``leg_*``   the legacy definitions (``penk-patching/ephys/ephys_intr.m``),
             re-implemented here step for step: 1 kHz 4-pole Butterworth
             (zero-phase), the same windows, the same spike detector.
 ``port_*``  what ``hm2p.patching`` (the Python port) returns for the same files.

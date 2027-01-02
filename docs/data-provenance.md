@@ -146,7 +146,8 @@ file.
    lens calibration `.npz` files were copied to `sourcedata/calibration/` in the
    repository and on S3. Neither location exists. The two files
    (`acA1300-200um_C125-0418-5M.npz`, `acA1300-200um_C125-0618-5M.npz`) are in the
-   legacy repository under `cam-calibrations/` and in `old-pipeline/cam-calibrations/`.
+   legacy repository `hm2p-analysis` under `cam-calibrations/` (and were in the copy of
+   it that this repository held until January 2027).
    The current pipeline reads the cropped videos and does not load them.
 
    **Resolved 2026-11-22.** Both files were copied from the legacy repository to
@@ -160,8 +161,8 @@ file.
    | `acA1300-200um_C125-0418-5M.npz` | 2,700 | `dcaa6acd7393ebbd220f9e03ef581719943951779a1fa2951736853331b566d3` |
    | `acA1300-200um_C125-0618-5M.npz` | 3,180 | `4076a6890d1d060de56da006cc5d9be6f74089c6996ce13e9ae11ad1f6657005` |
 
-   The SHA-256 values are the same for the copies in the legacy repository, in
-   `old-pipeline/cam-calibrations/` and in `sourcedata/calibration/`.
+   The SHA-256 values are the same for the copies in the legacy repository and in
+   `sourcedata/calibration/`.
 3. **`experiments.csv` on S3 was out of date (closed 2026-11-28).**
    `sourcedata/metadata/animals.csv` on S3 is identical to `metadata/animals.csv` in
    the repository. `sourcedata/metadata/experiments.csv` on S3 (2,998 bytes, uploaded

@@ -165,7 +165,7 @@ in section 5.10 of [docs/runbook.md](docs/runbook.md).
 
 Stage 1 runs Suite2p with the settings of the legacy pipeline: the file
 `sourcedata/trackers/suite2p/ops_default.npy` and the values the legacy code
-set on top of it (`old-pipeline/utils/s2p.py`, `create_ops_std`). The legacy
+set on top of it (`utils/s2p.py`, `create_ops_std`, in the repository `hm2p-analysis`). The legacy
 pipeline ran Suite2p 0.12.0 with a flat `ops` dictionary; this pipeline runs
 Suite2p 1.1 with nested settings. `hm2p.extraction.run_suite2p.legacy_settings`
 places each value where Suite2p 1.1 reads the quantity that the legacy key
