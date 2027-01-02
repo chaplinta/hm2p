@@ -1,8 +1,8 @@
 """Pictures of the pairs of somata that may be one soma outlined twice, to be judged by eye.
 
 One row per pair of ``pairs.csv`` (``compute.py``) whose two ROIs are counted somata and that is
-either linked (alike, and no more than SOMA_UM between the centres), close without being alike,
-or alike at a larger distance: the Suite2p mean image and maximum projection with both outlines,
+either linked (alike and overlapping), alike without that overlap, or within NEAR_UM of each
+other without being alike: the Suite2p mean image and maximum projection with both outlines,
 and the dF/F0 of both in units of their noise SD over the 60 s with most transients.
 
 Writes soma-pairs-<number>.png, ROWS pairs each, and prints which pair is in which row.
@@ -39,7 +39,7 @@ COLOURS = ("tab:cyan", "tab:orange")
 
 
 def group_of(p: pd.Series) -> str:
-    return "one soma" if p.link else "alike, apart" if p.alike else "close, not alike"
+    return "linked" if p.link else "alike, little overlap" if p.alike else "close, not alike"
 
 
 def draw(axes, p: pd.Series, rec: dict) -> None:
@@ -84,7 +84,7 @@ def draw(axes, p: pd.Series, rec: dict) -> None:
 if __name__ == "__main__":
     pairs = pd.read_csv(OUT / "pairs.csv")
     pairs = pairs[(pairs.kind_a == "soma") & (pairs.kind_b == "soma")]
-    pairs = pairs[pairs.alike | (pairs.dist_um <= rs.SOMA_UM)]
+    pairs = pairs[pairs.alike | (pairs.dist_um <= rs.NEAR_UM)]
     pairs = pairs.sort_values(["link", "alike", "dist_um"], ascending=[False, False, True])
     recs = {r["exp_id"]: r for r in recordings(excluded=True)}
     for old in OUT.glob("soma-pairs-*.png"):

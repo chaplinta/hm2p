@@ -22,9 +22,13 @@ somatic transients does not reach the dendrite and small transients are missed i
 ROI. The pairing of ``somadend/`` asks for more (10 transients in each ROI, and the share of the
 dendrite alone), because there a pair has to be right; here an ROI is left out when in doubt.
 
-Two somata are two cells unless their centres are SOMA_UM or less apart: only then can they be
-outlines of one cell body. Pairs of somata further apart than FAR_UM cannot be one cell and show
-how often the criteria are met by two different cells (:func:`matched_share`).
+Two somata have to share SOMA_OVERLAP or more of the pixels of the smaller one as well: two
+outlines of one cell body lie on each other, and signal that leaks between neighbouring cell
+bodies makes their transients coincide too. The limit was set on 2 January 2027 from the pieces
+of somata that stage 1 leaves out (``part_of`` of ``hm2p.extraction.roi_flags``), which share
+0.27 or more, and by looking at all pairs of somata with centres within 15 um. Pairs of somata
+further apart than FAR_UM cannot be one cell and show how often the criteria are met by two
+different cells (:func:`matched_share`).
 
 The coefficient between traces is the product-moment correlation, used as a description of how
 alike two traces are and not as a test.
@@ -45,7 +49,8 @@ MIN_JOINT = 3
 ALPHA = 0.001
 MIN_CORR = 0.7
 MIN_OVERLAP = 0.5
-SOMA_UM = 15.0
+SOMA_OVERLAP = 0.25
+NEAR_UM = 15.0  # pairs of somata that are listed and drawn, whether linked or not
 FAR_UM = 30.0
 
 
@@ -93,22 +98,23 @@ def may_be_one_cell(
     corr: npt.ArrayLike,
     overlap: npt.ArrayLike,
     min_share: float = MIN_SHARE,
+    min_corr: float = MIN_CORR,
 ) -> np.ndarray:
     """Whether each pair of ROIs meets one of the three criteria (see the module docstring).
 
-    The distance between two somata is not looked at here (:func:`links`). A value that is not
+    What two somata need in addition is not looked at here (:func:`links`). A value that is not
     finite fails its criterion.
     """
     share, p, corr, overlap = (np.asarray(v, dtype=float) for v in (share, p, corr, overlap))
     with np.errstate(invalid="ignore"):
         timing = (share >= min_share) & (np.asarray(n_joint) >= MIN_JOINT) & (p <= ALPHA)
-        return timing | (corr >= MIN_CORR) | (overlap >= MIN_OVERLAP)
+        return timing | (corr >= min_corr) | (overlap >= MIN_OVERLAP)
 
 
-def links(alike: npt.ArrayLike, both_somata: npt.ArrayLike, dist_um: npt.ArrayLike) -> np.ndarray:
-    """Which pairs count as one cell: alike, and for two somata no more than SOMA_UM apart."""
-    near = np.asarray(dist_um, dtype=float) <= SOMA_UM
-    return np.asarray(alike, dtype=bool) & (~np.asarray(both_somata, dtype=bool) | near)
+def links(alike: npt.ArrayLike, both_somata: npt.ArrayLike, overlap: npt.ArrayLike) -> np.ndarray:
+    """Which pairs count as one cell: alike, and two somata only with SOMA_OVERLAP as well."""
+    one_body = np.asarray(overlap, dtype=float) >= SOMA_OVERLAP
+    return np.asarray(alike, dtype=bool) & (~np.asarray(both_somata, dtype=bool) | one_body)
 
 
 def one_per_cell(rank: npt.ArrayLike, a: npt.ArrayLike, b: npt.ArrayLike) -> np.ndarray:

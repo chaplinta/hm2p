@@ -72,14 +72,44 @@ dendrites or processes of a neuron whose soma is not in the image. Until that da
   of the ROI with fewer, more than in any of 1,000 surrogates with jittered onsets), dF/F0
   that correlates at 0.7 or more in bins of 1 s, or half of the pixels of the smaller ROI shared.
   They are wider than those of `somadend/`, because here an ROI is left out when in doubt. Two
-  somata are taken for one only with their centres 15 µm or less apart.
+  somata are taken for one only if they also share a quarter of the pixels of the smaller one.
 - `roi_set/compute.py` compares every pair of ROIs of each of the 26 recordings and writes
   `roi-set/rois.csv`. `roi_groups.read_groups` reads that table and labels the ROIs that do not
   stay `same_cell`; every script takes its ROIs from there. It stops without the table, or when
   the table is not of the `sync.h5` at hand. `somadend/` asks for the ROIs before the reduction
   (`one_per_cell=False`), because which ROIs belong together is its question.
-- Pairs of somata more than 30 µm apart cannot be one cell. How many of them meet the criteria
-  is the false positive rate (`roi-set/sweep.csv`, for five values of the share of transients).
+- **Run of 2 January 2027** (26 recordings, 11 s). In the 23 recordings of the analysis 1,255 of
+  2,001 ROIs stay: 391 of 393 somata, 360 of 616 dendrites, 504 of 992 cell-like ROIs. Of the
+  256 dendrites that go, 165 go for a soma and 91 for another dendrite; of the 488 cell-like
+  ROIs 251 go for a soma, 142 for a dendrite and 95 for another cell-like ROI.
+- **How often the criteria err.** Somata more than 30 µm apart cannot be one cell: 2 of 2,923
+  such pairs meet the criteria, 1 % of the somata. Pieces of somata that stage 1 leaves out are
+  one cell: 14 of 17 meet them. The limit of half of the transients was kept: with 0.4 the two
+  figures are 2.3 % and 16 of 17, with 0.6 they are 0 % and 14 of 17 (`roi-set/sweep.csv`).
+- **The criterion on the traces is the weakest.** Of the linked pairs 492 meet it alone. Where
+  both ROIs of such a pair have ten or more transients a median of 24 % coincide, and in the four
+  recordings with most of these pairs the correlation is as high outside the transients
+  (0.73 to 0.88): a slow signal shared by ROIs, not shared activity of one cell. Without this
+  criterion 1,368 ROIs stay (391, 366 and 611).
+- **Somata that may be one soma.** 271 pairs of somata have their centres within 15 µm; all with
+  outlines no more than 3 pixels apart (195 of them) were looked at.
+  Ten further pairs meet the criteria but hardly overlap: seven are neighbours that touch, each
+  with transients that the other does not have, whose signals leak into each other, and three are
+  23 to 75 µm apart. Two pairs overlap by 36 % and are linked (ROIs 7 and 22 of
+  20211102_15_11_34_1115465, 7 and 29 of 20220601_13_53_18_1117217). The limit of a quarter was
+  set after this inspection; the known pieces share 27 % or more. FISSA does not hide
+  duplicates: at transients that only one of two touching somata has after FISSA, the raw
+  fluorescence of the other (less 0.7 times its surround) does not rise (99th percentile over
+  pairs: 1 to 7 % of its rise at its own transients).
+- In the excluded recording 20221117_13_20_31_1118317 ROIs 28 and 52 are two outlines of one
+  soma that neither stage 1 nor this set finds (4 % of the pixels shared, 0 and 2 transients).
+- **Duplicate somata in the pipeline.** The place for them is `pieces_of_soma` in
+  `hm2p.extraction.roi_flags` (stage 1), which leaves out 17 pieces in these recordings. It
+  misses ROI 22 of 20211102_15_11_34_1115465 because the traces correlate at 0.496 and
+  `PIECE_MIN_CORR` is 0.5. With 0.45 the rule gives ROI 22 as well and is otherwise unchanged in
+  all 26 recordings (worked out with the functions of stage 1, nothing written). Not changed:
+  it would mean writing `roi_keep` again in `ca.h5` and `sync.h5` for one ROI that this set
+  already leaves out.
 - `roi_set/soma_pairs.py` draws the pairs of somata that may be one soma, to be judged by eye.
 - `build.py` stops when a section that counts all kinds of ROI was computed on another set.
 - Recordings of one mouse on different days can hold the same cells. This is not looked at; the

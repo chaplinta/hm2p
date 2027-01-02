@@ -56,10 +56,11 @@ def test_may_be_one_cell_needs_one_criterion():
         False,  # nothing measured
     ]
     assert rs.may_be_one_cell(share, n_joint, p, corr, overlap, min_share=0.4)[1]
+    assert not rs.may_be_one_cell(share, n_joint, p, corr, overlap, min_corr=np.inf)[4]
 
 
-def test_two_somata_are_linked_only_when_close():
-    got = rs.links([True, True, True, False], [True, True, False, True], [5.0, 40.0, 40.0, 5.0])
+def test_two_somata_are_linked_only_when_their_outlines_overlap():
+    got = rs.links([True, True, True, False], [True, True, False, True], [0.25, 0.24, 0.0, 0.3])
     assert got.tolist() == [True, False, True, False]
 
 
