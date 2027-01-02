@@ -1,7 +1,6 @@
 """Tests for hm2p.sync.report — sync_report.parquet aggregator.
 
-See docs/sync-pipeline-design.md §1.4 / §2.3 and
-tests/sync/TEST_PLAN.md §1.3 / §6.
+See docs/sync.md §1.4 / §2.3.
 """
 
 from __future__ import annotations

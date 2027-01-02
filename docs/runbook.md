@@ -81,7 +81,7 @@ is under `kinematics/`.
 | Data | Made by | Record |
 | --- | --- | --- |
 | Raw data on S3 | upload of March 2026; audit of 2026-11-21 (504 files, 99.48 GB of session data) | [data-provenance.md](data-provenance.md) |
-| `timestamps.h5` | stage 0, March 2026 | section 10, point 1 |
+| `timestamps.h5` | stage 0, March 2026 | section 10, point 7 |
 | `ca_extraction/` | stage 1 of 2026-12-18, commit `5b8487f`, Suite2p 1.1.0, with `--align-scan-lines`; labels and flags replaced after the classifier refit of the same day | [qc-reports.md](qc-reports.md), "Scan-line offset and its correction" and the section after it |
 | `pose/`, `dlc-champion.json` | run `20261226-locref-lr5e-5`, promoted 2026-12-27 as `dlc-20261227-hrnetw32-snap180` | [dlc-retraining.md](dlc-retraining.md) |
 | `calcium/` | FISSA run of 2026-12-26 (commit `075b87c`, all 26 sessions), then CASCADE | [qc-reports.md](qc-reports.md), "Corrections to stages 4 and 6" |
@@ -120,7 +120,8 @@ is under `kinematics/`.
   (`results/stage1/`, `results/stage4/`, `results/downstream/`,
   `results/dlc-retrain/`; `~/.hm2p-kpms-ec2.json` for keypoint-MoSeq). `--status`,
   `--progress` and `--terminate` work only from the checkout that started the
-  machine, with the same `--tag`.
+  machine, with the same `--tag`. The DeepLabCut launcher finds its machine by the
+  EC2 tags and works from any checkout.
 - **Exit code 0 is not success.** Stage scripts end with a summary of sessions done,
   skipped and failed. Stages 0, 3, 5 and 6 and `run_cascade.py` exit 1 only when a
   session ends in an error. A skipped session (missing input) counts as success, so
@@ -164,7 +165,7 @@ use the environments below by their full path.
 | Environment | Where | For | How it is made |
 | --- | --- | --- | --- |
 | `.venv/` | devcontainer | tests, ruff, mypy, stage scripts | `uv sync --extra dev` at every container start |
-| `results/venv-qc/` | Mac, Python 3.12 | QC pages, main findings, unit tests, launchers | no recipe was recorded (section 10, point 2) |
+| `results/venv-qc/` | Mac, Python 3.12 | QC pages, main findings, unit tests, launchers | no recipe was recorded (section 10, point 11) |
 | script environments | Mac | DeepLabCut labelling scripts | `uv run --script scripts/<name>.py`; each script names its packages |
 | `results/venv-brainrender/` | Mac | 3D injection-site figures | [injection-sites.md](injection-sites.md) |
 | `results/venv-dlc/`, `results/venv-kpms/` | Mac | local trials of DeepLabCut 3.0.3 and keypoint-MoSeq 0.6 | no recipe was recorded; no step of this runbook needs them |
@@ -194,7 +195,7 @@ coverage. It has no ruff, mypy, pytest-cov, pynapple, roiextractors or torch.
 - Launchers look up the instance profile `hm2p-ec2-role` through IAM before they
   start a machine, and stop if they cannot find it. That call needs IAM read access,
   which `hm2p-agent` is documented not to have, so launches are made from the Mac
-  with an identity that has it (section 10, point 3).
+  with an identity that has it (section 10, point 12).
 - EC2 machines use the instance profile `hm2p-ec2-role`, key pair `hm2p-suite2p`
   and the security group `hm2p-suite2p-sg`. They are on-demand, terminate on
   shutdown, shut down when the job ends, and have a time limit (`--max-hours` where
@@ -215,7 +216,7 @@ coverage. It has no ruff, mypy, pytest-cov, pynapple, roiextractors or torch.
 | `results/main-findings/` | results of the main findings scripts | `build.py --from-results` |
 | `results/anatomy/`, `results/patching_review/` | injection-site tables and figures; slice-recording tables | `scripts/main_findings/prep_static.py` |
 
-How these folders were filled was not recorded as commands (section 10, point 4).
+How these folders were filled was not recorded as commands (section 10, point 13).
 `data/s3/hm2p-derivatives/` is out of date in parts: its `dlc-champion.json` names
 the model of May 2026 and its `pose/` holds the earlier pose files.
 
@@ -274,7 +275,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_suite2p_ec2.py --progre
 - One c5.2xlarge, no GPU; 1 h 36 min for 26 sessions on 2026-12-18.
 - `--sessions EXP_ID …` limits the run. `--out-prefix NAME --tag NAME` writes a trial
   beside the real outputs; a trial prefix that already holds objects is refused.
-- Settings are those of the legacy pipeline (`ARCHITECTURE.md`, "Stage 1 settings
+- Settings are those of the legacy pipeline (`docs/architecture.md`, "Stage 1 settings
   (Suite2p)"). `config/pipeline.yaml` does not change them. Suite2p is pinned to
   1.1.0 in the launcher.
 - A session without `timestamps.h5` fails: the frame rate comes from it.
@@ -312,7 +313,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/fit_roi_classifier.py
   the model is fitted. It writes to `results/roi-classifier-search/`; until
   2026-12-31 it wrote into the folder of the model files in use.
 - Putting a refitted model onto existing stage 1 outputs, without running Suite2p
-  again, has no committed script (section 10, point 5).
+  again, has no committed script (section 10, point 15).
 
 ### 5.4 Stage 2: DeepLabCut
 
@@ -377,10 +378,9 @@ Points that are easy to miss:
 - A frame of the 30 fps copy is not frame `i × 100 / 30` of the camera. Use
   `hm2p.pose.video_frames` to map frames and times.
 - The comparison of a new run with the model in use, and the check of the new pose
-  files, were made with scripts that are not in git (section 10, point 5). No pass
+  files, were made with scripts that are not in git (section 10, point 15). No pass
   criterion for promotion is written down.
-- `launch_dlc_ec2.py`, `launch_dlc_parallel.py`, `promote_dlc_model.py` and
-  `scripts/RELAUNCH_DLC.md` belong to the runs of March to May 2026 (section 9).
+- `launch_dlc_ec2.py`, `launch_dlc_parallel.py` and `promote_dlc_model.py` belong to the runs of March to May 2026 (section 9).
 
 ### 5.5 Stage 3: kinematics
 
@@ -500,7 +500,7 @@ Other points:
 - `config/pipeline.yaml` holds stage 4 keys that these scripts do not read.
 - After the run of 2026-12-18 the files were downloaded and compared with stage 1
   (registration, labels, `roi_keep`, raw F, frame counts) with a script that is not
-  in git (section 10, point 5). The pages are `qc-spikes.html` and `qc-events.html`.
+  in git (section 10, point 15). The pages are `qc-spikes.html` and `qc-events.html`.
 
 ### 5.8 Stage 5: synchronisation
 
@@ -518,7 +518,8 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_downstream_cpu.py --tag
   that stage 5 reads; the `kinematics.h5` on S3 has no `syllable_id`.
 - It refuses a `kinematics.h5` that was made with another model than the one in
   `dlc-champion.json`.
-- Both input files and the output are validated in the run. The result is written to
+- `kinematics.h5` and the output are validated in the run; `ca.h5` is not validated as a
+  whole. The result is written to
   the file as `sync_status` and `sync_diag/*`. A session that cannot be synchronised
   gets a file with a `FAILED_*` status and no data, and the script still exits 0.
 - The script does not read `config/sync.yaml`; the same values are defaults in
@@ -1168,12 +1169,13 @@ See [testing-strategy.md](testing-strategy.md) and [contributing.md](contributin
 | `docker/cpu.Dockerfile`, `gpu.Dockerfile`, `cascade.Dockerfile`, `scripts/ecr_push.sh`, `scripts/aws_batch_setup.sh` | AWS Batch was never set up; only `docker/kpms.Dockerfile` is used | launchers |
 | `scripts/run_stage4_calcium.py` | stage 4 without FISSA | `launch_stage4_fissa_ec2.py` |
 | `scripts/run_downstream_pipeline.py`, `scripts/poll_pipeline_health.py` | earlier runner of stages 3, 5, 6; no launcher calls it | `launch_downstream_cpu.py` |
-| `scripts/launch_dlc_ec2.py`, `launch_dlc_parallel.py`, `promote_dlc_model.py`, `scripts/RELAUNCH_DLC.md` | DeepLabCut runs of March to May 2026; they write straight into `pose/` | section 5.4 |
+| `scripts/launch_dlc_ec2.py`, `launch_dlc_parallel.py`, `promote_dlc_model.py` | DeepLabCut runs of March to May 2026; they write straight into `pose/` | section 5.4 |
 | `scripts/compare_models.py`, `compute_bodypart_rmse.py` | map video frames with `i × 30 / 100`, which is wrong by several frames | scores written by the training machine |
 | `scripts/render_dlc_videos.py`, `render_exemplar_clips.py`, `render_crowd_movies.py` | made media for the removed Streamlit app | `render_tracking_qc_videos.py`; the syllable clips are made by `make_qc_reports.py` |
 | `scripts/train_roi_classifier.py`, `train_soma_classifier.py`, `metadata/roi_curation.csv` | earlier classifiers; the first is the model search of June 2026 | `fit_roi_classifier.py` |
 | `scripts/compute_max_projections.py` | needs `data.bin`, which is not kept | nothing; no step reads its output |
-| `scripts/label_frames.py`, `select_hard_frames.py`, `restore_retrain_pngs.py` | earlier labelling scripts | [dlc-retraining.md](dlc-retraining.md) |
+| `scripts/label_frames.py`, `select_hard_frames.py` | earlier labelling scripts | [dlc-retraining.md](dlc-retraining.md) |
+| `scripts/select_labelling_frames.py` | extracts other frames than the ones it scores (section 10, point 10) | `select_frames_image_clustering.py` |
 
 The scripts `run_celltype_*`, `celltype_extra_*`, `make_penk_*`, `make_rsp_*`,
 `build_penk_report_html.py`, `build_rsp_*`, `run_behaviour_*` and the other `run_*`
@@ -1186,40 +1188,68 @@ key into the start-up script of the machine when the instance profile is not fou
 `launch_allen_penk_ec2.py`, `launch_batch_ec2.py`, `launch_celltype_runner_ec2.py`,
 `fetch_cascade_model_ec2.py`, `launch_dlc_ec2.py`, `launch_dlc_parallel.py`.
 
-## 10. Not recorded, or not in git
+## 10. Open points
 
-These are the gaps found on 2026-12-31. Each needs either a decision or a commit.
+The only list of things still to do or to decide for the pipeline; there are no plan or
+notes files beside it. Take a point out when it is done. Open points of the results are in
+[reports/main-findings/README.md](../reports/main-findings/README.md), hypotheses not yet
+tested in [hypotheses.md](hypotheses.md).
 
-1. **`timestamps.h5` and the code of May 2026.** Stage 0 was run in March 2026.
-   `hm2p.ingest.daq` gained two diagnostics outputs on 2026-05-01. Whether the files
-   on S3 were made again afterwards is not recorded.
-2. **`results/venv-qc/` has no recipe.** Section 4.2 lists what it holds. A new
-   machine cannot rebuild it from the repository.
-3. **Which AWS identity starts the machines.** The launchers need to start EC2
-   instances, read the instance profile through IAM and pass the role. The profile
-   used on the Mac and its permissions are not written down.
-4. **How the local folders of section 4.4 were filled.** They are copies of S3
-   prefixes with the same keys, plus the links of `kin-flat/` and of
-   `results/qc/root-2026-12-28/`. The commands were not recorded and no script makes
-   them.
-5. **Helper scripts that exist only in `results/`** (not in git, one machine):
-   - after stage 1: `results/stage1/reapply_classifier.py`, `apply_flags.py`,
-     `rerun-2026-12-18/upload_labels.py` (put a refitted classifier onto stored
-     outputs and upload the labels), `write_legacy_labels.py`
-     (`hm2p_legacy_label.npy`, read by the ROI page), and the scripts that built the
-     reviewed training table of 2026-12-18;
-   - after stage 2: `results/dlc-retrain-2026-12-26/score_pose.py`,
-     `compare_heldout.py`, `check_pose.py`;
-   - after stage 4: `results/stage4/run-2026-12-18/verify.py`,
-     `results/stage4/check_ca.py`;
-   - after stages 3, 5 and 6: `results/rerun-2026-12-26/compare_kin.py`,
-     `verify_sync.py`, `verify_analysis.py`.
-6. **No pass criterion for promoting a DeepLabCut run**, and no written procedure
-   for going back to the previous model.
-7. **Launch commands are not logged.** The commands of the December runs were
-   reconstructed from start-up scripts, state files and logs.
-8. **`metadata/qc_signoff.csv`.** Every row is `not_checked`, and the columns
-   `output_key` and `output_last_modified_utc` still describe the files before the
-   re-runs of December. No code reads those two columns.
-9. **The page numbers are not tested.** No test opens a built page, and nothing
-   compares a rebuilt main findings page with the committed one.
+**To decide**
+
+1. **Fall in fluorescence over a recording.** The raw ROI fluorescence falls by more
+   than 40 % over the session in 7 of 26 recordings (collected 2026-10-07, "Raw F end
+   / start" on `reports/qc/qc-spikes.html`). Correct it, leave out part of the
+   recording, or add time as a covariate where early and late periods are compared.
+2. **Denoiser.** The trial on one session is written and the full run was not made
+   ([denoise-trial.md](denoise-trial.md)).
+3. **Criterion for promoting a DeepLabCut run.** None is written down, and going back to
+   an earlier model has never been tried ([dlc-retraining.md](dlc-retraining.md)).
+4. **NWB files** for depositing the data. Nothing is written.
+
+**To do**
+
+5. **Access key of `hm2p-agent`.** It was to be replaced after the first cloud runs;
+   whether that was done is not recorded.
+6. **Sign-off sheet.** Every row of `metadata/qc_signoff.csv` is `not_checked`. Its
+   columns `output_key` and `output_last_modified_utc` describe the files before the
+   re-runs of December; no code reads them.
+7. **Stage 0 has not been repeated since March 2026.** The stored `timestamps.h5` of all
+   26 sessions have neither the line clock nor the diagnostics that `hm2p.ingest.daq`
+   has written since 2026-05-01, so the checks that use them have never been made on the
+   stored data ([sync.md](sync.md), section 2.1).
+8. **`analysis.h5` of another DeepLabCut model is not refused.** Stage 5 refuses such a
+   `kinematics.h5`; stage 6 only copies the model id.
+9. **No test opens a built page**, and nothing compares a rebuilt main findings page with
+   the committed one.
+10. **Labelling scripts.** `select_labelling_frames.py` takes the row number of the 30 fps
+    pose file as the frame number of the 100 fps video, and reads the first fine-tuned
+    pose file, which need not be the model in use. `restore_labeled_pngs.py` takes the
+    wrong video for 20220804_13_52_02_1117646, one of two recordings of that mouse on that
+    day. `prepare_retrain_frames.py` replaces the frame list of a recording instead of
+    adding to it. `--eval-only` of the training writes over the scores and loses the
+    division into training and held-out frames.
+
+**Not recorded, or only on one machine**
+
+11. **`results/venv-qc/` has no recipe.** Section 4.2 lists what it holds.
+12. **Which AWS identity starts the machines.** The launchers start EC2 instances, read
+    the instance profile through IAM and pass the role. The profile used on the Mac and
+    its permissions are not written down.
+13. **How the local folders of section 4.4 were filled.** They are copies of S3
+    prefixes with the same keys, plus the links of `kin-flat/` and of
+    `results/qc/root-2026-12-28/`. No script makes them.
+14. **Launch commands are not logged.** Those of the December runs were reconstructed
+    from start-up scripts, state files and logs.
+15. **Helper scripts that exist only in `results/`**:
+    - after stage 1: `results/stage1/reapply_classifier.py`, `apply_flags.py`,
+      `rerun-2026-12-18/upload_labels.py` (put a refitted classifier onto stored
+      outputs and upload the labels), `write_legacy_labels.py`
+      (`hm2p_legacy_label.npy`, read by the ROI page), and the scripts that built the
+      reviewed training table of 2026-12-18;
+    - after stage 2: `results/dlc-retrain-2026-12-26/score_pose.py`,
+      `compare_heldout.py`, `check_pose.py`;
+    - after stage 4: `results/stage4/run-2026-12-18/verify.py`,
+      `results/stage4/check_ca.py`;
+    - after stages 3, 5 and 6: `results/rerun-2026-12-26/compare_kin.py`,
+      `verify_sync.py`, `verify_analysis.py`.

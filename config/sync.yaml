@@ -5,7 +5,7 @@
 # ``classify(scalars, *, cfg)`` to assign a ``sync_status`` per session.
 #
 # Keep all thresholds non-parametric: medians, MAD, CV. See
-# ``docs/sync-pipeline-design.md`` §3.3 for the full schema and
+# ``docs/sync.md`` §3.3 for the full schema and
 # ``docs/stats-strategy.md`` for the rationale.
 
 # Hard failures — crossing any of these makes the session FAILED_*

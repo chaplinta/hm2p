@@ -3,7 +3,7 @@
 All pipeline scripts must import from here. Do not
 duplicate selection logic elsewhere.
 
-Champion model concept (see docs/dlc-champion-model.md):
+Champion model concept (see docs/dlc-retraining.md, section "The model in use"):
     The ``dlc-champion.json`` manifest at the root of the derivatives bucket
     is the project-wide source of truth for which DLC model is current. The
     pure helpers in this module — ``compute_champion_id``,

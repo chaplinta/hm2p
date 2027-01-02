@@ -3,7 +3,7 @@
 
 rule sync_neural_behav:
     """Resample kinematics to imaging rate, merge with calcium traces, classify
-    sync_status, write sync.h5. See docs/sync-pipeline-design.md §3.
+    sync_status, write sync.h5. See docs/sync.md §3.
 
     Inputs include timestamps.h5 (for diagnostics) plus config/sync.yaml
     (thresholds). Output is either a full sync.h5 (OK / OK_WITH_WARNINGS)

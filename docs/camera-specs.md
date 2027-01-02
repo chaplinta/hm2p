@@ -101,7 +101,8 @@ The camera is **not centered** over the maze. The optical axis intersects
 the maze floor at an offset from the maze center (estimated ~65mm lateral,
 ~32mm longitudinal for the sample session). This offset, combined with the
 mouse's body height above the floor (2–5cm), causes **parallax displacement**
-of keypoint positions. See `docs/perspective-correction-plan.md`.
+of keypoint positions; the correction is described in
+[hd-computation.md](hd-computation.md).
 
 ---
 

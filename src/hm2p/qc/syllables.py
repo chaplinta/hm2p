@@ -1,7 +1,7 @@
 """Behavioural-syllable (keypoint-MoSeq) quality summary for one session.
 
 Scores the syllable sequence against the validation criteria written down in
-``docs/kpms-improvement-report.md`` (median bout 300-500 ms, 20-40 syllables
+``docs/qc-reports.md`` (median bout 300-500 ms, 20-40 syllables
 covering 80 % of frames, usage entropy ratio 0.6-0.8, < 5 % single-frame
 bouts) and adds per-syllable kinematic signatures, light vs dark usage and
 bout-level (not frame-level) transitions.

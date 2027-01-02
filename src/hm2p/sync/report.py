@@ -9,7 +9,7 @@ Reading attrs only also ensures the aggregator is robust to broken
 ``dff`` / ``hd_deg`` arrays — see test
 ``tests/sync/test_report.py::test_corrupt_dff_does_not_block_aggregator``.
 
-See ``docs/sync-pipeline-design.md`` §1.4 / §2.3.
+See ``docs/sync.md`` §1.4 / §2.3.
 """
 
 from __future__ import annotations

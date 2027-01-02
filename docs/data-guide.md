@@ -8,8 +8,7 @@ Written from inspection of the legacy code (`hm2p-analysis/`) and raw data
 
 ## 1. Experiment Overview
 
-**Experiment type:** Freely-moving mouse in a q-rose maze (also open field and linear
-track variants). Two-photon GCaMP calcium imaging recorded simultaneously with overhead
+**Experiment type:** Freely-moving mouse in a q-rose maze. Two-photon GCaMP calcium imaging recorded simultaneously with overhead
 behavioural video.
 
 **Brain region:** Retrosplenial cortex (RSP) and nearby cortex. **Not** subiculum or
@@ -350,7 +349,7 @@ the legacy pipeline (10 s); Suite2p's own setting is 10 frames (about 1 s).
 ### ROI Classification — Soma vs Dendrite
 
 Suite2p is run **once** with parameters broad enough to detect both soma and dendrite ROIs.
-ROIs are then classified post-hoc from `stat.npy` shape statistics:
+Shape statistics in `stat.npy`:
 
 | `stat` field | Type | Notes |
 | --- | --- | --- |
@@ -362,15 +361,13 @@ ROIs are then classified post-hoc from `stat.npy` shape statistics:
 | `footprint` | float | Spatial footprint size |
 | `npix` | int | Number of pixels in ROI |
 
-Legacy shape rules (used until October 2026; the labels now come from the ROI
-classifier of stage 1, `hm2p.extraction.roi_classify`):
-- `aspect_ratio > 2.5` → dendrite
-- `radius < 2` or `compact < 0.1` → artefact
-- Otherwise → soma
+The labels come from the ROI classifier of stage 1
+([soma-classifier.md](soma-classifier.md)). The legacy pipeline used shape rules
+(`aspect_ratio > 2.5` dendrite; `radius < 2` or `compact < 0.1` artefact).
 
 ROI types are stored as `roi_types` (uint8: 0=soma, 1=dend, 2=artefact) in ca.h5 and
-propagated to sync.h5. Analysis defaults to soma-only via sidebar filter; all ROIs are
-processed through the calcium pipeline.
+copied to sync.h5. All ROIs go through the calcium stage; `roi_keep` marks the ones that
+count as cells.
 
 ---
 
@@ -714,9 +711,6 @@ Columns:
 | `exclude` | int | 1 = excluded from analysis |
 | `Notes` | str | Free-text notes |
 
-**Backend columns:** `extractor` (default `"suite2p"`) and `tracker` (default `"dlc"`)
-are present for pluggable backend selection.
-
 **Bad 2P frames:** stored as frame-number ranges (`16840-18000`). `-1` or `end` means
 until the last frame. Used to mask out PMT dropout artefacts that Suite2p did not catch.
 
@@ -738,7 +732,12 @@ using `fps`. Used to exclude periods where tracking was lost or the mouse left t
 | `hemisphere` | Hemisphere of injection (L/R) |
 | `injection_date` | Virus injection date |
 | `has_serial2p` | Whether a serial section 2P brain atlas exists |
-| `inj_ap`, `inj_ml`, `inj_dv` | Not used. Location and volume of the injection are measurements, not metadata; they are in `injection_sites.csv` and `injection_ap.csv` (below) |
+| `inj_ap`, `inj_ml`, `inj_dv` | Not used. Atlas coordinates from the registration of the brain, **not** the stereotaxic coordinates of the surgery: they equal `painted_*_mm` of `injection_sites.csv` (1118020 mirrored to the right side). Taken over from the legacy sheet |
+
+**Two kinds of injection coordinates.** The stereotaxic coordinates in the notes of the
+surgery are metadata; they are not recorded in this repository. The position in the Allen
+atlas is measured after registration of the serial two-photon volume and is generated data
+(`injection_ap.csv` and `injection_sites.csv`, below).
 
 ### `injection_ap.csv`
 
@@ -787,6 +786,27 @@ injection_site_for_session("20220804_13_52_02_1117646", sites)["painted_volume_m
 Both injection files are written by `scripts/make_injection_report.py --save-sites metadata`
 from the table of the injection report. Only `notes` is edited by hand; it is kept when the
 files are written again. No code writes to `animals.csv`.
+
+### Slice recordings: `patching/animals.csv` and `patching/cells.csv`
+
+The in vitro recordings have sheets of their own. `patching/animals.csv` has one row per
+mouse: `animal_id`, `sex`, `dob`, `date_slice`, `date_confocal`. `patching/cells.csv`
+(encoding latin-1) has one row per cell:
+
+| Column | Notes |
+| --- | --- |
+| `cell_index` | Number of the cell in the project |
+| `animal_id` | Mouse, as in `patching/animals.csv` |
+| `slice_id`, `cell_slice_id` | Slice (`S1`, `S2`, …) and number of the cell in it |
+| `ephys_id` | Folder of the WaveSurfer recordings (`SW0001`); empty without a recording |
+| `cell_type` | `penkpos` or `penkneg` |
+| `hemisphere` | `L` or `R` |
+| `depth_slice`, `depth_pial` | Estimated depth from the surface of the slice and from the pia, µm. Where the morphology is traced, the measured distance from the pia replaces `depth_pial` |
+| `has_morph`, `good_morph` | Whether there is a confocal stack, and whether it can be traced |
+| `area`, `layer` | Area and layer (`RSPd`, `L23`) |
+
+The recordings are sampled at 20 kHz. The MATLAB code took them as 10 kHz in its spike
+measures and corrected for it afterwards; the Python code uses the true rate.
 
 ---
 

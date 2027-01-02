@@ -67,7 +67,7 @@ movement_state:
 # ── Stage 1 — 2P Extraction ───────────────────────────────────────────────
 # Suite2p settings are those of the legacy pipeline:
 # sourcedata/trackers/suite2p/ops_default.npy plus the legacy code's overrides
-# (hm2p.extraction.run_suite2p, profile "legacy"; see ARCHITECTURE.md, "Stage 1
+# (hm2p.extraction.run_suite2p, profile "legacy"; see docs/architecture.md, "Stage 1
 # settings"). Nothing in this file changes them. The key suite2p_anatomical_only
 # that stood here was not read by any code and is removed.
 

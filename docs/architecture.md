@@ -1,138 +1,12 @@
-# Architecture — hm2p-v2
+# Architecture
 
-## System Overview
+What the pipeline is made of: stages, Suite2p settings, source layout, file formats and
+S3 layout. How each stage is run, with commands and checks, is in
+[runbook.md](runbook.md); section 1 there has the diagram of the whole chain. All data
+lie in AWS S3. Each stage is one script, started on an EC2 machine by a launcher script
+or run directly.
 
-The pipeline ingests raw two-photon calcium imaging data and overhead behavioural video,
-processes them independently through pluggable extractor/tracker backends, then joins them
-into a synchronised per-session dataset. All data lives in AWS S3; compute runs on AWS EC2
-or locally.
-
-This document describes what the pipeline is made of: stages, settings, code layout,
-files. How each stage is run, with commands and checks, is in
-[docs/runbook.md](docs/runbook.md). The first diagram below is the design: Suite2p and
-DeepLabCut are the tools in use, Stage 1 runs on a CPU machine, and the CaImAn, SLEAP
-and LightningPose branches, roiextractors, pynapple, CEBRA and NEMOS are not part of
-the runs.
-
-```mermaid
-flowchart TB
-    subgraph RAW["RAW DATA  (S3 / local)"]
-        TIFF["🗂 funcimg/*.tif\n2P TIFF stacks"]
-        MP4["🎥 behav/*.mp4\noverhead video"]
-        TDMS["📡 behav/daq.tdms\nDAQ timing"]
-    end
-
-    TDMS --> S0
-
-    subgraph S0["⚙️ Stage 0 — Ingest & DAQ  (CPU)"]
-        DAQ["nptdms parser\nvalidate raw files"]
-    end
-
-    TIFF --> S1
-
-    subgraph S1["🔬 Stage 1 — 2P Extraction  (GPU)"]
-        direction LR
-        S2P["Suite2p\ndefault"]
-        CAI["CaImAn\nalt"]
-        ROIEX(["roiextractors\nunified API"])
-        S2P --> ROIEX
-        CAI --> ROIEX
-    end
-
-    MP4 --> S2B
-
-    subgraph S2A["🏋 Stage 2a — DLC Training  (GPU, 24h max)"]
-        TRAIN["Fine-tune SuperAnimal\nmodel weights"]
-    end
-
-    subgraph S2B["🐭 Stage 2b — DLC Inference  (GPU)"]
-        direction LR
-        DLC["DeepLabCut\ndefault"]
-        SLP["SLEAP\nalt"]
-        LPO["LightningPose\nalt"]
-        MOV(["movement\nunified xarray"])
-        DLC --> MOV
-        SLP --> MOV
-        LPO --> MOV
-    end
-
-    S2A -->|"model weights"| S2B
-
-    S0  -->|"timestamps.h5"| S3
-    S0  -->|"timestamps.h5"| S4
-    S2B  -->|"pose/ native"| S3
-
-    subgraph S3["🏃 Stage 3 — Kinematics  (CPU)"]
-        KIN["HD · position · speed\nAHV · light_on · bad_behav\nmaze coords  →  kinematics.h5"]
-    end
-
-    S1  -->|"ca_extraction/ native"| S4
-
-    subgraph S4["⚡ Stage 4 — Calcium Processing  (CPU)"]
-        direction LR
-        NEU["neuropil\nsubtraction"]
-        DFF["dF/F₀\nbaseline"]
-        CASC["CASCADE\nspike rates"]
-        NEU --> DFF --> CASC
-    end
-
-    S3  -->|"kinematics.h5"| S5
-    S4  -->|"ca.h5"| S5
-
-    subgraph S5["🔗 Stage 5 — Synchronisation  (CPU)"]
-        SYNC["resample behaviour\n→ 2P frame times  →  sync.h5"]
-    end
-
-    S5  -->|"sync.h5"| ANA
-
-    subgraph ANA["📊 Stage 6 — Analysis  (done — 20 modules)"]
-        direction LR
-        PYN["pynapple\nTsdFrame"]
-        CEB["CEBRA\nHD manifold"]
-        NEM["NEMOS\nGLM encoding"]
-    end
-
-    style RAW fill:#dbeafe,stroke:#2563eb,color:#1e3a5f
-    style S0  fill:#fef3c7,stroke:#d97706,color:#78350f
-    style S1  fill:#f3e8ff,stroke:#7c3aed,color:#3b0764
-    style S2A fill:#f3e8ff,stroke:#7c3aed,color:#3b0764
-    style S2B fill:#f3e8ff,stroke:#7c3aed,color:#3b0764
-    style S3  fill:#dcfce7,stroke:#16a34a,color:#14532d
-    style S4  fill:#dcfce7,stroke:#16a34a,color:#14532d
-    style S5  fill:#dcfce7,stroke:#16a34a,color:#14532d
-    style ANA fill:#dcfce7,stroke:#16a34a,color:#14532d
-```
-
-### Intermediate File Data Flow
-
-```mermaid
-flowchart LR
-    TDMS(["daq.tdms"])         -->|Stage 0| TS["timestamps.h5\nframe times · light pulses"]
-    TIFF(["*.tif stacks"])     -->|Stage 1| CAX["ca_extraction/\nnative Suite2p / CaImAn"]
-    MP4(["*.mp4 video"])       -->|Stage 2| PSE["pose/\nnative DLC / SLEAP / LP"]
-
-    TS  -->|Stage 3| KIN["kinematics.h5\nHD · pos · speed · AHV\nlight_on · bad_behav"]
-    PSE -->|Stage 3| KIN
-
-    TS  -->|Stage 4| CA["ca.h5\ndF/F₀ · spikes · SNR\nroi_type"]
-    CAX -->|Stage 4| CA
-
-    KIN -->|Stage 5| SYN["sync.h5\nneural + behaviour\naligned to imaging rate"]
-    CA  -->|Stage 5| SYN
-
-    SYN -->|Stage 6| ANAL["analysis.h5\nHD tuning · significance\ndecoding · stability"]
-
-    PSE -.->|"QC: bad frames"| RETRAIN["DLC retrain\nlabel frames → fine-tune on AWS"]
-    RETRAIN -.->|"promote a run"| PSE
-
-    style TS  fill:#fef3c7,stroke:#d97706
-    style KIN fill:#dcfce7,stroke:#16a34a
-    style CA  fill:#dcfce7,stroke:#16a34a
-    style SYN fill:#dbeafe,stroke:#2563eb
-    style ANAL fill:#dcfce7,stroke:#16a34a
-```
-
-### Pipeline Stages
+## Stages
 
 | Stage | Name | Compute | Output | Notes |
 | --- | --- | --- | --- | --- |
@@ -157,9 +31,7 @@ The traces job writes a `ca.h5` without `spikes`; `scripts/launch_cascade_ec2.py
 **Dependency chain:** Stage 2a (DLC Training) → Stage 2b (DLC Inference) → promotion → Stage 3 and Stage 3b → Stage 5 → Stage 6. Stage 4 / 4b
 are independent of pose data and do not need re-running when pose is updated. Stage 5
 needs Stage 3, Stage 3b and Stage 4b. The table of what to run again after a change is
-in section 5.10 of [docs/runbook.md](docs/runbook.md).
-
----
+in section 5.10 of [runbook.md](runbook.md).
 
 ## Stage 1 settings (Suite2p)
 
@@ -232,11 +104,7 @@ Reference: Pachitariu et al. 2017. "Suite2p: beyond 10,000 neurons with
 standard two-photon microscopy." bioRxiv. doi:10.1101/061507.
 https://github.com/MouseLand/suite2p
 
----
-
-## Component Architecture
-
-### Source Layout
+## Source layout
 
 Listing of 2026-12-31. The analysis, maze, QC, anatomy and patching packages are
 summarised; their modules say what they do in the first line of their docstring.
@@ -341,17 +209,13 @@ hm2p-v2/
 └── results/, data/                # local working folders and copies of S3 data; not in git
 ```
 
----
+## File formats (HDF5)
 
-## Data Flow and File Formats
-
-### HDF5 Schema
-
-All intermediate outputs use HDF5 with consistent indexing. Arrays are time-first
-(C-contiguous) for efficient slicing into pynapple `TsdFrame`. Timestamps are float64
+All files between stages are HDF5. Arrays are time-first
+(C-contiguous). Timestamps are float64
 seconds since session start. Units and session_id are stored as HDF5 attributes.
 
-#### `timestamps.h5` (Stage 0 output)
+### `timestamps.h5` (Stage 0 output)
 
 ```text
 /session_id              (str attr)
@@ -363,7 +227,7 @@ seconds since session start. Units and session_id are stored as HDF5 attributes.
 /light_off_times         (L,) float64 — lighting pulse-off timestamps
 ```
 
-#### `kinematics.h5`
+### `kinematics.h5`
 
 S3 path: `kinematics/{sub}/{ses}/kinematics.h5`
 
@@ -391,7 +255,7 @@ Attributes stored on the root group:
   (absent in files written before 2026-12-04)
 - `dlc_model_name`, `dlc_snapshot` — provenance from the DLC h5 filename
 - `dlc_champion_id` — stable project-wide champion identifier; see
-  [docs/dlc-champion-model.md](docs/dlc-champion-model.md)
+  [dlc-retraining.md](dlc-retraining.md)
 
 ```text
 /frame_times         (N,) float64 — camera frame timestamps in seconds since session start
@@ -426,14 +290,14 @@ Attributes stored on the root group:
 /speed_cm_s          (N,) float32 — alias for speed_body_cm_s (backward compat)
 /bp_{kp}_x_maze      (N,) float32 — per-bodypart x in maze coords (one dataset per keypoint)
 /bp_{kp}_y_maze      (N,) float32 — per-bodypart y in maze coords (one dataset per keypoint)
-/syllable_id         (N,) int16   — OPTIONAL: VAME / keypoint-MoSeq syllable index (-1 = unassigned)
+/syllable_id         (N,) int16   — OPTIONAL: keypoint-MoSeq syllable index (-1 = unassigned)
 /syllable_prob       (N, S) float32 — OPTIONAL: posterior over S syllables
 ```
 
 Maze coordinate system: the Rosenberg maze is 7 × 5 units. Maze units are derived from
 pixel positions via scale calibration and video ROI crop metadata.
 
-#### `ca.h5`
+### `ca.h5`
 
 S3 path: `calcium/{sub}/{ses}/ca.h5`
 
@@ -442,7 +306,7 @@ Attributes: `session_id`, `fps_imaging`
 ```text
 /frame_times         (T,) float64 — imaging frame timestamps in seconds since session start
 /bad_frames          (T,) bool    — PMT dropout / bad frame mask
-/roi_ids             (R,) int32   — ROI indices (matches Suite2p / CaImAn indexing)
+/roi_ids             (R,) int32   — ROI indices (Suite2p indexing)
 /roi_types           (R,) uint8   — 0=soma, 1=dend, 2=artefact
 /roi_keep            (R,) bool    — counts as a cell in the analysis (analysis/cells.py)
 /dff                 (R, T) float32 — dF/F0 per ROI per frame
@@ -459,7 +323,7 @@ Attributes: `session_id`, `fps_imaging`
 /snr                 (R,) float32 — signal-to-noise ratio per ROI
 ```
 
-#### `sync.h5`
+### `sync.h5`
 
 S3 path: `sync/{sub}/{ses}/sync.h5`
 
@@ -469,7 +333,7 @@ in kinematics.h5 and ca.h5. Attributes are inherited from ca.h5 with `session_id
 
 Root attributes include the DLC provenance triplet copied from kinematics.h5:
 `dlc_model_name`, `dlc_snapshot`, `dlc_champion_id`. See
-[docs/dlc-champion-model.md](docs/dlc-champion-model.md). The stage 3 settings
+[dlc-retraining.md](dlc-retraining.md). The stage 3 settings
 `plausibility`, `max_dist_from_centre_mm`, `sheet_orientation_deg`,
 `remaining_turn_deg` and `maze_inside_frac` are copied as well (absent when
 the kinematics were written before 2026-12-04).
@@ -517,7 +381,7 @@ Key datasets at imaging rate T (all kinematics signals resampled from camera rat
 Note: `syllable_id` and `syllable_prob` are also resampled and included when
 Stage 3b (MoSeq) has been run.
 
-#### `analysis.h5` (Stage 6 output)
+### `analysis.h5` (Stage 6 output)
 
 Root attributes: `session_id`, `n_rois`, `n_frames`, `fps`,
 `signal_types_available`, the DLC provenance triplet, and the stage 3
@@ -552,107 +416,7 @@ alone, without correction for the number of cells. A session whose `sync.h5` has
 The DLC provenance triplet is `dlc_model_name`, `dlc_snapshot`, `dlc_champion_id`,
 from the `sync.h5` that was the input to Stage 6.
 
----
-
-## DLC Champion Model
-
-The project maintains a **single project-wide champion model manifest** at
-`s3://hm2p-derivatives/dlc-champion.json`. Every derivative that depends on DLC
-pose data (kinematics.h5, sync.h5, analysis.h5, rendered videos) records the
-`dlc_champion_id` string from this manifest as an attribute or sidecar file.
-
-`hm2p.pose.select.is_session_current()` compares the stored `dlc_champion_id` of a
-file with the current manifest; the tracking, movement and behaviour QC pages show
-the result per session.
-
-Full specification: [docs/dlc-champion-model.md](docs/dlc-champion-model.md)
-
-Key paths:
-
-| Path | Purpose |
-| --- | --- |
-| `s3://hm2p-derivatives/dlc-champion.json` | Single source of truth — current champion |
-| `s3://hm2p-derivatives/dlc-champion-history/` | Audit trail of superseded champions |
-| `results/qc/videos/tracking-<exp_id>.provenance.json` (local) | Model id beside each annotated tracking video |
-| `scripts/promote_finetuned_pose.py` | Copies the pose files of a run to `pose/` and declares its model (calls `declare_dlc_champion.declare_champion`) |
-| `scripts/declare_dlc_champion.py` | Writes the manifest and archives the previous one. The id contains the date of the declaration |
-| `hm2p.pose.select.select_champion_h5()` | Pose file of the model in use, chosen by the snapshot number in its name; no fallback |
-| `hm2p.pose.select.get_champion_manifest()` | Loads the manifest |
-| `hm2p.pose.select.is_session_current()` | Whether a file was made with the current model |
-
----
-
-## Interface Contracts
-
-### Analysis Interface — pynapple
-
-The HDF5 outputs are designed for direct loading into pynapple without any reshaping:
-
-```python
-import pynapple as nap, h5py
-
-with h5py.File("sync.h5") as f:
-    t = f["frame_times"][:]                              # note: plural "frame_times"
-    spikes  = nap.TsdFrame(t=t, d=f["spikes"][:].T)    # (T, R)
-    dff     = nap.TsdFrame(t=t, d=f["dff"][:].T)        # (T, R)
-    hd      = nap.Tsd(t=t, d=f["hd_deg"][:])            # note: "hd_deg" not "hd"
-    speed   = nap.Tsd(t=t, d=f["speed_cm_s"][:])        # note: "speed_cm_s" not "speed"
-    active  = nap.Tsd(t=t, d=f["active"][:])
-
-active_ep = nap.IntervalSet(...)                         # from active boolean
-spikes_active = spikes.restrict(active_ep)               # timestamp-aware restriction
-```
-
-### Calcium Extraction — roiextractors API
-
-The `extraction/` module wraps roiextractors. Any extractor class must provide:
-
-```python
-seg.get_traces(name="raw")        # → np.ndarray (n_rois, n_frames)
-seg.get_traces(name="neuropil")   # → np.ndarray or None
-seg.get_accepted_list()           # → list[int] — accepted ROI indices
-seg.get_roi_image_masks()         # → np.ndarray (n_rois, h, w)
-seg.get_sampling_frequency()      # → float — imaging Hz
-```
-
-### Pose / Kinematics — movement API
-
-The `kinematics/` module always calls:
-
-```python
-ds = movement.io.load_poses.from_file(file=path, source_software=session.tracker)
-# ds.position      shape: (time, individuals, keypoints, space)
-# ds.confidence    shape: (time, individuals, keypoints)
-```
-
-Downstream functions receive `ds` and are unaware of which tracker produced it.
-
----
-
-## Compute Profiles
-
-**Not used by the runs.** Each stage is started by a launcher script on one EC2
-machine, or run directly ([docs/runbook.md](docs/runbook.md)). The Snakemake rules are
-exercised only by the CI dry-run, and no code reads `config/compute.yaml`. The design
-was:
-
-Snakemake uses profiles to select executor and resources:
-
-| Profile | Executor | GPU | Use case |
-| --- | --- | --- | --- |
-| `local` | local shell | no | CPU stages on laptop/desktop |
-| `local-gpu` | local shell | yes | All stages on local GPU machine |
-| `aws-batch` | AWS Batch | yes (g4dn) | Full cloud pipeline |
-
-Set in `config/compute.yaml`:
-
-```yaml
-profile: local   # or local-gpu, aws-batch
-```
-
----
-
-## Storage Layout (S3)
+## S3 layout
 
 `{sub}` is `sub-{animal_id}`, `{ses}` is `ses-{YYYYMMDD}T{HHMMSS}`. Both buckets keep
 earlier versions of an object.
@@ -683,134 +447,15 @@ s3://hm2p-derivatives/                (no derivatives/ level)
 
 The stage scripts read and write these keys directly. The local folders that mirror
 them for the reports are described in section 4.4 of
-[docs/runbook.md](docs/runbook.md).
+[runbook.md](runbook.md).
 
----
+## Choices
 
-## CI / CD
-
-```mermaid
-flowchart LR
-    PR["git push / PR"] --> CI & LINT
-
-    subgraph CI["ci.yml"]
-        PY312["Python 3.12\nall extras from uv.lock"] --> TEST["pytest"]
-        TEST --> COV["coverage of src/hm2p\n≥ 90 %"]
-        DRY["Snakemake dry-run\non a mock session"]
-    end
-
-    subgraph LINT["lint.yml"]
-        RUF["ruff check\n+ ruff format\n(src/, tests/)"] --> MYP["mypy\n(src/)"]
-        MYP --> SEC["bandit · vulture\ndetect-secrets on changed files"]
-    end
-```
-
-Both workflows run on pull requests and on pushes to `main`. `scripts/` is not
-linted, type-checked or counted in the coverage. There are no local git hooks.
-Details: [docs/testing-strategy.md](docs/testing-strategy.md).
-
-No CD (deployment) planned — pipeline is run on-demand per session batch.
-
----
-
-## Key Design Decisions
-
-| Decision | Choice | Reason |
+| Subject | Choice | Reason |
 | --- | --- | --- |
-| Extraction | Suite2p 1.1; its files are read directly | roiextractors was the planned reading layer; the code does not import it |
-| Kinematic abstraction | movement | Official SWC tool; supports all major trackers |
-| Behavioural syllables | keypoint-MoSeq (primary), VAME v0.12+ (alt) | Both zero-label; [manual install](docs/manual-installs.md) — incompatible numpy pins |
-| Intermediate format | HDF5 | Fast random access, self-describing, well-supported in Python |
-| Running the stages | One script per stage, started by an EC2 launcher or run directly | Snakemake with AWS Batch was the plan; its rules are kept and used only by the CI dry-run |
-| Data standard | NeuroBlueprint | Designed for systems neuroscience; tooling support |
-| Package manager | uv | Also on the EC2 machines; no conda environment is used |
-
----
-
-## Code Quality
-
-| Tool | Purpose |
-| --- | --- |
-| ruff | Linting + formatting (replaces black + flake8 + isort) |
-| mypy | Static type checking of `src/` (default checks, not strict) |
-| pytest + pytest-cov | Unit testing + coverage (≥ 90% hard requirement) |
-| hypothesis | Property-based testing for numerical functions |
-| pandera | Runtime DataFrame / xarray / HDF5 schema validation |
-| bandit | Security linter — flags dangerous code patterns |
-| detect-secrets | Secret scan of the files a pull request changes (CI) |
-
-The pre-commit hooks, checkov, pip-audit and the Codecov upload were removed on
-2026-11-28 (`docs/testing-strategy.md`).
-
----
-
-## DLC Retraining Pipeline
-
-When SuperAnimal tracking quality is insufficient, the pipeline supports
-fine-tuning DLC on manually labeled frames. The workflow spans local (Mac)
-and cloud (AWS) steps.
-
-### S3 layout
-
-```text
-s3://hm2p-derivatives/
-  dlc-retrain/
-    labeled-data/{sub}_{ses}/     ← PNG frames + CollectedData CSV/H5
-    config.yaml                   ← DLC project config
-    runs/<run-id>/models/         ← weights and scores of one training
-    runs/<run-id>/pose/{sub}/{ses}/  ← its pose files (before promotion)
-    runs/<run-id>/logs/<part>/    ← log and progress of each machine
-```
-
-### Scripts
-
-| Script | Runs on | Purpose |
-|--------|---------|---------|
-| `scripts/prepare_retrain_frames.py` | Mac | Downloads video, extracts frames, creates DLC project, copies frames into labeled-data |
-| `scripts/upload_dlc_labels.py` | Mac | Uploads labeled data + config to S3 |
-| `scripts/launch_dlc_finetune_ec2.py` | Mac | Launches g5.2xlarge for training or for inference |
-| `scripts/run_dlc_retrain.py` | EC2 | Training + re-inference (called by user-data) |
-| `scripts/promote_finetuned_pose.py` | Mac | Copies the pose files of a run to `pose/` and declares the model |
-
-### Workflow
-
-```text
-1. Tracking QC page (reports/qc/qc-tracking.html) → note the recordings and frames
-   with poor tracking
-                                           ↓
-2. Mac: uv run --script scripts/select_labelling_frames.py --extra 10
-   or   uv run --script scripts/prepare_retrain_frames.py sub/ses 606 2093 ...
-        → extracts frames into retrain_frames/ and the DLC project
-                                           ↓
-3. Mac: uv run --script scripts/interactive_label.py
-        → label frames in the napari window; the label files are committed
-                                           ↓
-4. Mac: uv run --script scripts/upload_dlc_labels.py
-        → uploads labeled-data + config.yaml to S3
-                                           ↓
-5. Mac: python scripts/launch_dlc_finetune_ec2.py --train-only --run-id <run-id>
-        → a GPU machine runs run_dlc_retrain.py, uploads weights and scores, terminates
-   Mac: python scripts/launch_dlc_finetune_ec2.py --infer-only --run-id <run-id>
-        → pose files of all 26 recordings in dlc-retrain/runs/<run-id>/pose/
-                                           ↓
-6. Compare on the held-out recordings, then
-   Mac: python scripts/promote_finetuned_pose.py --run-id <run-id>
-        → copies them to pose/ and writes dlc-champion.json
-                                           ↓
-7. Mac: python scripts/launch_downstream_cpu.py --tag <tag> --stages 3
-        python scripts/launch_kpms_ec2.py --kappa 1e5
-        python scripts/launch_downstream_cpu.py --tag <tag2> --stages 5 6
-        → Stages 3, 3b, then 5 and 6 for all 26 sessions (5 only after 3b has finished)
-        → each HDF5 now carries dlc_champion_id attribute
-```
-
-The procedure with its checks is in [docs/dlc-retraining.md](docs/dlc-retraining.md)
-and in sections 5.4 to 5.9 of [docs/runbook.md](docs/runbook.md).
-
-Other tools:
-
-| Tool | Purpose |
-| --- | --- |
-| vulture | Dead code detection — finds unused functions and variables |
-| structlog | Structured JSON logging throughout pipeline stages |
-| W&B (wandb) | DLC training run tracking; switched off in the launcher in use (`WANDB_MODE=disabled`) |
+| Extraction | Suite2p 1.1; its files are read directly | Comparable with the legacy outputs |
+| Pose files and kinematics | movement | One reading layer for all major trackers |
+| Syllables | keypoint-MoSeq | No labels needed; runs in its own Docker image because of its numpy pins ([manual-installs.md](manual-installs.md)) |
+| Files between stages | HDF5 | Random access, attributes stored with the data |
+| Running the stages | One script per stage | Snakemake with AWS Batch was the first plan and was never used for a run |
+| Packages | uv | Also on the EC2 machines |

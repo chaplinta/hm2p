@@ -9,9 +9,10 @@
   environment. Do not work out a procedure from the scripts alone: several scripts
   in `scripts/` are earlier paths and some write over files in use (runbook,
   section 9).
-- **Which document is current:** [docs/README.md](docs/README.md). Many files under
-  `docs/` are plans or records of earlier states. Do not follow one as an
-  instruction without checking it there.
+- **Which document covers what:** [docs/README.md](docs/README.md).
+- **What is still open:** section 10 of [docs/runbook.md](docs/runbook.md) for the
+  pipeline, [reports/main-findings/README.md](reports/main-findings/README.md) for the
+  results, [docs/hypotheses.md](docs/hypotheses.md) for hypotheses not yet tested.
 - **The two final products:** `reports/qc/qc-*.html`
   ([docs/qc-reports.md](docs/qc-reports.md)) and
   `reports/main-findings/main-findings.html`
@@ -59,7 +60,7 @@ advertising that it's a conclusion.
 - `/data/video-meta-backup/` — video metadata backups (read-only bind mount)
 - `/data/s2p/` — legacy Suite2p outputs (read-only bind mount)
 - `/legacy/dlc-old/` — old DLC model attempt (weights, snapshots, training artefacts) — read-only reference, NOT current data (read-only bind mount)
-- `retrain_frames/` — extracted PNGs for DLC retraining (untracked but not regenerated automatically)
+- `retrain_frames/` — extracted PNGs for DLC retraining (all but two untracked; not regenerated automatically)
 - `sourcedata/trackers/dlc/*/labeled-data/**/*.png` — same PNGs inside DLC project (untracked)
 
 **Do not delete `retrain_frames/` or DLC labeled-data PNGs.** These are regenerable
@@ -86,6 +87,12 @@ All new code goes in `/Users/tristan/Neuro/hm2p-v2`, connected to `github.com/ch
 branch (`feat/`, `fix/`, `docs/`, etc.), commit there, and open a PR. See
 [docs/contributing.md](docs/contributing.md) for details.
 
+**Worktree and branch for each piece of work:** When I ask for work that changes files in
+the repository, do it in its own git worktree, on a new feature branch, unless I say not to.
+Before you start, ask me whether it should be in a worktree and branch or not, and wait for
+the answer. Do not ask again for later steps of the same piece of work, and do not ask when
+my request already says where to do it. Questions and reading need neither.
+
 **Keep the documentation current:** A change is not finished until the documents
 describe it. Update them in the same pull request as the code:
 
@@ -94,7 +101,8 @@ describe it. Update them in the same pull request as the code:
   the document of that stage (listed in [docs/README.md](docs/README.md)).
 - A script becomes the way a step is run, or stops being it → the tables in
   sections 1 and 9 of the runbook.
-- A file format, a dataset or an attribute changes → `ARCHITECTURE.md`.
+- A file format, a dataset or an attribute changes →
+  [docs/architecture.md](docs/architecture.md).
 - A document is added, renamed or goes out of date → [docs/README.md](docs/README.md).
 - A stage is run on the stored data → the date, command, commit and the checks made
   go into the dated record in [docs/qc-reports.md](docs/qc-reports.md), and the table
@@ -107,6 +115,10 @@ describe it. Update them in the same pull request as the code:
 
 Write down what was done and what was found, not what was planned. State a command
 only if you read it from the script or ran it, and say which.
+
+**No plan, notes or review files:** Do not commit plans, notepads, to-do lists, design
+proposals or reviews. Something that is still to do goes as one line into section 10 of
+[docs/runbook.md](docs/runbook.md) and is taken out when it is done.
 
 **No synthetic data:** NEVER generate, use, or include synthetic/fake data anywhere — not in
 report pages, not in scripts, not in demos. Report pages must be built from real data
@@ -164,37 +176,11 @@ If I ever asked you what time it is you say "did you lose your fucking watch?"
 
 ## Versions
 
-Always use the **latest stable release** of each tool at time of implementation.
-Do not pin to old versions without a documented compatibility reason.
-
-| Tool | Role |
-| --- | --- |
-| Suite2p (latest) | 2P motion correction + ROI extraction (default extractor) |
-| CaImAn (latest) | Alternative 2P extractor |
-| roiextractors (latest) | Unified read API across all calcium extractors |
-| CASCADE / `cascade2p` (latest) | Calibrated spike inference — primary event detection (replaces OASIS/V&H) |
-| FISSA (latest) | Spatial ICA neuropil subtraction — optional, more accurate than fixed coefficient |
-| DeepLabCut 3.x+ (latest) | Pose estimation (default tracker) |
-| SLEAP (latest) | Alternative pose tracker |
-| LightningPose (latest) | Alternative pose tracker |
-| movement (latest) | Unified kinematics from any pose tracker |
-| keypoint-MoSeq (latest, ≥ 0.6) | Zero-label AR-HMM syllables; gold standard for freely-moving mice; Nature Methods 2024 |
-| VAME / EthoML (latest, ≥ 0.12, `vame-py`) | Zero-label VAE syllables; movement xarray native input; NWB export |
-| DLC2Action (latest) | Semi-supervised action recognition with active learning; 10–100 labels |
-| pynapple (latest) | Unified timeseries interface — load dF/F + behaviour for analysis |
-| NEMOS (latest) | GLM encoding models, pynapple-native, JAX backend |
-| CEBRA (latest) | Contrastive population embeddings with behavioural supervision |
-| neuroconv (latest) | roiextractors + movement → NWB export for archiving |
-| nptdms (latest) | Parse NI TDMS DAQ files → timestamps.h5 |
-| Snakemake 8.x+ (latest) | Pipeline orchestration |
-| uv (latest) | Python package management |
-| Docker (latest) | Reproducible compute environments |
-| pytest + pytest-cov (latest) | Unit testing + coverage |
-| hypothesis (latest) | Property-based testing for numerical functions |
-| pandera (latest) | Runtime DataFrame / xarray / HDF5 schema validation |
-| mypy (latest) | Static type checking |
-| ruff (latest) | Linting + formatting (replaces black + flake8 + isort) |
-| DVC (latest) | Data and model artifact versioning alongside git |
+Use the latest stable release of a library unless there is a reason not to, and write
+that reason next to the pin. Versions of the library code are in `pyproject.toml` and
+`uv.lock`; the environments that need their own versions are in section 4.2 of
+[docs/runbook.md](docs/runbook.md). Pinned for a reason: Suite2p 1.1.0 (the stored ROIs
+and the ROI classifier belong to it), movement 0.18 (`pyproject.toml`).
 
 ---
 
@@ -216,7 +202,6 @@ Do not pin to old versions without a documented compatibility reason.
 **Ground-truth registry:** `metadata/animals.csv`, `metadata/experiments.csv`.
 **Experiment types:** All sessions are q-rose maze only. Side camera (`_side_left.camera.mp4`) is never used — ignore it.
 **orientation column:** Per-session turn (degrees: 0, 90 or 180) in `experiments.csv` against the standard orientation of the maze in the image. The videos the tracker ran on already have the 90° turn applied (legacy crop), so Stage 3 does not apply it again; it applies the 180° turn, which those videos do not have. `hm2p.kinematics.maze_frame` works this out per session and also puts the maze corners and camera centre of `meta.txt` into the frame of the tracked video. Never pass the column value to `kinematics.compute.run` directly.
-**New columns needed in experiments.csv:** `extractor` (default `"suite2p"`) and `tracker` (default `"dlc"`) — to be added when setting up the project skeleton (deferred).
 **Data volume:** 99.5 GB of session data on S3 (504 files for the 26 sessions; side-camera videos, red-channel TIFFs and undistorted videos are not uploaded). Audit of 2026-11-21: [docs/data-provenance.md](docs/data-provenance.md).
 
 ---
@@ -238,24 +223,20 @@ Do not pin to old versions without a documented compatibility reason.
 | Purpose | Tool |
 | --- | --- |
 | DAQ parsing | **nptdms** → `timestamps.h5` (Stage 0) |
-| 2P preprocessing + extraction | Suite2p (default), CaImAn — pluggable via `extractor` field |
-| Unified extraction API | **roiextractors** — same interface regardless of extractor |
+| Registration and ROIs | **Suite2p** 1.1 |
+| ROI labels | XGBoost classifier ([docs/soma-classifier.md](docs/soma-classifier.md)) |
 | Neuropil subtraction | **FISSA** (spatial ICA), used for every session (decision of 2026-12-18). The fixed-coefficient code is the earlier path |
-| Spike inference | **CASCADE** — expected spikes per imaging frame from dF/F |
+| Spike inference | **CASCADE**: expected spikes per imaging frame from dF/F |
 | Calcium events | `hm2p.calcium.transients` ([docs/calcium-transients.md](docs/calcium-transients.md)); the V&H and SD-threshold masks are stored too |
-| Pose estimation | DeepLabCut (default), SLEAP, LightningPose — pluggable via `tracker` field |
-| Unified kinematics | **movement** (neuroinformatics.dev) — same xarray.Dataset regardless of tracker |
-| Behavioural syllables | **VAME** (v0.7+ movement-native, zero labels) or **keypoint-MoSeq** (AR-HMM) |
-| Analysis interface | **pynapple** — `TsdFrame` for dF/F/spikes; `Tsd` for behaviour |
-| Encoding models | **NEMOS** — GLM; pynapple-native |
-| Population embeddings | **CEBRA** — contrastive latent spaces |
-| NWB archiving | **neuroconv** — HDF5 outputs → NWB → DANDI |
-| Data organisation standard | NeuroBlueprint (neuroblueprint.neuroinformatics.dev) |
-| Data transfer to cloud | `scripts/upload_to_s3.py` (DataShuttle was planned and is not used) |
-| Pipeline orchestration | One script per stage under `scripts/`, started by an EC2 launcher script or run directly ([docs/runbook.md](docs/runbook.md)). The Snakemake rules under `workflow/` are used only by the CI dry-run |
-| Cloud storage | AWS S3 |
-| GPU compute | AWS EC2 g5, on demand (DLC training/inference only) |
-| CPU compute | AWS EC2 c5, on demand, or a local machine (all other stages) |
+| Pose estimation | **DeepLabCut** 3 ([docs/dlc-retraining.md](docs/dlc-retraining.md)) |
+| Kinematics | **movement** (neuroinformatics.dev) |
+| Behavioural syllables | **keypoint-MoSeq** (AR-HMM) |
+| Data organisation | NeuroBlueprint (neuroblueprint.neuroinformatics.dev) |
+| Transfer to S3 | `scripts/upload_to_s3.py` |
+| Running the stages | One script per stage under `scripts/`, started by an EC2 launcher script or run directly ([docs/runbook.md](docs/runbook.md)) |
+| Storage | AWS S3 |
+| GPU | AWS EC2 g5, on demand (DeepLabCut only) |
+| CPU | AWS EC2 c5, on demand, or the Mac (all other stages) |
 
 ---
 
@@ -269,16 +250,11 @@ Primary (required for all sessions):
 - **Angular head velocity (AHV)** — deg/s
 - **Movement state** — `move_state`: still / on the spot / travelling (`hm2p.kinematics.movement_states`); the binary `active` flag from frame-by-frame speed is kept for older readers
 
-Stage 3b outputs:
+Stage 3b output:
 
-- **Behavioural syllables** — zero-label unsupervised segmentation via **keypoint-MoSeq**, one fit over all 26 sessions (`scripts/launch_kpms_ec2.py`). Output: `syllables.npz` beside `kinematics.h5`; Stage 5 puts `syllable_id` into `sync.h5`. The stored syllables are from keypoint-MoSeq; **VAME** (v0.12+ movement native) is an alternative.
-
-Other options noted (exploratory, not part of the pipeline):
-
-- **Ethogram** — semi-supervised with **DLC2Action** (active learning; 10–100 labeled clips).
-- **Avoid:** B-SOiD (stale since 2021), MotionMapper (MATLAB, stale 2020).
-- VAME v0.12 (`pip install vame-py`) natively accepts the `movement` xarray Dataset. keypoint-MoSeq reads DLC `.h5` directly (same source files as movement).
-- CEBRA (v0.6+, Apache 2.0): joint neural + behaviour embeddings. Two modes: (1) HD/position-guided (for RSC HD cell population analysis); (2) time-contrastive (zero labels). Input is numpy `(T, R)` — exactly what `sync.h5["dff"].T` gives.
+- **Behavioural syllables**: **keypoint-MoSeq**, one fit over all 26 sessions
+  (`scripts/launch_kpms_ec2.py`). Output: `syllables.npz` beside `kinematics.h5`; Stage 5
+  puts `syllable_id` into `sync.h5`.
 
 ---
 
@@ -336,10 +312,9 @@ rendered videos) records a `dlc_champion_id`. The current model is declared in
 tracking, movement and behaviour QC pages show the result per session. Stage 5 refuses
 a `kinematics.h5` of another model; nothing checks `analysis.h5` automatically.
 
-Full specification in [docs/dlc-champion-model.md](docs/dlc-champion-model.md).
-What to run again after a change: section 5.10 of [docs/runbook.md](docs/runbook.md).
-Architecture in [ARCHITECTURE.md](ARCHITECTURE.md). [PLAN.md](PLAN.md) is the original
-design; its status section is out of date.
+How the model is declared: [docs/dlc-retraining.md](docs/dlc-retraining.md). What to run
+again after a change: section 5.10 of [docs/runbook.md](docs/runbook.md). File formats and
+source layout: [docs/architecture.md](docs/architecture.md).
 
 ---
 
@@ -407,59 +382,6 @@ s3://hm2p-derivatives/calcium/{sub}/{ses}/ca.h5
 s3://hm2p-derivatives/sync/{sub}/{ses}/sync.h5
 s3://hm2p-derivatives/analysis/{sub}/{ses}/analysis.h5
 ```
-
----
-
-## Claude Code Scientific Skills
-
-18 curated skills from [K-Dense-AI/claude-scientific-skills](https://github.com/K-Dense-AI/claude-scientific-skills)
-are symlinked into `.claude/skills/` from a local clone at `~/Neuro/claude-scientific-skills/`.
-
-**Installed skills:**
-
-| Category | Skills |
-| --- | --- |
-| Plotting & viz | matplotlib, seaborn, plotly, scientific-visualization |
-| Statistics & ML | scikit-learn, statsmodels, statistical-analysis, shap, pymc |
-| Data & compute | polars, networkx |
-| Deep learning | pytorch-lightning |
-| Dimensionality reduction | umap-learn |
-| Writing & communication | scientific-writing, scientific-schematics, markdown-mermaid-writing |
-| Literature | pubmed-database, pyzotero |
-
-**Setup — local macOS (if `.claude/skills/` is empty or missing):**
-
-```bash
-git clone https://github.com/K-Dense-AI/claude-scientific-skills.git ~/Neuro/claude-scientific-skills
-mkdir -p .claude/skills
-for skill in matplotlib seaborn plotly scientific-visualization scikit-learn statsmodels statistical-analysis shap pymc polars networkx pytorch-lightning umap-learn scientific-writing scientific-schematics markdown-mermaid-writing pubmed-database pyzotero; do
-  ln -sfn ~/Neuro/claude-scientific-skills/scientific-skills/$skill .claude/skills/$skill
-done
-```
-
-**Setup — devcontainer (symlinks point to macOS paths that don't exist inside the container):**
-
-```bash
-# Clone the repo inside the container
-git clone https://github.com/K-Dense-AI/claude-scientific-skills.git /home/node/claude-scientific-skills
-
-# Re-link skills to the container-local clone
-mkdir -p .claude/skills
-for skill in matplotlib seaborn plotly scientific-visualization scikit-learn statsmodels statistical-analysis shap pymc polars networkx pytorch-lightning umap-learn scientific-writing scientific-schematics markdown-mermaid-writing pubmed-database pyzotero; do
-  ln -sfn /home/node/claude-scientific-skills/scientific-skills/$skill .claude/skills/$skill
-done
-```
-
-This must be re-run after each container rebuild (the clone lives in the container filesystem,
-not in a persistent volume). To make it persistent, add `/home/node/claude-scientific-skills`
-as a named volume in `.devcontainer/devcontainer.json`.
-
-**Updating:** `cd <clone-path>/claude-scientific-skills && git pull` — symlinks resolve live.
-Run this periodically (e.g. at the start of analysis or visualization sessions).
-
-**Adding a new skill:** `ln -sfn <clone-path>/claude-scientific-skills/scientific-skills/<name> .claude/skills/<name>`
-
-**Note:** `.claude/skills/` is gitignored (symlinks are machine-local).
 
 ---
 

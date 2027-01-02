@@ -5,7 +5,7 @@ Resamples behavioural kinematics from camera rate (~100 Hz) to imaging rate
 calcium signals and resampled behaviour into sync.h5. Computes diagnostic
 scalars (median/MAD ISI, drift slope, overlap) and classifies each session
 into a ``sync_status`` tier (7 codes, first match wins) per
-``docs/sync-pipeline-design.md`` §3.
+``docs/sync.md`` §3.
 
 Input:  kinematics.h5     (camera rate, N frames)
         ca.h5             (imaging rate, T frames)
@@ -199,10 +199,11 @@ def resample_reason_to_imaging_rate(
 
 # Provenance attributes copied from kinematics.h5 onto sync.h5 (full *or*
 # stub). ``dlc_champion_id`` in particular is required for the staleness
-# contract documented in ``docs/dlc-champion-model.md`` — every derivative
-# produced from DLC pose data must be stamped with the champion id, and
-# that holds for FAILED_* stubs too. Without it, the report parquet cannot
-# distinguish a stale-but-failed session from a current-but-failed one.
+# contract documented in ``docs/dlc-retraining.md``, section "How files
+# record the model" — every derivative produced from DLC pose data must be
+# stamped with the champion id, and that holds for FAILED_* stubs too.
+# Without it, the report parquet cannot distinguish a stale-but-failed
+# session from a current-but-failed one.
 _KIN_PROVENANCE_KEYS: tuple[str, ...] = (
     "tracker",
     "dlc_model_name",
@@ -239,7 +240,7 @@ def _stub_attrs(
     ``provenance_attrs`` carries the kinematics.h5 provenance keys
     (``dlc_champion_id`` etc.) that must be stamped on every sync.h5,
     including FAILED_* stubs, per the staleness contract in
-    ``docs/dlc-champion-model.md``.
+    ``docs/dlc-retraining.md``, section "How files record the model".
     """
     from hm2p.io.hdf5 import SYNC_STATUS_VERSION_CURRENT
     from hm2p.sync.diagnostics import encode_codes_json
@@ -351,7 +352,8 @@ def _read_kin_provenance(kinematics_h5: Path) -> dict:
     silently omitted from the returned dict. This is called early in
     ``run()`` so that even FAILED_* sessions stamp ``dlc_champion_id`` (and
     related provenance) onto the stub sync.h5 — required by the staleness
-    contract in ``docs/dlc-champion-model.md``.
+    contract in ``docs/dlc-retraining.md``, section "How files record the
+    model".
     """
     from hm2p.io.hdf5 import read_attrs
 
@@ -481,7 +483,7 @@ def run(
     Combines with calcium arrays (already at imaging rate). Computes
     sync diagnostics from the timestamps.h5 pulse trains and classifies
     the session into a ``sync_status`` tier per
-    ``docs/sync-pipeline-design.md`` §3.
+    ``docs/sync.md`` §3.
 
     Failure-closed: if ``sync_status`` starts with ``FAILED_``, the
     output sync.h5 is a stub with only the classification + diag attrs
@@ -508,7 +510,8 @@ def run(
 
     # --- Read kinematics provenance early so it is available to FAILED_*
     #     stubs (champion-id staleness contract — see
-    #     docs/dlc-champion-model.md). Empty dict if kinematics.h5 absent. ---
+    #     docs/dlc-retraining.md, section "How files record the model"). Empty
+    #     dict if kinematics.h5 absent. ---
     provenance_attrs = _read_kin_provenance(Path(kinematics_h5))
 
     # --- Resolve timestamps.h5 path ---

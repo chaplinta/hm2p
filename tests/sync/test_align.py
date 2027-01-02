@@ -1480,10 +1480,10 @@ class TestStage5FailureClosedSemantics:
     def test_failed_stub_carries_dlc_champion_id(self, tmp_path):
         """FAILED_* sync.h5 stubs must carry dlc_champion_id (QA 2.1).
 
-        The staleness contract documented in ``docs/dlc-champion-model.md``
-        says every derivative produced from DLC pose data records a
-        ``dlc_champion_id`` so a reader can decide whether the
-        derivative is current. Stubs are derivatives too — without the
+        The staleness contract documented in ``docs/dlc-retraining.md``, section
+        "How files record the model", says every derivative produced from DLC
+        pose data records a ``dlc_champion_id`` so a reader can decide whether
+        the derivative is current. Stubs are derivatives too — without the
         attr, a stale-but-failed session is indistinguishable from a
         current-but-failed session in the report parquet.
         """

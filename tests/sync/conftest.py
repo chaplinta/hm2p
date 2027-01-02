@@ -2,7 +2,7 @@
 
 Per CLAUDE.md, these helpers are unit-test-only — they never touch real
 session data. Each builder uses ``np.random.default_rng(seed)`` for
-reproducibility. See ``docs/sync-pipeline-design.md`` §6.1 for the
+reproducibility. See ``docs/sync.md`` §6.1 for the
 contract these fixtures satisfy.
 """
 

@@ -827,7 +827,7 @@ class TestNTiffFramesAttr:
 class TestRoiTypeEncoding:
     """Regression tests for QA issue 1.2 — roi_types and iscell are separate.
 
-    Per docs/sync-pipeline-design.md and CLAUDE.md, ``roi_types`` is the
+    Per the ca.h5 schema in docs/architecture.md, ``roi_types`` is the
     soma/dend/artefact label from the classifier (encoded 0/1/2 per spec),
     and ``iscell`` is Suite2p's accept/reject flag. Conflating them loses
     the artefact distinction.
