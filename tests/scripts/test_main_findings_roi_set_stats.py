@@ -51,12 +51,12 @@ def test_may_be_one_cell_needs_one_criterion():
         False,  # every value just below its limit
         False,  # too few together
         False,  # no more than by chance
-        True,  # traces alike
+        False,  # traces alike, which is not a criterion
         True,  # outlines overlap
         False,  # nothing measured
     ]
     assert rs.may_be_one_cell(share, n_joint, p, corr, overlap, min_share=0.4)[1]
-    assert not rs.may_be_one_cell(share, n_joint, p, corr, overlap, min_corr=np.inf)[4]
+    assert rs.may_be_one_cell(share, n_joint, p, corr, overlap, min_corr=0.7)[4]
 
 
 def test_two_somata_are_linked_only_when_their_outlines_overlap():

@@ -19,10 +19,10 @@ Writes to results/main-findings/roi-set:
                   tested from a share of SHARE_TESTED), corr, overlap, dist_um, gap_px, alike, link
   pieces.csv      the same measures for the pieces of somata that stage 1 leaves out, each with
                   the soma it is a piece of (roi_b): pairs known to be one cell
-  sweep.csv       the same selection with other values of MIN_SHARE, and without the criterion on
-                  the traces (min_corr inf), beside the share of somata that meet the criteria
-                  with a soma more than FAR_UM away, which is another cell, and the share of the
-                  known pieces that meet them
+  sweep.csv       the same selection with other values of MIN_SHARE, and with the correlation of
+                  the traces as a further criterion (min_corr), beside the share of somata that
+                  meet the criteria with a soma more than FAR_UM away, which is another cell, and
+                  the share of the known pieces that meet them
 
 and results/main-findings/data/roi_set.json, the numbers for the page (recordings in the
 analysis only). Local files only.
@@ -56,7 +56,7 @@ from hm2p.extraction.roi_flags import FLAGS_FILE, trace_correlation  # noqa: E40
 OUT = F / "roi-set"
 SHARE_TESTED = 0.3  # smallest share of coincident transients that is tested and stored
 CORR_STORED = 0.5
-SWEEP = (*((s, rs.MIN_CORR) for s in (0.3, 0.4, 0.5, 0.6, 0.7)), (rs.MIN_SHARE, np.inf))
+SWEEP = (*((s, np.inf) for s in (0.3, 0.4, 0.5, 0.6, 0.7)), (rs.MIN_SHARE, rs.TRACE_CORR))
 SEED = 20270102
 
 
@@ -151,7 +151,7 @@ def one(args: tuple[int, dict, tuple[float, float]]) -> tuple[pd.DataFrame, ...]
 
 
 def alike_pairs(
-    pairs: pd.DataFrame, min_share: float = rs.MIN_SHARE, min_corr: float = rs.MIN_CORR
+    pairs: pd.DataFrame, min_share: float = rs.MIN_SHARE, min_corr: float = np.inf
 ) -> np.ndarray:
     """:func:`roi_set_stats.may_be_one_cell` for the rows of a table of pairs."""
     return rs.may_be_one_cell(
@@ -163,7 +163,7 @@ def select(
     rois: pd.DataFrame,
     pairs: pd.DataFrame,
     min_share: float = rs.MIN_SHARE,
-    min_corr: float = rs.MIN_CORR,
+    min_corr: float = np.inf,
 ):
     """``alike`` and ``link`` of every pair, and for every ROI the ROI that stays for its cell."""
     alike = alike_pairs(pairs, min_share, min_corr)
@@ -234,7 +234,6 @@ def report(rois: pd.DataFrame, pairs: pd.DataFrame) -> dict:
             "window_s": WINDOW_S,
             "min_share": rs.MIN_SHARE,
             "min_joint": rs.MIN_JOINT,
-            "min_corr": rs.MIN_CORR,
             "min_overlap": rs.MIN_OVERLAP,
             "soma_overlap": rs.SOMA_OVERLAP,
         },

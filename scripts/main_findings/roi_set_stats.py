@@ -6,16 +6,18 @@ events like those of a cell. Counted separately these are not independent sample
 2 January 2027: of all ROIs that may be one cell exactly one stays, a soma before a dendrite and
 a dendrite before a rejected ROI with cell-like events.
 
-Two ROIs may be one cell (:func:`may_be_one_cell`) when any of these holds:
+Two ROIs may be one cell (:func:`may_be_one_cell`) when either of these holds:
 
 - **timing**: of the calcium transients of the ROI that has fewer, a share of MIN_SHARE or more
   starts together with one of the other (``somadend_stats.match_events``, WINDOW_S), in
   MIN_JOINT transients or more, and no surrogate with the onsets redrawn inside windows of 5 s
   has as many coincidences (interval jitter, Amarasingham et al. 2012);
-- **trace**: the one-second means of their dF/F0 correlate at MIN_CORR or more, the level at
-  which stage 1 joins two ROIs in a unit (``hm2p.extraction.roi_flags``); it also covers ROIs
-  with too few transients for the first criterion;
 - **outline**: the smaller ROI shares MIN_OVERLAP or more of its pixels with the other.
+
+The correlation of their dF/F0 (one-second means, TRACE_CORR or more) is not a criterion
+(decision of 2 January 2027). Pairs linked by it alone had few transients in common, and were
+correlated as strongly outside their transients: a slow signal that ROIs of several cells share.
+``roi_set/compute.py`` gives the size of the set with it, for comparison.
 
 The share is taken of the ROI with fewer transients, whichever it is, because a part of the
 somatic transients does not reach the dendrite and small transients are missed in the dimmer
@@ -47,7 +49,7 @@ KINDS = ("soma", "dendrite", "rejected_cell_like")  # in the order in which they
 MIN_SHARE = 0.5
 MIN_JOINT = 3
 ALPHA = 0.001
-MIN_CORR = 0.7
+TRACE_CORR = 0.7  # not a criterion; for comparison only
 MIN_OVERLAP = 0.5
 SOMA_OVERLAP = 0.25
 NEAR_UM = 15.0  # pairs of somata that are listed and drawn, whether linked or not
@@ -98,11 +100,12 @@ def may_be_one_cell(
     corr: npt.ArrayLike,
     overlap: npt.ArrayLike,
     min_share: float = MIN_SHARE,
-    min_corr: float = MIN_CORR,
+    min_corr: float = np.inf,
 ) -> np.ndarray:
-    """Whether each pair of ROIs meets one of the three criteria (see the module docstring).
+    """Whether each pair of ROIs meets one of the criteria (see the module docstring).
 
-    What two somata need in addition is not looked at here (:func:`links`). A value that is not
+    With ``min_corr`` a correlation of the traces of that size is enough as well. What two somata
+    need in addition is not looked at here (:func:`links`). A value that is not
     finite fails its criterion.
     """
     share, p, corr, overlap = (np.asarray(v, dtype=float) for v in (share, p, corr, overlap))

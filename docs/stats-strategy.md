@@ -375,8 +375,7 @@ know that two ROIs of a mouse are one cell. Of all ROIs of a recording that may 
 exactly one is analysed: a soma before a dendrite before a rejected ROI with cell-like events.
 Two ROIs may be one cell when their transients coincide more than jittered ones do (Amarasingham
 et al. 2012. "Conditional modeling and the jitter method of spike resampling." Journal of
-Neurophysiology 107(2):517-531. doi:10.1152/jn.00633.2011), when their dF/F0 correlates at 0.7 or
-more, or when their outlines overlap by half. Criteria and code:
+Neurophysiology 107(2):517-531. doi:10.1152/jn.00633.2011), or when their outlines overlap by half. Criteria and code:
 `scripts/main_findings/roi_set_stats.py`; the set is made by `roi_set/compute.py` and read by
 `roi_groups.read_groups`, so a new script gets it without further steps. The choice looks at the
 timing of transients and at the image, not at behaviour or tuning. Only the analysis of
