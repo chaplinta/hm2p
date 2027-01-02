@@ -1,6 +1,6 @@
 """Tests for run_kpms.pca_variance_dict.
 
-``scripts/run_kpms.py`` imports jax at module level (it runs in the kpms
+``scripts/pipeline/run_kpms.py`` imports jax at module level (it runs in the kpms
 container), so the function is extracted from the source and executed alone.
 """
 
@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from sklearn.decomposition import PCA
 
-SRC = Path(__file__).resolve().parents[2] / "scripts" / "run_kpms.py"
+SRC = Path(__file__).resolve().parents[2] / "scripts" / "pipeline" / "run_kpms.py"
 
 
 def _load():

@@ -1,11 +1,11 @@
-"""Tests for scripts/launch_kpms_ec2.py user-data (no AWS calls)."""
+"""Tests for scripts/aws/launch_kpms_ec2.py user-data (no AWS calls)."""
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "aws"))
 
 import launch_kpms_ec2 as lk  # noqa: E402
 

@@ -569,7 +569,7 @@ def consistency_summary(
         ``dlc_champion_id`` attribute of ``kinematics.h5``.
     video_champion_id
         ``dlc_champion_id`` in the provenance file of the annotated video
-        (``scripts/render_tracking_qc_videos.py``).
+        (``scripts/reports/render_tracking_qc_videos.py``).
     dlc_frame_size
         ``(width, height)`` in pixels of the video DLC ran on, from the DLC
         meta file. Pose coordinates are in these pixels.
@@ -611,7 +611,7 @@ def heldout_errors(per_frame: list[dict]) -> dict | None:
     ----------
     per_frame
         ``per_frame`` of ``_per_bodypart_eval.json`` (written by
-        ``scripts/run_dlc_retrain.py``): per labelled frame ``session``,
+        ``scripts/pipeline/run_dlc_retrain.py``): per labelled frame ``session``,
         ``split`` (``"train"`` or ``"test"``) and ``errors``, the distance in
         pixels between the predicted and the labelled place of each keypoint
         (None where there is no label).

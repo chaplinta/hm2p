@@ -1,4 +1,4 @@
-"""Tests for ``scripts/run_dlc_retrain.py`` — SA-finetune wiring.
+"""Tests for ``scripts/pipeline/run_dlc_retrain.py`` — SA-finetune wiring.
 
 DLC and dlclibrary are heavy and not import-safe in CI, so all DLC
 calls are mocked. These tests focus on:
@@ -19,7 +19,7 @@ from unittest.mock import MagicMock
 import pytest
 import yaml
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "pipeline"))
 
 # Pre-stub heavy imports so the module loads cleanly under test.
 sys.modules.setdefault("deeplabcut", MagicMock())

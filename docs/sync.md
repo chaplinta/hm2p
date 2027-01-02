@@ -70,7 +70,7 @@ the camera and the lights and 0.5 for the line clock; a light-off edge is a risi
 `run()` does the following, in this order:
 
 1. Reads the model id and the stage 3 settings from the attributes of `kinematics.h5`.
-2. Reads `timestamps.h5`, `kinematics.h5` and `ca.h5`. `scripts/run_stage5_sync.py` passes
+2. Reads `timestamps.h5`, `kinematics.h5` and `ca.h5`. `scripts/pipeline/run_stage5_sync.py` passes
    the file at `movement/{sub}/{ses}/timestamps.h5`. Without a path, `run()` looks for
    `timestamps/{sub}/{ses}/timestamps.h5` beside the `movement/` folder that holds
    `kinematics.h5`.
@@ -272,7 +272,7 @@ passes one.
 
 ### 5.2 Check before the analysis
 
-`scripts/run_stage6_analysis.py` calls `check_sync_status()` of `src/hm2p/analysis/run.py` on
+`scripts/pipeline/run_stage6_analysis.py` calls `check_sync_status()` of `src/hm2p/analysis/run.py` on
 each `sync.h5`:
 
 | `sync_status` | Stage 6 |

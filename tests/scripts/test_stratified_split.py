@@ -1,5 +1,5 @@
 """Tests for ``_create_stratified_split()`` and ``_clip_dir_to_exp_id()``
-in ``scripts/run_dlc_retrain.py``.
+in ``scripts/pipeline/run_dlc_retrain.py``.
 
 All tests use small synthetic arrays — no real data files. The DLC and
 boto3 imports are stubbed out so the module loads cleanly under test.
@@ -26,7 +26,7 @@ sys.modules.setdefault("deeplabcut", MagicMock())
 sys.modules.setdefault("dlclibrary", MagicMock())
 sys.modules.setdefault("boto3", MagicMock())
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "pipeline"))
 import run_dlc_retrain as rdr  # noqa: E402, I001
 
 

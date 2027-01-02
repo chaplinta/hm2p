@@ -1,4 +1,4 @@
-"""Tests for ``scripts/run_stage4_fissa.py`` (synthetic movies only).
+"""Tests for ``scripts/pipeline/run_stage4_fissa.py`` (synthetic movies only).
 
 Stage 4 makes the registered movie again. The checks here decide whether it is
 the movie the ROIs were found on: they must accept an identical one and reject
@@ -15,7 +15,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "pipeline"))
 
 import run_stage4_fissa as rsf  # noqa: E402
 

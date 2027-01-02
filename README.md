@@ -42,8 +42,14 @@ the same acquisition board.
 docs/             documents; docs/README.md is the index
 reports/          report pages (HTML): main-findings/, qc/, patching/
 src/hm2p/         library code: the stages, the measures on the QC pages, anatomy, patching
-scripts/          one script per stage, EC2 launchers, labelling tools, report builders
+scripts/
+  pipeline/       one script per stage
+  aws/            EC2 launchers, AWS setup
+  labelling/      tools for the DeepLabCut labels
+  reports/        build of the QC pages
   main_findings/  analysis scripts and build of the main findings page
+  anatomy/        injection sites, Penk expression in the Allen atlas data
+  patching/       slice recordings and cell shape
 tests/            unit tests
 metadata/         animals.csv, experiments.csv and further sheets
 sourcedata/       Suite2p settings, ROI classifier, DeepLabCut labels, lens calibration

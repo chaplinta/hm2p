@@ -1,4 +1,4 @@
-"""Tests for ``scripts/launch_downstream_cpu.py`` (no AWS calls)."""
+"""Tests for ``scripts/aws/launch_downstream_cpu.py`` (no AWS calls)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "aws"))
 
 import launch_downstream_cpu as ld  # noqa: E402
 
@@ -25,7 +25,8 @@ class TestBuildUserData:
         ud = script(parallel=3, branch="feat/x")
         assert ud.startswith("#!/bin/bash")
         assert "--branch feat/x" in ud and "xargs -P 3" in ud and "uv sync -q --frozen" in ud
-        assert ud.index("run_stage 3 scripts/run_stage3") < ud.index("run_stage 5 scripts/run_st")
+        first = ud.index("run_stage 3 scripts/pipeline/run_stage3_kinematics.py")
+        assert first < ud.index("run_stage 5 scripts/pipeline/run_stage5_sync.py")
         assert "s3://bkt/_downstream_logs/t1/_done.json" in ud
         assert "@" not in ud.replace('"$@"', "")
 

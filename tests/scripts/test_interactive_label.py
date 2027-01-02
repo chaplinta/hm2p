@@ -61,7 +61,7 @@ class TestValidateH5:
     def _get_validate(self):
         import sys
 
-        sys.path.insert(0, "scripts")
+        sys.path.insert(0, "scripts/labelling")
         from interactive_label import _validate_h5
 
         return _validate_h5

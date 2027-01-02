@@ -107,17 +107,17 @@ images extracted again were identical to the originals by MD5.
    lists include all 985 labelled frames. Existing images are left alone.
 
    ```bash
-   PYTHONPATH=src results/venv-qc/bin/python scripts/restore_retrain_pngs.py
+   PYTHONPATH=src results/venv-qc/bin/python scripts/labelling/restore_retrain_pngs.py
    ```
 
 2. Open the labeller once and leave it with `q`. While it builds its menu it links the
    images into `labeled-data/`, and replaces links that point to another recording.
 
    ```bash
-   uv run --script scripts/interactive_label.py
+   uv run --script scripts/labelling/interactive_label.py
    ```
 
-`scripts/restore_labeled_pngs.py` starts from the label files instead and does both steps
+`scripts/labelling/restore_labeled_pngs.py` starts from the label files instead and does both steps
 at once, but **it takes the wrong video for 20220804_13_52_02_1117646**. It finds the
 recording by date and animal, and that animal was recorded twice on 2022-08-04, so the
 images would come from the recording of 11:21. Use it only when that folder needs no
@@ -152,9 +152,9 @@ near walls and in open corridor, turning, running and still.
 frame is taken from each group that has no labelled frame yet.
 
 ```bash
-uv run --script scripts/build_pca_cache.py                                             # once
-uv run --script scripts/select_frames_image_clustering.py --per-session 50 --dry-run
-uv run --script scripts/select_frames_image_clustering.py --per-session 50
+uv run --script scripts/labelling/build_pca_cache.py                                             # once
+uv run --script scripts/labelling/select_frames_image_clustering.py --per-session 50 --dry-run
+uv run --script scripts/labelling/select_frames_image_clustering.py --per-session 50
 ```
 
 `--per-session` is the total per recording, counting the frames already listed in
@@ -164,7 +164,7 @@ selects nothing. `--session <exp_id>` limits it to one recording.
 **By hand.** Give the recording and the camera frame numbers:
 
 ```bash
-uv run --script scripts/prepare_retrain_frames.py sub-XXXXX/ses-YYYYMMDDTHHMMSS 606 2093 8793
+uv run --script scripts/labelling/prepare_retrain_frames.py sub-XXXXX/ses-YYYYMMDDTHHMMSS 606 2093 8793
 ```
 
 It downloads the video (with the `aws` command), extracts the frames, copies them into
@@ -175,7 +175,7 @@ camera frame number: take the entry of that row in
 earlier list**. Put the earlier frame numbers back from git before you commit.
 
 **By tracking quality: do not use until it is corrected.**
-`scripts/select_labelling_frames.py --extra 10` scores each row of the pose file by low
+`scripts/labelling/select_labelling_frames.py --extra 10` scores each row of the pose file by low
 confidence, jumps and unusual posture. Two faults in it, found by reading the code on
 2027-01-02:
 
@@ -220,7 +220,7 @@ its edge.
 ### Labelling in napari
 
 ```bash
-uv run --script scripts/interactive_label.py
+uv run --script scripts/labelling/interactive_label.py
 ```
 
 The menu lists every recording with its number of images and labels. Type a number to
@@ -242,9 +242,9 @@ makes a new one; look at the difference in git if it reports this.
 ### Checking the labels
 
 ```bash
-uv run --script scripts/check_training_labels.py                 # every frame that fails a check
-uv run --script scripts/check_training_labels.py --min-failed 2  # the clearest cases first
-uv run --script scripts/render_labeled_frames.py --output-dir review_frames   # labels drawn on the images
+uv run --script scripts/labelling/check_training_labels.py                 # every frame that fails a check
+uv run --script scripts/labelling/check_training_labels.py --min-failed 2  # the clearest cases first
+uv run --script scripts/labelling/render_labeled_frames.py --output-dir review_frames   # labels drawn on the images
 ```
 
 The first script lists frames with exchanged ears, unusual ear distance or body length, a
@@ -256,8 +256,8 @@ It changes nothing; correct labels in napari.
 Near-duplicates, optional:
 
 ```bash
-uv run --script scripts/find_duplicate_labels.py --clusters 100          # frames that look alike
-uv run --script scripts/find_similar_labels.py --max-dist 10 --dry-run   # frames with the same pose
+uv run --script scripts/labelling/find_duplicate_labels.py --clusters 100          # frames that look alike
+uv run --script scripts/labelling/find_similar_labels.py --max-dist 10 --dry-run   # frames with the same pose
 ```
 
 The first needs the cache of `build_pca_cache.py` and saves pictures of the pairs to
@@ -268,8 +268,8 @@ from the label files.
 ### Uploading the labels
 
 ```bash
-uv run --script scripts/upload_dlc_labels.py --dry-run
-uv run --script scripts/upload_dlc_labels.py
+uv run --script scripts/labelling/upload_dlc_labels.py --dry-run
+uv run --script scripts/labelling/upload_dlc_labels.py
 ```
 
 This copies `config.yaml` and `labeled-data/` to `dlc-retrain/`. The "labeled frames" it
@@ -282,7 +282,7 @@ Ask before any launch (`CLAUDE.md`), and use `--dry-run` first: it prints the st
 script of the machine and starts nothing. Launches are made from the Mac.
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_dlc_finetune_ec2.py --train-only \
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_dlc_finetune_ec2.py --train-only \
     --run-id <run-id> --test-sessions <exp_id> <exp_id> <exp_id> <exp_id> --dry-run
 ```
 
@@ -305,7 +305,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_dlc_finetune_ec2.py --t
 
 ### Settings
 
-They are in `scripts/run_dlc_retrain.py` and `hm2p.pose.dlc_finetune`; DeepLabCut's own
+They are in `scripts/pipeline/run_dlc_retrain.py` and `hm2p.pose.dlc_finetune`; DeepLabCut's own
 file for a run is `pytorch_config.yaml` under `models/` of the run.
 
 - **Start.** SuperAnimal-TopViewMouse HRNet-W32 weights, output layer included. Batch
@@ -341,7 +341,7 @@ may be lower than the error on a new recording.
 
 ## The GPU machine
 
-What the start-up script does (`scripts/ec2_utils.py`):
+What the start-up script does (`scripts/aws/ec2_utils.py`):
 
 1. Starts the time limit, and a status file that is written every minute.
 2. Installs PyTorch from the CUDA index, then `deeplabcut==3.0.3`, then PyTorch from the
@@ -350,7 +350,7 @@ What the start-up script does (`scripts/ec2_utils.py`):
 4. Starts the GPU log (every 30 s) and the watchdog: when the GPU shows 0 % in 60
    readings in a row (30 min) during processing, the machine shuts down, because
    DeepLabCut is then probably running on the CPU.
-5. Clones the repository and runs `scripts/run_dlc_retrain.py`.
+5. Clones the repository and runs `scripts/pipeline/run_dlc_retrain.py`.
 
 The watchdog is active from the start of the training to the start of the scoring, and
 from the first video to the end of the run. The machine terminates on shutdown, so no
@@ -361,10 +361,10 @@ of the SuperAnimal weights hung in `ap-southeast-2` without it.
 ### Monitoring
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_dlc_finetune_ec2.py --status
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_dlc_finetune_ec2.py --progress \
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_dlc_finetune_ec2.py --status
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_dlc_finetune_ec2.py --progress \
     --run-id <run-id> --part train
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_dlc_finetune_ec2.py --terminate <instance-id>
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_dlc_finetune_ec2.py --terminate <instance-id>
 ```
 
 `--status` lists the running machines with their run and part. Files in
@@ -402,7 +402,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_dlc_finetune_ec2.py --t
 ## Running the network on the videos
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/launch_dlc_finetune_ec2.py --infer-only \
+PYTHONPATH=src results/venv-qc/bin/python scripts/aws/launch_dlc_finetune_ec2.py --infer-only \
     --run-id <run-id> --dry-run
 ```
 
@@ -471,8 +471,8 @@ camera frames, so part of the error they reported is movement of the mouse.
 ## Promoting a run
 
 ```bash
-PYTHONPATH=src results/venv-qc/bin/python scripts/promote_finetuned_pose.py --run-id <run-id> --dry-run
-PYTHONPATH=src results/venv-qc/bin/python scripts/promote_finetuned_pose.py --run-id <run-id>
+PYTHONPATH=src results/venv-qc/bin/python scripts/pipeline/promote_finetuned_pose.py --run-id <run-id> --dry-run
+PYTHONPATH=src results/venv-qc/bin/python scripts/pipeline/promote_finetuned_pose.py --run-id <run-id>
 ```
 
 The script stops without writing unless every recording of `metadata/experiments.csv` has
@@ -488,7 +488,7 @@ files to `pose/{sub}/{ses}/` and declares the model (next section).
 ## The model in use
 
 One file names the model for the whole project: `s3://hm2p-derivatives/dlc-champion.json`.
-It is written by `promote_finetuned_pose.py` through `scripts/declare_dlc_champion.py`.
+It is written by `promote_finetuned_pose.py` through `scripts/pipeline/declare_dlc_champion.py`.
 Training does not write it.
 
 | Field | Content |
@@ -526,7 +526,7 @@ No procedure has been tried. What the code gives:
   values from `dlc-champion-history/`:
 
   ```bash
-  PYTHONPATH=src results/venv-qc/bin/python scripts/declare_dlc_champion.py \
+  PYTHONPATH=src results/venv-qc/bin/python scripts/pipeline/declare_dlc_champion.py \
       --model-name <model_name> --architecture HrnetW32 --snapshot <N> \
       --training-run-id <training_run_id> --training-s3-prefix <training_s3_prefix> \
       --note "<reason>" --dry-run

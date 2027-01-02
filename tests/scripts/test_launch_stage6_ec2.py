@@ -1,4 +1,4 @@
-"""Tests for ``scripts/launch_stage6_ec2.py`` (no AWS calls)."""
+"""Tests for ``scripts/aws/launch_stage6_ec2.py`` (no AWS calls)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "aws"))
 
 import launch_stage6_ec2 as ls6  # noqa: E402
 
@@ -50,7 +50,7 @@ def test_launch_has_no_credentials_fallback() -> None:
 
 
 def test_state_file_is_inside_the_repository() -> None:
-    repo = Path(ls6.__file__).resolve().parent.parent
+    repo = Path(ls6.__file__).resolve().parents[2]
     assert repo in ls6.STATE_FILE.parents
 
 

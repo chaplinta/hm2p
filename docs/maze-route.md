@@ -243,8 +243,8 @@ The page is collected and built like the data-quality pages
 (`docs/qc-reports.md`):
 
 ```bash
-python scripts/make_qc_reports.py --reports behaviour
-python scripts/build_qc_reports_html.py --reports behaviour
+python scripts/reports/make_qc_reports.py --reports behaviour
+python scripts/reports/build_qc_reports_html.py --reports behaviour
 ```
 
 ## Open

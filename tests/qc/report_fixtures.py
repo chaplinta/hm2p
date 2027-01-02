@@ -1,6 +1,6 @@
 """Synthetic report documents for testing the QC page builder (tests only).
 
-Each document has the same structure ``scripts/make_qc_reports.py`` writes,
+Each document has the same structure ``scripts/reports/make_qc_reports.py`` writes,
 built by running the real summarisers on small synthetic arrays.
 """
 

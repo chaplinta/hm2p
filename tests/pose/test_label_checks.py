@@ -158,7 +158,8 @@ def test_no_labels() -> None:
 
 
 def _script():  # noqa: ANN202
-    path = Path(__file__).resolve().parents[2] / "scripts" / "check_training_labels.py"
+    scripts = Path(__file__).resolve().parents[2] / "scripts"
+    path = scripts / "labelling" / "check_training_labels.py"
     spec = importlib.util.spec_from_file_location("check_training_labels", path)
     assert spec is not None
     assert spec.loader is not None

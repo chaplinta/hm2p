@@ -1,4 +1,4 @@
-"""Tests for helpers in ``scripts/run_patching_adaptation.py`` (synthetic inputs)."""
+"""Tests for helpers in ``scripts/patching/run_patching_adaptation.py`` (synthetic inputs)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "patching"))
 
 import run_patching_adaptation as rpa  # noqa: E402
 

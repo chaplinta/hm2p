@@ -1,4 +1,4 @@
-"""Tests for scripts/rerun_stage4_precomputed.py pure helpers (synthetic arrays)."""
+"""Tests for scripts/pipeline/rerun_stage4_precomputed.py pure helpers (synthetic arrays)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "pipeline"))
 
 from rerun_stage4_precomputed import (  # noqa: E402
     looks_like_fissa,

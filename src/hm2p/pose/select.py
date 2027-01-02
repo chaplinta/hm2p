@@ -84,7 +84,7 @@ def load_champion_manifest(s3_client: Any, bucket: str) -> dict:
     if manifest is None:
         raise ChampionMismatchError(
             f"Champion manifest not found at s3://{bucket}/{CHAMPION_MANIFEST_KEY}. "
-            f"Declare a champion with scripts/declare_dlc_champion.py before "
+            f"Declare a champion with scripts/pipeline/declare_dlc_champion.py before "
             f"running pipeline stages."
         )
     log.info(

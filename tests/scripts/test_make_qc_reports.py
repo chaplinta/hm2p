@@ -1,4 +1,4 @@
-"""Tests for scripts/make_qc_reports.py with S3 replaced by in-memory synthetic files."""
+"""Tests for scripts/reports/make_qc_reports.py with S3 replaced by in-memory synthetic files."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts"))
+sys.path.insert(0, str(REPO / "scripts" / "reports"))
 
 import make_qc_reports as mqr  # noqa: E402
 

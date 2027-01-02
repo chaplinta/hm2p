@@ -1,4 +1,4 @@
-"""Tests for helper functions in scripts/run_stage3_kinematics.py."""
+"""Tests for helper functions in scripts/pipeline/run_stage3_kinematics.py."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from hm2p.kinematics.compute import run
 from hm2p.kinematics.maze_frame import scale_from_outline
 
 # Add scripts to path so we can import the module
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "pipeline"))
 
 from run_stage3_kinematics import (
     _extract_dlc_provenance,

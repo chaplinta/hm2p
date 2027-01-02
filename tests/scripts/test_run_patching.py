@@ -1,4 +1,4 @@
-"""Tests for ``scripts/run_patching.py`` (synthetic metadata, no recordings)."""
+"""Tests for ``scripts/patching/run_patching.py`` (synthetic metadata, no recordings)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "patching"))
 
 import run_patching as rp  # noqa: E402
 

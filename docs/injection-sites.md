@@ -3,7 +3,7 @@
 How the serial-2P volumes are used to locate the injection site of each animal,
 and what the measures mean. Code: `src/hm2p/anatomy/injection.py` (painted sites),
 `src/hm2p/anatomy/site_qc.py` (image measures) and
-`scripts/make_injection_report.py` (table and figures).
+`scripts/anatomy/make_injection_report.py` (table and figures).
 
 ## Input
 
@@ -73,7 +73,7 @@ Requires the BrainGlobe atlas `allen_mouse_25um` in `~/.brainglobe`. The input f
 only read.
 
 ```bash
-PYTHONPATH=src python scripts/make_injection_report.py --brains-reg "<...>/hm2p/brains-reg"
+PYTHONPATH=src python scripts/anatomy/make_injection_report.py --brains-reg "<...>/hm2p/brains-reg"
 ```
 
 `--figures-only` redraws the group figures without reading the volumes. Output goes to
@@ -84,12 +84,12 @@ use in the analysis (columns in [data-guide.md](data-guide.md)). They are writte
 table of the report:
 
 ```bash
-PYTHONPATH=src python scripts/make_injection_report.py --save-sites metadata
+PYTHONPATH=src python scripts/anatomy/make_injection_report.py --save-sites metadata
 ```
 
 ## Three-dimensional figures
 
-`scripts/render_injection_sites.py` (code in `src/hm2p/anatomy/surfaces.py`) draws the sites
+`scripts/anatomy/render_injection_sites.py` (code in `src/hm2p/anatomy/surfaces.py`) draws the sites
 inside the atlas brain with brainrender, with RSPd highlighted, on the side they were painted on. It draws two shapes:
 
 - `expression` - the measured outline described above, around the painted site. An animal
@@ -111,7 +111,7 @@ uv pip install --python results/venv-brainrender/bin/python brainrender "braingl
 ```
 
 ```bash
-PYTHONPATH=src results/venv-brainrender/bin/python scripts/render_injection_sites.py --brains-reg "<...>/hm2p/brains-reg"
+PYTHONPATH=src results/venv-brainrender/bin/python scripts/anatomy/render_injection_sites.py --brains-reg "<...>/hm2p/brains-reg"
 ```
 
 Output goes to `results/anatomy/3d/`. The script stops if a site is not drawn at its atlas

@@ -1,4 +1,4 @@
-"""Tests for scripts/render_injection_sites.py. brainrender itself is replaced."""
+"""Tests for scripts/anatomy/render_injection_sites.py. brainrender itself is replaced."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 import tifffile
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "anatomy"))
 
 import render_injection_sites as ris
 

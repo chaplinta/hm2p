@@ -1,4 +1,4 @@
-"""Tests for DLC evaluation helpers in ``scripts/run_dlc_retrain.py``.
+"""Tests for DLC evaluation helpers in ``scripts/pipeline/run_dlc_retrain.py``.
 
 Covers the per-bodypart RMSE pipeline:
 - ``_index_to_frame_id`` — tuple/string/empty index conversion
@@ -20,7 +20,7 @@ import pytest
 import yaml
 
 # Pre-stub heavy imports before loading the module.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "pipeline"))
 sys.modules.setdefault("deeplabcut", MagicMock())
 sys.modules.setdefault("dlclibrary", MagicMock())
 

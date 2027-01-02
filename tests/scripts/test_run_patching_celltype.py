@@ -1,4 +1,4 @@
-"""Tests for ``scripts/run_patching_celltype.py`` — cell-type programme runner.
+"""Tests for ``scripts/patching/run_patching_celltype.py`` — cell-type programme runner.
 
 All data are synthetic: a small table with 6 animals, both cell types in each
 animal, and penkpos cells given LR-like ephys values (Brennan et al. 2020,
@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "patching"))
 
 import run_patching_celltype as rpc  # noqa: E402
 

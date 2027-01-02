@@ -59,7 +59,7 @@ dependencies = [
 # Optional groups
 # ---------------------------------------------------------------------------
 # For the tests that build Suite2p settings. Stage 1 itself runs on EC2 with the
-# version named in scripts/launch_suite2p_ec2.py.
+# version named in scripts/aws/launch_suite2p_ec2.py.
 suite2p = [
     "suite2p>=0.14",
 ]
@@ -166,7 +166,7 @@ ignore = [
 # EC2 launchers embed verbatim bash user-data heredocs (aws cli + python
 # one-liners) that exceed the 99-char limit; wrapping them would corrupt the
 # embedded shell script.
-"scripts/launch_*_ec2.py" = ["E501"]
+"scripts/aws/launch_*_ec2.py" = ["E501"]
 # test scripts import from scripts/ after a sys.path.insert (E402) and embed
 # verbatim long fixtures (E501).
 "tests/scripts/**"        = ["N803", "N806", "E402"]

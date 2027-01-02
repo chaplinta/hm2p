@@ -1,4 +1,4 @@
-"""Tests for ``scripts/fetch_cascade_model_ec2.py`` (no AWS calls)."""
+"""Tests for ``scripts/aws/fetch_cascade_model_ec2.py`` (no AWS calls)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "aws"))
 
 import fetch_cascade_model_ec2 as fce  # noqa: E402
 

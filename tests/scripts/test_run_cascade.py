@@ -1,4 +1,4 @@
-"""Tests for the pure helpers of ``scripts/run_cascade.py`` (no S3, no TensorFlow)."""
+"""Tests for the pure helpers of ``scripts/pipeline/run_cascade.py`` (no S3, no TensorFlow)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "pipeline"))
 
 import run_cascade as rc  # noqa: E402
 

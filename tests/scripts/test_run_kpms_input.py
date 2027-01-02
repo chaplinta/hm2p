@@ -1,4 +1,4 @@
-"""Tests for the DeepLabCut input of ``scripts/run_kpms.py``.
+"""Tests for the DeepLabCut input of ``scripts/pipeline/run_kpms.py``.
 
 The script imports jax at module level (it runs in its own container), so the
 function is extracted from the source and executed alone.
@@ -16,7 +16,7 @@ import pytest
 
 pytest.importorskip("tables")
 
-SRC = Path(__file__).resolve().parents[2] / "scripts" / "run_kpms.py"
+SRC = Path(__file__).resolve().parents[2] / "scripts" / "pipeline" / "run_kpms.py"
 
 
 def _load(name: str):
@@ -65,7 +65,7 @@ def test_the_current_model_is_used():
 
 
 def test_container_holds_the_selection_code():
-    docker = (SRC.parents[1] / "docker" / "kpms.Dockerfile").read_text()
+    docker = (SRC.parents[2] / "docker" / "kpms.Dockerfile").read_text()
     assert "src/hm2p/pose/select.py" in docker
     assert "PYTHONPATH=/app/src" in docker
 

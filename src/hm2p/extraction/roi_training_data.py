@@ -8,7 +8,7 @@ same ROI set: ``suite2p_soma`` (``iscell`` = ROIs accepted as soma) and
 stored in the legacy ``ops.npy`` (9.6-9.8 Hz, the true imaging rate), over the
 frames that :func:`hm2p.extraction.roi_flags.frames_to_use` keeps.
 
-Used by the classification QC report (``scripts/make_qc_reports.py``).
+Used by the classification QC report (``scripts/reports/make_qc_reports.py``).
 
 Pachitariu M, Stringer C, Dipoppa M, et al. 2017. "Suite2p: beyond 10,000
 neurons with standard two-photon microscopy." bioRxiv. doi:10.1101/061507.

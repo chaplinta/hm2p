@@ -2,7 +2,7 @@
 
 Loads the XGBoost model from
 ``sourcedata/trackers/suite2p/roi_classifier_xgb.ubj`` (fitted from the
-training table by ``scripts/fit_roi_classifier.py``), extracts the
+training table by ``scripts/pipeline/fit_roi_classifier.py``), extracts the
 26-feature set from a session's Suite2p outputs, and writes classification
 results back into the Suite2p directory.
 
