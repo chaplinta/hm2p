@@ -81,7 +81,7 @@ def _clip_to_retrain_dir(clip_name: str) -> Path | None:
 def _ensure_pngs(labeled_dir: Path) -> int:
     """Symlink PNGs from retrain_frames/ into labeled-data/ if missing.
 
-    Uses relative symlinks so they work across machines (Mac + devcontainer).
+    Uses relative symlinks so they work wherever the repository is.
     Returns the number of PNGs available after linking.
     """
     retrain_dir = _clip_to_retrain_dir(labeled_dir.name)

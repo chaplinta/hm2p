@@ -5,7 +5,7 @@ Stage 6 reads ``sync.h5`` per session and writes ``analysis.h5`` for every
 signal type of ``hm2p.analysis.run.signals_to_analyse`` (dff, events, spikes).
 It takes 8-20 min per session on four cores, so all 26 sessions run here in
 parallel (``--parallel`` sessions at once) on a 16-vCPU instance instead of
-serially in the devcontainer. The instance clones this repository, installs
+one after the other. The instance clones this repository, installs
 the runtime dependencies in a uv venv, runs ``scripts/run_stage6_analysis.py
 --session <exp_id> --force`` for each session, uploads per-session logs and a
 completion marker, and terminates itself.

@@ -3,7 +3,7 @@
 
 Uploads three categories of data to s3://hm2p-derivatives/patching/:
 
-1. **Raw ephys** — WaveSurfer H5 recordings from /data/patching/ephys/
+1. **Raw ephys** — WaveSurfer H5 recordings from hm2p/patching/patching/ephys/ on Dropbox
    → s3://hm2p-derivatives/patching/ephys/{date}/{sweep_id}/...
 2. **Processed** — ephys_data.mat + morph_data.mat per cell
    → s3://hm2p-derivatives/patching/processed/{cell_id}/...
@@ -37,8 +37,10 @@ logger = logging.getLogger(__name__)
 BUCKET = "hm2p-derivatives"
 S3_PREFIX = "patching"
 
-# Source directories (read-only bind mounts)
-PATCHING_ROOT = Path("/data/patching")
+# Source directories on Dropbox (read-only)
+PATCHING_ROOT = Path(
+    "/Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/hm2p/patching/patching"
+)
 EPHYS_DIR = PATCHING_ROOT / "ephys"
 PROCESSED_DIR = PATCHING_ROOT / "processed"
 METADATA_DIR = PATCHING_ROOT / "metadata"

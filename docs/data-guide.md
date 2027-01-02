@@ -81,28 +81,26 @@ All paths below are under `/Users/tristan/Library/CloudStorage/Dropbox/Neuro/Mar
 | `hm2p-analysis/metadata/` | Legacy `animals.csv`, `experiments.csv` (canonical copies now in repo `metadata/`) |
 | `hm2p-analysis/cam-calibrations/` | Lens-specific camera calibration `.npz` files |
 
-### Devcontainer Bind Mounts
+### Source data on Dropbox
 
-The following Dropbox directories are mounted **read-only** into the devcontainer.
-**NEVER modify or delete any files in these mounts.** They are the canonical copies of
-the data and there is no local equivalent.
+**Never modify or delete anything in these folders.** They are the canonical copies of the
+data and there is no local equivalent. Paths are below
+`/Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/`.
 
-| Host path | Container mount | Contents |
-| --- | --- | --- |
-| `.../hm2p/patching` | `/data/patching` | Patch-clamp ephys (WaveSurfer H5) + morphology (SWC) |
-| `.../hm2p/z-stacks` | `/data/z-stacks` | Per-animal z-stack TIFF volumes |
-| `.../hm2p/brains-sorted` | `/data/brains-sorted` | Serial-2P whole-brain volumes (sorted by animal) |
-| `.../hm2p/brains-reg` | `/data/brains-reg` | brainreg registered brain volumes + segmentation |
-| `.../hm2p/video-meta-backup` | `/data/video-meta-backup` | Backup of per-session video crop/scale/ROI metadata |
+| Folder | Contents |
+| --- | --- |
+| `hm2p/patching/patching` | Patch-clamp ephys (WaveSurfer H5) + morphology (SWC) |
+| `hm2p/z-stacks` | Per-animal z-stack TIFF volumes |
+| `hm2p/brains-sorted` | Serial-2P whole-brain volumes (sorted by animal) |
+| `hm2p/brains-reg` | brainreg registered brain volumes + segmentation |
+| `hm2p/video-meta-backup` | Backup of per-session video crop/scale/ROI metadata |
+| `hm2p/s2p` | Legacy Suite2p outputs with the manual labels |
+| `hm2p/dlc` | The old DeepLabCut model and its output |
 
-One Dropbox folder is mounted **read-write**: `.../Margrie/hm2p-v2-backup` at `/backup`. It
-holds dated archive copies of repository files that git does not hold (for example
-the DLC labelling images), each with a `.sha256` file and an entry in its `README.txt`.
-Write copies only; do not delete or overwrite anything in it. It is not source data
-and nothing in the pipeline reads from it.
-
-All mounts are configured in `.devcontainer/devcontainer.json`. A container rebuild is
-required after adding new mounts.
+`hm2p-v2-backup` holds dated archive copies of repository files that git does not hold (for
+example the DLC labelling images), each with a `.sha256` file and an entry in its
+`README.txt`. Write copies only; do not delete or overwrite anything in it. It is not source
+data and nothing in the pipeline reads from it.
 
 ### S3 Upload Plan
 

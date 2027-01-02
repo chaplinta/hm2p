@@ -1,6 +1,6 @@
 """Manually labelled ROIs from the legacy dual Suite2p runs (classifier training data).
 
-Each legacy session in ``/data/s2p/<session>/`` has two Suite2p runs on the
+Each legacy session in ``hm2p/s2p/<session>/`` on Dropbox has two Suite2p runs on the
 same ROI set: ``suite2p_soma`` (``iscell`` = ROIs accepted as soma) and
 ``suite2p_dend`` (``iscell`` = ROIs accepted as dendrites). Labels are
 0 = artefact (accepted in neither), 1 = soma, 2 = dendrite. Features are the
@@ -27,7 +27,7 @@ from hm2p.extraction.soma_features import extract_soma_features
 
 log = logging.getLogger(__name__)
 
-S2P_ROOT = Path("/data/s2p")
+S2P_ROOT = Path("/Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/hm2p/s2p")
 
 
 def load_session_data(session_dir: Path) -> dict | None:

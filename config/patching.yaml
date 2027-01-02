@@ -7,8 +7,8 @@
 # The dates and ids come from animals.csv and cells.csv. A cell whose tracing
 # folder does not exist gets no morphology.
 
-metadata_dir: /data/patching/metadata
-ephys_dir: /data/patching/ephys
-morph_dir: /data/patching/confocal-raw  # not in the mount: the tracings are not on this machine
-processed_dir: /workspace/results/patching/processed
-analysis_dir: /workspace/results/patching/analysis
+metadata_dir: /Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/hm2p/patching/patching/metadata
+ephys_dir: /Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/hm2p/patching/patching/ephys
+morph_dir: /Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/hm2p/patching/patching/confocal-raw  # does not exist there: the tracings are not on this machine
+processed_dir: results/patching/processed
+analysis_dir: results/patching/analysis

@@ -228,33 +228,17 @@ local state files are in `results/stage4/` (gitignored).
 
 ## 8. Running Scripts from macOS
 
-Several setup scripts must be run from **macOS** (not the devcontainer) because
-the container firewall blocks AWS IAM/EC2 API calls.
-
-**Important:** By default, `uv run` uses `.venv/` in the project directory — the
-same venv the devcontainer uses. Running `uv run` on macOS will rebuild `.venv`
-for macOS Python, breaking the container's venv.
-
-**Fix:** Set `UV_PROJECT_ENVIRONMENT` on your Mac to use a separate venv:
+The setup scripts and the launchers are run on the Mac with the environment
+`results/venv-qc/` ([runbook.md](runbook.md), section 4.2):
 
 ```bash
-# Add to ~/.zshrc (one-time)
-export UV_PROJECT_ENVIRONMENT="$HOME/.venv-hm2p"
-source ~/.zshrc
-
-# One-time setup
-cd ~/Neuro/hm2p-v2
-uv sync --extra dev
+PYTHONPATH=src results/venv-qc/bin/python scripts/<script>.py
 ```
 
-From then on, `uv run` on Mac uses `~/.venv-hm2p` and never touches `.venv/` in
-the project. The devcontainer ignores this env var (it's not set there).
-
-State of December 2026: the launchers, the report builds and the unit tests on the
-Mac are run with the environment `results/venv-qc/` by its full path
-(`PYTHONPATH=src results/venv-qc/bin/python scripts/<script>.py`), and the labelling
-scripts with `uv run --script`. Neither uses `~/.venv-hm2p`. See section 4 of
-[runbook.md](runbook.md).
+`uv run` and `uv sync` without a path use the environment that `UV_PROJECT_ENVIRONMENT`
+names. In `~/.zshrc` it is set to the relative path `.venv-mac`, so each project and each
+git worktree gets one of its own. Until 2 January 2027 it was the absolute path
+`~/.venv-hm2p`, and every project on the Mac changed the same environment.
 
 ---
 
@@ -296,7 +280,7 @@ from the AWS Console or CLI — no SSH keys, no open ports, no bastion hosts.
 
 ### Setup
 
-Run from your **local machine** (not the devcontainer — IAM is blocked there):
+Run with an identity that has IAM permissions:
 
 ```bash
 # Attach SSM policy to the existing hm2p-ec2-role
@@ -354,7 +338,7 @@ overnight charges. Targets instances tagged with `Project=hm2p-dlc`,
 
 ### Setup
 
-Run from your **local machine** (not the devcontainer — IAM is blocked there):
+Run with an identity that has IAM permissions:
 
 ```bash
 # Create everything with default hours
@@ -392,8 +376,7 @@ Restrict the `hm2p-suite2p-sg` security group so that only a specific IP can
 reach SSH (port 22). Also removes any existing wide-open (`0.0.0.0/0` or `::/0`)
 rules on port 8501, which the former Streamlit app used.
 
-Run from **macOS** (not the devcontainer -- the container firewall blocks AWS
-API calls):
+Run with an identity that has EC2 permissions:
 
 ```bash
 # Apply lockdown (default IP: 2001:4860:7:801::e1)

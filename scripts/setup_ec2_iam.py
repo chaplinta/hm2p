@@ -5,7 +5,7 @@ This gives EC2 instances S3 + CloudWatch Logs access via an IAM role,
 eliminating the need to embed AWS credentials in user-data scripts.
 
 Usage:
-    # From a machine with IAM permissions (NOT the devcontainer — IAM endpoint blocked):
+    # From a machine with IAM permissions:
     python scripts/setup_ec2_iam.py
 
     # Or use the AWS CLI directly:

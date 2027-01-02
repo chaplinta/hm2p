@@ -5,7 +5,7 @@ Creates a dedicated logging bucket (hm2p-access-logs) and configures
 hm2p-rawdata and hm2p-derivatives to write access logs there. The logging
 bucket has public access blocked and a 90-day lifecycle expiration.
 
-Run this from your local machine (not the devcontainer — IAM is blocked there).
+Run this from a machine with IAM permissions.
 
 Usage:
     uv run scripts/setup_s3_logging.py

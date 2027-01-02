@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Query public Allen Institute datasets for Penk expression in mouse retrosplenial cortex.
 
-Runs on a short-lived EC2 instance (``scripts/launch_allen_penk_ec2.py``); the
-devcontainer cannot reach the Allen hosts or the us-west-2 ABC Atlas bucket.
+Runs on a short-lived EC2 instance (``scripts/launch_allen_penk_ec2.py``).
 Three independent parts, each wrapped so a failure in one does not stop the
 others. Every invocation updates ``manifest.json`` in the output directory
 (status, outputs with size and row count, errors) and, when ``--s3-uri`` is

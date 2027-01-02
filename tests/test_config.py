@@ -182,8 +182,7 @@ class TestLoadConfig:
     def test_default_path_used(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """When no path given, defaults to config/pipeline.yaml."""
         # Change to the repo root (where config/pipeline.yaml lives) computed
-        # from this file's location — not a hardcoded /workspace, which does not
-        # exist on CI runners.
+        # from this file's location.
         repo_root = Path(__file__).resolve().parent.parent
         monkeypatch.chdir(repo_root)
         cfg = load_config()

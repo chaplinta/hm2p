@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Query Allen Institute datasets for Penk+ RSP neurons on a short-lived EC2 instance.
 
-The devcontainer cannot reach the Allen hosts or the us-west-2 ABC Atlas bucket,
-so ``scripts/allen_penk_query.py`` runs on an r5.2xlarge (64 GB RAM, for
-backed AnnData slicing). The instance installs a uv venv (Python 3.11) with
+``scripts/allen_penk_query.py`` runs on an r5.2xlarge (64 GB RAM, for backed
+AnnData slicing). The instance installs a uv venv (Python 3.11) with
 anndata, h5py, pandas, numpy, scipy, boto3, pyarrow and ``abc_atlas_access``
 (git), clones this repository, runs each requested part as a separate process
 under its own time limit, uploads outputs, ``manifest.json`` and logs to
