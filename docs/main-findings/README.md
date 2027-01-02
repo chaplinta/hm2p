@@ -8,8 +8,8 @@ tracking and the population, and the soma and dendrite ROIs of one neuron added 
 1 January 2027 ("Record of the results" below). It is one self-contained file: open it in a
 browser.
 
-It starts with an executive summary (title, abstract, key findings with how firm each one is,
-and a summary table of the differences between the two cell types) and has sections on the
+It starts with an executive summary (title, abstract, key findings in a table that can be sorted
+by order, category, confidence, interest and how firm each one is, and a summary table of the differences between the two cell types) and has sections on the
 injection sites, behaviour in the maze, movement syllables, exploration over the recordings of
 a mouse, behaviour with the lights on and off, the sampling of heading and place, the
 measurement error of head direction, activity with movement and light, tuning to head
@@ -2200,6 +2200,7 @@ Natl Acad Sci USA 111(38):E4053-E4061. doi:10.1073/pnas.1406077111
 | 2027-01-01 | page built again from the stored results, nothing computed again: `HM2P_ROOT=/Users/tristan/Neuro/hm2p-v2 PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/build.py --from-results`, run on the Mac from a worktree prepared as in section 7.1 of the runbook (2 s) | branch `docs/regenerate-main-findings` (on `f55cca1`) | compared with the page of `f55cca1`: all values of the 22 data blocks identical and the text outside the blocks identical; only the order of the blocks in the file differs, because the earlier build had added `somadend` to the blocks of the page; opened in a browser at 1,280 px: no script errors, 22 sections, no broken link, no empty chart |
 | 2027-01-02 | strategy of exploration in the maze on 25 recordings: `strategy/routes.py`, then `choices.py`, `homebase.py`, `sequences.py` and `deliberation.py` at the same time (about 1 min), `tests.py` (45 s), `page_data.py`, then `build.py`, run on the Mac; outputs in `results/main-findings/strategy/` and `data/strategy.json`; the key finding of `darkness/`, the abstract, the heading of the behaviour section and one sentence of `responses/` reworded, because the choices at the right side of the maze differ throughout the lit minute | branch `docs/regenerate-main-findings`, not committed at the time of the run | route and junction passes identical to `behaviour.json` in all 25 recordings; the whole chain run a second time, every table and `strategy.json` identical byte for byte; 28 unit tests of `strategy_stats.py` and 19 of `strategy/page_section.py`; page opened in a browser: charts drawn, no console errors |
 | 2027-01-02 | activity at the junctions of the maze, 2,001 ROIs in 23 recordings: `junctions/activity.py` (85 s), `junctions/tests.py` (75 to 100 s), `junctions/page_data.py`, then `build.py --from-results`, run on the Mac; `strategy/routes.py` run again before, to write the times of every peek (`t_in`, `t_out`); outputs in `results/main-findings/junctions/` and `data/junctions.json` | branch `docs/regenerate-main-findings`, not committed at the time of the run | the other columns of `peeks.csv` unchanged (860 peeks); every contrast repeated with the trials and behaviour of another mouse, with the movement of the image regressed out, and on the behaviour itself (`behaviour.csv`); head direction regressed out with two and then four harmonics, same results; unit tests: 13 of `junction_stats.py`, 16 of the scripts and 21 of `junctions/page_section.py`; all 449 unit tests of the main findings pass; the 24 data blocks that were on the page before are unchanged; page opened in a browser at 1,280 px and 375 px: charts drawn, no console errors |
+| 2027-01-02 | key findings with order, category, confidence and interest, in a table that can be sorted: `build.py --from-results`, run on the Mac; no analysis run again | branch `docs/regenerate-main-findings`, not committed at the time of the run | the 25 data blocks, the text outside the table and the title, result and label of each of the 28 findings identical to the page before; 35 unit tests of `finding_scores.py`; page opened in a browser at 1,280 px and 375 px: every column sorts in both directions, equal values keep the order, reasons shown at the scores, no console errors |
 
 ## Changing the page
 
@@ -2228,6 +2229,18 @@ its section are not on the page.
 `responses/`, `strategy/` and `junctions/` are built in the same way, but have charts: their code
 is at the end of `scripts/main_findings/page/sections.js`, and their cards keep the width they are given.
 
+**Order, category and scores of the key findings.** They are in
+`scripts/main_findings/finding_scores.py`, one entry per finding, in the order of the page. The
+category is behaviour (the mice alone), neural (activity alone, or with the lights), both
+(activity together with behaviour) or misc (injection sites, slice recordings, cell shape).
+Confidence (0 to 10) is how sure it is that the finding, as its title states it, is right and would
+be found again in new recordings. Interest (0 to 10) is how much it would tell about retrosplenial
+cortex or the two cell types if it is right, whatever the confidence. Both are judgements given by
+Claude on 2 January 2027 from the evidence on the page, not statistics; each has a reason, which
+the page shows beside the score. An entry is recognised by the title of its finding: `build.py`
+stops when a finding has no entry, when an entry has no finding, and so also when a title
+changes. Read the scores again then, and whenever an analysis behind a finding is run again.
+
 The key finding "In the dark, mice peek less into side arms but keep moving" was taken out
 on 1 January 2027 (decision of that day). `darkness/` found the difference in peeks confined
 to about 20 s after the lights come on, and the comparison the finding rested on counts the
@@ -2236,6 +2249,22 @@ first, dark minute of each recording, in which the mouse is rarely still. The fi
 were reworded to agree; `build.py` stops if that finding changes.
 On 2 January 2027 that finding was limited to movement and peeks: `strategy/` found that the way
 taken at the right side of the maze differs between light and dark throughout the minute.
+
+## Open points on 2 January 2027
+
+Known gaps, none of them started. The first two were put off on that day.
+
+- **Older sections without rejected ROIs as a control.** The text on movement and light and on
+  head direction and place is to be rewritten on the replacement controls, which have been run.
+  For walls, the model of each cell, shared activity, timescales and parts of the decoding, other
+  ROIs, other signals or a control are still to be computed. Lists: the table of "Review of
+  1 January 2027" above, and section "Controls" of [stats-strategy.md](../stats-strategy.md). The
+  key finding "Wall tuning is not specific to cells" rests on that control and has the lowest
+  confidence on the page.
+- **Soma and dendrite.** The coupling of the pairs has not been compared between lights on and
+  off, nor between Penk+ and Penk⁻CamKII+ cells.
+- **Junctions.** Whether the population, rather than single ROIs, carries the way the mouse had
+  come has not been tested. What the mice can see at the right side of the maze is not known.
 
 ## Computing the results again
 

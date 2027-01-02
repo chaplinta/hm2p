@@ -660,6 +660,7 @@ Three ways to make the page again:
 | What changed | What to run |
 | --- | --- |
 | text, style or charts | `build.py` ("Building the page" below) |
+| title of a key finding, or a finding added or taken out | its entry in `finding_scores.py` (order, category, confidence, interest), then `build.py`; the build stops until they agree |
 | one analysis | its scripts, then the later scripts that read its tables (7.2), then `build.py --from-results` |
 | a stage output, or everything is to be computed again | 7.1 if in a worktree, then all of 7.2 |
 

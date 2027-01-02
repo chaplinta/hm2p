@@ -6,6 +6,20 @@ const pct = x => x == null ? "–" : Math.round(100 * x) + " %", day = e => e.sl
 const unitType = u => { const r = C.recs.find(q => q.animal + " " + q.fibre === u) || {}; const e = B.entries.find(q => q.animal + " " + q.fibre === u); return r.type || (e && e.celltype) || "penk"; };
 document.querySelectorAll("[data-leg]").forEach(e => e.replaceWith(legend({types: TYPES, vt: VT, ctl: [...TYPES, ["var(--ctl)", "control ROIs"]], ld: [["var(--lit)", "lights on"], ["var(--drk)", "lights off"]], cc: [["var(--ink)", "cell bodies", "l"], ["var(--ctl)", "control ROIs", "l"]], sp: [["var(--s1)", "still", "b"], ["var(--s2)", "on the spot", "b"], ["var(--s3)", "travelling", "b"]]}[e.dataset.leg])));
 
+/* ---------- key findings: sort by a column; equal values keep their order ---------- */
+(() => {
+  const t = $("#findings"), body = t.tBodies[0], rows = [...body.rows], heads = [...t.querySelectorAll("th[data-k]")], title = r => $("a", r).textContent;
+  let cur = "order", dir = 1;
+  const sort = () => {
+    const by = cur === "finding" ? (a, b) => title(a).localeCompare(title(b), "en") : (a, b) => a.dataset[cur] - b.dataset[cur];
+    body.append(...rows.slice().sort((a, b) => dir * by(a, b) || a.dataset.order - b.dataset.order));
+    for (const h of heads) { if (h.dataset.k === cur) h.setAttribute("aria-sort", dir > 0 ? "ascending" : "descending"); else h.removeAttribute("aria-sort"); }
+  };
+  for (const h of heads) $("button", h).addEventListener("click", () => { dir = h.dataset.k === cur ? -dir : +h.dataset.first; cur = h.dataset.k; sort(); });
+  for (const c of t.querySelectorAll(".sc span")) hov(c, c.getAttribute("aria-label"));
+  sort();
+})();
+
 /* ---------- injection sites ---------- */
 (function () {
   const host = $("#inj-map"), sites = I.sites, xs = Object.values(I.areas).flat(2);

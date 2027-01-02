@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from finding_scores import table as findings_table
 from page_io import dirn, embed, iv, n1, pc, pt, read_blocks, span
 from scipy.stats import wilcoxon
 
@@ -1396,7 +1397,7 @@ rows = [
     # 1 January 2027. The analysis of behaviour with the lights on and off (darkness/) found the
     # difference in peeks confined to about 20 s after the lights come on, and that the comparison
     # it rested on counts the first, dark minute of each recording. Its own finding takes the
-    # place of this one; it is put in below with the findings of the six analyses.
+    # place of this one; it comes with the findings of the six analyses.
     (
         "Mice slow down as a recording goes on",
         f"Moves between squares fall from {n1(T['moves_per_min']['median_first'])} to {n1(T['moves_per_min']['median_second'])} per minute between the first and last third, and more junction passes include a pause ({pc(T['pass_paused_share']['median_first'])} to {pc(T['pass_paused_share']['median_second'])}).",
@@ -1422,18 +1423,9 @@ rows = [
         "morphology",
     ),
 ]
-# Findings of the six analyses: population and timescales after the decoding, the others after
-# the behaviour, each behind the findings of its group that are already there.
-for _k in CHAR_KEYS:
-    _group = {"decoding", *(CHAR[k]["id"] for k in NEURAL)}
-    if _k not in NEURAL:
-        _group = {"behaviour", *(CHAR[k]["id"] for k in CHAR_KEYS if k not in NEURAL)}
-    _at = max(i for i, r in enumerate(rows) if r[3] in _group) + 1
-    rows[_at:_at] = [tuple(f) for f in CHAR[_k]["findings"]]
-summ = "".join(
-    f'<tr><td><a href="#{s}"><b>{t}</b></a></td><td>{x}</td><td>{tag(k)}</td></tr>'
-    for t, x, k, s in rows
-)
+# The order on the page, the category and the scores are in finding_scores.py.
+rows += [tuple(f) for k in CHAR_KEYS for f in CHAR[k]["findings"]]
+summ = findings_table(rows, tag, list(firm))
 nav = [
     ("summary", "Executive summary"),
     ("data", "Data"),
@@ -1482,9 +1474,10 @@ secs = f"""
 <section id="summary"><p class="eyebrow">Executive summary</p><h1>{TITLE}</h1>
 <div class="card abstract"><h2>Abstract</h2><p>{ABSTRACT}</p></div>
 <h2 style="margin-top:22px">Key findings</h2>
-<p class="cap">Activity and tuning in the maze first, then the comparison of the two cell types, the behaviour of the mice, and the work in slices. Click a finding to see its charts.</p>
-<div class="card w12"><table><thead><tr><th style="width:27%">Finding</th><th>Result</th><th style="width:170px">How firm</th></tr></thead><tbody>{summ}</tbody></table></div>
-<p class="cap" style="margin-top:12px"><b>How firm:</b> “Holds” = seen in nearly every mouse. “Likely, needs more mice” = the data point that way but rest on few animals or a p value near 0.05. “No difference found” = tested, with little power to see a modest effect. “Not specific to cells” = control ROIs show most of it. “Exploratory” = analysed once, on these recordings, with the question and the settings chosen on the same data; not repeated on held-out or new recordings. Where a label says more than this, the sentence beside it gives the reason.</p>{ct_summary_text}</section>
+<p class="cap">Click a column heading to sort by it, and again to reverse the order. Click a finding to see its charts; point at a score, or tap it, for its reason.</p>
+<div class="card w12">{summ}</div>
+<p class="cap" style="margin-top:12px"><b>Order:</b> what the cells are, what the mice do, activity, tuning, junctions, structure of the activity, and last the comparison of the two cell types. <b>Category:</b> “behaviour” = the mice alone; “neural” = activity alone, or with the lights; “both” = activity together with behaviour; “misc” = injection sites, slice recordings and cell shape. <b>Confidence</b> (0 to 10): how sure it is that the finding, as its title states it, is right and would be found again in new recordings. <b>Interest</b> (0 to 10): how much it would tell about retrosplenial cortex or the two cell types if it is right, whatever the confidence. Both scores are judgements given by Claude on 2 January 2027, not statistics.</p>
+<p class="cap"><b>How firm:</b> “Holds” = seen in nearly every mouse. “Likely, needs more mice” = the data point that way but rest on few animals or a p value near 0.05. “No difference found” = tested, with little power to see a modest effect. “Not specific to cells” = control ROIs show most of it. “Exploratory” = analysed once, on these recordings, with the question and the settings chosen on the same data; not repeated on held-out or new recordings. Where a label says more than this, the sentence beside it gives the reason.</p>{ct_summary_text}</section>
 
 <section id="data"><h2>What the data are</h2>
 <p class="lead">The maze results were computed on 28 December 2026 from the current files (retrained DeepLabCut model, corrected processing); the tests over cells were added on 30 December from the same files. The slice results and injection sites are those of the review of 25 and 26 December.</p>
