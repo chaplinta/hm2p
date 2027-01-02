@@ -245,10 +245,10 @@ def upcoming_arm_test(vals, strata, labels, rng=RNG):
 
 animals = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(f"{ROOT}/metadata/animals.csv", newline=""))
+    for r in csv.DictReader(open(f"{ROOT}/metadata/imaging/animals.csv", newline=""))
 }
 sheet = sorted(
-    csv.DictReader(open(f"{ROOT}/metadata/experiments.csv", newline="")), key=lambda r: r["exp_id"]
+    csv.DictReader(open(f"{ROOT}/metadata/imaging/experiments.csv", newline="")), key=lambda r: r["exp_id"]
 )
 traces, cell_rows, window_rows = {}, [], []
 past = {

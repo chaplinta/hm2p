@@ -126,7 +126,7 @@ def main() -> None:
     workers = int(sys.argv[1]) if len(sys.argv) > 1 else 4
     exps = tuple(
         r["exp_id"]
-        for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+        for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
         if r["exclude"] != "1"
     )
     beh = json.load(open(ROOT / "results" / "main-findings" / "behaviour" / "behaviour.json"))

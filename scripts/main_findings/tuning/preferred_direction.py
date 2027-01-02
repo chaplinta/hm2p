@@ -97,7 +97,7 @@ def axis_stats(deg: np.ndarray) -> dict:
 
 rows, occupancy = [], []
 draws: dict[str, list[np.ndarray]] = {"sampling": [], "false_positive": []}
-for rec in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline="")):
+for rec in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline="")):
     if rec["exclude"] == "1":
         continue
     e = rec["exp_id"]

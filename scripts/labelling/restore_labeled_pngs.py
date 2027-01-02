@@ -37,7 +37,7 @@ import pandas as pd
 REGION = "ap-southeast-2"
 RAWDATA_BUCKET = "hm2p-rawdata"
 REPO_ROOT = Path(__file__).resolve().parents[2]
-METADATA_PATH = REPO_ROOT / "metadata" / "experiments.csv"
+METADATA_PATH = REPO_ROOT / "metadata" / "imaging" / "experiments.csv"
 RETRAIN_DIR = REPO_ROOT / "retrain_frames"
 LABELED_DIR = (
     REPO_ROOT

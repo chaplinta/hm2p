@@ -105,7 +105,7 @@ MIN_SHIFT_S = 30.0
 LAGS = np.arange(-15, 26)  # frames, about -1.5 to +2.5 s
 AN = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(ROOT / "metadata" / "animals.csv", newline=""))
+    for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "animals.csv", newline=""))
 }
 
 
@@ -274,7 +274,7 @@ def main() -> None:
     workers = int(sys.argv[1]) if len(sys.argv) > 1 else 4
     recs = [
         r
-        for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+        for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
         if r["exclude"] != "1"
     ]
     OUT.mkdir(parents=True, exist_ok=True)

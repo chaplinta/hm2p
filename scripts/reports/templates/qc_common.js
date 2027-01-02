@@ -121,7 +121,7 @@ const QC = (() => {
     return h;
   }
 
-  /* Sign-off sheet (metadata/qc_signoff.csv), embedded by the build script as data.signoff */
+  /* Sign-off sheet (metadata/imaging/qc_signoff.csv), embedded by the build script as data.signoff */
   const SIGNOFF_LABEL = { not_checked: "not checked", pass: "pass", pass_with_caveat: "pass with caveat", fail: "fail", exclude: "exclude" };
   const SIGNOFF_ORDER = ["fail", "exclude", "pass_with_caveat", "pass", "not_checked"];
   function signoff(data, id) { return (data && data.signoff && data.signoff[id]) || null; }
@@ -289,7 +289,7 @@ const QC = (() => {
       get: s => (!s.summary ? null : s.exclude ? (nBad(s) > 0 ? 0 : 1) : (nBad(s) > 0 ? 2 : 0)),
       fmt: (v, s) => (v === null || v === undefined ? "—" : s.exclude ? (v === 1 ? "excluded, no problem here" : "excluded, problem here") : (v === 2 ? "kept, problem here" : "kept")),
       flag: v => (v === 2 ? "bad" : v === 1 ? "warn" : null),
-      title: "exclude in metadata/experiments.csv against the checks at problem level on this page: a kept session with a problem, or an excluded session without one, is marked" };
+      title: "exclude in metadata/imaging/experiments.csv against the checks at problem level on this page: a kept session with a problem, or an excluded session without one, is marked" };
   }
 
   return { CONFIG, css, isNum, fmt, pct, esc, median, decode, decodeTyped, decodeU8, layout, axTitle, histXY, histLine, histBar,

@@ -242,7 +242,7 @@ def over_cells(vals, animals, stat, n_boot: int, null_value: float = 0.0) -> dic
 
 def load(signal: str) -> list[dict]:
     """Per recording: ROI table, pair tables and the arrays of ``compute.py`` for one signal."""
-    exps = pd.read_csv(ROOT / "metadata" / "experiments.csv")
+    exps = pd.read_csv(ROOT / "metadata" / "imaging" / "experiments.csv")
     exps = exps[exps.exclude != 1]
     recs = []
     for e in exps.exp_id:

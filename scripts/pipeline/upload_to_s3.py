@@ -13,7 +13,7 @@ What gets uploaded per session
 
 Global uploads
 --------------
-  sourcedata/metadata/   ← metadata/*.csv
+  sourcedata/metadata/   ← metadata/imaging/*.csv
   sourcedata/calibration/ ← sourcedata/calibration/*.npz
 
 S3 layout (NeuroBlueprint)
@@ -48,7 +48,7 @@ RAW_SESSIONS_ROOT = Path(
     "/shared/lab-108/experiments/01 lights-maze"
 )
 VIDEO_ROOT = Path("/Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/hm2p/video")
-METADATA_DIR = REPO_ROOT / "metadata"
+METADATA_DIR = REPO_ROOT / "metadata" / "imaging"
 CALIB_DIR = REPO_ROOT / "sourcedata" / "calibration"
 
 BUCKET = "hm2p-rawdata"

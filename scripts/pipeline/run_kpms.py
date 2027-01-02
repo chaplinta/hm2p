@@ -775,7 +775,7 @@ def main():
     parser.add_argument(
         "--all-sessions",
         action="store_true",
-        help="Process all sessions from metadata/experiments.csv via S3.",
+        help="Process all sessions from metadata/imaging/experiments.csv via S3.",
     )
     parser.add_argument(
         "--sessions",
@@ -852,9 +852,9 @@ def main():
         log.info("DeepLabCut model: %s", champion_id)
 
         # Load experiments
-        metadata_dir = Path("metadata")
+        metadata_dir = Path("metadata/imaging")
         if not metadata_dir.exists():
-            metadata_dir = Path("/app/metadata")
+            metadata_dir = Path("/app/metadata/imaging")
         csv_path = metadata_dir / "experiments.csv"
         with open(csv_path) as f:
             experiments = list(csv.DictReader(f))

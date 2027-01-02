@@ -55,7 +55,7 @@ log = logging.getLogger("stage6")
 
 REGION = "ap-southeast-2"
 DERIVATIVES_BUCKET = "hm2p-derivatives"
-METADATA_DIR = Path(__file__).resolve().parents[2] / "metadata"
+METADATA_DIR = Path(__file__).resolve().parents[2] / "metadata" / "imaging"
 
 
 def parse_session_id(exp_id: str) -> tuple[str, str]:

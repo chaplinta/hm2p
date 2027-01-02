@@ -27,7 +27,7 @@ OUT = M / "results/main-findings/tuning"
 SYNC = M / "results/main-findings/sync"
 K, KAPPA, NNULL = 20, 0.5, 10
 rng = np.random.default_rng(7)
-exps = pd.read_csv(M / "metadata/experiments.csv")
+exps = pd.read_csv(M / "metadata/imaging/experiments.csv")
 exps = exps[exps.exclude != 1]
 rows = []
 

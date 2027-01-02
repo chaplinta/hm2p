@@ -642,7 +642,7 @@ def main() -> None:
     sheet = sorted(
         (
             r
-            for r in csv.DictReader(open(f"{ROOT}/metadata/experiments.csv", newline=""))
+            for r in csv.DictReader(open(f"{ROOT}/metadata/imaging/experiments.csv", newline=""))
             if r["exclude"] != "1"
         ),
         key=lambda r: r["exp_id"],

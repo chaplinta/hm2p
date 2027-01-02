@@ -180,10 +180,15 @@ hm2p-v2/
 │   ├── anatomy/                   # make_injection_report.py, render_injection_sites.py, Allen atlas query
 │   └── patching/                  # patching_review_*.py and the earlier run_patching*.py
 ├── tests/                         # mirrors src/hm2p/; tests/scripts/ for functions of the scripts
-├── metadata/                      # animals.csv, experiments.csv, qc_signoff.csv, injection tables
+├── metadata/                      # only sheets filled in by hand
+│   ├── imaging/                   # animals.csv, experiments.csv, qc_signoff.csv
+│   └── patching/                  # animals.csv, cells.csv
 ├── sourcedata/
 │   ├── trackers/suite2p/          # ops_default.npy, classifiers, ROI classifier model and training tables
-│   ├── trackers/dlc/              # DeepLabCut project: config and label files (images not in git)
+│   ├── trackers/dlc/              # DeepLabCut project: config and label files (images not in git);
+│   │                              #   frame_lists/: frame numbers extracted per recording
+│   ├── anatomy/                   # injection_ap.csv, injection_sites.csv: measured in the atlas
+│   ├── video_meta/                # copies of the meta.txt of each recording (crop, scale, maze corners)
 │   └── calibration/               # lens calibration files
 ├── config/
 │   ├── pipeline.yaml              # stage 3 settings are read from here; other keys are not read by the runs

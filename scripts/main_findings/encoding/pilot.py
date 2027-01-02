@@ -113,11 +113,11 @@ WALL_MAX, SPEED_MAX = 3.0, 30.0  # maze squares; cm/s
 DRIFT_S = 300.0  # one drift bump per five minutes
 AN = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(ROOT / "metadata" / "animals.csv", newline=""))
+    for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "animals.csv", newline=""))
 }
 FIBRE = {
     r["exp_id"]: r["fibre"]
-    for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+    for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
 }
 
 
@@ -311,7 +311,7 @@ def main() -> None:
         name = "all"
         exps = tuple(
             r["exp_id"]
-            for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+            for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
             if r["exclude"] != "1"
         )
     jobs = [(e, s, v) for v in VARIABLES for e in exps for s in USED]

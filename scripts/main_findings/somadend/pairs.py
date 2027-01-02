@@ -75,9 +75,9 @@ CANDIDATES = ("dendrite",) + (
 
 def recordings(excluded: bool = False) -> list[dict]:
     """The recordings in the analysis, or all 26 with ``excluded``; with the cell type."""
-    with open(ROOT / "metadata" / "animals.csv", newline="") as f:
+    with open(ROOT / "metadata" / "imaging" / "animals.csv", newline="") as f:
         celltype = {r["animal_id"]: r["celltype"] for r in csv.DictReader(f)}
-    with open(ROOT / "metadata" / "experiments.csv", newline="") as f:
+    with open(ROOT / "metadata" / "imaging" / "experiments.csv", newline="") as f:
         rows = [r for r in csv.DictReader(f) if excluded or r["exclude"] != "1"]
     for r in rows:
         q = r["exp_id"].split("_")

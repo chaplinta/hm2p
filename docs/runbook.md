@@ -111,7 +111,7 @@ is under `kinematics/`.
 - **Ask first.** No script, job, EC2 launch or S3 operation is run without the
   explicit permission of the owner of the project (`CLAUDE.md`).
 - **All 26 recordings go through every stage.** `exclude` and `primary_exp` in
-  `metadata/experiments.csv` are for the analysis, not for the pipeline.
+  `metadata/imaging/experiments.csv` are for the analysis, not for the pipeline.
 - **Nothing on S3 is deleted.** Both buckets keep earlier versions of an object. A
   stage re-run overwrites its keys; the earlier files stay as previous versions.
   Before the re-runs of December 2026 the current object versions were listed first
@@ -121,10 +121,13 @@ is under `kinematics/`.
   clones `github.com/chaplinta/hm2p` at `--branch` (default `main`). Push the branch
   first and pass `--branch` if the code is not on `main` yet.
 - **Where the session sheet is read.** A stage script reads
-  `metadata/experiments.csv` of the checkout it runs in. On EC2 that is the cloned
+  `metadata/imaging/experiments.csv` of the checkout it runs in. On EC2 that is the cloned
   branch, so an unpushed change to the sheet is not seen. Two launchers read the
   local sheet when the machine is started: `launch_suite2p_ec2.py` (session list and
   `bad_2p_frames`) and `launch_stage4_fissa_ec2.py` (session list).
+- **`metadata/` holds only sheets filled in by hand**, in `imaging/` and `patching/`.
+  Anything a script writes goes elsewhere: tables measured from the brains in
+  `sourcedata/anatomy/`, lists of extracted frames in `sourcedata/trackers/dlc/frame_lists/`.
 - **The sheets on S3 follow git.** `s3://hm2p-rawdata/sourcedata/metadata/` holds
   copies of `animals.csv` and `experiments.csv`. When a sheet changes in the
   repository, also when a change is reverted, upload it at once and compare the ETag
@@ -233,6 +236,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/<script>.py
 | `results/qc/root-2026-12-28/` | mirror assembled for the QC collection (section 6) | `make_qc_reports.py --local-root` |
 | `results/qc/videos/` | annotated tracking videos (1.9 GB) | `qc-tracking.html` |
 | `results/qc/{cache,data,assets}/` | collected QC data | `build_qc_reports_html.py` |
+| `results/pca_cache/` | principal components of the video frames (5 GB), made by `build_pca_cache.py` | labelling scripts |
 | `results/main-findings/` | results of the main findings scripts | `build.py --from-results` |
 | `results/anatomy/`, `results/patching_review/` | injection-site tables and figures; slice-recording tables | `scripts/main_findings/prep_static.py` |
 
@@ -258,13 +262,13 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/pipeline/upload_to_s3.py --dry
 
 - Mac only: the Dropbox paths are written in the script. `--session EXP_ID` limits
   it to one recording; `--yes` skips the cost prompt. It also copies
-  `metadata/*.csv` and `sourcedata/calibration/*.npz`.
+  `metadata/imaging/*.csv` and `sourcedata/calibration/*.npz`.
 - Check: `./scripts/pipeline/verify_s3_upload.sh` (Mac; compares with Dropbox). The full
   audit and how to repeat it are in [data-provenance.md](data-provenance.md).
 - 44 files of the source folders were left out on purpose and exist only on Dropbox
   (same document).
-- A new recording also needs a row in `metadata/experiments.csv` and its animal in
-  `metadata/animals.csv` ([data-guide.md](data-guide.md)).
+- A new recording also needs a row in `metadata/imaging/experiments.csv` and its animal in
+  `metadata/imaging/animals.csv` ([data-guide.md](data-guide.md)).
 
 ### 5.1 Stage 0: DAQ times
 
@@ -576,7 +580,7 @@ the id of the model (`dlc_champion_id`). `hm2p.pose.select.is_session_current()`
 compares it with `dlc-champion.json`; the tracking, movement, behaviour and syllables
 pages show the result.
 
-After a re-run, set the rows of that stage in `metadata/qc_signoff.csv` back to
+After a re-run, set the rows of that stage in `metadata/imaging/qc_signoff.csv` back to
 `not_checked` ([qc-reports.md](qc-reports.md), "Sign-off sheet").
 
 ---
@@ -652,7 +656,7 @@ a new collection, read the page and rewrite it, then build again.
 
 **5. Read, sign off, commit.** The pages are opened as files (`reports/qc/qc-*.html`).
 The header of a page gives the collection date, the build date and commit, and the
-model in use. Sign-off rows are edited by hand in `metadata/qc_signoff.csv` and need
+model in use. Sign-off rows are edited by hand in `metadata/imaging/qc_signoff.csv` and need
 a build only. The built pages and `reports/qc/assets/` are committed (174 MB in all; a
 full rebuild rewrites nearly all of it).
 
@@ -663,7 +667,7 @@ Where things are defined:
 | The measures of a page | `src/hm2p/qc/<page>.py` (unit-tested); a change needs a new collection |
 | Warning and problem levels | the `flag:` functions in `scripts/reports/templates/qc_<page>.html`; a change needs a build only |
 | "Exclude flag vs checks" column | `QC.excludeCol` in `scripts/reports/templates/qc_common.js` |
-| Session flags and notes | read from `metadata/experiments.csv` at build time |
+| Session flags and notes | read from `metadata/imaging/experiments.csv` at build time |
 
 ## 7. Main findings page
 
@@ -1085,7 +1089,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/<folder>/<script
   - Every `page_data.py` reads only the tables of its own folder and writes
     `data/<folder>.json`. Run it again after any change to the tables or to the numbers
     its section needs.
-- Sessions: `exclude == 1` in `metadata/experiments.csv` removes 3 of the 26
+- Sessions: `exclude == 1` in `metadata/imaging/experiments.csv` removes 3 of the 26
   recordings from the results. `primary_exp` does not filter anything.
 - ROIs: cell bodies and dendrites are the ROIs with `roi_keep`
   (`hm2p.analysis.cells.counted_cells`), reduced to one ROI per cell by
@@ -1212,7 +1216,7 @@ tested in [hypotheses.md](hypotheses.md).
 
 5. **Access key of `hm2p-agent`.** It was to be replaced after the first cloud runs;
    whether that was done is not recorded.
-6. **Sign-off sheet.** Every row of `metadata/qc_signoff.csv` is `not_checked`. Its
+6. **Sign-off sheet.** Every row of `metadata/imaging/qc_signoff.csv` is `not_checked`. Its
    columns `output_key` and `output_last_modified_utc` describe the files before the
    re-runs of December; no code reads them.
 7. **Stage 0 has not been repeated since March 2026.** The stored `timestamps.h5` of all

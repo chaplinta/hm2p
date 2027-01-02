@@ -376,7 +376,7 @@ def run_recording(args: tuple[str, str, int, tuple[str, ...]]) -> str:
 def main() -> None:
     n_workers = int(sys.argv[1]) if len(sys.argv) > 1 else 2
     wanted = tuple(sys.argv[2:]) or SIGNALS
-    exps = pd.read_csv(ROOT / "metadata" / "experiments.csv")
+    exps = pd.read_csv(ROOT / "metadata" / "imaging" / "experiments.csv")
     exps = exps[exps.exclude != 1].reset_index(drop=True)
     jobs = [(e.exp_id, e.fibre, i, wanted) for i, e in exps.iterrows()]
     if n_workers > 1:

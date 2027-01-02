@@ -467,12 +467,12 @@ def main() -> None:
     workers = int(sys.argv[1]) if len(sys.argv) > 1 else 4
     every = [
         r["exp_id"]
-        for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+        for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
         if r["exclude"] != "1"
     ]
     celltype = {
         r["animal_id"]: r["celltype"]
-        for r in csv.DictReader(open(ROOT / "metadata" / "animals.csv", newline=""))
+        for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "animals.csv", newline=""))
     }
     jobs = [(i, e) for i, e in enumerate(every) if not sys.argv[2:] or e in sys.argv[2:]]
     with ProcessPoolExecutor(workers) as pool:

@@ -59,7 +59,7 @@ N_THIN, N_DRAWS, MIN_LD = 15, 5, 8
 SPEED_CM_S = 2.5  # as in stage 6
 AN = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(R + "metadata/animals.csv", newline=""))
+    for r in csv.DictReader(open(R + "metadata/imaging/animals.csv", newline=""))
 }
 
 
@@ -251,7 +251,7 @@ def one(r):
 if __name__ == "__main__":
     ex = [
         r
-        for r in csv.DictReader(open(R + "metadata/experiments.csv", newline=""))
+        for r in csv.DictReader(open(R + "metadata/imaging/experiments.csv", newline=""))
         if r["exclude"] != "1"
     ]
     os.makedirs(OUT, exist_ok=True)

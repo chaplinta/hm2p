@@ -23,7 +23,7 @@ BUCKET="${S3_BUCKET:-hm2p-rawdata}"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-EXPERIMENTS_CSV="$REPO_ROOT/metadata/experiments.csv"
+EXPERIMENTS_CSV="$REPO_ROOT/metadata/imaging/experiments.csv"
 
 RAW_2P="/Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/shared/lab-108/experiments/01 lights-maze"
 VIDEO="/Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/hm2p/video"

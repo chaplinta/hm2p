@@ -108,7 +108,7 @@ sc["scr_c"] = sc["scr_mean"] - np.where(
 )
 celltype = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(f"{ROOT}/metadata/animals.csv", newline=""))
+    for r in csv.DictReader(open(f"{ROOT}/metadata/imaging/animals.csv", newline=""))
 }
 beh = pd.read_csv(OUT / "behaviour.csv", dtype={"animal": str})
 say(f"recordings {len(beh)}, mice {beh['animal'].nunique()}, n_boot {N_BOOT}")

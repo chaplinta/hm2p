@@ -36,7 +36,7 @@ F = R + "results/main-findings/"
 G = np.round(np.arange(-20, 40.01, 0.5), 2)
 AN = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(R + "metadata/animals.csv", newline=""))
+    for r in csv.DictReader(open(R + "metadata/imaging/animals.csv", newline=""))
 }
 
 
@@ -137,7 +137,7 @@ def one(r):
 if __name__ == "__main__":
     ex = [
         r
-        for r in csv.DictReader(open(R + "metadata/experiments.csv", newline=""))
+        for r in csv.DictReader(open(R + "metadata/imaging/experiments.csv", newline=""))
         if r["exclude"] != "1"
     ]
     with ProcessPoolExecutor(3) as p:

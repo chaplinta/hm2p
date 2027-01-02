@@ -84,7 +84,7 @@ class PipelineConfig(BaseSettings):
     )
 
     metadata_dir: Path = Field(
-        default=Path("metadata"),
+        default=Path("metadata/imaging"),
         description="Directory containing animals.csv and experiments.csv.",
     )
 

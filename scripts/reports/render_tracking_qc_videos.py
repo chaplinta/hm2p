@@ -123,7 +123,7 @@ def load_session(mirror: Path, exp_id: str, kinematics: Path | None = None) -> d
     kp = qtrk.normalise_names(qtrk.keypoints_from_dataset(ds))
     parts = [b for b in qtrk.BODYPARTS if b in kp]
     kin_path = kinematics or mirror / "kinematics" / sub / ses / "kinematics.h5"
-    meta = REPO / "metadata" / "video_meta" / f"{sub}_{ses}_meta.txt"
+    meta = REPO / "sourcedata" / "video_meta" / f"{sub}_{ses}_meta.txt"
     with h5py.File(kin_path, "r") as k:
         camera = qfr.camera_view(meta, dict(k.attrs)) if meta.exists() else None
         kin_champion = k.attrs.get("dlc_champion_id")
@@ -405,8 +405,8 @@ def render(
 
 
 def all_sessions() -> list[str]:
-    """Experiment ids in ``metadata/experiments.csv`` (every session, whatever its flags)."""
-    with open(REPO / "metadata" / "experiments.csv", newline="") as fh:
+    """Experiment ids in ``metadata/imaging/experiments.csv`` (every session, whatever its flags)."""
+    with open(REPO / "metadata" / "imaging" / "experiments.csv", newline="") as fh:
         return [r["exp_id"] for r in csv.DictReader(fh)]
 
 
@@ -414,7 +414,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - file and v
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--session", nargs="+", help="exp_id values")
-    g.add_argument("--all", action="store_true", help="every session in metadata/experiments.csv")
+    g.add_argument("--all", action="store_true", help="every session in metadata/imaging/experiments.csv")
     ap.add_argument(
         "--mirror",
         type=Path,

@@ -89,7 +89,7 @@ SIZE = ("rate_hz", "events_per_min", "amplitude", "noise_sd", "snr_event", "f_ov
 SHAPE = ("npix", "radius", "aspect_ratio", "compact")
 AN = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(ROOT / "metadata" / "animals.csv", newline=""))
+    for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "animals.csv", newline=""))
 }
 
 
@@ -235,7 +235,7 @@ def mouse_auc(d: pd.DataFrame, cols, label: np.ndarray | None = None) -> float:
 def main() -> None:
     recs = [
         r
-        for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+        for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
         if r["exclude"] != "1"
     ]
     d = pd.concat([x for x in (one(r) for r in recs) if x is not None], ignore_index=True)

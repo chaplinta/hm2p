@@ -233,7 +233,7 @@ def main() -> None:
     print(f"Copied {n_copied} frames to {labeled_dir}/")
 
     # Step 5: Save frame indices to metadata for reproducibility
-    indices_dir = Path("metadata/retrain_frames")
+    indices_dir = Path("sourcedata/trackers/dlc/frame_lists")
     indices_dir.mkdir(parents=True, exist_ok=True)
     indices_file = indices_dir / f"{session_tag}.json"
     indices_file.write_text(json.dumps({

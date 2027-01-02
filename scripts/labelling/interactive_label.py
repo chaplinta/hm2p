@@ -37,7 +37,7 @@ DLC_PROJECT = Path("sourcedata/trackers/dlc/hm2p-retrain-tristan-2026-03-20")
 LABELED_DIR = DLC_PROJECT / "labeled-data"
 CONFIG_PATH = DLC_PROJECT / "config.yaml"
 RETRAIN_FRAMES_DIR = Path("retrain_frames")
-EXPERIMENTS_CSV = Path("metadata/experiments.csv")
+EXPERIMENTS_CSV = Path("metadata/imaging/experiments.csv")
 
 BODYPARTS = [
     "nose_tip", "left_ear", "right_ear", "head_midpoint",

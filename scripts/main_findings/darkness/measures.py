@@ -189,7 +189,7 @@ AXIS = np.where(TYPES == "corridor", ds.straight_axis(MAZE.cell_list, MAZE.adj),
 
 
 def sheet(name: str) -> list[dict]:
-    with open(ROOT / "metadata" / name, newline="") as fh:
+    with open(ROOT / "metadata" / "imaging" / name, newline="") as fh:
         return list(csv.DictReader(fh))
 
 

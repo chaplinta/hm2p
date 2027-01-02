@@ -60,7 +60,7 @@ def projection(r, preferred):
 
 
 rows = []
-for rec in csv.DictReader(open(R + "metadata/experiments.csv", newline="")):
+for rec in csv.DictReader(open(R + "metadata/imaging/experiments.csv", newline="")):
     if rec["exclude"] == "1":
         continue
     e = rec["exp_id"]

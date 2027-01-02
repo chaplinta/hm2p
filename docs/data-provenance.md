@@ -14,7 +14,7 @@ still exist, and whether the copy on S3 is the same as the source.
 
 ## Summary
 
-- All 26 sessions in `metadata/experiments.csv` have both source folders on Dropbox.
+- All 26 sessions in `metadata/imaging/experiments.csv` have both source folders on Dropbox.
 - 503 of the 504 files selected by the upload rule are on S3 with the same name and
   byte size. No S3 object is absent from Dropbox.
 - 502 of the 503 S3 objects have the same content as the Dropbox file (checksum
@@ -164,7 +164,7 @@ file.
    The SHA-256 values are the same for the copies in the legacy repository and in
    `sourcedata/calibration/`.
 3. **`experiments.csv` on S3 was out of date (closed 2026-11-28).**
-   `sourcedata/metadata/animals.csv` on S3 is identical to `metadata/animals.csv` in
+   `sourcedata/metadata/animals.csv` on S3 is identical to `metadata/imaging/animals.csv` in
    the repository. `sourcedata/metadata/experiments.csv` on S3 (2,998 bytes, uploaded
    2026-03-02) differed from the repository file (3,264 bytes), which had been edited
    since. On 2026-11-28 the repository file was uploaded over it; the previous object

@@ -679,7 +679,7 @@ Code: <https://github.com/jvoigts/cell_labeling_bhv>
   a recording, and in the two cell types at the first recording. It is a description and not a
   test of an effect of exposure: five mice were recorded more than once. `exposure/compute.py`
   reads the route and the junction passes in `behaviour/behaviour.json` (so
-  `behaviour/compute.py` has to have run) and `metadata/experiments.csv`, creates
+  `behaviour/compute.py` has to have run) and `metadata/imaging/experiments.csv`, creates
   `results/main-findings/exposure/` and writes `recordings.csv` (one row per recording),
   `junctions.csv` (choices per recording and junction), `courses.csv` and `courses.png` (the
   measures by order of recording) and `summary.json`. Helpers in `exposure_stats.py`, with unit
@@ -2360,7 +2360,7 @@ not exist yet.
 
 The scripts in `scripts/main_findings/` read local copies of the stage outputs and write to
 `results/main-findings/`, which is not in git. Nothing is read from or written to S3.
-`exclude == 1` in `metadata/experiments.csv` leaves a recording out (3 of 26);
+`exclude == 1` in `metadata/imaging/experiments.csv` leaves a recording out (3 of 26);
 `primary_exp` is not used.
 
 `states/light_switch.py` also writes one row per region to `states/light-move-cells.csv`, and

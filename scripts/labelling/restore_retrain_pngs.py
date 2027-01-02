@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Restore retrain_frames PNGs from metadata JSONs + S3 videos.
 
-Re-extracts all frames listed in metadata/retrain_frames/*.json and
+Re-extracts all frames listed in sourcedata/trackers/dlc/frame_lists/*.json and
 re-creates symlinks into labeled-data/. Used to recover after
 accidental deletion of retrain_frames/.
 
@@ -25,7 +25,7 @@ REGION = "ap-southeast-2"
 RAWDATA_BUCKET = "hm2p-rawdata"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RETRAIN_DIR = REPO_ROOT / "retrain_frames"
-RETRAIN_META_DIR = REPO_ROOT / "metadata" / "retrain_frames"
+RETRAIN_META_DIR = REPO_ROOT / "sourcedata" / "trackers" / "dlc" / "frame_lists"
 LABELED_DIR = (
     REPO_ROOT
     / "sourcedata/trackers/dlc/hm2p-retrain-tristan-2026-03-20/labeled-data"

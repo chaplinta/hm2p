@@ -58,7 +58,7 @@ def one(exp_id):
 
 
 if __name__ == "__main__":
-    rows = list(csv.DictReader(open(R + "metadata/experiments.csv", newline="")))
+    rows = list(csv.DictReader(open(R + "metadata/imaging/experiments.csv", newline="")))
     print("median decay time constant of counted cell bodies:", round(median_tau(rows), 3), "s")
     print("used:", TAU_S, "s")
     os.makedirs(F + "deconv", exist_ok=True)

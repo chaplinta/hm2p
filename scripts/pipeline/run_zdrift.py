@@ -37,7 +37,7 @@ DERIVATIVES_BUCKET = "hm2p-derivatives"
 def get_sessions_with_zstacks() -> list[dict]:
     """Read sessions that have a zstack_id from experiments.csv."""
     csv_path = (
-        Path(__file__).resolve().parents[2] / "metadata" / "experiments.csv"
+        Path(__file__).resolve().parents[2] / "metadata" / "imaging" / "experiments.csv"
     )
     sessions = []
     with open(csv_path) as f:

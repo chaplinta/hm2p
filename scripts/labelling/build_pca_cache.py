@@ -48,8 +48,8 @@ from sklearn.decomposition import PCA
 REGION = "ap-southeast-2"
 RAWDATA_BUCKET = "hm2p-rawdata"
 REPO_ROOT = Path(__file__).resolve().parents[2]
-METADATA_PATH = REPO_ROOT / "metadata" / "experiments.csv"
-CACHE_DIR = REPO_ROOT / "metadata" / "pca_cache"
+METADATA_PATH = REPO_ROOT / "metadata" / "imaging" / "experiments.csv"
+CACHE_DIR = REPO_ROOT / "results" / "pca_cache"
 
 THUMB_SIZE = 64
 SAMPLE_STRIDE = 10

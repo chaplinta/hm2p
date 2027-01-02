@@ -49,8 +49,8 @@ RUNTIME_DEPS = "boto3 numpy scipy pandas h5py scikit-learn pyyaml xarray pydanti
 
 
 def session_ids(csv_path: Path | None = None) -> list[str]:
-    """All exp_ids from metadata/experiments.csv (pipeline stages process every session)."""
-    csv_path = csv_path or Path(__file__).resolve().parents[2] / "metadata" / "experiments.csv"
+    """All exp_ids from metadata/imaging/experiments.csv (pipeline stages process every session)."""
+    csv_path = csv_path or Path(__file__).resolve().parents[2] / "metadata" / "imaging" / "experiments.csv"
     with open(csv_path) as fh:
         return [row["exp_id"] for row in csv.DictReader(fh)]
 

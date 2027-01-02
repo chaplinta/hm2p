@@ -17,11 +17,11 @@ from roi_groups import read_groups  # noqa: E402
 
 R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
 F = R + "results/main-findings/"
-AN = {r["animal_id"]: r for r in csv.DictReader(open(R + "metadata/animals.csv", newline=""))}
+AN = {r["animal_id"]: r for r in csv.DictReader(open(R + "metadata/imaging/animals.csv", newline=""))}
 EX = sorted(
     [
         r
-        for r in csv.DictReader(open(R + "metadata/experiments.csv", newline=""))
+        for r in csv.DictReader(open(R + "metadata/imaging/experiments.csv", newline=""))
         if r["exclude"] != "1"
     ],
     key=lambda r: r["exp_id"],

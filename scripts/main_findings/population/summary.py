@@ -15,7 +15,7 @@ Tests.
   (``mouse_level.stratified_permutation`` with one stratum). Fibre type is not used.
 
 The periods in which a mouse was held by the tether are not marked in the recordings whose
-``bad_behav_times`` is "?" in ``metadata/experiments.csv``. The comparisons between conditions
+``bad_behav_times`` is "?" in ``metadata/imaging/experiments.csv``. The comparisons between conditions
 are therefore repeated on the recordings in which they are marked.
 
 A recording enters the values per recording of the pairwise correlation with ``MIN_PAIRS`` or
@@ -43,11 +43,11 @@ from mouse_level import stratified_permutation  # noqa: E402
 OUT = ROOT / "results" / "main-findings" / "population"
 AN = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(ROOT / "metadata" / "animals.csv", newline=""))
+    for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "animals.csv", newline=""))
 }
 MARKED = {
     r["exp_id"]: r["bad_behav_times"].strip() != "?"
-    for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+    for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
 }
 SIGNALS = ("total", "residual")
 MIN_PAIRS = 10

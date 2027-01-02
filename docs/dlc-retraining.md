@@ -88,7 +88,7 @@ not opened by the labeller.
 | Files | In git | If lost |
 | --- | --- | --- |
 | `CollectedData_*.csv`, `CollectedData_*.h5`, `config.yaml` | yes | cannot be made again except from git |
-| `metadata/retrain_frames/<sub>_<ses>.json` | yes | frame numbers extracted per recording |
+| `sourcedata/trackers/dlc/frame_lists/<sub>_<ses>.json` | yes | frame numbers extracted per recording |
 | `retrain_frames/<sub>_<ses>/*.png` | no (two files excepted) | extract again, below |
 | `labeled-data/*/*.png` | no | extract again or link again, below |
 
@@ -103,7 +103,7 @@ git worktree does not have them. Copies are kept in the backup folder named in
 The frame numbers are in git, and extraction with OpenCV gives the same image each time:
 images extracted again were identical to the originals by MD5.
 
-1. Extract every frame listed in `metadata/retrain_frames/` into `retrain_frames/`. The
+1. Extract every frame listed in `sourcedata/trackers/dlc/frame_lists/` into `retrain_frames/`. The
    lists include all 985 labelled frames. Existing images are left alone.
 
    ```bash
@@ -158,7 +158,7 @@ uv run --script scripts/labelling/select_frames_image_clustering.py --per-sessio
 ```
 
 `--per-session` is the total per recording, counting the frames already listed in
-`metadata/retrain_frames/`. The lists hold 40 to 50 frames each, so the default of 30
+`sourcedata/trackers/dlc/frame_lists/`. The lists hold 40 to 50 frames each, so the default of 30
 selects nothing. `--session <exp_id>` limits it to one recording.
 
 **By hand.** Give the recording and the camera frame numbers:
@@ -171,7 +171,7 @@ It downloads the video (with the `aws` command), extracts the frames, copies the
 `labeled-data/` and opens the labeller for that recording. A row of a pose file is not a
 camera frame number: take the entry of that row in
 `hm2p.pose.video_frames.source_frames(n_rows, 100)`. The script writes
-`metadata/retrain_frames/<sub>_<ses>.json` with the new frames only and **replaces the
+`sourcedata/trackers/dlc/frame_lists/<sub>_<ses>.json` with the new frames only and **replaces the
 earlier list**. Put the earlier frame numbers back from git before you commit.
 
 **By tracking quality: do not use until it is corrected.**
@@ -235,7 +235,7 @@ Zoom with the scroll wheel. Drag a point to move it; select it and press Delete 
 it. Existing labels are loaded and can be edited.
 
 The labeller commits only the two label files of each recording. Commit
-`metadata/retrain_frames/*.json` yourself. Before opening a recording it deletes a
+`sourcedata/trackers/dlc/frame_lists/*.json` yourself. Before opening a recording it deletes a
 `CollectedData_tristan.h5` that cannot be read or has the wrong layout, and DeepLabCut
 makes a new one; look at the difference in git if it reports this.
 
@@ -475,7 +475,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/pipeline/promote_finetuned_pos
 PYTHONPATH=src results/venv-qc/bin/python scripts/pipeline/promote_finetuned_pose.py --run-id <run-id>
 ```
 
-The script stops without writing unless every recording of `metadata/experiments.csv` has
+The script stops without writing unless every recording of `metadata/imaging/experiments.csv` has
 exactly one `.h5` file in the run and all were made by one network. It then copies the
 files to `pose/{sub}/{ses}/` and declares the model (next section).
 

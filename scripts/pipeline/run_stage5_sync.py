@@ -40,8 +40,8 @@ DERIVATIVES_BUCKET = "hm2p-derivatives"
 
 
 def get_sessions() -> list[dict]:
-    """Read session list from metadata/experiments.csv."""
-    csv_path = Path(__file__).resolve().parents[2] / "metadata" / "experiments.csv"
+    """Read session list from metadata/imaging/experiments.csv."""
+    csv_path = Path(__file__).resolve().parents[2] / "metadata" / "imaging" / "experiments.csv"
     sessions = []
     with open(csv_path) as f:
         reader = csv.DictReader(f)

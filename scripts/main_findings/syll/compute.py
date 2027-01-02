@@ -15,13 +15,13 @@ N = R + "results/rerun-2026-12-26/"
 F = R + "results/main-findings/"
 AN = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(R + "metadata/animals.csv", newline=""))
+    for r in csv.DictReader(open(R + "metadata/imaging/animals.csv", newline=""))
 }
 rows = []
 trans = np.zeros((100, 100))
 perses = {}
 for r in sorted(
-    csv.DictReader(open(R + "metadata/experiments.csv", newline="")), key=lambda r: r["exp_id"]
+    csv.DictReader(open(R + "metadata/imaging/experiments.csv", newline="")), key=lambda r: r["exp_id"]
 ):
     e = r["exp_id"]
     q = e.split("_")

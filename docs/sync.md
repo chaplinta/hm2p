@@ -287,7 +287,7 @@ present. A session without a `sync.h5` is skipped and gets no file.
 `--include-failed-sync` turns the check off. Stage 5 writes no signals for a failed session,
 so the analysis of such a file then ends in an error.
 
-`exclude` in `metadata/experiments.csv` has no effect on stages 5 and 6.
+`exclude` in `metadata/imaging/experiments.csv` has no effect on stages 5 and 6.
 
 ---
 

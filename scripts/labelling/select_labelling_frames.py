@@ -38,7 +38,7 @@ import pandas as pd
 REGION = "ap-southeast-2"
 DERIVATIVES_BUCKET = "hm2p-derivatives"
 RAWDATA_BUCKET = "hm2p-rawdata"
-METADATA_PATH = Path(__file__).resolve().parents[2] / "metadata" / "experiments.csv"
+METADATA_PATH = Path(__file__).resolve().parents[2] / "metadata" / "imaging" / "experiments.csv"
 RETRAIN_DIR = Path(__file__).resolve().parents[2] / "retrain_frames"
 LABELED_DIR = (
     Path(__file__).resolve().parents[2]
@@ -192,7 +192,7 @@ def score_frames(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, list[str]]:
 
 def already_labelled_frames(session_tag: str) -> set[int]:
     """Get frame indices already labelled for this session."""
-    json_path = Path(__file__).resolve().parents[2] / "metadata" / "retrain_frames" / f"{session_tag}.json"
+    json_path = Path(__file__).resolve().parents[2] / "sourcedata" / "trackers" / "dlc" / "frame_lists" / f"{session_tag}.json"
     if json_path.exists():
         data = json.loads(json_path.read_text())
         return set(data.get("frame_indices", []))
@@ -579,7 +579,7 @@ def main():
                 break
 
         # Update metadata
-        meta_dir = Path("metadata/retrain_frames")
+        meta_dir = Path("sourcedata/trackers/dlc/frame_lists")
         meta_dir.mkdir(parents=True, exist_ok=True)
         meta_file = meta_dir / f"{tag}.json"
         existing_indices = set()

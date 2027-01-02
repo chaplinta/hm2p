@@ -310,7 +310,7 @@ def main(argv: list[str] | None = None) -> None:
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--brains-reg", type=Path, required=True)
-    parser.add_argument("--animals", type=Path, default=REPO / "metadata" / "animals.csv")
+    parser.add_argument("--animals", type=Path, default=REPO / "metadata" / "imaging" / "animals.csv")
     parser.add_argument("--atlas", type=Path, default=DEFAULT_ATLAS)
     parser.add_argument("--out", type=Path, default=REPO / "results" / "anatomy" / "3d")
     parser.add_argument("--shape", choices=SHAPES, nargs="+", default=list(SHAPES))
