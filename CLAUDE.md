@@ -87,6 +87,12 @@ All new code goes in `/Users/tristan/Neuro/hm2p-v2`, connected to `github.com/ch
 branch (`feat/`, `fix/`, `docs/`, etc.), commit there, and open a PR. See
 [docs/contributing.md](docs/contributing.md) for details.
 
+**Worktree and branch for each piece of work:** When I ask for work that changes files in
+the repository, do it in its own git worktree, on a new feature branch, unless I say not to.
+Before you start, ask me whether it should be in a worktree and branch or not, and wait for
+the answer. Do not ask again for later steps of the same piece of work, and do not ask when
+my request already says where to do it. Questions and reading need neither.
+
 **Keep the documentation current:** A change is not finished until the documents
 describe it. Update them in the same pull request as the code:
 
