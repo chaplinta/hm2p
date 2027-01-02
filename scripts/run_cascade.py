@@ -4,10 +4,10 @@
 Downloads ca.h5 from S3, runs CASCADE to infer calibrated spike rates,
 and re-uploads the updated ca.h5 with the 'spikes' dataset added.
 
-CASCADE is not on PyPI. Either run in the CASCADE Docker container
-(docker/cascade.Dockerfile) or in a dedicated venv with TensorFlow 2.x and
-the Cascade repository on PYTHONPATH (``--cascade-src``), with the
-pretrained model unpacked under ``<cascade-src>/Pretrained_models``.
+CASCADE is not on PyPI. Run this in an environment of its own with TensorFlow
+2.x and the Cascade repository (``--cascade-src``), with the pretrained model
+unpacked under ``<cascade-src>/Pretrained_models``. The launcher
+``scripts/launch_cascade_ec2.py`` sets this up.
 
 Usage:
     python scripts/run_cascade.py              # all sessions

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -17,11 +18,13 @@ from build_qc_reports_html import (  # noqa: E402
     asset_js,
     asset_key,
     build_assets,
+    build_label,
     build_page,
     data_from_page,
     json_safe,
     load_session_flags,
     page_template,
+    plotly_js,
     refresh_session_flags,
 )
 
@@ -312,3 +315,16 @@ def test_somadend_page_has_the_sheet_the_viewer_and_the_references():
     built = data_from_page(html)
     assert built["units"][0]["dends"] == [7] and built["pairs"][0]["frac_dend"] == 0.83
     assert len(built["units"][0]["outlines"]["3"]) == 1
+
+
+def test_plotly_js_is_bundled() -> None:
+    assert "plotly.js" in plotly_js()[:500]
+
+
+def test_build_label_starts_with_the_date() -> None:
+    assert re.match(r"\d{4}-\d{2}-\d{2}", build_label())
+
+
+def test_page_style_is_plain_css() -> None:
+    css = (REPO / "scripts" / "templates" / "page.css").read_text()
+    assert ":root" in css and "<" not in css

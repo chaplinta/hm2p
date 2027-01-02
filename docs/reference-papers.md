@@ -111,7 +111,8 @@ cognitive circuit across waking and sleep." Nature Neuroscience
 
 **Methods used in hm2p from this paper:** Ring topology of the HD population
 via persistent homology (`ripser`, Tralie et al. 2018 JOSS
-doi:10.21105/joss.00925) and a PCA ring score in `hm2p.analysis.topology`.
+doi:10.21105/joss.00925) and a PCA ring score, in an analysis of October 2026
+whose code is removed (git tag `pre-step-cleanup-scripts`).
 
 ### Lubba et al. 2019 — catch22 time-series features
 
@@ -123,16 +124,6 @@ https://github.com/DynamicsAndNeuralSystems/pycatch22
 **Methods used in hm2p from this paper:** Optional assumption-free feature
 set for the omnibus cell-type separability test in
 `hm2p.analysis.cell_features` / `hm2p.analysis.heterogeneity`.
-
-### Schneider et al. 2023 — CEBRA
-
-**Citation:** Schneider S, Lee JH, Mathis MW. 2023. "Learnable latent
-embeddings for joint behavioural and neural analysis." Nature 617:360-368.
-doi:10.1038/s41586-023-06031-6. https://github.com/AdaptiveMotorControlLab/CEBRA
-
-**Methods used in hm2p from this paper:** Optional behaviour-contrastive
-embedding wrapper in `hm2p.analysis.topology` (manual install; see
-docs/manual-installs.md).
 
 ## Source Code and Data Repositories
 

@@ -74,19 +74,6 @@ class TestMVLInvariants:
 
 ## Integration Tests
 
-### Snakemake dry-run
-
-CI runs a Snakemake dry-run (`snakemake -n`) to verify the DAG resolves correctly.
-This creates mock directories and placeholder files for one session, then runs:
-
-```bash
-cd workflow && snakemake -n --profile profiles/local \
-    --config data_root="../data" metadata_dir="../metadata"
-```
-
-This catches broken rules, missing inputs, and config errors without executing any
-pipeline stages.
-
 ### Schema validation with pandera
 
 The lint workflow runs pandera-related tests separately:
@@ -111,7 +98,6 @@ State as of 2026-11-28.
 - Python 3.12
 - Steps: checkout, install uv, `uv sync --frozen --all-extras`, pytest with coverage,
   then `coverage report --fail-under=90`
-- Includes a Snakemake dry-run job
 
 **`lint.yml`** -- Static analysis:
 - Trigger: push/PR to `main`

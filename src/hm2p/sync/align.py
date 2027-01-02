@@ -1,7 +1,7 @@
 """Stage 5 — neural–behavioural synchronisation + sync diagnostics.
 
 Resamples behavioural kinematics from camera rate (~100 Hz) to imaging rate
-(~30 Hz) by linear interpolation at each imaging frame timestamp. Merges
+(~9.6 Hz) by linear interpolation at each imaging frame timestamp. Merges
 calcium signals and resampled behaviour into sync.h5. Computes diagnostic
 scalars (median/MAD ISI, drift slope, overlap) and classifies each session
 into a ``sync_status`` tier (7 codes, first match wins) per
@@ -10,7 +10,6 @@ into a ``sync_status`` tier (7 codes, first match wins) per
 Input:  kinematics.h5     (camera rate, N frames)
         ca.h5             (imaging rate, T frames)
         timestamps.h5     (Stage 0 — line clock, light pulses, tdms_diag)
-        config/sync.yaml  (thresholds — falls back to packaged defaults)
 Output: sync.h5           (imaging rate, T frames — all signals aligned + diag)
 
 For ``OK`` / ``OK_WITH_WARNINGS`` sessions, sync.h5 contains the full
@@ -500,8 +499,8 @@ def run(
             ``derivatives/movement/`` with ``derivatives/timestamps/``).
             If the file is missing, sync_status is FAILED_NO_TIMESTAMPS
             and a stub is written.
-        config_path: Path to ``config/sync.yaml``; defaults to packaged
-            thresholds when missing.
+        config_path: YAML file with other thresholds; the defaults of
+            ``hm2p.sync.diagnostics`` are used when it is not given.
     """
     from hm2p.io.hdf5 import read_attrs, read_h5, validate_kinematics_h5, write_h5
     from hm2p.sync.diagnostics import load_config

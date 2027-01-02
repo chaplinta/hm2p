@@ -176,7 +176,7 @@ def cv_reference(
     """Leave-one-session-out predictions on manually labelled ROIs.
 
     Refits an ``XGBClassifier`` once per held-out session with the same recipe
-    as ``scripts/train_roi_classifier.py``: hyper-parameters *params*,
+    as the fit of the stored model: hyper-parameters *params*,
     ``multi:softmax`` objective, balanced class weights
     (``n / (3 * count)``, from the training sessions of the fold) and NaN
     features filled with the training-fold medians (so no statistic of the

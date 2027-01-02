@@ -70,7 +70,7 @@ class PipelineConfig(BaseSettings):
     # ── Compute profile ────────────────────────────────────────────────────
     compute_profile: Literal["local", "local-gpu", "aws-batch"] = Field(
         default="local",
-        description="Active Snakemake compute profile.",
+        description="Compute profile; not read by any run.",
     )
 
     # ── Storage roots ──────────────────────────────────────────────────────

@@ -267,9 +267,8 @@ is the same in all 26 recordings (movement page, "HD vs maze frame").
 Until 2026-12-23 `hm2p.analysis.ahv` described positive AHV as clockwise,
 `ahv_modulation_index` returned the clockwise and counter-clockwise means
 exchanged, and `hm2p.analysis.event_aligned.turn_events` labelled positive
-onsets `turn_right`. Tables made before then by
-`scripts/run_celltype_hypotheses.py` (event types `turn_left`, `turn_right`)
-have the two exchanged. The value of `ahv_asymmetry_index` is unchanged; it
+onsets `turn_right`. Tables of turn onsets made before then
+(event types `turn_left`, `turn_right`) have the two exchanged. The value of `ahv_asymmetry_index` is unchanged; it
 is positive when the rate is higher in turns to the left. No pipeline stage
 stores these labels: `kinematics.h5`, `sync.h5` and `analysis.h5` are not
 affected.

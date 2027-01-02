@@ -317,12 +317,11 @@ def validate_ca_h5(arrays: dict[str, np.ndarray]) -> None:
       roi_qc/p_artefact   float32  1D  length n_rois
 
     The roi_qc/* arrays are written by ``hm2p.calcium.qc.compute_roi_qc``
-    (SNR, tau, etc.) and ``hm2p.extraction.soma_classifier`` (the three
-    ``p_*`` probabilities); both use slash-keyed names so that h5py
-    creates a ``roi_qc`` group automatically.
+    (SNR, tau, etc.) and, for the three ``p_*`` probabilities, by an earlier
+    classifier; the slash-keyed names make h5py create a ``roi_qc`` group.
 
     ``roi_types`` is the soma/dend/artefact label produced by the soma
-    classifier (``hm2p.extraction.soma_classifier``). ``iscell`` is
+    classifier (``hm2p.extraction.roi_classify``). ``iscell`` is
     Suite2p's accept/reject flag — kept separate so a Suite2p-rejected
     dendrite is distinguishable from a physical artefact.
 
@@ -409,9 +408,8 @@ def validate_ca_h5(arrays: dict[str, np.ndarray]) -> None:
             _schema_error(f"{ctx}: 'transient_masks' shape {tm.shape} != 'dff' shape {dff.shape}")
 
     # Optional roi_qc group: all arrays must be 1D with length n_rois.
-    # ``p_soma`` / ``p_dend`` / ``p_artefact`` are calibrated probabilities
-    # written by the soma classifier framework (see
-    # ``hm2p.extraction.soma_classifier``).
+    # ``p_soma`` / ``p_dend`` / ``p_artefact`` are probabilities written by an
+    # earlier classifier.
     roi_qc_float32 = (
         "roi_qc/snr_event",
         "roi_qc/decay_tau_s",

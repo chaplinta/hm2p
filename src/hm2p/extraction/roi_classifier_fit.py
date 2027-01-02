@@ -25,8 +25,8 @@ The fit is the one that produced the model of June 2026
 (``scripts/save_champion_model.py`` of that time): every row of the table,
 missing values replaced by the column medians, sample weights that give the
 three classes equal total weight, the hyperparameters found by the search of
-``scripts/train_roi_classifier.py``, and a fixed seed. One thread is used so
-that the result does not depend on the number of cores.
+June 2026, and a fixed seed. One thread is used so that the result does not
+depend on the number of cores.
 
 The model is stored in XGBoost's own format, which later XGBoost versions
 read; a pickled model is tied to the library version that wrote it.
@@ -67,8 +67,9 @@ MEDIANS_FILE = "roi_classifier_medians.npy"
 CHECKSUM_SUFFIX = ".sha256"
 VERSION_PACKAGES = ("xgboost", "numpy", "scipy", "pandas", "scikit-learn", "scikit-image")
 
-# Hyperparameters found by the search of scripts/train_roi_classifier.py
-# (Optuna, 50 trials, 5-fold cross-validation on a random 80 % of the table).
+# Hyperparameters found by the search of June 2026 (Optuna, 50 trials, 5-fold
+# cross-validation on a random 80 % of the table). The script of the search,
+# scripts/train_roi_classifier.py, is in git at the tag pre-step-cleanup-scripts.
 BEST_PARAMS: dict[str, Any] = {
     "n_estimators": 245,
     "max_depth": 7,

@@ -309,9 +309,8 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/fit_roi_classifier.py
 - Rules for labels: [soma-classifier.md](soma-classifier.md) and the dated sections
   of [qc-reports.md](qc-reports.md). Corrections go into the training tables, never
   into a list of ROI numbers.
-- `scripts/train_roi_classifier.py` is the model search of June 2026 and is not how
-  the model is fitted. It writes to `results/roi-classifier-search/`; until
-  2026-12-31 it wrote into the folder of the model files in use.
+- The hyperparameters come from a model search of June 2026 (`train_roi_classifier.py`,
+  removed; section 9) and are constants of `hm2p.extraction.roi_classifier_fit`.
 - Putting a refitted model onto existing stage 1 outputs, without running Suite2p
   again, has no committed script (section 10, point 15).
 
@@ -380,7 +379,6 @@ Points that are easy to miss:
 - The comparison of a new run with the model in use, and the check of the new pose
   files, were made with scripts that are not in git (section 10, point 15). No pass
   criterion for promotion is written down.
-- `launch_dlc_ec2.py`, `launch_dlc_parallel.py` and `promote_dlc_model.py` belong to the runs of March to May 2026 (section 9).
 
 ### 5.5 Stage 3: kinematics
 
@@ -489,8 +487,6 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_cascade_ec2.py
 
 Other points:
 
-- **Do not run `scripts/run_stage4_calcium.py`.** It is the path of October 2026
-  without FISSA, and with `--force` it would write over the FISSA files.
 - `scripts/rerun_stage4_precomputed.py --sessions …` makes everything after the
   neuropil step again from the FISSA traces already in `ca.h5`, without
   registration. It uploads over the stored file (`--no-upload` keeps it local). Its
@@ -522,8 +518,8 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/launch_downstream_cpu.py --tag
   whole. The result is written to
   the file as `sync_status` and `sync_diag/*`. A session that cannot be synchronised
   gets a file with a `FAILED_*` status and no data, and the script still exits 0.
-- The script does not read `config/sync.yaml`; the same values are defaults in
-  `hm2p.sync.diagnostics`.
+- The thresholds of the sync status are constants of `hm2p.sync.diagnostics`
+  ([sync.md](sync.md), section 3.3).
 - Stored result: 25 sessions `OK`, 20221018_10_56_17 `OK_WITH_WARNINGS`.
 - Check used in December: `results/rerun-2026-12-26/verify_sync.py` (not in git),
   then `qc-sync.html`.
@@ -1129,7 +1125,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/build.py --from-
   functions of the scripts. They use small synthetic arrays, never data files.
 - A pull request runs two workflows:
   - `ci.yml`: all extras installed from `uv.lock`, `pytest`, then coverage of
-    `src/hm2p` at 90 % or more; and a Snakemake dry-run on a mock session.
+    `src/hm2p` at 90 % or more.
   - `lint.yml`: ruff check and format on `src/` and `tests/`, mypy on `src/`,
     bandit, vulture, and a secret scan of the changed files.
 - `scripts/` is not linted, type-checked or counted in the coverage. Its functions
@@ -1161,32 +1157,27 @@ See [testing-strategy.md](testing-strategy.md) and [contributing.md](contributin
 
 | Do not use for a run | Why | Use |
 | --- | --- | --- |
-| `workflow/` (Snakemake), `make dry-run`, `scripts/test_one_session.sh` | Only the CI dry-run uses it. The rules cover stages 0 to 5 on local files, with the fixed neuropil coefficient, without the model check, and with another folder layout than S3 | the scripts of section 5 |
-| `hm2p` command (`src/hm2p/cli.py`) | no runner calls it; `hm2p calcium` only prints a message | the scripts of section 5 |
-| `config/compute.yaml` | no code reads it | launcher options |
-| `workflow/config/pipeline.yaml` | read by Snakemake only; differs from `config/pipeline.yaml` | `config/pipeline.yaml` |
-| `Makefile` targets `install`, `dry-run`, `docker-build`, `ecr-push` | pip install without the lock file; images for Python 3.11 | section 4.2 |
-| `docker/cpu.Dockerfile`, `gpu.Dockerfile`, `cascade.Dockerfile`, `scripts/ecr_push.sh`, `scripts/aws_batch_setup.sh` | AWS Batch was never set up; only `docker/kpms.Dockerfile` is used | launchers |
-| `scripts/run_stage4_calcium.py` | stage 4 without FISSA | `launch_stage4_fissa_ec2.py` |
-| `scripts/run_downstream_pipeline.py`, `scripts/poll_pipeline_health.py` | earlier runner of stages 3, 5, 6; no launcher calls it | `launch_downstream_cpu.py` |
-| `scripts/launch_dlc_ec2.py`, `launch_dlc_parallel.py`, `promote_dlc_model.py` | DeepLabCut runs of March to May 2026; they write straight into `pose/` | section 5.4 |
-| `scripts/compare_models.py`, `compute_bodypart_rmse.py` | map video frames with `i × 30 / 100`, which is wrong by several frames | scores written by the training machine |
-| `scripts/render_dlc_videos.py`, `render_exemplar_clips.py`, `render_crowd_movies.py` | made media for the removed Streamlit app | `render_tracking_qc_videos.py`; the syllable clips are made by `make_qc_reports.py` |
-| `scripts/train_roi_classifier.py`, `train_soma_classifier.py`, `metadata/roi_curation.csv` | earlier classifiers; the first is the model search of June 2026 | `fit_roi_classifier.py` |
-| `scripts/compute_max_projections.py` | needs `data.bin`, which is not kept | nothing; no step reads its output |
-| `scripts/label_frames.py`, `select_hard_frames.py` | earlier labelling scripts | [dlc-retraining.md](dlc-retraining.md) |
+| `scripts/label_frames.py` | earlier labelling window | `interactive_label.py` ([dlc-retraining.md](dlc-retraining.md)) |
 | `scripts/select_labelling_frames.py` | extracts other frames than the ones it scores (section 10, point 10) | `select_frames_image_clustering.py` |
+| `scripts/run_transients.py` | one-off of 2026-12-22 | stage 4 writes the transient tables itself |
+| `scripts/launch_stage6_ec2.py` | see section 5.8 | `launch_downstream_cpu.py` |
+| `scripts/run_patching*.py`, `config/patching.yaml` | earlier path of the slice recordings | `patching_review_*.py` (section 7) |
+| `scripts/launch_denoise_trial_ec2.py`, `run_denoise_trial.py` | trial on one session, not a stage ([denoise-trial.md](denoise-trial.md)) | nothing |
 
-The scripts `run_celltype_*`, `celltype_extra_*`, `make_penk_*`, `make_rsp_*`,
-`build_penk_report_html.py`, `build_rsp_*`, `run_behaviour_*` and the other `run_*`
-analysis scripts produced the results pages and manuscripts of the autumn of 2026.
-Those results came before the stage 1 re-run of 2026-12-13 and were not computed
-again. The main findings page replaces them.
+`fetch_cascade_model_ec2.py` is the one launcher that still writes the operator's access
+key into the start-up script of the machine when the instance profile is not found.
 
-Some launchers outside the path of section 5 can still write the operator's access
-key into the start-up script of the machine when the instance profile is not found:
-`launch_allen_penk_ec2.py`, `launch_batch_ec2.py`, `launch_celltype_runner_ec2.py`,
-`fetch_cascade_model_ec2.py`, `launch_dlc_ec2.py`, `launch_dlc_parallel.py`.
+**Removed on 2 January 2027.** The scripts behind the results pages and manuscripts of
+autumn 2026 (`run_celltype_*`, `celltype_extra_*`, `make_penk_*`, `make_rsp_*`,
+`run_behaviour_*`, `run_dark_hypotheses.py`, `test_hypotheses.py` and others), the library
+modules only they used, and the earlier runners (Snakemake, AWS Batch, the `hm2p` command,
+stage 4 without FISSA, the DeepLabCut launchers of March to May 2026). Their results came
+before the stage 1 re-run of 2026-12-13; the main findings page replaces them. They are in
+git at the tag `pre-step-cleanup-scripts`:
+
+```bash
+git show pre-step-cleanup-scripts:scripts/run_celltype_programme.py
+```
 
 ## 10. Open points
 

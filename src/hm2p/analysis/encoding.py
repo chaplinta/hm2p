@@ -682,8 +682,7 @@ def _fit_nemos(
         nmo = import_module("nemos")
     except ImportError as exc:  # pragma: no cover - exercised via monkeypatch
         raise ImportError(
-            "backend='nemos' requires the nemos package; install the analysis "
-            "extra with `uv pip install 'hm2p[analysis]'` or `uv pip install nemos`"
+            "backend='nemos' requires the nemos package: `uv pip install nemos`"
         ) from exc
     model = nmo.glm.GLM(
         observation_model=nmo.observation_models.PoissonObservations(),

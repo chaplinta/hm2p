@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Allen reference data on Penk in RSP layer 2/3 for the Penk results page.
+"""Allen reference data on Penk in RSP layer 2/3 (``docs/penk-allen-atlas.md``).
 
 Reads the outputs of ``scripts/allen_penk_query.py`` (EC2 job, downloaded to
-``results/allen_penk/``) and writes a compact ``docs/figures/penk/data/allen.json``:
+``results/allen_penk/``) and writes the summary ``results/allen_penk/allen.json``:
 
 - Allen Brain Cell Atlas 10x (Yao et al. 2023): fraction of RSP L2/3 IT
   neurons expressing Penk, by transcriptomic supertype and by isocortical
@@ -44,7 +44,7 @@ import pandas as pd
 
 REPO = Path(__file__).resolve().parent.parent
 SRC = REPO / "results" / "allen_penk"
-OUT = REPO / "docs" / "figures" / "penk" / "data" / "allen.json"
+OUT = SRC / "allen.json"
 DEPTH_MARKERS = ("Lamp5", "Calb1", "Stard8", "Ccbe1", "Cux2", "Otof", "Cdh13", "Rorb", "Cxcl14")
 
 

@@ -41,13 +41,14 @@ Each hypothesis has one of these statuses:
   They are not corrected. Of 181 measures compared over cell bodies 11 have p < 0.05,
   where about 9 are expected by chance, and none remains after correction.
 - **Earlier data.** "September 2026" is the first run of the cell-type plan (450 cell
-  bodies), "November 2026" the run of `scripts/test_hypotheses.py` (469 cell bodies, 15
-  mice, 23 recordings; `results/hypotheses/`). Two p values there are the test per mouse
-  and the permutation of whole mice.
+  bodies), "November 2026" the run of `test_hypotheses.py` (469 cell bodies, 15 mice, 23
+  recordings). Two p values there are the test per mouse and the permutation of whole mice.
+  The code of these analyses was removed on 2 January 2027 and is in git at the tag
+  `pre-step-cleanup-scripts`.
 
 The numbers H1.1 to H7.1 are unchanged, because code and documents cite them. Hypotheses
-from the other lists continue the numbering of their theme. Some scripts and the files in
-`results/hypotheses/` use a few of these numbers for something else; see section 14.
+from the other lists continue the numbering of their theme. Some of the
+removed scripts use a few of these numbers for something else; see section 14.
 
 ## 2. Activity with movement and light
 
@@ -145,7 +146,7 @@ with the distribution of heading as prior and its weight chosen in the training 
 | H9.4 | The cell types differ in how varied their cells are, or can be told apart from several measures together | Dispersion over cells; classifier tested on a mouse left out | **Tested on data from before December 2026, not repeated.** September 2026: Penk⁻CamKII+ cells less dispersed (ratio 0.77, p = 0.002); classifier 0.69 balanced accuracy (p = 0.055), 0.45 once each recording was centred. Related, *types*: properties that need no behaviour tell the cell type of a left-out mouse (area under the curve 0.98, p = 0.004), by signal size and ROI (0.84) and not by timing (0.73, p = 0.11) | Plan H6 |
 | H9.5 | Penk+ cells follow the activity of the other cells of the recording more closely (population coupling, Okun et al. 2015) and lead it | Rank correlation between cell bodies, before and after the encoding model; lag | **Tested, on the main findings page** (*types*, *population*). Not shown: correlation with the mean of the other cell bodies 0.148 against 0.110 (p = 0.20); difference in the median correlation between pairs 0.007 (−0.026 to 0.032, p = 0.58), after the model −0.005 (p = 0.90). Lead and lag were not analysed on these data | Plan H9 |
 | H9.6 | Penk+ cells carry information in joint activity: pairs are active together more often than their rates predict, and assemblies recur at places or events in the maze | Coincident events against onsets jittered by ±5 s, with equal rates; assemblies | **Not tested.** H9.5 covers the correlation between pairs only | Role 3 of the coding candidates |
-| H9.7 | The Penk+ population marks the episode, such as the light epoch or the time within the recording, better than position or head direction, and changes faster over the recording | Decoding of the epoch; similarity of the population vector against the time between epochs (Rubin et al. 2015) | **Tested on data from before December 2026, not repeated.** October 2026 (`hm2p.analysis.temporal_context`, CASCADE spikes): activity changes slowly over the recording in both cell types (about 35 % of cells in each, 5 % expected). The epoch is decoded above chance in Penk+ recordings (by 0.12, p = 0.001 over mice), but in no single recording beyond a control that keeps the slow change. No measure differs between the cell types (q ≥ 0.31) | Role 2 of the coding candidates |
+| H9.7 | The Penk+ population marks the episode, such as the light epoch or the time within the recording, better than position or head direction, and changes faster over the recording | Decoding of the epoch; similarity of the population vector against the time between epochs (Rubin et al. 2015) | **Tested on data from before December 2026, not repeated.** October 2026 (CASCADE spikes): activity changes slowly over the recording in both cell types (about 35 % of cells in each, 5 % expected). The epoch is decoded above chance in Penk+ recordings (by 0.12, p = 0.001 over mice), but in no single recording beyond a control that keeps the slow change. No measure differs between the cell types (q ≥ 0.31) | Role 2 of the coding candidates |
 
 ## 11. Dendrites and neuropil
 
@@ -153,7 +154,7 @@ with the distribution of heading as prior and its weight chosen in the training 
 | --- | --- | --- | --- | --- |
 | H10.1 | Dendrites are less tuned to head direction than cell bodies, and lose more of their tuning in darkness | Share tuned and mean vector length above chance, by kind of ROI | **Tested, on the main findings page** (*responses*). Not shown: dendrites are tuned 0.4 to 4.6 points less often (p = 0.26 to 0.89); vector length 0.019 lower in the spike rate (p = 0.051) and 0.016 in the deconvolved signal (p = 0.053). The change with the light has not been compared between the two kinds | H-N section 5.1, 5.2 |
 | H10.2 | A difference between the cell types depends on the compartment | Penk+ against Penk⁻CamKII+ within cell bodies and within dendrites | **Tested, on the main findings page** (*responses*). No difference in the share tuned to head direction in cell bodies (p = 0.39 to 0.99) or dendrites (p = 0.57 to 1.0). The interaction itself was not tested | H-N section 5.3 |
-| H10.3 | The neuropil is tuned to head direction, its tuning falls more in darkness than that of cell bodies, and differs between the two groups of mice | Tuning of the neuropil trace; change with the light in a cell body and in the neuropil around it | **Tested on data from before December 2026, not repeated.** November 2026: the change of vector length with the light in a cell body goes with that in its neuropil (Spearman 0.149, p = 0.0012, 469 cell bodies). Whether the neuropil itself is tuned, and whether it differs between the groups (`scripts/run_neuropil_hd_control.py`), is not established from the documents | H-N10, H-NEW-3 |
+| H10.3 | The neuropil is tuned to head direction, its tuning falls more in darkness than that of cell bodies, and differs between the two groups of mice | Tuning of the neuropil trace; change with the light in a cell body and in the neuropil around it | **Tested on data from before December 2026, not repeated.** November 2026: the change of vector length with the light in a cell body goes with that in its neuropil (Spearman 0.149, p = 0.0012, 469 cell bodies). Whether the neuropil itself is tuned, and whether it differs between the groups (`run_neuropil_hd_control.py`, removed), is not established from the documents | H-N10, H-NEW-3 |
 | H10.4 | The ratio of HD information in the neuropil to that in the cell body differs between the cell types | Information of the neuropil over that of the cell body | **Not tested** | H-NEW-8 |
 
 ## 12. Junctions, memory and syllables
@@ -163,7 +164,7 @@ with the distribution of heading as prior and its weight chosen in the training 
 | H11.1 | Activity and HD tuning at junctions differ from those in corridors | Activity; mean vector length; lights on against off at junctions | **Tested on data from before December 2026, not repeated.** November 2026: activity alike in dF/F (p = 0.73), higher at junctions in spikes (by 0.0015, p = 0.009); vector length lower at junctions by 0.052 (p < 0.0001), without a control for the sampling of head direction. At junctions it was higher in the dark by 0.041 over cells (p = 0.0014), not shown per recording (p = 0.29) or with matched sampling (p = 0.17 and 0.13, July 2026) | H-N13 |
 | H11.2 | Activity before a junction predicts the arm the mouse takes, differently in the two cell types | Share of ROIs that differ by the coming arm within the same junction and arm of origin | **Tested, on the main findings page** (*junctions*, *walls*). Not shown: 5 to 6 %† of ROIs in the second before the junction, no more than with the behaviour of another mouse; cell types 4.8 against 2.5 % of cell bodies (p = 0.52). After the junction 9 to 13 %† differ by the arm taken, against 4 to 5 %† | Plan H10, maze ideas 3.4 |
 | H11.3 | Activity carries the way the mouse has come | Passes with the same movement at the first junction after a dead end, entered before by one or the other arm | **Tested, on the main findings page** (*junctions*). Not shown in single ROIs: 5 to 8 %† tell them apart, 4 to 6 %† with the behaviour of another mouse. Not tested for the population | Maze memory and planning |
-| H11.4 | Population activity carries the next dead end, the distance still to go, and the origin and destination of a trip | Cross-validated decoding and partial rank correlation, against activity shifted in time | **Tested on data from before December 2026, not repeated.** Not supported: positive results of October 2026 were explained by posture and direction of travel; in November planning and distance to go were not detected even before those controls. Too few repeated trips to test origin and destination (text in `scripts/templates/rsp_maze_report.html`) | Maze memory and planning (`mazemem`) |
+| H11.4 | Population activity carries the next dead end, the distance still to go, and the origin and destination of a trip | Cross-validated decoding and partial rank correlation, against activity shifted in time | **Tested on data from before December 2026, not repeated.** Not supported: positive results of October 2026 were explained by posture and direction of travel; in November planning and distance to go were not detected even before those controls. Too few repeated trips to test origin and destination | Maze memory and planning (`mazemem`) |
 | H11.5 | Activity at a move scales with how improbable the move is, given the mouse's own habits | Negative log probability of the move under a first-order Markov model (maze of Rosenberg et al. 2021) | **Not tested** | Maze ideas 3.9 |
 | H12.1 | Activity differs between movement syllables, more in one cell type | Share of ROIs that differ between syllables beyond movement state and speed | **Tested, on the main findings page** (*responses*). Supported: 23 to 39 % of ROIs (5 % expected). Cell types not shown (p = 0.11 to 0.88; spike rate 41 against 33 %, p = 0.27) | Plan H4, plan H10 |
 | H12.2 | The syllable in the second before a T-junction predicts the turn, more so in the light | Mutual information between syllable and turn, with the arm of origin held constant (syllables of Weinreb et al. 2024) | **Not tested** | Syllable plan M3 |
@@ -172,7 +173,7 @@ with the distribution of heading as prior and its weight chosen in the training 
 
 ### Composite scores of the cell-type comparison
 
-Fixed on 2 October 2026 (`scripts/run_celltype_composites.py`). For each measure the
+Fixed on 2 October 2026 (`run_celltype_composites.py`). For each measure the
 median over the cells of a mouse is taken, with the sign set so that higher means more
 coupled, and ranked over the 15 mice; the score of a mouse is the mean of its ranks. The
 test is one-sided in the stated direction, by exact permutation of the cell types over the
@@ -228,9 +229,8 @@ reconstructed cells.
 H-N12 and H-N13 are the names used in `src/hm2p/analysis/run.py`,
 `src/hm2p/analysis/save.py` and `tests/analysis/`.
 
-**The same number means something else in some code.** `scripts/test_hypotheses.py`,
-`scripts/run_gain_junction_controls.py` and `results/hypotheses/` use these numbers
-differently:
+**The same number means something else in some removed code.** `test_hypotheses.py`,
+`run_gain_junction_controls.py` and their output use these numbers differently:
 
 | Number there | Meaning there | Here |
 | --- | --- | --- |
@@ -241,8 +241,8 @@ differently:
 | H6.1, H6.2 | Peak of the HD tuning curve, light against dark and cell types (H-N12) | H3.10 |
 | H7.1, H7.2, H7.3 | Activity, HD tuning, and HD tuning in light against dark at junctions (H-N13) | H11.1 |
 
-The `scripts/run_celltype_*.py` scripts use H2 to H10 of the cell-type plan; they are not
-themes 2 to 10 of this file.
+The `run_celltype_*.py` scripts used H2 to H10 of the cell-type plan; they are not themes 2
+to 10 of this file.
 
 ## 15. References
 

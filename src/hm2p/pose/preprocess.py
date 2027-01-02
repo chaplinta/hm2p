@@ -8,8 +8,7 @@ inference — no additional preprocessing step is needed at runtime.
 The functions below (``load_calibration``, ``undistort_frame``,
 ``crop_to_maze_roi``) are retained for reference and potential future
 use (e.g. new sessions recorded after the legacy pipeline is
-decommissioned).  They are **not** called by the current Snakemake
-pipeline.
+decommissioned).  No stage calls them.
 
 ``load_meta`` **is** used by Stage 3 (kinematics) to read the crop
 ROI, pixel-scale, and maze-corner metadata that accompanies each

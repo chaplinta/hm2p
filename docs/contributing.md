@@ -61,7 +61,7 @@ There are no local git hooks (the pre-commit configuration was removed on
 - **Lint** (`.github/workflows/lint.yml`): ruff lint, ruff format check, mypy,
   bandit, vulture, and detect-secrets on the files the pull request changes.
 - **CI** (`.github/workflows/ci.yml`): the test suite with a 90% coverage
-  threshold, and a Snakemake dry-run.
+  threshold.
 
 To run the same checks before pushing, in the devcontainer:
 

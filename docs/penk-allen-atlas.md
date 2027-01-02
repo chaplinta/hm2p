@@ -6,7 +6,7 @@ any recording of this project.
 
 Made with `scripts/allen_penk_query.py` (run on EC2 by `scripts/launch_allen_penk_ec2.py`;
 output in `results/allen_penk/`, not in git) and `scripts/make_penk_allen.py`, which
-computes the summary below.
+computes the summary below (`results/allen_penk/allen.json`).
 
 ## Findings
 

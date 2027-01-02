@@ -32,7 +32,6 @@ IAM lets you create users, roles, and permissions. For this project you need:
 | --- | --- |
 | **IAM user** (you) | Human access — Console + CLI |
 | **IAM role** (EC2) | EC2 instances assume this role to read/write S3 |
-| **IAM role** (Batch) | AWS Batch job role |
 
 ### 2.3 Access Keys vs IAM Roles
 
@@ -467,9 +466,6 @@ Always set a billing alarm to avoid unexpected charges:
 5. Email: your address
 
 Also enable **AWS Cost Explorer** to see spending by service.
-
-Spot Instance interruptions: Snakemake handles these automatically by resubmitting failed
-jobs. Suite2p and DLC both support checkpointing.
 
 ---
 

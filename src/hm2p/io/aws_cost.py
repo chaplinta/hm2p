@@ -12,9 +12,7 @@ Pricing reference:
     Data transfer out (first 10TB): $0.09 / GB
     Data transfer in:               free
 
-Snakemake AWS Batch compute costs are *not* estimated here — spot pricing is
-unpredictable and Snakemake's executor handles instance provisioning outside
-our code.
+The cost of EC2 machines is *not* estimated here.
 """
 
 from __future__ import annotations

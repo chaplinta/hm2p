@@ -121,22 +121,16 @@ Two older functions named left and right for a frame with y up, so their
 agree with `turn_direction`:
 
 - `hm2p.maze.analysis.classify_turn`, used by `turn_bias`,
-  `per_junction_turn_bias`, `hm2p.maze.choice_models`, `hm2p.maze.neural`
-  and `scripts/run_behaviour_analysis.py`;
-- `hm2p.analysis.conjunctive_frame.turn_code`, used for the `ego_side` and
-  `ego_turn` labels of `scripts/run_conjunctive_frame.py`.
+  `per_junction_turn_bias` and `hm2p.maze.neural`;
+- `hm2p.analysis.conjunctive_frame.turn_code`, used for the
+  `ego_side` and `ego_turn` labels.
 
 Results made with them before that date have left and right exchanged. That
-includes the left fractions in `docs/manuscripts/behaviour-results.json` and
-`behaviour-results-summary.md` (which are right fractions; the two overall
-values are 0.499 and 0.493, so the conclusion of no bias stands) and any
-per-junction left fraction. Measures that do not depend on the name are
+includes the left fractions of the behaviour analysis of autumn 2026 (which are
+right fractions; the two overall values are 0.499 and 0.493, so the conclusion
+of no bias stands) and any per-junction left fraction. Measures that do not depend on the name are
 unchanged: turn alternation, forward and back shares, and the scores of the
 reference-frame analysis, which are free of sign.
-
-The route without peeks can be given to
-`hm2p.maze.choice_models.extract_choice_events` as its visit sequence in place
-of the output of `hm2p.maze.discretize.cell_sequence`.
 
 ## Measures
 
@@ -263,8 +257,7 @@ python scripts/build_qc_reports_html.py --reports behaviour
   is a turn to the left. `hm2p.analysis.ahv` described positive as clockwise
   and `hm2p.analysis.event_aligned.turn_events` labelled positive onsets
   `turn_right`; both were corrected on 2026-12-23 (`docs/hd-computation.md`,
-  "Zero and sign"). The labels are made by
-  `scripts/run_celltype_hypotheses.py` only; no pipeline stage stores them.
+  "Zero and sign"). No pipeline stage stores the labels.
 - **Not stored.** The tables are computed when the page is collected. No stage
   writes them to a file.
 - **Video mirror.** Left and right assume the overhead video is not a mirror

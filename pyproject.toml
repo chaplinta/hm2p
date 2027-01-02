@@ -33,12 +33,11 @@ dependencies = [
     "pandas>=2.2,<3.0",
     "xarray>=2024.6",
     "bottleneck>=1.3,<2.0",  # required by xarray for ffill/bfill in interpolation
-    # Stage 4 — Calcium processing
-    # NOTE: cascade2p is NOT on PyPI; install separately — see [project.optional-dependencies]
-    "roiextractors>=0.5.10,<1.0",
-    # scikit-learn powers the soma/dend/artefact classifier. joblib persists
-    # the fitted pipeline. xgboost is the champion ROI classifier. scikit-image
-    # provides skeletonize for mask topology features (branch points).
+    # Stages 1 and 4 — ROIs and calcium processing
+    # CASCADE and FISSA run in environments of their own (docs/manual-installs.md).
+    # xgboost is the ROI classifier. scikit-image provides skeletonize for the
+    # shape features of the ROIs.
+    "tifffile>=2024.1",
     "scikit-learn>=1.4,<2.0",
     "joblib>=1.3,<2.0",
     "xgboost>=2.0,<4.0",
@@ -47,35 +46,22 @@ dependencies = [
     # (numpy + scipy + pandas already listed above)
     # IO & validation
     "pandera>=0.20,<1.0",
-    "pynapple>=0.6,<1.0",
     # IO — AWS
     "boto3>=1.34,<2.0",
     # Logging
     "structlog>=24.1,<26.0",
-    # Utilities
-    "tqdm>=4.66,<5.0",
-    "rich>=13.7,<14.0",
-    "typer>=0.12,<1.0",
-    "cellpose>=4.0.9",
+    # Video frames and labelling images
+    "opencv-python-headless>=4.9",
 ]
 
 [project.optional-dependencies]
 # ---------------------------------------------------------------------------
-# Optional — heavy GPU / extraction backends (install in appropriate env)
+# Optional groups
 # ---------------------------------------------------------------------------
+# For the tests that build Suite2p settings. Stage 1 itself runs on EC2 with the
+# version named in scripts/launch_suite2p_ec2.py.
 suite2p = [
     "suite2p>=0.14",
-]
-# caiman — NOT listed as an optional dep because the real CaImAn (Flatiron)
-# is only on conda-forge, not PyPI (PyPI "caiman" is an unrelated v0.1 package).
-# Install via: conda install -c conda-forge caiman
-dlc = [
-    # DLC 3.0 has only pre-release RCs on PyPI; use 2.3.x stable for now.
-    # When 3.0 stable lands, bump to deeplabcut[tf]>=3.0.
-    "deeplabcut>=2.3",
-]
-sleap = [
-    "sleap>=1.4",
 ]
 # ---------------------------------------------------------------------------
 # Packages below are NOT managed by uv — install manually in separate envs.
@@ -83,26 +69,20 @@ sleap = [
 # that break universal resolution. See docs/manual-installs.md.
 #
 #   fissa>=1.0           — pins scikit-learn<1.2
-#   cascade2p            — pins tensorflow==2.3 (Python 3.8 only)
-#   caiman (conda-forge) — not on PyPI
+#   cascade2p            — not on PyPI
 #   keypoint-moseq>=0.6  — pins numpy<=1.26
-#   vame-py>=0.12        — requires numpy>=2.2
-#   cebra>=0.6           — pins numpy<2.0
+#   deeplabcut 3         — installed on the GPU machine by its launcher
 # ---------------------------------------------------------------------------
 analysis = [
-    "nemos>=0.1",
-    "duckdb>=1.0",       # analysis result cache (hm2p.analysis.cache)
     "statsmodels>=0.14",  # LMM/ICC supplementary stats (hm2p.analysis.mixed_stats)
-    "ripser>=0.6",        # persistent homology ring score (hm2p.analysis.topology)
     "pycatch22>=0.4",     # canonical time-series features (hm2p.analysis.cell_features)
 ]
-workflow = [
-    "snakemake>=8.0",
-    "snakemake-executor-plugin-aws-batch>=0.2",
-]
-# Plotly figures (the QC pages and hm2p.patching.plotting).
+# Figures, pictures and clips of the report pages.
 plots = [
     "plotly>=5.20",
+    "matplotlib>=3.8",
+    "pillow>=10",
+    "imageio-ffmpeg>=0.5",
 ]
 
 # ---------------------------------------------------------------------------
@@ -118,12 +98,7 @@ dev = [
     "bandit[toml]>=1.8",
     "detect-secrets>=1.5",
     "vulture>=2.14",
-    "mkdocs-material>=9.5",
-    "mkdocstrings[python]>=0.25",
 ]
-
-[project.scripts]
-hm2p = "hm2p.cli:app"
 
 # ---------------------------------------------------------------------------
 # Tool configuration
@@ -183,7 +158,6 @@ ignore = [
 "tests/calcium/**"        = ["N803", "N806"]
 "tests/extraction/**"     = ["N803", "N806"]
 "tests/sync/**"           = ["N806"]
-"tests/test_cli.py"       = ["N806"]
 "src/hm2p/io/hdf5.py"    = ["N806"]
 "tests/io/test_hdf5.py"  = ["N803", "N806"]
 # scripts/ — Suite2p variable names + script CLIs are exempt from
@@ -223,7 +197,7 @@ warn_unused_configs = true
 disable_error_code = ["import-untyped"]
 
 [[tool.mypy.overrides]]
-module = ["movement.*", "roiextractors.*", "cascade2p.*", "nptdms.*", "pandera.*"]
+module = ["movement.*", "cascade2p.*", "nptdms.*", "pandera.*"]
 ignore_missing_imports = true
 
 # --- bandit (security linter) -----------------------------------------------

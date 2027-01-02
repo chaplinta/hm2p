@@ -17,7 +17,6 @@ from hypothesis import strategies as st
 
 from hm2p.analysis.cell_features import _hd_occupancy
 from hm2p.analysis.coupling import noise_correlations
-from hm2p.analysis.decoder import cross_validated_decode, template_decode, template_decode_cv
 from hm2p.analysis.information import mutual_information_binned, synergy_redundancy
 from hm2p.analysis.population import population_vector_correlation
 from hm2p.analysis.run import AnalysisParams, analyze_cell
@@ -126,30 +125,6 @@ def test_noise_correlations() -> None:
     np.testing.assert_allclose(got, noise_correlations(signals, hd_filled, mask_without))
     assert np.isfinite(got[~np.eye(N_CELLS, dtype=bool)]).all()
     assert not np.allclose(got, noise_correlations(signals, hd_filled, mask), equal_nan=True)
-
-
-def test_template_decode() -> None:
-    signals, hd, mask, hd_filled, mask_without = _session()
-    decoded, confidence = template_decode(signals, hd, mask)
-    want_decoded, want_confidence = template_decode(signals, hd_filled, mask_without)
-    np.testing.assert_allclose(decoded, want_decoded, equal_nan=True)
-    np.testing.assert_allclose(confidence, want_confidence)
-    # decoded where the frame is used, NaN (confidence 0) where it is not
-    assert np.isfinite(decoded[mask_without]).all()
-    assert np.isnan(decoded[~mask_without]).all() and (confidence[~mask_without] == 0).all()
-
-
-@pytest.mark.parametrize("decode", [template_decode_cv, cross_validated_decode])
-def test_cross_validated_decoders(decode) -> None:
-    signals, hd, mask, hd_filled, mask_without = _session()
-    got = decode(signals, hd, mask, n_folds=4, rng=np.random.default_rng(1))
-    want = decode(signals, hd_filled, mask_without, n_folds=4, rng=np.random.default_rng(1))
-    assert got["decoded_deg"].shape == (int(mask_without.sum()),)
-    np.testing.assert_allclose(got["decoded_deg"], want["decoded_deg"])
-    np.testing.assert_allclose(got["actual_deg"], want["actual_deg"])
-    assert np.isfinite(got["actual_deg"]).all()
-    assert np.isfinite(got["errors"]["mean_abs_error"])
-    assert got["errors"]["mean_abs_error"] == pytest.approx(want["errors"]["mean_abs_error"])
 
 
 def test_information_measures() -> None:
