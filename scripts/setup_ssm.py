@@ -7,7 +7,7 @@ bastion hosts. All you need is the SSM agent (pre-installed on Amazon Linux 2,
 Ubuntu 20.04+, and the Deep Learning AMIs) and the AmazonSSMManagedInstanceCore
 policy attached to the instance's IAM role.
 
-Run this from your local machine (not the devcontainer — IAM is blocked there).
+Run this from a machine with IAM permissions.
 
 Usage:
     uv run scripts/setup_ssm.py              # attach the policy

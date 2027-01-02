@@ -9,7 +9,7 @@ Default schedule (AWST = UTC+8):
   - Stop at 22:00 AWST (14:00 UTC)
   - Start at 08:00 AWST (00:00 UTC)
 
-Run this from your local machine (not the devcontainer — IAM is blocked there).
+Run this from a machine with IAM permissions.
 
 Usage:
     uv run scripts/setup_auto_shutdown.py                          # create everything

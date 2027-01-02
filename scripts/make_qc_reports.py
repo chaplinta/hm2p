@@ -109,7 +109,7 @@ CROPPED_SUFFIX = "overhead.camera-cropped.mp4"
 
 
 # ---------------------------------------------------------------------------
-# S3 access (read-only, with retries: the container connection is flaky)
+# S3 access (read-only, with retries)
 # ---------------------------------------------------------------------------
 
 
@@ -1428,7 +1428,7 @@ RANGE_CHUNK = 32 * 1024 * 1024
 def get_large_bytes(key: str, chunk: int = RANGE_CHUNK, retries: int = 6) -> bytes | None:
     """Object body fetched in byte-range chunks, each retried on its own.
 
-    ca.h5 is ~0.4 GB; a single ``get_object`` stream over the flaky container
+    ca.h5 is ~0.4 GB; a single ``get_object`` stream over a poor
     connection often fails part-way, and :func:`get_bytes` then restarts from
     zero. Returns None if the object does not exist or a chunk keeps failing.
     """

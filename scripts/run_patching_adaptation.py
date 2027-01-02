@@ -36,7 +36,9 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 log = logging.getLogger("patching_adaptation")
 
 REPO = Path(__file__).resolve().parent.parent
-EPHYS_ROOT = Path("/data/patching/ephys")
+EPHYS_ROOT = Path(
+    "/Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/hm2p/patching/patching/ephys"
+)
 META = REPO / "metadata" / "patching"
 OUT = REPO / "results" / "patching" / "celltype_programme"
 METRICS = [

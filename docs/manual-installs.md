@@ -5,7 +5,7 @@ Several scientific packages have incompatible transitive dependency pins
 single `uv`/`pip` environment. They are **not** listed in `pyproject.toml`
 and each needs an environment of its own.
 
-The core pipeline (`uv sync --extra dev`) works without any of these.
+The main environment ([runbook.md](runbook.md), section 4.2) works without any of these.
 
 For the three that the pipeline uses (CASCADE, FISSA, keypoint-MoSeq), the EC2
 launcher of the stage builds the environment on the machine; nothing has to be
@@ -37,8 +37,7 @@ These packages are used in specific pipeline stages or analysis steps:
   uv pip install --python .venv-cascade/bin/python "tensorflow>=2.15" tf-keras pip \
       h5py numpy scipy boto3 ruamel.yaml pyyaml tqdm matplotlib seaborn
   git clone https://github.com/HelmchenLabSoftware/Cascade.git .cascade-src
-  # Pretrained models are hosted on drive.switch.ch, which the devcontainer
-  # cannot reach. Copies of the 10 Hz models live at
+  # Copies of the 10 Hz pretrained models live at
   # s3://hm2p-derivatives/models/cascade/<model>.zip (fetched once with
   # scripts/fetch_cascade_model_ec2.py). The zips are flat: unzip each into
   # .cascade-src/Pretrained_models/<model_name>/ so config.yaml sits inside
@@ -48,12 +47,12 @@ These packages are used in specific pipeline stages or analysis steps:
   ```
 
   The runner predicts in chunks of 24 ROIs; a whole session at
-  once exceeds the container's 8 GB and is killed without a traceback. One
+  once exceeds 8 GB of memory and is killed without a traceback. One
   session (111 ROIs, 18 000 frames) takes a few minutes on 4 cores. ``--chunk``
   sets the number of ROIs; until 2026-12-31 the option was ignored and every run
   used 24. ``--all`` has no effect, all sessions being the default.
-  `.venv-cascade/` in the repository was made in the devcontainer (Linux) and
-  does not run on the Mac.
+  The `.venv-cascade/` in the repository folder was made in the former Linux dev
+  container and does not run on the Mac.
 
   `TF_USE_LEGACY_KERAS=1` is required: the saved models are Keras-2 `.h5`
   files and Keras 3 rejects their optimizer config. `cascade2p/config.py`

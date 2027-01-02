@@ -133,37 +133,11 @@ select = ["E", "W", "F", "I", "B", "UP", "N", "ANN", "SIM"]
 
 ## Running Tests Locally
 
-The commands in use on 2026-12-31 are in section 8 of [runbook.md](runbook.md): in
-the devcontainer `uv run pytest`, `uv run ruff check src/ tests/`,
-`uv run ruff format --check src/ tests/` and `uv run mypy src/`; on the Mac
-`PYTHONPATH=src results/venv-qc/bin/python -m pytest tests/<path> -p no:cacheprovider`
-(that environment has no pytest-cov, and `hm2p` is not installed in it). The `make`
-targets below call `python` and `pip` of whatever environment is active and are kept
-from the first setup.
-
-### Quick test run
+The environment is `results/venv-qc/` ([runbook.md](runbook.md), sections 4.2 and 8).
 
 ```bash
-make test
-```
-
-Runs `python -m pytest tests/ -q --tb=short` (no coverage enforcement).
-
-### Full coverage run
-
-```bash
-make test-cov
-```
-
-Runs `python -m pytest tests/ --cov=hm2p --cov-report=term-missing --cov-fail-under=90`.
-
-### PYTHONPATH
-
-The package is installed in editable mode (`pip install -e ".[dev]"`), so `src/hm2p` is
-on the path. If running without installation, set:
-
-```bash
-PYTHONPATH=src:. pytest tests/
+results/venv-qc/bin/python -m pytest                                    # all tests
+results/venv-qc/bin/python -m pytest --cov=hm2p --cov-report=term-missing   # with coverage
 ```
 
 ### Running specific tests

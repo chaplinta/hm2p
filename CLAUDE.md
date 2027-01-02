@@ -53,13 +53,10 @@ advertising that it's a conclusion.
 
 - `/Users/tristan/Neuro/hm2p-analysis` — legacy code on local machine (read-only reference only)
 - `/Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/` — all data (read-only)
-- `/data/patching/` — patching ephys + morphology data (read-only bind mount)
-- `/data/z-stacks/` — per-animal z-stack TIFF volumes (read-only bind mount)
-- `/data/brains-sorted/` — serial-2P brain volumes (read-only bind mount)
-- `/data/brains-reg/` — brainreg registered volumes (read-only bind mount)
-- `/data/video-meta-backup/` — video metadata backups (read-only bind mount)
-- `/data/s2p/` — legacy Suite2p outputs (read-only bind mount)
-- `/legacy/dlc-old/` — old DLC model attempt (weights, snapshots, training artefacts) — read-only reference, NOT current data (read-only bind mount)
+  Scripts read these folders in `Margrie/hm2p/`; the rule covers all of them:
+  `patching/` (slice ephys and morphology), `z-stacks/`, `brains-sorted/` (serial-2P
+  volumes), `brains-reg/` (brainreg output), `video-meta-backup/`, `s2p/` (legacy Suite2p
+  output), `dlc/` (old DeepLabCut model; reference, not current data)
 - `retrain_frames/` — extracted PNGs for DLC retraining (all but two untracked; not regenerated automatically)
 - `sourcedata/trackers/dlc/*/labeled-data/**/*.png` — same PNGs inside DLC project (untracked)
 
@@ -74,10 +71,9 @@ bring in metadata CSVs, calibration files, or model weights). Do not delete or m
 anything outside of `hm2p-v2`.
 
 **One exception — the backup folder:**
-`/Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/hm2p-v2-backup/` (mounted read-write
-at `/backup` in the devcontainer) holds backup copies of repository files that git does
-not hold, such as the DLC labelling images. You may add dated archive copies there, each
-with a `.sha256` file and an entry in its `README.txt`. Never delete, move or overwrite
+`/Users/tristan/Library/CloudStorage/Dropbox/Neuro/Margrie/hm2p-v2-backup/` holds backup
+copies of repository files that git does not hold, such as the DLC labelling images. You
+may add dated archive copies there, each with a `.sha256` file and an entry in its `README.txt`. Never delete, move or overwrite
 anything in it, never move originals into it, and never touch its sibling folders under
 `Margrie/`, which are source data.
 
@@ -347,7 +343,7 @@ Unit tests are **mandatory at every opportunity** — no exceptions.
 - CI runs the tests on every pull request and on pushes to `main` (GitHub Actions); PRs blocked if coverage of `src/hm2p` drops below 90%
 - Coverage target: ≥ 90% — hard requirement, not a guideline
 - Prefer many small focused tests over few large integration tests
-- How to run the tests and linters on the Mac and in the devcontainer: section 8 of [docs/runbook.md](docs/runbook.md)
+- How to run the tests and linters: section 8 of [docs/runbook.md](docs/runbook.md)
 
 ---
 

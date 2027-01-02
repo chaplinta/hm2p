@@ -61,7 +61,7 @@ def predict_in_chunks(
 
     CASCADE materialises a (neurons x frames x window) design matrix per
     noise level; on a full session (~240 ROIs x 18 000 frames) that exceeds
-    the devcontainer's memory. Noise levels are estimated per trace, so
+    8 GB of memory. Noise levels are estimated per trace, so
     chunking over ROIs does not change the result. ``padding=0`` makes edge
     frames without a prediction window 0 rather than NaN.
     """

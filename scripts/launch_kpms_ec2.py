@@ -212,7 +212,6 @@ def launch_instance(dry_run: bool = False, tag: str = "", **ud_kwargs) -> dict |
 
     # IAM instance profile validation skipped — the profile is passed
     # by name to run_instances and EC2 validates it at launch time.
-    # The IAM API call fails from devcontainers with restricted networking.
 
     user_data = build_user_data(**ud_kwargs)
 

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Fetch CASCADE pretrained models to S3 via a short-lived EC2 instance.
 
-The devcontainer cannot reach ``drive.switch.ch`` where the CASCADE
-pretrained models are hosted, but an EC2 instance can. This launches a small
-on-demand instance whose only job is to download the requested model zips,
+The CASCADE pretrained models are hosted on ``drive.switch.ch``. This launches a
+small on-demand instance whose only job is to download the requested model zips,
 copy them to ``s3://hm2p-derivatives/models/cascade/``, write a completion
 marker and terminate itself. Inference then runs locally
 (``scripts/run_cascade.py``; see docs/manual-installs.md).

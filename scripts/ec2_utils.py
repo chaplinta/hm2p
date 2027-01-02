@@ -354,8 +354,8 @@ CONF
 def get_s3_credentials() -> tuple[str, str, str]:
     """Read AWS credentials from ~/.aws/credentials.
 
-    Checks ``hm2p-agent`` profile first, then ``default``. Works on both
-    macOS and Linux (including the devcontainer) by using ``Path.home()``.
+    Checks ``hm2p-agent`` profile first, then ``default``. Works on
+    macOS and Linux.
 
     Returns
     -------

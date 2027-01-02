@@ -63,19 +63,17 @@ There are no local git hooks (the pre-commit configuration was removed on
 - **CI** (`.github/workflows/ci.yml`): the test suite with a 90% coverage
   threshold.
 
-To run the same checks before pushing, in the devcontainer:
+To run the same checks before pushing:
 
 ```bash
-uv run ruff check src/ tests/
-uv run ruff format --check src/ tests/
-uv run mypy src/
-uv run pytest
+results/venv-qc/bin/ruff check src/ tests/
+results/venv-qc/bin/ruff format --check src/ tests/
+results/venv-qc/bin/mypy src/
+results/venv-qc/bin/python -m pytest
 ```
 
-On the Mac, plain `uv run <command>` and `uv sync` in the repository rebuild
-`.venv/`, which belongs to the devcontainer ([aws-setup.md](aws-setup.md), section 8);
-`uv run --script` does not touch it. The commands for the Mac are in section 8 of
-[runbook.md](runbook.md).
+How that environment is made, and which tests need the OpenMP library, is in sections 4.2
+and 8 of [runbook.md](runbook.md).
 
 Notebook outputs are not stripped automatically. Clear the outputs of a
 notebook before committing it.

@@ -5,7 +5,7 @@ Adds an inbound rule for SSH (22) from a single IP address (IPv4 or IPv6), and
 removes any existing wide-open (0.0.0.0/0 or ::/0) rules on port 8501, which the
 former Streamlit app used.
 
-Run this from your local machine (not the devcontainer — IAM is blocked there).
+Run this from a machine with IAM permissions.
 
 Usage:
     uv run scripts/setup_sg_lockdown.py --ip 103.106.88.142

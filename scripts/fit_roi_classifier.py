@@ -2,7 +2,7 @@
 
     python scripts/fit_roi_classifier.py                 # fit and write the model files
     python scripts/fit_roi_classifier.py --check         # refit and compare with the stored model
-    python scripts/fit_roi_classifier.py --build-table /data/s2p   # rebuild the table first
+    python scripts/fit_roi_classifier.py --build-table <Dropbox>/hm2p/s2p   # rebuild the table first
 
 Three tables in ``sourcedata/trackers/suite2p/`` hold 26 features and a label
 per ROI: ``roi_classifier_training.csv`` (legacy Suite2p runs, legacy labels),

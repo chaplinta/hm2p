@@ -55,7 +55,7 @@ the Mac from local copies.
 | Step | Entry point | Runs on | Output (`s3://hm2p-derivatives/`) | Needs |
 | --- | --- | --- | --- | --- |
 | Raw upload | `upload_to_s3.py` | Mac | `s3://hm2p-rawdata/rawdata/{sub}/{ses}/` | Dropbox source |
-| 0 DAQ | `run_stage0_daq.py` | Mac or container | `movement/{sub}/{ses}/timestamps.h5` | raw TDMS |
+| 0 DAQ | `run_stage0_daq.py` | Mac | `movement/{sub}/{ses}/timestamps.h5` | raw TDMS |
 | 1 Suite2p | `launch_suite2p_ec2.py --align-scan-lines` | EC2 c5.2xlarge | `ca_extraction/{sub}/{ses}/suite2p/plane0/` | raw TIFF, stage 0 |
 | ROI classifier | `fit_roi_classifier.py` | Mac | model files in git (`sourcedata/trackers/suite2p/`) | training tables in git |
 | 2 labels | `interactive_label.py`, `upload_dlc_labels.py` | Mac | `dlc-retrain/labeled-data/` | raw video |
@@ -146,43 +146,48 @@ is under `kinematics/`.
 
 ## 4. Machines, environments, credentials
 
-### 4.1 Mac and devcontainer
+### 4.1 The Mac
 
-| | Mac | Devcontainer |
-| --- | --- | --- |
-| Used for | git, EC2 launches, labelling (napari), QC pages, main findings, unit tests, anything that reads Dropbox | unit tests and linters as CI runs them, stage scripts that only need S3 |
-| Cannot | run mypy (not installed) | start EC2 machines ([aws-setup.md](aws-setup.md), section 8: the firewall blocks IAM calls, which the launchers make); reach `drive.switch.ch` (CASCADE models); about 8 GB of memory; image has no `aws` command and no `ffmpeg` package |
-| AWS identity | `[default]` of `~/.aws` unless `AWS_PROFILE` is set | `AWS_PROFILE=hm2p-agent` |
-| Source data | Dropbox paths | read-only mounts under `/data/` and `/legacy/` (`.devcontainer/devcontainer.json`) |
-
-`.venv/` in the repository belongs to the devcontainer (Linux) and does not run on
-the Mac. Running `uv sync` or `uv run` in project mode on the Mac rebuilds it for
-macOS and breaks the container ([aws-setup.md](aws-setup.md), section 8). On the Mac
-use the environments below by their full path.
+Everything that is not run on an EC2 machine is run on the Mac: git, EC2 launches, labelling
+(napari), QC pages, main findings, tests, and anything that reads Dropbox. The Linux dev
+container of 2026 was removed on 2 January 2027; the tag `pre-step-cleanup-dev-container`
+is the last state with it.
 
 ### 4.2 Python environments
 
-| Environment | Where | For | How it is made |
-| --- | --- | --- | --- |
-| `.venv/` | devcontainer | tests, ruff, mypy, stage scripts | `uv sync --extra dev` at every container start |
-| `results/venv-qc/` | Mac, Python 3.12 | QC pages, main findings, unit tests, launchers | no recipe was recorded (section 10, point 11) |
-| script environments | Mac | DeepLabCut labelling scripts | `uv run --script scripts/<name>.py`; each script names its packages |
-| `results/venv-brainrender/` | Mac | 3D injection-site figures | [injection-sites.md](injection-sites.md) |
-| `results/venv-dlc/`, `results/venv-kpms/` | Mac | local trials of DeepLabCut 3.0.3 and keypoint-MoSeq 0.6 | no recipe was recorded; no step of this runbook needs them |
-| `.venv-cascade/` + `.cascade-src/` | devcontainer | CASCADE on a local machine | [manual-installs.md](manual-installs.md) |
-| built on the EC2 machine | EC2 | every launched stage | written in the launcher's start-up script (`--dry-run` prints it) |
+The main environment is made from the lock file, in the repository root:
 
-`hm2p` is not installed in `results/venv-qc/`. Run scripts from the repository root
-as files, with the package on the path:
+```bash
+UV_PROJECT_ENVIRONMENT=results/venv-qc uv sync --frozen --all-extras --python 3.12
+```
+
+It holds every package the library, the QC pages, the main findings, the launchers and the
+tests import, with ruff, mypy and pytest-cov, and `hm2p` itself from `src/`. Always give the
+path: without it uv uses the environment named in `~/.zshrc`
+([aws-setup.md](aws-setup.md), section 8). The command was checked on 2 January 2027 in an
+empty folder; it installs 140 packages. Run on an existing environment it takes out
+whatever is not in the lock file. The `results/venv-qc/` in the main checkout was made by
+hand before, has the same versions except xarray, and has no ruff, mypy, pytest-cov or
+Suite2p.
+
+XGBoost needs the OpenMP library (`libomp.dylib`, Homebrew package `libomp`), which is not
+installed on this Mac. Without it the ROI classifier does not load and the tests that fit it
+fail (section 8).
+
+| Environment | For | How it is made |
+| --- | --- | --- |
+| `results/venv-qc/` | everything on the Mac except the rows below | the command above |
+| script environments | DeepLabCut labelling scripts | `uv run --script scripts/<name>.py`; each script names its packages |
+| `results/venv-brainrender/` | 3D injection-site figures | [injection-sites.md](injection-sites.md) |
+| `results/venv-dlc/`, `results/venv-kpms/` | local trials of DeepLabCut 3.0.3 and keypoint-MoSeq 0.6 | no recipe was recorded; no step of this runbook needs them |
+| CASCADE | spike inference on a local machine | [manual-installs.md](manual-installs.md) |
+| built on the EC2 machine | every launched stage | written in the launcher's start-up script (`--dry-run` prints it) |
+
+Run scripts from the repository root as files:
 
 ```bash
 PYTHONPATH=src results/venv-qc/bin/python scripts/<script>.py
 ```
-
-`results/venv-qc/` holds, among others: boto3, h5py, movement 0.18, nptdms, numpy,
-pandas, pandera, scipy, scikit-learn, scikit-image, statsmodels, xgboost, plotly,
-opencv (headless), imageio-ffmpeg, hmmlearn, tifffile, pytest, hypothesis, moto and
-coverage. It has no ruff, mypy, pytest-cov, pynapple, roiextractors or torch.
 
 ### 4.3 AWS
 
@@ -195,7 +200,7 @@ coverage. It has no ruff, mypy, pytest-cov, pynapple, roiextractors or torch.
 - Launchers look up the instance profile `hm2p-ec2-role` through IAM before they
   start a machine, and stop if they cannot find it. That call needs IAM read access,
   which `hm2p-agent` is documented not to have, so launches are made from the Mac
-  with an identity that has it (section 10, point 12).
+  with an identity that has it (section 10, point 11).
 - EC2 machines use the instance profile `hm2p-ec2-role`, key pair `hm2p-suite2p`
   and the security group `hm2p-suite2p-sg`. They are on-demand, terminate on
   shutdown, shut down when the job ends, and have a time limit (`--max-hours` where
@@ -216,21 +221,19 @@ coverage. It has no ruff, mypy, pytest-cov, pynapple, roiextractors or torch.
 | `results/main-findings/` | results of the main findings scripts | `build.py --from-results` |
 | `results/anatomy/`, `results/patching_review/` | injection-site tables and figures; slice-recording tables | `scripts/main_findings/prep_static.py` |
 
-How these folders were filled was not recorded as commands (section 10, point 13).
+How these folders were filled was not recorded as commands (section 10, point 12).
 `data/s3/hm2p-derivatives/` is out of date in parts: its `dlc-champion.json` names
 the model of May 2026 and its `pose/` holds the earlier pose files.
 
 Several of these folders also hold one-off helper scripts that were written during
-a run and never committed. Section 10, point 5 lists the ones a repeat run would
+a run and never committed. Section 10, point 14 lists the ones a repeat run would
 need.
 
 ---
 
 ## 5. The stages
 
-Commands are written for the Mac. In the devcontainer, stage scripts and tests are
-run with `uv run python` in place of `PYTHONPATH=src results/venv-qc/bin/python`;
-EC2 machines are started from the Mac.
+Commands are run on the Mac, from the repository root.
 
 ### 5.0 Raw data to S3 (done once, March 2026)
 
@@ -312,7 +315,7 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/fit_roi_classifier.py
 - The hyperparameters come from a model search of June 2026 (`train_roi_classifier.py`,
   removed; section 9) and are constants of `hm2p.extraction.roi_classifier_fit`.
 - Putting a refitted model onto existing stage 1 outputs, without running Suite2p
-  again, has no committed script (section 10, point 15).
+  again, has no committed script (section 10, point 14).
 
 ### 5.4 Stage 2: DeepLabCut
 
@@ -377,7 +380,7 @@ Points that are easy to miss:
 - A frame of the 30 fps copy is not frame `i × 100 / 30` of the camera. Use
   `hm2p.pose.video_frames` to map frames and times.
 - The comparison of a new run with the model in use, and the check of the new pose
-  files, were made with scripts that are not in git (section 10, point 15). No pass
+  files, were made with scripts that are not in git (section 10, point 14). No pass
   criterion for promotion is written down.
 
 ### 5.5 Stage 3: kinematics
@@ -496,7 +499,7 @@ Other points:
 - `config/pipeline.yaml` holds stage 4 keys that these scripts do not read.
 - After the run of 2026-12-18 the files were downloaded and compared with stage 1
   (registration, labels, `roi_keep`, raw F, frame counts) with a script that is not
-  in git (section 10, point 15). The pages are `qc-spikes.html` and `qc-events.html`.
+  in git (section 10, point 14). The pages are `qc-spikes.html` and `qc-events.html`.
 
 ### 5.8 Stage 5: synchronisation
 
@@ -1131,25 +1134,17 @@ PYTHONPATH=src results/venv-qc/bin/python scripts/main_findings/build.py --from-
 - `scripts/` is not linted, type-checked or counted in the coverage. Its functions
   are tested by `tests/scripts/`.
 
-In the devcontainer, as CI runs them:
+With the environment of section 4.2:
 
 ```bash
-uv run pytest
-uv run ruff check src/ tests/
-uv run ruff format --check src/ tests/
-uv run mypy src/
+results/venv-qc/bin/python -m pytest
+results/venv-qc/bin/ruff check src/ tests/
+results/venv-qc/bin/ruff format --check src/ tests/
+results/venv-qc/bin/mypy src/
 ```
 
-On the Mac:
-
-```bash
-PYTHONPATH=src results/venv-qc/bin/python -m pytest tests/<path> -p no:cacheprovider
-~/.local/bin/ruff check src/ tests/
-~/.local/bin/ruff format --check src/ tests/
-```
-
-`results/venv-qc/` has no pytest-cov, so `--cov` does not work there, and tests that
-need Suite2p are skipped outside CI. mypy runs only in CI and in the container.
+Without the OpenMP library, seven tests that fit the ROI classifier fail on the Mac (11 in
+the older environment of the main checkout); they run in CI.
 
 See [testing-strategy.md](testing-strategy.md) and [contributing.md](contributing.md).
 
@@ -1223,16 +1218,15 @@ tested in [hypotheses.md](hypotheses.md).
 
 **Not recorded, or only on one machine**
 
-11. **`results/venv-qc/` has no recipe.** Section 4.2 lists what it holds.
-12. **Which AWS identity starts the machines.** The launchers start EC2 instances, read
+11. **Which AWS identity starts the machines.** The launchers start EC2 instances, read
     the instance profile through IAM and pass the role. The profile used on the Mac and
     its permissions are not written down.
-13. **How the local folders of section 4.4 were filled.** They are copies of S3
+12. **How the local folders of section 4.4 were filled.** They are copies of S3
     prefixes with the same keys, plus the links of `kin-flat/` and of
     `results/qc/root-2026-12-28/`. No script makes them.
-14. **Launch commands are not logged.** Those of the December runs were reconstructed
+13. **Launch commands are not logged.** Those of the December runs were reconstructed
     from start-up scripts, state files and logs.
-15. **Helper scripts that exist only in `results/`**:
+14. **Helper scripts that exist only in `results/`**:
     - after stage 1: `results/stage1/reapply_classifier.py`, `apply_flags.py`,
       `rerun-2026-12-18/upload_labels.py` (put a refitted classifier onto stored
       outputs and upload the labels), `write_legacy_labels.py`
