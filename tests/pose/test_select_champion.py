@@ -3,9 +3,8 @@
 Tests the new champion-aware selection functions, the ChampionMismatchError
 exception, and integration-level enforcement at Stages 3 and 5.
 
-The champion enforcement redesign (docs/champion-enforcement-redesign.md)
-replaces heuristic-based DLC file selection with manifest-first selection
-that raises on mismatch. These tests verify:
+The pose file is chosen by the champion manifest, and a mismatch raises an
+error (docs/dlc-retraining.md). These tests verify:
 
 1. ChampionMismatchError is a proper Exception subclass with a clear message.
 2. select_champion_h5() matches files against the champion manifest.
@@ -972,7 +971,7 @@ class TestHeuristicVsChampionRegression:
 
     Regression test: QA flagged that select_best_dlc_h5 could pick
     snapshot-best-110 (old model) over snapshot-best-100 (new model)
-    because 110 > 100 numerically. See docs/champion-enforcement-redesign.md.
+    because 110 > 100 numerically.
     """
 
     def test_heuristic_picks_wrong_file_by_design(self):

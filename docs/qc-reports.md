@@ -536,9 +536,15 @@ Also on the page:
 ### Syllables
 
 Identifies the fit from `syllables.provenance.json` and scores each session
-against the criteria in `docs/kpms-improvement-report.md`: median bout
-300–500 ms, 20–40 syllables cover 80 % of frames, usage entropy ratio 0.6–0.8,
-< 5 % single-frame bouts. For power-law usage the two usage criteria are only
+against four acceptance criteria, set in June 2026: median bout 300–500 ms,
+20–40 syllables cover 80 % of frames, usage entropy ratio 0.6–0.8, < 5 %
+single-frame bouts. The fit of 2026-06-01 (kappa 1e6, 10 components, 100
+iterations, no first stage with the autoregressive model alone, no estimate of
+the keypoint noise) failed them: two syllables covered about 70 % of frames, 15 %
+of bouts were one frame long and the median bout was about 200 ms. In a sweep of
+kappa from 1e3 to 1e6, run without that first stage, the median bout stayed
+between 67 and 233 ms, so kappa alone was not the cause. The current fit has both
+stages. For power-law usage the two usage criteria are only
 met together in a narrow range, so a small miss on one of them is not by itself
 a reason to reject a fit. Also: usage across sessions, ethogram, per-syllable
 median speed and |AHV|, light vs dark usage, and bout-to-bout (not frame-level)
@@ -704,7 +710,7 @@ beside them.
 | Check | Definition | Warning / problem |
 | --- | --- | --- |
 | Stored status | `sync_status` in `sync.h5` | — / a FAILED status |
-| Other stored warnings | `sync_warnings` without `cross_start_offset_high` (carried by every stored file: the first imaging time stamp is the end of the first frame) | any / — |
+| Other stored warnings | `sync_warnings` without `cross_start_offset_high` (every stored file carried it until the re-run of 2026-12-28; now none does) | any / — |
 | Pulses − frames | imaging pulses in `timestamps.h5` minus frames in `sync.h5` | 1 / more than 1 |
 | Imaging frames with camera | imaging frame times inside the camera pulse train | — / below 100 % |
 | Imaging start | first imaging frame time minus first camera pulse, in imaging frame periods | more than 0.5 from 1 / — |
@@ -925,7 +931,7 @@ To return to the previous files, copy `_backup_2026-12-05/<stage>/` back over
 
 Stage 1 was re-run for all 26 sessions with the settings of the legacy
 pipeline (the legacy ops file and the legacy code's overrides; see
-"Stage 1 settings (Suite2p)" in `ARCHITECTURE.md`), in Suite2p 1.1.0. The
+"Stage 1 settings (Suite2p)" in `docs/architecture.md`), in Suite2p 1.1.0. The
 outputs of the runs of October 2026 under `ca_extraction/` were deleted
 first, and after the run the outputs made from the earlier ROIs
 (`calcium/`, `sync/`, `analysis/` except `illumination.h5`,
@@ -961,10 +967,8 @@ No level is agreed for the new measures. The assessment written from the
 page is in its "Summary and assessment" section.
 
 The spikes page (`reports/qc/qc-spikes.html`) and the three results pages
-(`docs/results-penk-vs-nonpenk.html`, `docs/results-rsp-all-cells.html`,
-`docs/results-rsp-maze-exploration.html`) described outputs of the earlier
-ROIs and were removed (the first is back since 2026-12-26 with its slice and
-atlas parts only); the spikes page is a short notice until stage 4 has
+(Penk+ against Penk⁻CamKII+, all cells, maze exploration) described outputs of
+the earlier ROIs and were removed; the spikes page is a short notice until stage 4 has
 been run again. The sync page is kept: its checks concern timing and do not
 depend on the ROIs. `metadata/roi_curation.csv` refers to the earlier ROIs
 and does not apply to the new ones.

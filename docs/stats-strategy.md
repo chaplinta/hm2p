@@ -33,7 +33,7 @@ because the effective sample size is closer to 16 (animals) than 391 (cells).
 
 ---
 
-## Proposed Strategy
+## Strategy
 
 Three complementary approaches, from simplest to most rigorous. All three
 should agree for a result to be considered robust.
@@ -460,35 +460,6 @@ Always report effect sizes alongside p-values:
 
 ---
 
-## Implementation Plan
-
-1. **New module:** `src/hm2p/analysis/mixed_stats.py`
-   - `animal_summary_test()` — Approach 1
-   - `lmm_celltype_test()` — Approach 2
-   - `cluster_permutation_test()` — Approach 3
-   - `run_all_comparisons()` — orchestrator that runs all three for a metric list
-   - `comparison_summary_table()` — DataFrame with all results side by side
-
-2. **Integration:** `src/hm2p/analysis/run.py`
-   - After per-cell analysis, build a pooled DataFrame with columns:
-     `animal_id, session_id, celltype, roi_idx, roi_type, mvl, si, event_rate, ...`
-   - Call `run_all_comparisons()` on this DataFrame
-   - Save results to `analysis/population_stats.h5` or `.csv`
-
-3. **Frontend:** Update comparison pages to show:
-   - Naive p-value (current, kept for reference)
-   - LMM p-value + ICC (primary)
-   - Cluster permutation p-value (confirmatory)
-   - Animal-level dot plots overlaid on cell-level box plots
-
-4. **Tests:** `tests/analysis/test_mixed_stats.py`
-   - Synthetic data with known ICC to verify LMM recovers it
-   - Permutation test with shuffled labels gives p ≈ 0.5
-   - Permutation test with real effect gives p < 0.05
-   - Edge cases: single animal per group, all cells from one animal
-
----
-
 ## Power Considerations
 
 With 12 Penk+ animals and 4 Penk⁻CamKII+ animals:
@@ -504,8 +475,7 @@ absence of effect. Report confidence intervals alongside p-values.
 
 ## Additions for the Penk+ vs Penk⁻CamKII+ programme (2026-09-23)
 
-See [plan-penk-vs-nonpenk.md](plan-penk-vs-nonpenk.md). Implemented in
-`src/hm2p/analysis/mixed_stats.py` and `src/hm2p/analysis/heterogeneity.py`:
+In `src/hm2p/analysis/mixed_stats.py` and `src/hm2p/analysis/heterogeneity.py`:
 
 - `lmm_celltype_test()` — Approach 2 (supplementary LMM with ICC); returns
   `available=False` when statsmodels is not installed.

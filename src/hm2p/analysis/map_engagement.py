@@ -10,7 +10,7 @@ different cells (across-cell baseline). The reported quantity is
 ``within - across`` consistency, which removes global drift / arousal that would
 correlate everything.
 
-See docs/plan-map-engagement-neural.md. The within-vs-across-location logic
+The within-vs-across-location logic
 follows population-vector reproducibility analyses (e.g. spatial-map stability;
 Ziv et al. 2013, Nat. Neurosci. 16:264-266, doi:10.1038/nn.3329).
 """

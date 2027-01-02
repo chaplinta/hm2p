@@ -1,6 +1,6 @@
 """Tests for the Stage 6 sync_status entry guard.
 
-See docs/sync-pipeline-design.md §5.2 and tests/sync/TEST_PLAN.md §5.2.
+See docs/sync.md §5.2.
 """
 
 from __future__ import annotations

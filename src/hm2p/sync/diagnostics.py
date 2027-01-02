@@ -4,7 +4,7 @@ Computes per-channel scalars (median ISI, MAD, CV, drift slope), cross-channel
 scalars (start/end offset, overlap), and light-protocol scalars (period,
 duty cycle, first state at t=0) from raw pulse-time arrays. Classifies
 sessions into a ``sync_status`` tier (7 codes; first match wins) per the
-finalised tier table in ``docs/sync-pipeline-design.md`` §3.1.
+finalised tier table in ``docs/sync.md`` §3.1.
 
 This module has **no I/O** — every function takes numpy arrays plus a
 threshold dict and returns a dataclass / numpy array. Loading the
@@ -83,7 +83,7 @@ def load_config(path: Path | str | None = None) -> dict[str, Any]:
     -------
     dict
         Threshold config with the schema described in
-        ``docs/sync-pipeline-design.md`` §3.3.
+        ``docs/sync.md`` §3.3.
     """
     if path is None:
         return _DEFAULT_CONFIG
@@ -530,7 +530,7 @@ def classify(
     """Classify a session into a sync_status tier.
 
     First-match-wins over the 7 tiers from
-    ``docs/sync-pipeline-design.md`` §3.1. Warnings are emitted in
+    ``docs/sync.md`` §3.1. Warnings are emitted in
     canonical (table) order regardless of which fired first; this gives
     deterministic output for QC diff-checks.
 

@@ -2,7 +2,7 @@
 
 Reads root attrs from every sync.h5 in derivatives/sync/ and writes a
 single parquet file with one row per session. See
-docs/sync-pipeline-design.md §1.4 for the column schema.
+docs/sync.md §1.4 for the column schema.
 
 Snakemake wires this rule downstream of every per-session sync rule, so
 the DAG guarantees that no aggregation runs while Stage 5 is mid-flight.

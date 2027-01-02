@@ -227,79 +227,6 @@ local state files are in `results/stage4/` (gitignored).
 
 ---
 
-## 7. AWS Batch Setup (for Snakemake cloud jobs)
-
-**Not set up and not used.** No stage is run through AWS Batch, Snakemake or the
-images of section 7.5; each stage is started by its launcher script on a single EC2
-machine ([runbook.md](runbook.md)). Sections 7 and 7.5 are kept as the plan they
-were.
-
-AWS Batch is the recommended executor for the Snakemake `aws-batch` profile.
-
-### 7.1 Compute Environment
-
-1. **AWS Batch → Compute environments → Create**
-2. Type: **Managed**
-3. Instance type: `g4dn.xlarge` (GPU) and `c5.4xlarge` (CPU) — use **Spot**
-4. Min/max vCPUs: 0 / 256
-5. Attach IAM role: `hm2p-ec2-role`
-
-### 7.2 Job Queue
-
-1. **Batch → Job queues → Create**
-2. Name: `hm2p-gpu-queue` and `hm2p-cpu-queue`
-3. Priority: 1
-4. Attach the compute environment
-
-### 7.3 Snakemake profile
-
-Configure `workflow/profiles/aws-batch/config.yaml` with the queue ARNs.
-See the [Snakemake AWS Batch executor docs](https://snakemake.github.io/snakemake-plugin-catalog/plugins/executor/aws-batch.html).
-
----
-
-## 7.5 ECR — Container Image Registry
-
-The pipeline uses two Docker images pushed to Amazon ECR (Elastic Container Registry):
-
-- **hm2p-cpu** — Stages 0, 3, 4, 5 (CPU only, `python:3.11-slim` base)
-- **hm2p-gpu** — Stages 1, 2 (CUDA 12.1 + Suite2p + DLC, `nvidia/cuda` base)
-
-### One-time setup + push
-
-```bash
-# Build images, create ECR repos, push (interactive — prompts for confirmation)
-./scripts/ecr_push.sh --region ap-southeast-2
-
-# Or with a named profile:
-./scripts/ecr_push.sh --region ap-southeast-2 --profile hm2p-agent
-```
-
-The script will print the ECR prefix. Copy it into `config/pipeline.yaml`:
-
-```yaml
-ecr_prefix: "123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/hm2p"
-```
-
-### Rebuilding after code changes
-
-```bash
-# Rebuild and push both images
-./scripts/ecr_push.sh
-
-# Or build locally without pushing (for testing)
-docker build -f docker/cpu.Dockerfile -t hm2p-cpu .
-docker build -f docker/gpu.Dockerfile -t hm2p-gpu .
-```
-
-### Batch job execution role
-
-Ensure the Batch job execution role has `ecr:GetAuthorizationToken` and
-`ecr:BatchGetImage` permissions. The managed policy
-`AmazonEC2ContainerRegistryReadOnly` covers this.
-
----
-
 ## 8. Running Scripts from macOS
 
 Several setup scripts must be run from **macOS** (not the devcontainer) because
@@ -588,7 +515,6 @@ Override defaults with `--profile` or `--bucket`:
 | Auto-shutdown (EventBridge + Lambda) | Ready — run `setup_auto_shutdown.py` to create |
 | Security group lockdown (`hm2p-suite2p-sg`) | Ready -- run `setup_sg_lockdown.py` from macOS |
 | S3 access logging (`hm2p-access-logs`) | Ready -- run `setup_s3_logging.py` from macOS |
-| AWS Batch (compute envs + job queues) | Not yet created (needs admin) |
 
 ---
 
@@ -601,7 +527,6 @@ Override defaults with `--profile` or `--bucket`:
 | Sync a folder | `aws s3 sync ./local/ s3://hm2p-rawdata/remote/` |
 | Verify upload | `./scripts/verify_s3_upload.sh` |
 | Launch EC2 spot | `aws ec2 run-instances --instance-type g4dn.xlarge --instance-market-options MarketType=spot ...` |
-| Check Batch jobs | `aws batch list-jobs --job-queue hm2p-gpu-queue` |
 | Check current IAM identity | `aws sts get-caller-identity` |
 
 ## GPU Utilization Verification

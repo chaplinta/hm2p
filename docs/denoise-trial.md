@@ -29,7 +29,7 @@ repository. All three need an NVIDIA GPU.
 ## Design
 
 1. Suite2p registers the raw movie with the Stage 1 settings (the legacy ops
-   file and overrides, see `ARCHITECTURE.md`) and keeps the registered binary.
+   file and overrides, see `docs/architecture.md`) and keeps the registered binary.
 2. The registered movie is cropped to the region valid in every frame
    (`yrange`, `xrange`), multiplied by a whole-number factor (two tools
    write whole numbers) and written as one TIFF.

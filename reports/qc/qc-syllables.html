@@ -355,7 +355,7 @@ td .sub { color: var(--muted); font-weight: 400; }
 
     <section id="sessions">
       <h2>All sessions against the acceptance criteria</h2>
-      <p class="caption">Sessions are listed worst first: by the number of checks at problem level, then at warning level. Criteria from docs/kpms-improvement-report.md: median bout 300–500 ms; 20–40 syllables cover 80 % of frames; usage entropy ratio 0.6–0.8; fewer than 5 % single-frame bouts. Green = pass, red = fail. Each criterion not met is a check at warning level; meeting at most one of the four is a check at problem level. The sign-off column is the row for this stage in <span class="path">metadata/qc_signoff.csv</span>. Click a row to open that session.</p>
+      <p class="caption">Sessions are listed worst first: by the number of checks at problem level, then at warning level. Criteria from docs/qc-reports.md: median bout 300–500 ms; 20–40 syllables cover 80 % of frames; usage entropy ratio 0.6–0.8; fewer than 5 % single-frame bouts. Green = pass, red = fail. Each criterion not met is a check at warning level; meeting at most one of the four is a check at problem level. The sign-off column is the row for this stage in <span class="path">metadata/qc_signoff.csv</span>. Click a row to open that session.</p>
       <div class="table-wrap scroll" id="tbl"></div>
       <div class="chart-block">
         <div class="chart-head"><span class="chart-title">Compare sessions on one measure</span><label class="controls"><select id="strip-metric" aria-label="Measure"></select></label></div>
@@ -451,7 +451,7 @@ td .sub { color: var(--muted); font-weight: 400; }
     <section id="reading">
       <h2>How to read this</h2>
       <ul class="plain">
-        <li>The first fit (2026-06-01, κ = 10⁶, 10 PCs, no AR-only stage) was judged not usable: two syllables covered about 70 % of frames, 15 % of bouts were one frame long, and the median bout was about 200 ms (docs/kpms-quality-report.md). The fitting script was rewritten on 2026-06-02 (AR-only stage, noise calibration). The panel above shows which fit these files come from.</li>
+        <li>The first fit (2026-06-01, κ = 10⁶, 10 PCs, no AR-only stage) was judged not usable: two syllables covered about 70 % of frames, 15 % of bouts were one frame long, and the median bout was about 200 ms (docs/qc-reports.md). The fitting script was rewritten on 2026-06-02 (AR-only stage, noise calibration). The panel above shows which fit these files come from.</li>
         <li>The four criteria are not independent: for usage distributions that fall off as a power law, 20–40 syllables covering 80 % and an entropy ratio of 0.6–0.8 are only met together in a narrow range, so failing one of the two by a small margin is not by itself a reason to reject a fit.</li>
         <li>Short bouts of a single frame (33 ms at 30 fps) are shorter than any real movement and mostly reflect state flickering at boundaries.</li>
       </ul>
@@ -4724,7 +4724,7 @@ function drawModel() {
   const kap = new Set(provs.map(x => String(x.kappa))), pcs = new Set(provs.map(x => String(x.num_pcs)));
   const msgs = [];
   if (!p) msgs.push(["bad", "No syllables.provenance.json found: the fit that produced these files cannot be identified."]);
-  else if (Number(p.num_pcs) === 10 && Number(p.kappa) >= 1e6) msgs.push(["bad", `These files report ${p.num_pcs} PCs and κ = ${p.kappa}, matching the first fit that docs/kpms-quality-report.md judged not usable.`]);
+  else if (Number(p.num_pcs) === 10 && Number(p.kappa) >= 1e6) msgs.push(["bad", `These files report ${p.num_pcs} PCs and κ = ${p.kappa}, matching the first fit that docs/qc-reports.md judged not usable.`]);
   else msgs.push(["ok", `These files report ${p.num_pcs} PCs and κ = ${p.kappa}${p.ar_only_iters ? `, with ${p.ar_only_iters} AR-only iterations` : ""}.`]);
   if (kap.size > 1 || pcs.size > 1) msgs.push(["bad", `Sessions come from different fits (κ: ${[...kap].join(", ")}; PCs: ${[...pcs].join(", ")}). Syllable ids are only comparable within one fit.`]);
   const champ = (DATA.champion || {}).champion_id;

@@ -2,8 +2,8 @@
 """Declare a new project-wide DLC champion model.
 
 Writes ``s3://hm2p-derivatives/dlc-champion.json`` with the fields defined
-in ``docs/dlc-champion-model.md``. Archives the previous champion manifest
-to ``dlc-champion-history/{old_champion_id}.json``. Nothing is deleted.
+in ``docs/dlc-retraining.md``, section "The model in use". Archives the previous
+champion manifest to ``dlc-champion-history/{old_champion_id}.json``. Nothing is deleted.
 
 ``scripts/promote_finetuned_pose.py`` calls :func:`declare_champion` after copying
 the pose files of a run. The command line exists for manual

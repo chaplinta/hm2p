@@ -1,8 +1,7 @@
 """Tests for hm2p.sync.diagnostics — pure-function diagnostics module.
 
-Covers all functions per the test plan in
-``tests/sync/TEST_PLAN.md`` §1.1, §3, §9. Hypothesis property tests
-target boundary behaviour around each threshold.
+Hypothesis property tests target boundary behaviour around each threshold
+of ``docs/sync.md`` §3.3.
 """
 
 from __future__ import annotations

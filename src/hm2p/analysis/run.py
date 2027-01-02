@@ -534,7 +534,7 @@ def check_sync_status(
 ) -> tuple[bool, str, str]:
     """Inspect ``sync.h5`` and decide whether Stage 6 should consume it.
 
-    Per ``docs/sync-pipeline-design.md`` §5, sessions whose ``sync_status``
+    Per ``docs/sync.md`` §5, sessions whose ``sync_status``
     starts with ``FAILED_`` are skipped by default. The
     ``include_failed_sync`` override forces analysis to proceed regardless.
 

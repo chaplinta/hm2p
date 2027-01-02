@@ -190,7 +190,7 @@ def validate_timestamps_h5(
         pandera.errors.SchemaError: If any validation constraint fails.
 
     See Also:
-        ``docs/sync-pipeline-design.md`` §2.1 for the full schema.
+        ``docs/sync.md`` §2.1 for the full schema.
     """
     ctx = "timestamps.h5"
     for key in ("frame_times_camera", "frame_times_imaging", "light_on_times", "light_off_times"):
@@ -452,7 +452,7 @@ SYNC_STATUS_CODES: tuple[str, ...] = (
     "FAILED_TEMPORAL_OVERLAP",
     "FAILED_TRUNCATED_CAMERA",
 )
-"""The 7 finalised sync_status codes — see docs/sync-pipeline-design.md §3.1."""
+"""The 7 finalised sync_status codes — see docs/sync.md §3.1."""
 
 SYNC_STATUS_VERSION_CURRENT: str = "1.0"
 """The current sync_status schema version emitted by Stage 5."""
@@ -498,7 +498,7 @@ def validate_sync_h5(
         pandera.errors.SchemaError: If any validation constraint fails.
 
     See Also:
-        ``docs/sync-pipeline-design.md`` §2.2 / §3.1.
+        ``docs/sync.md`` §2.2 / §3.1.
     """
     ctx = "sync.h5"
 
@@ -567,7 +567,7 @@ def validate_sync_report_parquet(df: Any) -> None:
 
     The parquet aggregates the diagnostic scalars from every ``sync.h5``
     plus identity fields and the read-error column. See
-    ``docs/sync-pipeline-design.md`` §2.3 for the column semantics.
+    ``docs/sync.md`` §2.3 for the column semantics.
 
     Args:
         df: pandas DataFrame to validate.
