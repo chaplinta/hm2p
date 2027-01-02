@@ -720,12 +720,12 @@ def collect(signals, out: Path) -> None:
 
 ANIMALS = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(ROOT / "metadata" / "animals.csv", newline=""))
+    for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "animals.csv", newline=""))
 }
 SHEET = sorted(
     (
         r
-        for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+        for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
         if str(r["exclude"]).strip() != "1"
     ),
     key=lambda r: r["exp_id"],

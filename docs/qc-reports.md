@@ -9,13 +9,13 @@ pages link to each other and must stay in the same folder (`reports/qc/`).
 | --- | --- | --- |
 | `qc-tracking.html` | 2b pose tracking | DeepLabCut `.h5` of the model in use (`dlc-champion.json`) in `pose/{sub}/{ses}/` |
 | `qc-movement.html` | 3 kinematics | `kinematics/{sub}/{ses}/kinematics.h5` |
-| `qc-behaviour.html` | none: route through the maze, from the stage 3 output | `kinematics/{sub}/{ses}/kinematics.h5`, `metadata/experiments.csv` |
+| `qc-behaviour.html` | none: route through the maze, from the stage 3 output | `kinematics/{sub}/{ses}/kinematics.h5`, `metadata/imaging/experiments.csv` |
 | `qc-syllables.html` | 3b keypoint-MoSeq | `kinematics/{sub}/{ses}/syllables.npz` (+ provenance, `kinematics/kpms_model/`) |
 | `qc-rois.html` | 1 Suite2p run and ROI classification | `ca_extraction/{sub}/{ses}/suite2p/plane0/*.npy`, `calcium/{sub}/{ses}/ca.h5` |
 | `qc-spikes.html` | 4 calcium processing | `calcium/{sub}/{ses}/ca.h5` |
 | `qc-events.html` | 4 calcium event detection | `calcium/{sub}/{ses}/ca.h5` |
 | `qc-somadend.html` | none: dendrite ROIs given to a soma ROI from the timing of their calcium transients (stages 1 and 4) | local tables of `scripts/main_findings/somadend/`, `sync.h5`, `ca_extraction/{sub}/{ses}/suite2p/plane0/{ops,stat}.npy` |
-| `qc-sync.html` | 0 and 5 synchronisation | `movement/{sub}/{ses}/timestamps.h5`, `kinematics/{sub}/{ses}/kinematics.h5`, `sync/{sub}/{ses}/sync.h5`, `metadata/experiments.csv` |
+| `qc-sync.html` | 0 and 5 synchronisation | `movement/{sub}/{ses}/timestamps.h5`, `kinematics/{sub}/{ses}/kinematics.h5`, `sync/{sub}/{ses}/sync.h5`, `metadata/imaging/experiments.csv` |
 
 All 26 sessions are included regardless of `exclude` / `primary_exp`; those
 flags are shown as labels. A session whose input is missing is listed with the
@@ -61,12 +61,12 @@ the cropped overhead videos (`rawdata/{sub}/{ses}/behav/*.camera-cropped.mp4`)
 behind the frame viewer of the tracking page and the clips of the syllables
 page.
 
-`build_qc_reports_html.py` reads `metadata/qc_signoff.csv` each time it runs
+`build_qc_reports_html.py` reads `metadata/imaging/qc_signoff.csv` each time it runs
 and embeds the rows of the page's stage, so recording a sign-off needs a
 rebuild of the page but not a new collection.
 
 The session flags a page shows (`exclude`, `primary_exp`, `Notes`) are sheet
-entries too. The build reads them from `metadata/experiments.csv` each time
+entries too. The build reads them from `metadata/imaging/experiments.csv` each time
 and replaces the values stored with the collected data, so a change of a flag
 needs a rebuild only. For a page whose collected data file is no longer on
 disk, `--from-pages` takes the data from the built page in `reports/qc/` and
@@ -924,7 +924,7 @@ reads the tracker output); its frame viewer keeps the frame images collected
 on 2026-11-05 and draws the stage 3 head position and direction from the new
 `kinematics.h5`. No check of the synchronisation page changed. The annotated
 tracking videos were rendered on 2026-12-02 from the previous stage 3 output.
-The rows for the movement and sync stages in `metadata/qc_signoff.csv` carry
+The rows for the movement and sync stages in `metadata/imaging/qc_signoff.csv` carry
 the new upload times; all were `not_checked`.
 
 To return to the previous files, copy `_backup_2026-12-05/<stage>/` back over
@@ -974,7 +974,7 @@ The spikes page (`reports/qc/qc-spikes.html`) and the three results pages
 the earlier ROIs and were removed; the spikes page is a short notice until stage 4 has
 been run again. The sync page is kept: its checks concern timing and do not
 depend on the ROIs. `metadata/roi_curation.csv` refers to the earlier ROIs
-and does not apply to the new ones.
+and does not apply to the new ones (removed on 2 January 2027).
 
 ## ROI classifier from a saved table; ROI flags and frame mask (2026-12-14)
 
@@ -1288,7 +1288,7 @@ Checks made on the downloaded files:
   ROIs.
 
 The spikes and sync pages were rebuilt from these files on 2026-12-19. The
-upload times in `metadata/qc_signoff.csv` were not updated.
+upload times in `metadata/imaging/qc_signoff.csv` were not updated.
 
 The stored movement flag `active` (body speed at or above the Stage 3
 threshold, frame by frame) changes a median of 1,650 times per session. It is
@@ -1613,14 +1613,14 @@ not yet link to it. The "Summary and assessment" was written from a reading of a
 
 ## Sign-off sheet
 
-`metadata/qc_signoff.csv` records the outcome of the manual check of each
+`metadata/imaging/qc_signoff.csv` records the outcome of the manual check of each
 session at each stage. It has one row per session and stage (26 sessions x 6
 stages = 156 rows). The sheet was created on 2026-11-28 with every row
 `not_checked`. It is filled in by hand by the person who looked at the data.
 
 | Column | Content |
 | --- | --- |
-| `exp_index`, `exp_id` | Session, as in `metadata/experiments.csv` |
+| `exp_index`, `exp_id` | Session, as in `metadata/imaging/experiments.csv` |
 | `stage` | `tracking`, `suite2p`, `sync`, `movement`, `spikes` or `syllables` |
 | `status` | See below |
 | `date_checked` | Date of the check, `YYYY-MM-DD`; empty while `not_checked` |
@@ -1657,7 +1657,7 @@ Rules:
 - For `sync`, a session is marked `exclude` only if it cannot be synchronised.
   A note carried over from the earlier pipeline (for example "Camera sync
   problem" for sessions 13, 14 and 21) is not a reason by itself.
-- The `exclude` and `primary_exp` columns of `metadata/experiments.csv` are
+- The `exclude` and `primary_exp` columns of `metadata/imaging/experiments.csv` are
   changed only on the outcome recorded here.
 - The pass criteria of each stage are agreed before that stage is checked and
   are added below at that point. Set so far: tracking, suite2p, sync, movement, spikes, syllables.

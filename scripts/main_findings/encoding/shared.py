@@ -346,13 +346,13 @@ def main() -> None:
     workers = int(sys.argv[1]) if len(sys.argv) > 1 else 4
     exps = tuple(sys.argv[2:]) or tuple(
         r["exp_id"]
-        for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+        for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
         if r["exclude"] != "1"
     )
     alphas = chosen_alpha()
     every = tuple(
         r["exp_id"]
-        for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+        for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
         if r["exclude"] != "1"
     )
     other = partners(every)

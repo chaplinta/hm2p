@@ -83,7 +83,7 @@ RANGES = {"": 60.0, "_20": 20.0}  # suffix of the columns: last lag of the fit (
 AREA = (LAGS >= ts.FIRST_LAG_S) & (LAGS <= 10.0)  # lags of the measure without a fit
 CONDITIONS = ("light", "dark", "still", "moving")
 ANIMALS = {
-    r["animal_id"]: r for r in csv.DictReader(open(ROOT / "metadata" / "animals.csv", newline=""))
+    r["animal_id"]: r for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "animals.csv", newline=""))
 }
 
 
@@ -225,7 +225,7 @@ def one(rec: dict) -> dict:
 def main() -> None:
     recs = [
         r
-        for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+        for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
         if r["exclude"].strip() != "1"
     ]
     done = []

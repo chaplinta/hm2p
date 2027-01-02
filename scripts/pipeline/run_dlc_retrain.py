@@ -1026,7 +1026,7 @@ def _train_sa_finetune(
     print(f"  SA shuffle index: {sa_shuffle} (raw: {type(raw_shuffle).__name__})")
 
     # Overwrite DLC's random split with session-level stratified holdout.
-    metadata_csv = Path(__file__).resolve().parents[2] / "metadata" / "experiments.csv"
+    metadata_csv = Path(__file__).resolve().parents[2] / "metadata" / "imaging" / "experiments.csv"
     if not _create_stratified_split(
         work,
         metadata_csv,
@@ -1172,7 +1172,7 @@ def _create_stratified_split(
         DLC project working directory (contains ``labeled-data/``,
         ``training-datasets/``, ``config.yaml``).
     metadata_csv
-        Path to ``metadata/experiments.csv``.
+        Path to ``metadata/imaging/experiments.csv``.
     n_clusters
         Number of k-means clusters for pose-space grouping.
     n_test_sessions
@@ -1854,7 +1854,7 @@ def train(
     deeplabcut.create_training_dataset(str(config_path))
 
     # Overwrite DLC's random split with session-level stratified holdout.
-    metadata_csv = Path(__file__).resolve().parents[2] / "metadata" / "experiments.csv"
+    metadata_csv = Path(__file__).resolve().parents[2] / "metadata" / "imaging" / "experiments.csv"
     if not _create_stratified_split(
         work,
         metadata_csv,
@@ -2050,7 +2050,7 @@ def infer(s3, config_path: Path, only: list[str] | None = None) -> list[str]:
     import deeplabcut
 
     # Read session list
-    metadata = Path(__file__).resolve().parents[2] / "metadata" / "experiments.csv"
+    metadata = Path(__file__).resolve().parents[2] / "metadata" / "imaging" / "experiments.csv"
     sessions = []
     with open(metadata) as f:
         for row in csv.DictReader(f):

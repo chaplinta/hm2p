@@ -31,7 +31,7 @@ either right for every brain imaged with the same settings or wrong for all of t
 
 The measurement starts from the centre of the painted site. If no site was painted
 (1118018), it starts from the brightest point in RSP on the side given in the `hemisphere`
-column of `metadata/animals.csv`.
+column of `metadata/imaging/animals.csv`.
 
 1118317 has a site on each side. The right one was painted, and `hemisphere` gives the
 left. Which side was imaged is not settled; the table and figures use the painted site.
@@ -84,7 +84,7 @@ use in the analysis (columns in [data-guide.md](data-guide.md)). They are writte
 table of the report:
 
 ```bash
-PYTHONPATH=src python scripts/anatomy/make_injection_report.py --save-sites metadata
+PYTHONPATH=src python scripts/anatomy/make_injection_report.py --save-sites sourcedata/anatomy
 ```
 
 ## Three-dimensional figures

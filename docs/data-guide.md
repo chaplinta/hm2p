@@ -735,7 +735,7 @@ using `fps`. Used to exclude periods where tracking was lost or the mouse left t
 **Two kinds of injection coordinates.** The stereotaxic coordinates in the notes of the
 surgery are metadata; they are not recorded in this repository. The position in the Allen
 atlas is measured after registration of the serial two-photon volume and is generated data
-(`injection_ap.csv` and `injection_sites.csv`, below).
+(`injection_ap.csv` and `injection_sites.csv` in `sourcedata/anatomy/`, below).
 
 ### `injection_ap.csv`
 
@@ -749,7 +749,7 @@ from pathlib import Path
 
 from hm2p.anatomy.location import injection_ap_for_session, load_injection_ap
 
-injection_ap = load_injection_ap(Path("metadata/injection_ap.csv"))
+injection_ap = load_injection_ap(Path("sourcedata/anatomy/injection_ap.csv"))
 injection_ap_for_session("20220804_13_52_02_1117646", injection_ap)
 ```
 
@@ -777,17 +777,19 @@ from pathlib import Path
 
 from hm2p.anatomy.location import injection_site_for_session, load_injection_sites
 
-sites = load_injection_sites(Path("metadata/injection_sites.csv"))
+sites = load_injection_sites(Path("sourcedata/anatomy/injection_sites.csv"))
 injection_site_for_session("20220804_13_52_02_1117646", sites)["painted_volume_mm3"]
 ```
 
-Both injection files are written by `scripts/anatomy/make_injection_report.py --save-sites metadata`
-from the table of the injection report. Only `notes` is edited by hand; it is kept when the
+Both injection files are written by
+`scripts/anatomy/make_injection_report.py --save-sites sourcedata/anatomy` from the table of the injection report. Only `notes` is edited by hand; it is kept when the
 files are written again. No code writes to `animals.csv`.
 
-### Slice recordings: `patching/animals.csv` and `patching/cells.csv`
+### Slice recordings: `metadata/patching/animals.csv` and `cells.csv`
 
-The in vitro recordings have sheets of their own. `patching/animals.csv` has one row per
+The in vitro recordings have sheets of their own. Earlier states of them (25 February, 22
+and 23 March 2022) were kept as dated copies until 2 January 2027; they are in git at the
+tag `pre-step-cleanup-metadata`. `patching/animals.csv` has one row per
 mouse: `animal_id`, `sex`, `dob`, `date_slice`, `date_confocal`. `patching/cells.csv`
 (encoding latin-1) has one row per cell:
 

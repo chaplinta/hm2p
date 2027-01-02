@@ -52,11 +52,11 @@ F = ROOT / "results" / "main-findings"
 POP = F / "population"
 AN = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(ROOT / "metadata" / "animals.csv", newline=""))
+    for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "animals.csv", newline=""))
 }
 MARKED = {
     r["exp_id"]: r["bad_behav_times"].strip() != "?"
-    for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+    for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
 }
 HIST_EDGES = np.round(np.arange(-0.2, 0.62, 0.02), 2)
 

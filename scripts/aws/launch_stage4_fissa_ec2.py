@@ -94,10 +94,10 @@ def _keys(tag: str, out_prefix: str = DEFAULT_OUT_PREFIX) -> tuple[str, str, Pat
 
 
 def get_sessions() -> list[dict]:
-    """Read the full session list from metadata/experiments.csv."""
+    """Read the full session list from metadata/imaging/experiments.csv."""
     import csv
 
-    csv_path = Path(__file__).resolve().parents[2] / "metadata" / "experiments.csv"
+    csv_path = Path(__file__).resolve().parents[2] / "metadata" / "imaging" / "experiments.csv"
     sessions = []
     with open(csv_path) as f:
         reader = csv.DictReader(f)

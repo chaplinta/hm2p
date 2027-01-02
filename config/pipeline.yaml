@@ -3,7 +3,7 @@
 
 # ── Storage ────────────────────────────────────────────────────────────────
 data_root: data                  # local root; swap to s3://hm2p-rawdata for cloud
-metadata_dir: metadata
+metadata_dir: metadata/imaging
 
 # ── CASCADE toggle ────────────────────────────────────────────────────────
 # CASCADE spike inference is optional and slow. Disable by default.

@@ -44,8 +44,8 @@ REPORTS = (
     "sync",
     "somadend",
 )
-SIGNOFF = REPO / "metadata" / "qc_signoff.csv"
-SESSION_SHEET = REPO / "metadata" / "experiments.csv"
+SIGNOFF = REPO / "metadata" / "imaging" / "qc_signoff.csv"
+SESSION_SHEET = REPO / "metadata" / "imaging" / "experiments.csv"
 # report page -> stage name in the sign-off sheet
 SIGNOFF_STAGE = {
     "tracking": "tracking",

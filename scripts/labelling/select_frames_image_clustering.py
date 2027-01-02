@@ -53,11 +53,11 @@ REGION = "ap-southeast-2"
 DERIVATIVES_BUCKET = "hm2p-derivatives"
 RAWDATA_BUCKET = "hm2p-rawdata"
 REPO_ROOT = Path(__file__).resolve().parents[2]
-METADATA_PATH = REPO_ROOT / "metadata" / "experiments.csv"
+METADATA_PATH = REPO_ROOT / "metadata" / "imaging" / "experiments.csv"
 RETRAIN_DIR = REPO_ROOT / "retrain_frames"
 LABELED_DIR = REPO_ROOT / "sourcedata/trackers/dlc/hm2p-retrain-tristan-2026-03-20/labeled-data"
-RETRAIN_META_DIR = REPO_ROOT / "metadata" / "retrain_frames"
-PCA_CACHE_DIR = REPO_ROOT / "metadata" / "pca_cache"
+RETRAIN_META_DIR = REPO_ROOT / "sourcedata" / "trackers" / "dlc" / "frame_lists"
+PCA_CACHE_DIR = REPO_ROOT / "results" / "pca_cache"
 
 # Ensure src/hm2p is importable
 sys.path.insert(0, str(REPO_ROOT / "src"))

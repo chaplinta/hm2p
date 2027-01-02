@@ -580,9 +580,9 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     with open(QC / "dlc-champion.json") as f:
         champion = json.load(f)
-    with open(ROOT / "metadata" / "animals.csv", newline="") as f:
+    with open(ROOT / "metadata" / "imaging" / "animals.csv", newline="") as f:
         celltype = {r["animal_id"]: r["celltype"] for r in csv.DictReader(f)}
-    with open(ROOT / "metadata" / "experiments.csv", newline="") as f:
+    with open(ROOT / "metadata" / "imaging" / "experiments.csv", newline="") as f:
         exps = [
             r["exp_id"] for r in csv.DictReader(f) if r["exclude"] != "1" or r["exp_id"] in ALSO
         ]

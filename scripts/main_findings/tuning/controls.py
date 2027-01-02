@@ -20,9 +20,9 @@ R = os.environ.get("HM2P_ROOT", str(Path(__file__).resolve().parents[3])) + "/"
 rows = []
 AN = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(R + "metadata/animals.csv", newline=""))
+    for r in csv.DictReader(open(R + "metadata/imaging/animals.csv", newline=""))
 }
-for r in csv.DictReader(open(R + "metadata/experiments.csv", newline="")):
+for r in csv.DictReader(open(R + "metadata/imaging/experiments.csv", newline="")):
     if r["exclude"] == "1":
         continue
     q = r["exp_id"].split("_")

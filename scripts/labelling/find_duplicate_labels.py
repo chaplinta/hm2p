@@ -56,10 +56,10 @@ import numpy as np
 REGION = "ap-southeast-2"
 RAWDATA_BUCKET = "hm2p-rawdata"
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PCA_CACHE_DIR = REPO_ROOT / "metadata" / "pca_cache"
+PCA_CACHE_DIR = REPO_ROOT / "results" / "pca_cache"
 LABELED_DIR = REPO_ROOT / "sourcedata/trackers/dlc/hm2p-retrain-tristan-2026-03-20/labeled-data"
 OUTPUT_DIR = REPO_ROOT / "retrain_frames" / "_duplicates"
-METADATA_PATH = REPO_ROOT / "metadata" / "experiments.csv"
+METADATA_PATH = REPO_ROOT / "metadata" / "imaging" / "experiments.csv"
 
 logging.basicConfig(
     level=logging.INFO,

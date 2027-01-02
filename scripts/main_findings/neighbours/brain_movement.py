@@ -360,7 +360,7 @@ def one(rec: dict) -> tuple[dict, pd.DataFrame, pd.DataFrame] | None:
 def main() -> None:
     recs = [
         r
-        for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+        for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
         if r["exclude"] != "1"
     ]
     res = [r for r in (one(rec) for rec in recs) if r is not None]

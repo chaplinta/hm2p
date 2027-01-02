@@ -60,9 +60,9 @@ def kinematics_dir() -> Path:
 
 def sheet() -> pd.DataFrame:
     """One row per recording of the comparison, in order, with what the sheets say about it."""
-    with open(ROOT / "metadata/animals.csv", newline="") as f:
+    with open(ROOT / "metadata/imaging/animals.csv", newline="") as f:
         animals = {r["animal_id"]: r for r in csv.DictReader(f)}
-    with open(ROOT / "metadata/experiments.csv", newline="") as f:
+    with open(ROOT / "metadata/imaging/experiments.csv", newline="") as f:
         rows = [r for r in csv.DictReader(f) if r["exp_id"] != LEFT_OUT]
     out = []
     for r in sorted(rows, key=lambda r: r["exp_id"]):

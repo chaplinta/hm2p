@@ -1,6 +1,6 @@
 """Tables and figures of the injection sites in Allen CCFv3 atlas space.
 
-For every animal in ``metadata/animals.csv`` with a registered serial-2P volume,
+For every animal in ``metadata/imaging/animals.csv`` with a registered serial-2P volume,
 the script reads the volume in atlas space (``downsampled_standard.tiff``) and the
 painted injection site, and writes:
 
@@ -853,7 +853,7 @@ def main(argv: list[str] | None = None) -> None:
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--brains-reg", type=Path, help="not needed with the two options below")
-    parser.add_argument("--animals", type=Path, default=REPO / "metadata" / "animals.csv")
+    parser.add_argument("--animals", type=Path, default=REPO / "metadata" / "imaging" / "animals.csv")
     parser.add_argument("--atlas", type=Path, default=DEFAULT_ATLAS)
     parser.add_argument("--out", type=Path, default=REPO / "results" / "anatomy")
     parser.add_argument("--only", nargs="*", help="animal IDs")

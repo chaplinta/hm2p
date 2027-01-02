@@ -54,8 +54,8 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LABELED_DIR = REPO_ROOT / "sourcedata/trackers/dlc/hm2p-retrain-tristan-2026-03-20/labeled-data"
 OUTPUT_DIR = REPO_ROOT / "retrain_frames" / "_similar_labels"
-METADATA_PATH = REPO_ROOT / "metadata" / "experiments.csv"
-PCA_CACHE_DIR = REPO_ROOT / "metadata" / "pca_cache"
+METADATA_PATH = REPO_ROOT / "metadata" / "imaging" / "experiments.csv"
+PCA_CACHE_DIR = REPO_ROOT / "results" / "pca_cache"
 
 # Bodyparts to compare (exclude head_midpoint -- rigidly attached to skull)
 COMPARE_BODYPARTS = [
@@ -813,7 +813,7 @@ def main() -> None:
             for rd in Path(REPO_ROOT / "retrain_frames").iterdir():
                 if rd.is_dir() and animal in rd.name and date in rd.name:
                     rf_dir = rd
-                    meta_path = Path(REPO_ROOT / "metadata" / "retrain_frames" / f"{rd.name}.json")
+                    meta_path = Path(REPO_ROOT / "sourcedata" / "trackers" / "dlc" / "frame_lists" / f"{rd.name}.json")
                     break
 
             # Delete PNGs

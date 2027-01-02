@@ -4,8 +4,8 @@ Each experimental session is identified by a canonical session ID:
     YYYYMMDD_HH_MM_SS_<animal_id>   e.g. 20220804_13_52_02_1117646
 
 The ground-truth registry lives in two flat CSV files:
-    metadata/animals.csv       — animal IDs, genotype, GCaMP indicator, cell type
-    metadata/experiments.csv   — session IDs, animal ID, extractor, tracker,
+    metadata/imaging/animals.csv       — animal IDs, genotype, GCaMP indicator, cell type
+    metadata/imaging/experiments.csv   — session IDs, animal ID, extractor, tracker,
                                  bad_behav_times, orientation
 """
 
@@ -137,8 +137,8 @@ def load_registry(
     from the last underscore-delimited segment.
 
     Args:
-        animals_csv: Path to metadata/animals.csv.
-        experiments_csv: Path to metadata/experiments.csv.
+        animals_csv: Path to metadata/imaging/animals.csv.
+        experiments_csv: Path to metadata/imaging/experiments.csv.
 
     Returns:
         List of Session objects, one per row in experiments.csv.
@@ -184,8 +184,8 @@ def get_session(
 
     Args:
         session_id: Canonical session identifier.
-        animals_csv: Path to metadata/animals.csv.
-        experiments_csv: Path to metadata/experiments.csv.
+        animals_csv: Path to metadata/imaging/animals.csv.
+        experiments_csv: Path to metadata/imaging/experiments.csv.
 
     Returns:
         Session object for the specified session.

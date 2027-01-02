@@ -35,7 +35,7 @@ def one(e):
 
 
 if __name__ == "__main__":
-    ex = [r["exp_id"] for r in csv.DictReader(open(ROOT / "metadata/experiments.csv", newline=""))]
+    ex = [r["exp_id"] for r in csv.DictReader(open(ROOT / "metadata/imaging/experiments.csv", newline=""))]
     with ProcessPoolExecutor(4) as p:
         res = list(p.map(one, ex))
     print({s: sum(1 for _, x in res if x == s) for s in {x for _, x in res}})

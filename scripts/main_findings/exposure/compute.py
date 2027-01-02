@@ -42,7 +42,7 @@ recordings resampled (cell_level.cell_test). A share of fewer than 5 entries, pa
 is not given.
 
 Reads   results/main-findings/behaviour/behaviour.json (behaviour/compute.py) and
-        metadata/experiments.csv.
+        metadata/imaging/experiments.csv.
 Writes  results/main-findings/exposure/: recordings.csv (one row per recording), junctions.csv
         (choices per recording and junction), courses.csv (the five mice recorded more than
         once), courses.png, summary.json. Prints the tables. Local files only.
@@ -429,7 +429,7 @@ def main() -> None:
         beh = json.load(f)
     if [tuple(c) for c in beh["layout"]["cells"]] != MAZE.cell_list:
         raise SystemExit("the squares of behaviour.json are not those of the maze graph")
-    with open(ROOT / "metadata" / "experiments.csv", newline="") as f:
+    with open(ROOT / "metadata" / "imaging" / "experiments.csv", newline="") as f:
         sheet = {r["exp_id"]: r for r in csv.DictReader(f)}
     entries = [e for e in beh["entries"] if e["exp_id"] not in LEFT_OUT]
     order = exposure_order([e["exp_id"] for e in entries])

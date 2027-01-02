@@ -55,9 +55,9 @@
 
     <section id="sessions">
       <h2>All recordings</h2>
-      <p class="caption">One row per recording, in order of date. Click a row to open that recording below. Every value is for the whole recording. The sign-off column is the row of the movement stage in <span class="path">metadata/qc_signoff.csv</span>, the stage whose output the route is made from. Nothing on this page has warning or problem levels: the shaded cell marks only a recording whose exposure number in the sheet differs from its position by date.</p>
+      <p class="caption">One row per recording, in order of date. Click a row to open that recording below. Every value is for the whole recording. The sign-off column is the row of the movement stage in <span class="path">metadata/imaging/qc_signoff.csv</span>, the stage whose output the route is made from. Nothing on this page has warning or problem levels: the shaded cell marks only a recording whose exposure number in the sheet differs from its position by date.</p>
       <div class="table-wrap scroll" id="tbl"></div>
-      <p class="caption">"Recording of this animal, by date": position of the recording among the recordings of the animal listed in <span class="path">metadata/experiments.csv</span>. "Exposure number in the sheet": <span class="path">maze_session_num</span>, filled in for some recordings only. "Route covers": share of the frames not marked as bad behaviour that lie inside the route. "Squares filled in": share of visits that were not seen but lie between two squares that were. The other columns are explained under "How to read this".</p>
+      <p class="caption">"Recording of this animal, by date": position of the recording among the recordings of the animal listed in <span class="path">metadata/imaging/experiments.csv</span>. "Exposure number in the sheet": <span class="path">maze_session_num</span>, filled in for some recordings only. "Route covers": share of the frames not marked as bad behaviour that lie inside the route. "Squares filled in": share of visits that were not seen but lie between two squares that were. The other columns are explained under "How to read this".</p>
       <div class="chart-block">
         <div class="chart-head"><span class="chart-title" id="strip-title">One measure over all recordings</span><label>Measure <select id="sel-metric"></select></label></div>
         <div id="plot-strip" class="plot short" role="img" aria-labelledby="strip-title"></div>
@@ -230,7 +230,7 @@ const COLS = [
 ];
 const HEAD_COLS = [
   { label: "Movement sign-off", noStrip: true, get: s => QC.signoffRank(QC.signoff(DATA, s.exp_id)), fmt: (v, s) => QC.signoffChip(QC.signoff(DATA, s.exp_id)),
-    title: "Status of this recording for the movement stage in metadata/qc_signoff.csv; hover for the date and note" },
+    title: "Status of this recording for the movement stage in metadata/imaging/qc_signoff.csv; hover for the date and note" },
 ];
 
 /* ---- parts of the recording compared ---- */

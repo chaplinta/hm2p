@@ -66,11 +66,11 @@ SIGNAL_NAME = {"spikes": "spike rate", "dff": "dF/F0", "deconv": "deconvolved", 
 MIN_UNIT, N_BOOT, N_BOOT_SHUFFLE = 5, 2000, 1000
 AN = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(ROOT / "metadata" / "animals.csv", newline=""))
+    for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "animals.csv", newline=""))
 }
 RECS = [
     r
-    for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+    for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
     if r["exclude"] != "1"
 ]
 EXPS = {r["exp_id"] for r in RECS}

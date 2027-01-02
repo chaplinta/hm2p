@@ -449,10 +449,10 @@ def run(i):
 
 ANIMALS = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(f"{ROOT}/metadata/animals.csv", newline=""))
+    for r in csv.DictReader(open(f"{ROOT}/metadata/imaging/animals.csv", newline=""))
 }
 SHEET = sorted(
-    csv.DictReader(open(f"{ROOT}/metadata/experiments.csv", newline="")), key=lambda r: r["exp_id"]
+    csv.DictReader(open(f"{ROOT}/metadata/imaging/experiments.csv", newline="")), key=lambda r: r["exp_id"]
 )
 
 if __name__ == "__main__":

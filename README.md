@@ -51,8 +51,9 @@ scripts/
   anatomy/        injection sites, Penk expression in the Allen atlas data
   patching/       slice recordings and cell shape
 tests/            unit tests
-metadata/         animals.csv, experiments.csv and further sheets
-sourcedata/       Suite2p settings, ROI classifier, DeepLabCut labels, lens calibration
+metadata/         sheets filled in by hand: imaging/, patching/
+sourcedata/       Suite2p settings, ROI classifier, DeepLabCut labels, lens calibration,
+                  injection sites in the atlas, video crop and scale files
 config/           pipeline parameters
 papers/           summaries of papers, and recent papers that bear on the project
 data/, results/   local working folders and copies of S3 data (not in git)
@@ -77,8 +78,8 @@ copies. [docs/runbook.md](docs/runbook.md) has the command, the machine, the inp
 outputs and the checks of every step; its section 2 says which run made the files that
 are stored now, and section 10 lists what is still open.
 
-A recording enters the pipeline through a row in `metadata/experiments.csv` and a row for
-the mouse in `metadata/animals.csv`.
+A recording enters the pipeline through a row in `metadata/imaging/experiments.csv` and a row for
+the mouse in `metadata/imaging/animals.csv`.
 
 ## Working on the code
 

@@ -87,11 +87,11 @@ REPEATS = 20
 DROP = (0.05, 0.1, 0.2, 0.4)
 AN = {
     r["animal_id"]: r["celltype"]
-    for r in csv.DictReader(open(ROOT / "metadata" / "animals.csv", newline=""))
+    for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "animals.csv", newline=""))
 }
 EXPS = tuple(
     r["exp_id"]
-    for r in csv.DictReader(open(ROOT / "metadata" / "experiments.csv", newline=""))
+    for r in csv.DictReader(open(ROOT / "metadata" / "imaging" / "experiments.csv", newline=""))
     if r["exclude"] != "1"
 )
 CONDS = ("all", "light", "dark", "still", "spot", "travel")

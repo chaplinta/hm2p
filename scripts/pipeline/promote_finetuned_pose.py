@@ -29,7 +29,7 @@ from ec2_constants import DERIVATIVES_BUCKET, REGION, RETRAIN_PREFIX
 
 from hm2p.pose.select import extract_architecture, extract_dlc_provenance
 
-EXPERIMENTS = Path(__file__).resolve().parents[2] / "metadata" / "experiments.csv"
+EXPERIMENTS = Path(__file__).resolve().parents[2] / "metadata" / "imaging" / "experiments.csv"
 
 
 def recordings(csv_path: Path = EXPERIMENTS) -> set[str]:

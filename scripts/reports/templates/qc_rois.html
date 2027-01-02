@@ -73,7 +73,7 @@
 
     <section id="sessions">
       <h2>All sessions</h2>
-      <p class="caption">Suite2p run, one row per session, worst first: by the number of checks at problem level, then at warning level. Click a row to open that session below. Shaded cells pass a warning (▲) or problem (●) level; the levels are listed under "Sign-off criteria". The sign-off column is the row for this stage in <span class="path">metadata/qc_signoff.csv</span>.</p>
+      <p class="caption">Suite2p run, one row per session, worst first: by the number of checks at problem level, then at warning level. Click a row to open that session below. Shaded cells pass a warning (▲) or problem (●) level; the levels are listed under "Sign-off criteria". The sign-off column is the row for this stage in <span class="path">metadata/imaging/qc_signoff.csv</span>.</p>
       <div class="table-wrap scroll" id="tbl-s2p"></div>
       <p class="caption">"Soma failing signal checks": soma ROIs outside at least one display threshold of the calcium stage (event SNR, decay τ, neuropil correlation, active fraction); the bleaching-slope threshold is left out because bleaching is scored separately as "Raw F change". "F = ops", "ca.h5 = F": the fluorescence array has the number of frames Suite2p registered, and <span class="path">ca.h5</span> has the same number. "Frame rate": the rate in <span class="path">ops.npy</span>; "Rate = imaging": it is within 1 % of the imaging rate in <span class="path">ca.h5</span>. "Bad frames": frames Suite2p excluded from ROI detection as registration outliers. "Low-correlation frames": frames whose peak phase correlation with the reference image is below half the session median. "Shift, 99th pct" and "Large shifts": rigid shift relative to the session median, and the fraction of frames above 10 px. "Drift": largest distance between the median offsets of any two 60 s blocks; "Largest step": the same between consecutive blocks. Shifts are corrected by the registration, so they are shown without a level. "Raw F change": median over soma and dendrite ROIs of raw fluorescence in the last 10 % of the session relative to the first 10 %. "Overlapping pairs": pairs of soma or dendrite ROIs sharing more than half of the smaller ROI's pixels. Suite2p wrote no z-position estimate (<span class="path">zcorr.npy</span> is empty), so drift in depth is not scored here.</p>
       <div class="chart-head"><span class="chart-title">Classifier output per session</span></div>
@@ -381,7 +381,7 @@ function flagsOf(s) {
 const nLevel = (s, level) => flagsOf(s).filter(f => f.level === level).length;
 const HEAD_COLS = [
   { label: "Sign-off", noStrip: true, get: s => QC.signoffRank(QC.signoff(DATA, s.exp_id)), fmt: (v, s) => QC.signoffChip(QC.signoff(DATA, s.exp_id)),
-    title: "Status of this session for this stage in metadata/qc_signoff.csv; hover for the date and note" },
+    title: "Status of this session for this stage in metadata/imaging/qc_signoff.csv; hover for the date and note" },
   { label: "Checks at problem level", get: s => nLevel(s, "bad"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "bad" : null) },
   { label: "Checks at warning level", get: s => nLevel(s, "warn"), fmt: v => QC.fmt(v, 0), flag: v => (v > 0 ? "warn" : null) },
   QC.excludeCol(s => nLevel(s, "bad")),

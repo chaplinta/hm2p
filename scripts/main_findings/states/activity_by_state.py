@@ -1,7 +1,7 @@
 """Activity by movement state, light and cell type: per-cell table and transition-triggered averages.
 
 Exploratory (2026-12-19). Inputs: sync.h5 of the run of 2026-12-19 (CASCADE spikes, V&H events,
-move_state at imaging rate), metadata/experiments.csv, metadata/animals.csv.
+move_state at imaging rate), metadata/imaging/experiments.csv, metadata/imaging/animals.csv.
 Sessions with exclude = 1 are left out. Cells = groups soma and dendrite of roi_groups.py (one ROI per cell).
 Frames: not bad_frames, state known.
 """
@@ -25,8 +25,8 @@ N_SHIFT = 200
 MIN_FRAMES = 300  # about 30 s in a condition before a rate is reported
 rng = np.random.default_rng(20261219)
 
-exps = pd.read_csv(M / "metadata/experiments.csv")
-animals = pd.read_csv(M / "metadata/animals.csv").set_index("animal_id")
+exps = pd.read_csv(M / "metadata/imaging/experiments.csv")
+animals = pd.read_csv(M / "metadata/imaging/animals.csv").set_index("animal_id")
 exps["animal"] = exps.exp_id.str.split("_").str[-1].astype(int)
 exps["celltype"] = exps.animal.map(animals.celltype)
 exps = exps[exps.exclude != 1]

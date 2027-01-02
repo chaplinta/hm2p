@@ -43,13 +43,13 @@ TR = (
 
 
 def animals() -> dict[str, dict]:
-    with open(ROOT / "metadata/animals.csv", newline="") as f:
+    with open(ROOT / "metadata/imaging/animals.csv", newline="") as f:
         return {r["animal_id"]: r for r in csv.DictReader(f)}
 
 
 def recordings(excluded: bool = False) -> list[dict]:
     """The recordings of the analysis, or all 26 with ``excluded``."""
-    with open(ROOT / "metadata/experiments.csv", newline="") as f:
+    with open(ROOT / "metadata/imaging/experiments.csv", newline="") as f:
         rows = list(csv.DictReader(f))
     return sorted((r for r in rows if excluded or r["exclude"] != "1"), key=lambda r: r["exp_id"])
 

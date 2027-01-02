@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Collect per-session data for the standalone data-quality and behaviour reports.
 
-For every session in ``metadata/experiments.csv`` (all 26, regardless of the
+For every session in ``metadata/imaging/experiments.csv`` (all 26, regardless of the
 ``exclude`` / ``primary_exp`` flags, which are shown in the reports instead)
 this downloads the Stage 2b-4 outputs from S3, summarises them with
 :mod:`hm2p.qc`, and writes one JSON per report to ``results/qc/data/``:
@@ -201,8 +201,8 @@ def h5_from_bytes(b: bytes, wanted: Callable[[str], bool] | None = None) -> tupl
 
 
 def sessions_table() -> pd.DataFrame:
-    exps = pd.read_csv(REPO / "metadata" / "experiments.csv", dtype={"exp_id": str})
-    animals = pd.read_csv(REPO / "metadata" / "animals.csv", dtype={"animal_id": str})
+    exps = pd.read_csv(REPO / "metadata" / "imaging" / "experiments.csv", dtype={"exp_id": str})
+    animals = pd.read_csv(REPO / "metadata" / "imaging" / "animals.csv", dtype={"animal_id": str})
     exps["animal_id"] = exps["exp_id"].str.split("_").str[-1]
     p = exps["exp_id"].str.split("_")
     exps["sub"] = "sub-" + exps["animal_id"]
@@ -212,7 +212,7 @@ def sessions_table() -> pd.DataFrame:
 
 def video_meta_path(sub: str, ses: str) -> Path:
     """The copy of the session's ``meta.txt`` in the repository."""
-    return REPO / "metadata" / "video_meta" / f"{sub}_{ses}_meta.txt"
+    return REPO / "sourcedata" / "video_meta" / f"{sub}_{ses}_meta.txt"
 
 
 def mm_per_px(sub: str, ses: str) -> float | None:
@@ -804,7 +804,7 @@ def _cropped_video_size(sub: str, ses: str, retries: int = 4) -> tuple[float, fl
     Read from the header of ``rawdata/.../behav/*overhead.camera-cropped.mp4``
     (OpenCV on a presigned URL; only the header is fetched). This is the frame
     the pose coordinates refer to. The ``[crop]`` size in
-    ``metadata/video_meta`` is not used: in several sessions its width and
+    ``sourcedata/video_meta`` is not used: in several sessions its width and
     height are swapped relative to the video (e.g. 640 x 832 for an
     832 x 640 video).
     """
